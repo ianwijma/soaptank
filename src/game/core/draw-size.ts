@@ -7,7 +7,8 @@
  * - a phone is a device whose main pointer is coarse AND whose shorter screen side is below 600 CSS
  *   pixels (tablets and touch laptops count as desktop).
  */
-export const DRAW_SIZE_MIN = 0.5;
+/** 0.5 divided by the tier 8 ring's ratio to tier 6's (about 1.62), rounded down to a step. */
+export const DRAW_SIZE_MIN = 0.25;
 export const DRAW_SIZE_MAX = 3;
 export const DRAW_SIZE_STEP = 0.25;
 export const DRAW_SIZE_DESKTOP = 2;

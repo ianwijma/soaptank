@@ -106,6 +106,11 @@ const BEFORE: Record<keyof typeof rules, string[]> = {
   ],
   OpenHeavy: ['Cruiser', 'Fully Loaded'],
   OpenMiniBoss: ['Loki', 'Biomass', 'Ajax'],
+  // The tier 7 and 8 rules did not exist then.
+  Tier7Unit: [],
+  Tier7MiniBoss: [],
+  Tier8Unit: [],
+  Tier8MiniBoss: [],
 };
 
 const AFTER: Record<keyof typeof rules, string[]> = {
@@ -201,6 +206,10 @@ const AFTER: Record<keyof typeof rules, string[]> = {
   ],
   OpenHeavy: ['Cruiser', 'Fully Loaded', 'Stun and Kill'],
   OpenMiniBoss: ['Loki', 'Biomass', 'Ajax'],
+  Tier7Unit: ['Bastion', 'Skybreaker'],
+  Tier7MiniBoss: ['Warlord'],
+  Tier8Unit: ['Colossus', 'Tempest'],
+  Tier8MiniBoss: ['Leviathan'],
 };
 
 const ruleNames = Object.keys(rules) as (keyof typeof rules)[];
@@ -253,5 +262,9 @@ test('a rule gained tanks only where the widened bounds say so', () => {
     OpenEarlyUnit: ['Icarus', 'Pew Pew'],
     OpenFighter: ['Loki', 'Quil-Bug'],
     OpenHeavy: ['Stun and Kill'],
+    Tier7Unit: ['Bastion', 'Skybreaker'],
+    Tier7MiniBoss: ['Warlord'],
+    Tier8Unit: ['Colossus', 'Tempest'],
+    Tier8MiniBoss: ['Leviathan'],
   });
 });

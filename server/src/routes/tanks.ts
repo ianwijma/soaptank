@@ -138,7 +138,8 @@ export function readListQuery(queries: Record<string, string[]>): ListQuery {
 function fromLevel(code: string, tier: number, player: boolean): number | null {
   if (!player) return null;
   try {
-    return usableFromLevel(tier, designPartsFromBuild(decodeBuildCode(code)));
+    // The first level a player can use it, once the first boss is beaten: tier 7 is usable at level 6.
+    return usableFromLevel(tier, designPartsFromBuild(decodeBuildCode(code)), true);
   } catch {
     return null;
   }

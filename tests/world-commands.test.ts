@@ -755,7 +755,7 @@ test('Edit then Back when every continued tank is above the level limit: default
   const world = make(),
     control = make();
   expect(world.progression.level).toBe(1);
-  expect(classLimitForLevel(1)).toBe(2);
+  expect(classLimitForLevel(1, false)).toBe(2);
   for (let index = 0; index < 30; index++) {
     world.step(input(index));
     control.step(input(index));
@@ -770,7 +770,7 @@ test('Edit then Back when every continued tank is above the level limit: default
   world.command({ type: 'open-edit-offers' });
   // Only the level's default tank is left, and it is within the limit.
   expect(world.offers.map((offer) => offer.classId)).toEqual([2]);
-  expect(world.offers.every((offer) => offer.classId <= classLimitForLevel(1))).toBe(true);
+  expect(world.offers.every((offer) => offer.classId <= classLimitForLevel(1, false))).toBe(true);
   // The fallback draws nothing: only the preference draw of each class `getOffers` walks.
   for (const _ of upgradeClasses(4)) control.rng.int(1, 2);
   expect(world.rng.state).toBe(control.rng.state);

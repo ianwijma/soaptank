@@ -17,8 +17,8 @@ import { convertBuiltInTank } from '../tools/builtin-tanks/convert';
 const entries = [tankData.avatar_defaults, tankData.enemy_tanks, tankData.bosses].flat();
 const designs = [AVATARS, ENEMIES, BOSSES].flat();
 
-test('the 75 built-in tanks are stored as a header and a new full code, no parts', () => {
-  expect(entries).toHaveLength(75);
+test('the 88 built-in tanks are stored as a header and a new full code, no parts', () => {
+  expect(entries).toHaveLength(88);
   for (const entry of entries) {
     expect(Object.keys(entry).sort()).toEqual(
       [
@@ -36,8 +36,8 @@ test('the 75 built-in tanks are stored as a header and a new full code, no parts
     );
     expect(entry.code.startsWith('ST2.')).toBe(true);
   }
-  expect(new Set(entries.map((entry) => entry.id)).size).toBe(75);
-  expect(new Set(entries.map((entry) => entry.code)).size).toBe(75);
+  expect(new Set(entries.map((entry) => entry.id)).size).toBe(88);
+  expect(new Set(entries.map((entry) => entry.code)).size).toBe(88);
 });
 
 test('each built-in code is a valid build in its one standard form, marked for its role', () => {
@@ -78,8 +78,8 @@ test('hand-set hit circles: 137 above the art, 22 below it (all in the Boss), no
       if (part.hit === undefined) expect(part.radius).toBe(partRadius(part.type));
 });
 
-test('the boss keeps its hand-set stats beside its code', () => {
-  expect(BOSSES).toHaveLength(1);
+test('the bosses keep their hand-set stats beside their code', () => {
+  expect(BOSSES).toHaveLength(2);
   expect(BOSSES[0]).toMatchObject({
     id: 'B10000001',
     classId: 6,
@@ -87,6 +87,14 @@ test('the boss keeps its hand-set stats beside its code', () => {
     reward: 200,
     speed: 0.1,
     difficulty: 20,
+  });
+  expect(BOSSES[1]).toMatchObject({
+    id: 'B10000002',
+    classId: 8,
+    life: 2500,
+    reward: 400,
+    speed: 0.15,
+    difficulty: 40,
   });
 });
 

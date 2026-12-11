@@ -4,10 +4,7 @@
 import { costs } from '../data/catalog';
 import { creatorBudget } from '../simulation/editor-validation';
 import { tankStats, usableFromLevel, type StatPart } from '../simulation/tank-stats';
-import { distanceToNextTier } from './tiers';
-
-/** Today's complexity cap (`designer.ts`, `editor-palette.ts`); step 12 sets the tier 7 and 8 caps. */
-export const EDITOR_BP_CAP = 100;
+import { buildPointsCap, distanceToNextTier } from './tiers';
 
 /** A used amount against what is allowed; `over` when it does not fit. */
 export interface EditorMeter {
@@ -60,7 +57,7 @@ export function editorStatsBar(
     usable = avatar ? usableFromLevel(stats.tier, parts) : undefined;
   return {
     gp: meter(gp, creatorBudget(stats.tier, level, asPlayer)),
-    bp: meter(bp, EDITOR_BP_CAP),
+    bp: meter(bp, buildPointsCap(stats.tier)),
     tier: `Tier ${stats.tier}`,
     tierNumber: stats.tier,
     health: String(stats.health),

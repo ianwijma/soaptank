@@ -26,7 +26,8 @@ const initialTable = {
   LightHeavy: ['Hide and Seek'],
   HeavyMiniBoss: ['Biomass'],
 };
-// The other repeat keys draw names they already hold, so three keys gain a name.
+// The other repeat keys draw names they already hold, so three keys gain a name. The tier 7 and 8
+// keys are not in the repeat batch: they load only after the first boss (`afterBoss`).
 const REPEAT_ADDED = {
   SmallDeadHead: ['Swift'],
   LightHeavy: ['Rocketz'],
@@ -44,6 +45,27 @@ function localEnemy(): TankDesign {
   delete tank.sourceCode;
   return tank;
 }
+
+test('a tier 7 wave rolled before the first update still lets the after-boss batch load', () => {
+  const roster = new UnitRoster(new Random(781));
+  // The first crossing after the boss rolls a Tier7Unit wave before `update` runs.
+  roster.tanksFor('Tier7Unit');
+  expect(roster.units.has('Tier8Unit')).toBe(false);
+  roster.update(1, true);
+  for (const key of ['Tier7Unit', 'Tier7MiniBoss', 'Tier8Unit', 'Tier8MiniBoss'])
+    expect(roster.units.has(key)).toBe(true);
+});
+
+test('a built-in kept for a tier 7 wave rolled first does not stay beside a community tank', () => {
+  const rule = rules.Tier7Unit as (typeof rules)[keyof typeof rules];
+  const base = ENEMIES.find((tank) => matchesRule(tank, rule))!;
+  const community = { ...base, id: 'L10000009', name: 'Community seven', avatar: false };
+  const roster = new UnitRoster(new Random(781), [community], 'community');
+  expect(matchesRule(community, rule)).toBe(true);
+  roster.tanksFor('Tier7Unit');
+  roster.update(1, true);
+  expect(names(roster.units.get('Tier7Unit')!)).toEqual(['Community seven']);
+});
 
 test('seed 781 loads the initial batch, then the seven and ten batches, then seventeen', () => {
   const roster = new UnitRoster(new Random(781));
@@ -191,23 +213,26 @@ test('seed 781 rolls these waves from its own roster at each distance', () => {
   const roster = new UnitRoster(rng);
   const rolls = [-1, 0, 1, 2, 3, 5, 7, 9.5].map((distance) => {
     const wave = rollWave(distance, rng, [], roster);
-    return [distance, wave.scale, names(wave.designs)];
+    // Re-pinned for step 10 (fields grow with distance): the size is the option's scale times
+    // `1 + floor(d) / 60`, and each count is rounded after the same factor.
+    return [distance, Math.round(wave.scale * 1000) / 1000, names(wave.designs)];
   });
   expect(rolls).toEqual([
     [-1, 1, ['Squirt', 'Squirt', 'Whispy', 'Pillbug', 'Pillbug']],
     [0, 1, ['Floaty', 'Floaty', 'Whispy', 'Whispy', 'Whispy', 'Squirt', 'Squirt']],
-    [1, 1, ['Floaty', 'Whispy', 'Whispy', 'Whispy', 'Whispy']],
-    [2, 1, ['Floaty', 'Whispy', 'Whispy', 'Whispy']],
-    [3, 1, ['Whispy', 'Pew Pew', 'Pew Pew', 'Whispy']],
-    [5, 1.2, ['Floaty', 'Pew Pew', 'Pew Pew', 'Pew Pew', 'Squirt', 'Squirt', 'Squirt', 'Whispy']],
-    [7, 1.2, ['Floaty', 'Floaty', 'Gnat', 'Gnat', 'Squirt', 'Squirt', 'Rockets']],
+    [1, 1.017, ['Floaty', 'Whispy', 'Whispy', 'Whispy', 'Whispy']],
+    [2, 1.033, ['Floaty', 'Whispy', 'Whispy', 'Whispy']],
+    [3, 1.05, ['Whispy', 'Pew Pew', 'Pew Pew', 'Whispy']],
+    [5, 1.3, ['Floaty', 'Pew Pew', 'Pew Pew', 'Pew Pew', 'Squirt', 'Squirt', 'Squirt', 'Whispy']],
+    [7, 1.34, ['Floaty', 'Floaty', 'Gnat', 'Gnat', 'Squirt', 'Squirt', 'Rockets']],
     [
       9.5,
-      1.3,
+      1.495,
       [
         'Floaty',
         'Floaty',
         'Floaty',
+        'Rockets',
         'Rockets',
         'Rockets',
         'Rockets',
@@ -320,7 +345,7 @@ test('a new seeded world fills its first field with these enemies, positions and
   expect(table(world.roster)).toEqual(initialTable);
   world.jump({ x: 1, y: 0 });
   const next = world.transit!.next;
-  expect(next.scale).toBe(1);
+  expect(next.scale).toBeCloseTo(1 + 1 / 60, 10); // distance 1: the field has grown a little
   // The wave is what it was before the piñata: its own stream leaves the rules' draws alone.
   const wave = next.enemies.filter((tank) => !tank.pinata);
   expect(wave.map((tank) => [tank.design.name, tank.x, tank.y, tank.rotation])).toEqual([

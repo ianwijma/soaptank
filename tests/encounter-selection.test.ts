@@ -49,7 +49,7 @@ test('the singleton builtin boss consumes its 1-based selection draw before Setu
   world.jump({ x: 1, y: 0 });
   expect(world.transit!.next.boss).toBe(true);
   expect(world.transit!.next.enemies[0].design).toBe(BOSSES[0]);
-  // The boss table keeps a sentinel at0; the roll samples1..length-1 even for one boss.
-  expect(ranges[0]).toEqual([1, BOSSES.length]);
+  // The first encounter's pool is the first boss alone; the roll still draws 1..length for it.
+  expect(ranges[0]).toEqual([1, 1]);
   expect(entropy).toBe(ranges.length);
 });

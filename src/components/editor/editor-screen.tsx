@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { CREATOR_AUTHOR, creatorSavePrerequisite } from '@/game/core/creator-save';
 import type { EditorWork } from '@/game/core/editor-session';
 import { editorStatsBar } from '@/game/core/editor-stats-bar';
+import { PLAYER_MAX_CLASS } from '@/game/core/tiers';
 import type { TankDesign, TankPart, Vec } from '@/game/core/types';
 import type { WorkshopReference } from '@/game/core/workshop-reference';
 import { withCalculatedFields } from '@/game/simulation/design-stats';
@@ -95,7 +96,7 @@ const usesArrows = (target: EventTarget | null) =>
   target.closest('input[type="range"], [role="tab"], [role="slider"]') !== null;
 
 /** The highest tier a tank may have in the standalone editor. */
-const MAX_TIER = 6;
+const MAX_TIER = PLAYER_MAX_CLASS;
 /**
  * A brand-new tank, the one the menu's creator opens (decision 169): it starts with both role
  * boxes ticked, so its one role is the player's (decision 40: the stats and the parts on offer
@@ -152,6 +153,7 @@ export function EditorScreen({
   backLabel,
   level,
   run,
+  maxTier: openMaxTier,
   onWork,
   onExit,
   onSave,
@@ -204,6 +206,8 @@ export function EditorScreen({
    * (the run goes on with the tank). Back returns to the upgrade screen.
    */
   run?: { maxTier: number; unlockedParts?: readonly number[] };
+  /** Outside a run: the highest tier this profile builds (tier 7 and 8 need the first boss win). */
+  maxTier?: number;
   /**
    * The build and its history, each time an edit has changed them. It answers whether the device
    * holds the draft (false: only the session does, a reload would lose it).
@@ -292,7 +296,7 @@ export function EditorScreen({
   // In a run the tank is the player's, whatever its stored role says (the level's budget and the
   // unlocked parts hold), and no tier above the level's limit is built.
   const asPlayer = run !== undefined || design.avatar;
-  const maxTier = run?.maxTier ?? MAX_TIER;
+  const maxTier = run?.maxTier ?? openMaxTier ?? MAX_TIER;
   const stats = useMemo(
     () => editorStatsBar(design.parts, design.avatar, level, asPlayer),
     [design.parts, design.avatar, level, asPlayer],

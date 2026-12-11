@@ -11,6 +11,7 @@ import { normalizeDesign } from '../src/game/simulation/design-stats';
 import { AVATARS, ENEMIES, STARTER, costs, PARTS } from '../src/game/data/catalog';
 import { availableWaves, matchesRule, rollWave } from '../src/game/simulation/waves';
 import { Random } from '../src/game/core/math';
+import { growthAtDistance } from '../src/game/core/field-radius';
 import rules from '../src/game/data/rules.json';
 import { GROWTH_LENGTH } from '../src/game/core/constants';
 import { collectBubble } from '../src/game/simulation/pickups';
@@ -241,7 +242,7 @@ describe('gameplay rules', () => {
     // to y 131.25, so the nearest exit is south, away from the north the throw aims at.
     const driveSouth = (w: World) => {
       step(w, 80, { down: true });
-      expect(w.player.y).toBeCloseTo(131.25, 2);
+      expect(w.player.y).toBeCloseTo(125.95, 2); // re-pinned for field growth (step 10)
     };
     test('when the field it came from was destroyed', () => {
       const w = afterTwoJumps();
@@ -394,9 +395,9 @@ describe('gameplay rules', () => {
       start = w.player.x;
     step(w, 1);
     expect(start).toBe(425);
-    expect(target).toBe(1070.9);
+    expect(target).toBe(1077.815); // re-pinned for field growth (step 10)
     // The display root write precedes the receiver-local Point read.
-    expect(w.player.x).toBe(483.1);
+    expect(w.player.x).toBe(483.7);
     expect(w.transit?.age).toBe(1);
     w.pause();
     const paused = w.player.x;
@@ -490,13 +491,13 @@ describe('gameplay rules', () => {
 });
 describe('catalog and wave tables', () => {
   test('all parts have linked artwork symbols and all built-in parts exist', () => {
-    expect(PARTS).toHaveLength(93);
+    expect(PARTS).toHaveLength(100);
     expect(PARTS.every((p) => p.symbol > 0)).toBe(true);
     const ids = new Set(PARTS.map((p) => p.id));
     expect(ENEMIES.every((t) => t.parts.length > 0 && t.parts.every((p) => ids.has(p.type)))).toBe(
       true,
     );
-    expect(GROWTH_LENGTH).toEqual([50, 100, 170, 250, 400, 800, 2000]);
+    expect(GROWTH_LENGTH).toEqual([50, 100, 170, 250, 400, 800, 2000, 5000, 12500]);
   });
   test('early wave options select by the distance branch', () => {
     expect(availableWaves(1)).toHaveLength(2);
@@ -523,7 +524,7 @@ describe('catalog and wave tables', () => {
       const b = rollWave(d, new Random(781));
       expect(a).toEqual(b);
       expect(a.scale).toBeGreaterThanOrEqual(0.8);
-      expect(a.scale).toBeLessThanOrEqual(2);
+      expect(a.scale).toBeLessThanOrEqual(2 * growthAtDistance(d));
       expect(a.designs.length).toBeGreaterThan(0);
     }
   });

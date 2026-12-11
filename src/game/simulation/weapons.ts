@@ -1,7 +1,8 @@
-import { FIELD_RADIUS, SIMULATION_BOX } from '../core/constants';
+import { SIMULATION_BOX } from '../core/constants';
+import { fieldRadius } from '../core/field-radius';
 import * as exactMath from '../core/exact-math';
 import { angleTo, direction, distance, length, rotate } from '../core/math';
-import { fireDamageBeam } from './beams';
+import { fireDamageBeam, isBeamCannon } from './beams';
 import { triggerMassiveCharge } from '../core/mounted-art';
 import { refreshForcefield } from './forcefield';
 import { attachMountedShield } from './shields';
@@ -26,6 +27,7 @@ import { projectileFlags } from './projectile-flags';
 import { recordLayerMine } from './mine-layers';
 import mineArt from '../data/mine-art.json';
 import { fireSapper } from './sapper';
+import { repulsorPush } from '../core/tiers';
 import { convertDrones } from './converter';
 import { tickBehavior } from './behaviors';
 import { weaponAimPoint, finishWeaponAim } from './weapon-targets';
@@ -134,11 +136,11 @@ export function tickGuns(world: World, t: Tank, input: InputFrame, categories?: 
 export function triggerPlayerPrimaries(world: World, tank: Tank, input: InputFrame) {
   for (const gun of tank.guns) {
     if (Math.floor(gun.part.type / 1000) !== 2) continue;
-    if (gun.part.type === 2017) {
+    if (isBeamCannon(gun.part.type)) {
       if (tank.status.jam > 0) world.stopPrimaryFire();
       else if (input.fire) {
         world.fireGun(tank, gun, input);
-        if (gun.counter === -1) gun.counter = WEAPONS[2017].rate;
+        if (gun.counter === -1) gun.counter = WEAPONS[gun.part.type].rate;
       }
     } else if (input.fire && gun.counter === -1) {
       world.fireGun(tank, gun, input);
@@ -199,7 +201,12 @@ export function fireGun(world: World, t: Tank, gun: GunState, input: InputFrame)
   const id = gun.part.type,
     spec = WEAPONS[id];
   if (!spec) return;
-  if (id === 2017) return fireDamageBeam(world, t, gun);
+  if (isBeamCannon(id)) return fireDamageBeam(world, t, gun);
+  if (id === 2023) {
+    // The slug leaves when the charge is over; the cooldown runs from the trigger.
+    world.scheduleShot(t, gun, spec.charge ?? 0);
+    return;
+  }
   if (id === 4017 && !triggerSuppressionCycle(gun)) return;
   if (id === 3010) {
     attachMountedShield(t, gun, () => world.protectionRadius(t) * 2);
@@ -229,7 +236,7 @@ export function fireGun(world: World, t: Tank, gun: GunState, input: InputFrame)
       x: t.x + point.x - SIMULATION_BOX.cx,
       y: t.y + point.y - SIMULATION_BOX.cy,
     };
-    const limit = FIELD_RADIUS * world.currentWrapper.scale,
+    const limit = fieldRadius(world.currentWrapper),
       l = length(dest);
     if (l > limit) {
       dest.x *= limit / l;
@@ -266,10 +273,12 @@ export function fireGun(world: World, t: Tank, gun: GunState, input: InputFrame)
     convertDrones(world, t);
     return;
   }
-  if (id === 3007 || id === 3016) {
-    const design: TankDesign = id === 3007 ? allyData.swarm : allyData.mine,
+  if (id === 3007 || id === 3016 || id === 3019) {
+    const design: TankDesign =
+        id === 3007 ? allyData.swarm : id === 3019 ? allyData.gunship : allyData.mine,
       key = design.id;
-    const max = t.guns.filter((g) => g.part.type === id).length;
+    // The gunship bay keeps four gunships alive however many bays there are.
+    const max = id === 3019 ? 4 : t.guns.filter((g) => g.part.type === id).length;
     const field = world.currentWrapper;
     if (world.runtimeFor(field).allies.filter((a) => a.design.id === key).length >= max) return;
     const global = world.actorParents.fieldGlobal(world.muzzle(t, gun), world.field)!,
@@ -309,7 +318,8 @@ export function fireGun(world: World, t: Tank, gun: GunState, input: InputFrame)
       if (gap < 120) {
         const force = direction(
           angleTo(t, pos),
-          (((15 - 2 * e.design.classId) * (120 - gap)) / 120) * (e.side === 'player' ? 1 : 2),
+          // The repulsor's force by tier: `15 - 2 * tier` up to tier 6, then 2.1 and 1.5 (never inward).
+          ((repulsorPush(e.design.classId) * (120 - gap)) / 120) * (e.side === 'player' ? 1 : 2),
         );
         if (e.side === 'player') pushTank(e, force);
         else e.velocity = force;
@@ -467,6 +477,7 @@ export function spawnVolley(
         artScale: art?.scale ?? 1,
         orbit: world.rng.int(0, 359),
         bounces: 0,
+        maxBounces: spec.bounces,
       };
       if (kind === 'rocket') {
         b.heading += world.rng.int(-10, 10);

@@ -1,6 +1,7 @@
 import type { TankPart } from '../core/types';
 import { weaponPointsAllowed } from './tank-stats';
 import { CLASS_RINGS } from '../core/constants';
+import { buildPointsCap, PRE_BOSS_MAX_CLASS } from '../core/tiers';
 import { costs, partById } from '../data/catalog';
 import { invalidParts } from './editor-transform';
 
@@ -42,7 +43,7 @@ export function creatorSaveLimitError(
   maxClass: number,
   budget: number,
 ): CreatorEditError {
-  if (maxClass < 6 && classId > maxClass) return 1;
+  if (maxClass < PRE_BOSS_MAX_CLASS && classId > maxClass) return 1;
   if (((budget - Math.max(0, costs(parts).gp)) | 0) < 0) return 2;
   return classId > maxClass ? 5 : 0;
 }
@@ -62,7 +63,16 @@ export function editorSaveCheck(
   budget?: number,
 ): { blocked: boolean; limit: CreatorEditError; invalid: TankPart[]; message: string } {
   const invalid = invalidParts([...parts], tier, maxTier),
-    limit = budget === undefined ? 0 : creatorSaveLimitError(parts, tier, maxTier, budget);
+    // Without a budget (the editor outside a run) the tier is still held to the cap: a build that
+    // grew past it (scaled, a bigger hit size) is refused, as in a run.
+    limit =
+      budget === undefined
+        ? tier > maxTier
+          ? maxTier < PRE_BOSS_MAX_CLASS
+            ? 1
+            : 5
+          : 0
+        : creatorSaveLimitError(parts, tier, maxTier, budget);
   return {
     blocked: invalid.length > 0 || limit !== 0,
     limit,
@@ -82,8 +92,8 @@ export function creatorEditError(
   budget: number,
 ): CreatorEditError {
   const total = costs(parts);
-  if (Math.max(0, total.bp) > 100) return 6;
-  if (maxClass < 6 && classId > maxClass) return 1;
+  if (Math.max(0, total.bp) > buildPointsCap(classId)) return 6;
+  if (maxClass < PRE_BOSS_MAX_CLASS && classId > maxClass) return 1;
   if (((budget - Math.max(0, total.gp)) | 0) < 0) return 2;
   if (classId > maxClass) return 5;
   let behavior: number | undefined;
@@ -102,7 +112,7 @@ export function creatorEditError(
     }
   }
   // Only five radii are built. Index5 is undefined/NaN, so class6 has no final radial gate.
-  const radius = maxClass < 6 ? CLASS_RINGS[maxClass - 1] : undefined;
+  const radius = maxClass < PRE_BOSS_MAX_CLASS ? CLASS_RINGS[maxClass - 1] : undefined;
   if (radius !== undefined)
     for (const part of parts) {
       let extent = Math.sqrt(part.x * part.x + part.y * part.y);

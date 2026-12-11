@@ -385,15 +385,17 @@ test('growing a body past the tier a level allows keeps the resize and Save says
 });
 
 test('a part past the edge stays and is listed invalid; the others are not', () => {
+  // The edge is the last tier's ring, 283.5; a nudge stops at 180 counts, so place the part by hand.
   const parts = [part('in', 170, 0), part('out', 100, 0)];
   const moved = nudgeParts(parts, select(parts, 'out'), 8000, 0);
   expect(moved.find((p) => p.key === 'out')?.x).toBe(180);
   expect(moved).toHaveLength(2);
-  expect(invalidParts(moved, 5, 6).map((p) => p.key)).toEqual(['out']);
+  const past = [part('in', 170, 0), part('out', 290, 0)];
+  expect(invalidParts(past, 5, 6).map((p) => p.key)).toEqual(['out']);
   expect(invalidParts(parts, 5, 6)).toEqual([]);
-  // The edge itself is inside; one count past it is not.
-  expect(invalidParts([part('e', 175, -175)], 5, 6)).toEqual([]);
-  expect(invalidParts([part('e', 175.01, 0)], 5, 6).map((p) => p.key)).toEqual(['e']);
+  // The edge itself is inside; a hair past it is not.
+  expect(invalidParts([part('e', 283.5, -283.5)], 5, 6)).toEqual([]);
+  expect(invalidParts([part('e', 283.51, 0)], 5, 6).map((p) => p.key)).toEqual(['e']);
   // Below tier 5 the ring of the largest tier sets the edge instead.
   expect(invalidParts([part('far', 170, 0)], 1, 1).map((p) => p.key)).toEqual(['far']);
 });
@@ -401,7 +403,7 @@ test('a part past the edge stays and is listed invalid; the others are not', () 
 test('the save check refuses a part past the edge and says which', () => {
   const ok = [part('a', 10, 10)];
   expect(editorSaveCheck(ok, 5, 6)).toEqual({ blocked: false, limit: 0, invalid: [], message: '' });
-  const bad = [part('a', 10, 10), part('b', 190, 0)];
+  const bad = [part('a', 10, 10), part('b', 290, 0)];
   const check = editorSaveCheck(bad, 5, 6);
   expect(check.blocked).toBe(true);
   expect(check.invalid.map((p) => p.key)).toEqual(['b']);
@@ -420,7 +422,7 @@ test('the save check also reports the weapon-point limit when a budget is given'
   expect(over.blocked).toBe(true);
   expect(over.message).toBe('Not enough Gun Points!');
   // Past the edge is named first.
-  expect(editorSaveCheck([...gun, part('b', 190, 0)], 5, 6, 0).message).toBe(PAST_EDGE_MESSAGE);
+  expect(editorSaveCheck([...gun, part('b', 290, 0)], 5, 6, 0).message).toBe(PAST_EDGE_MESSAGE);
 });
 
 test('a build over the tier its level allows says so, not that a part is past the edge', () => {
@@ -431,8 +433,9 @@ test('a build over the tier its level allows says so, not that a part is past th
   expect(check.limit).toBe(1);
   expect(check.blocked).toBe(true);
   expect(check.message).toBe('Exceeds maximum tank size');
-  // Without a budget (outside a run) the limit is not checked and the edge is named.
-  expect(editorSaveCheck(big, 3, 1).message).toBe(PAST_EDGE_MESSAGE);
+  // Without a budget (outside a run) the tier cap is checked all the same; a build within it names the edge.
+  expect(editorSaveCheck(big, 3, 1).message).toBe('Exceeds maximum tank size');
+  expect(editorSaveCheck(big, 1, 1).message).toBe(PAST_EDGE_MESSAGE);
 });
 
 test('a group on a mirror line keeps its direction: the rotation tells the copy from the part', () => {

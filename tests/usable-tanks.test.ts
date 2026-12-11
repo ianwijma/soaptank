@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { MAX_LEVEL, TIER_COUNT } from '../src/game/core/tiers';
+import { classLimitForLevel, MAX_LEVEL, TIER_COUNT } from '../src/game/core/tiers';
 import type { TankDesign, TankPart } from '../src/game/core/types';
 import { RunPartUnlocks } from '../src/game/core/part-unlocks';
 import { AVATARS, ENEMIES, PARTS } from '../src/game/data/catalog';
@@ -39,7 +39,8 @@ describe('usable tanks: with a run’s unlocked parts', () => {
       expect(kept.map((u) => u.tank.id)).toEqual(
         expect.arrayContaining(usableTanks(AVATARS, level).map((u) => u.tank.id)),
       );
-      for (const u of kept) expect(u.tier).toBeLessThanOrEqual(Math.min(6, level + 1));
+      for (const u of kept)
+        expect(u.tier).toBeLessThanOrEqual(classLimitForLevel(level, level > 6));
     }
     // No unlock at all lists nothing: every tank has at least one part.
     expect(usableTanks(AVATARS, MAX_LEVEL, [])).toEqual([]);
@@ -142,7 +143,7 @@ describe('usable tanks: the four checks', () => {
   test('more points than the tier ever holds are usable at no level', () => {
     const tank = library(
       'L1',
-      Array.from({ length: 14 }, () => 2001),
+      Array.from({ length: 21 }, () => 2001),
     );
     expect(usability(tank)).toBeNull();
   });

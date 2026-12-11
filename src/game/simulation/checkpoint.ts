@@ -4,7 +4,7 @@ import { STAT_FORMULA_VERSION } from './tank-stats';
 import type { FieldConnection, World } from './world';
 
 /** The version of the checkpoint's own shape. Only a change of it makes a save no longer match. */
-export const CHECKPOINT_VERSION = 1;
+export const CHECKPOINT_VERSION = 2;
 
 /** The clocks of one of an enemy's or ally's parts. Its targets and shots are not held. */
 export interface CheckpointGun {
@@ -29,6 +29,8 @@ export interface CheckpointNpc extends Vec {
   boss: boolean;
   /** Present and true for the piñata; its `reward` is the one it was spawned with. */
   pinata?: boolean;
+  /** The Hive Mother only: the escort rings it has called. Present when above 0. */
+  escortRings?: number;
   life: number;
   maxLife: number;
   reward: number;
@@ -68,6 +70,8 @@ export interface Checkpoint {
   pinataRng?: number;
   /** The state of the upgrade screen's suggestion generator; a save without it starts from the seed. */
   suggestRng?: number;
+  /** The map cells (`col,row`) of wave arenas that were left unfinished: met again, they start over. */
+  arenaSites?: string[];
   level: number;
   /** The player's tank of every level the run has had one for. */
   history: TankDesign[];
@@ -97,7 +101,15 @@ export interface Checkpoint {
      */
     uncounted: string[];
   };
-  boss: { triggered: boolean; defeated: boolean };
+  boss: {
+    triggered: boolean;
+    /** The first boss is beaten. */
+    defeated: boolean;
+    /** The ids of the bosses beaten in this run. */
+    beaten: string[];
+    /** The boss that has fallen in the field being completed, until the field's last enemy goes. */
+    fallen?: string;
+  };
   enemySources: {
     localTanks: TankDesign[];
     /**
@@ -181,6 +193,7 @@ function copyNpc(tank: Tank, place: Vec & { rotation: number }, player: Tank): C
     design: copyDesign(tank.design),
     boss: tank.boss,
     ...(tank.pinata && { pinata: true }),
+    ...(tank.escortRings && { escortRings: tank.escortRings }),
     life: tank.life,
     maxLife: tank.maxLife,
     reward: tank.reward,
@@ -216,7 +229,7 @@ function keptField(world: World, field: Field): CheckpointField['kept'] {
 }
 
 /** Why the run cannot be captured at this moment. */
-export type CaptureRefusal = 'arena' | 'crossing' | 'upgrade' | 'death';
+export type CaptureRefusal = 'arena' | 'wave-arena' | 'crossing' | 'upgrade' | 'death';
 
 /**
  * Whether the run is out of ordinary play in one of the ways that postpone a save (plan,
@@ -227,6 +240,8 @@ export type CaptureRefusal = 'arena' | 'crossing' | 'upgrade' | 'death';
 export function captureRefusal(world: World): CaptureRefusal | null {
   // The test arena is no run: it is never saved.
   if (world.arena) return 'arena';
+  // Nothing is saved inside a wave arena (decision 35): a reload resumes before it.
+  if (world.insideWaveArena) return 'wave-arena';
   // A pause can interrupt a crossing, so the crossing itself is asked for, not the mode.
   if (world.transit) return 'crossing';
   if (world.mode === 'upgrade') return 'upgrade';
@@ -250,12 +265,22 @@ function readRun(world: World): Checkpoint {
   const { rng, unlockedParts } = world.keptDraws;
   const { player, currentWrapper } = world;
   const roster = world.roster.snapshot();
+  // A boss destroyed on this very frame is still a queued removal: its id is not in
+  // `fallenBossId` yet, and the tank is not captured, so the id is kept from the queue here.
+  const fallen =
+    world.fallenBossId ??
+    world
+      .runtimeFor(currentWrapper)
+      .enemyRemovals.find((tank) => tank.boss && currentWrapper.enemies.includes(tank))?.design
+      .id ??
+    null;
   return {
     version: CHECKPOINT_VERSION,
     statFormulaVersion: STAT_FORMULA_VERSION,
     rng,
     pinataRng: world.pinataRng.state,
     suggestRng: world.suggestRng.state,
+    arenaSites: [...world.arenaSites],
     level: world.progression.level,
     history: world.progression.history.map(copyDesign),
     tank: {
@@ -299,7 +324,12 @@ function readRun(world: World): Checkpoint {
         .enemyRemovals.filter((tank) => currentWrapper.enemies.includes(tank))
         .map((tank) => tank.rosterIdentity),
     },
-    boss: { triggered: world.bossTriggered, defeated: world.bossDefeated },
+    boss: {
+      triggered: world.bossTriggered,
+      defeated: world.bossDefeated,
+      beaten: [...world.bossesBeaten],
+      ...(fallen !== null && { fallen }),
+    },
     enemySources: {
       localTanks: world.localTanks.map(copyDesign),
       mix: world.enemySources.mix,

@@ -51,7 +51,7 @@ test('a run is saved to IndexedDB when it is paused', async ({ page }) => {
     .toBeGreaterThan(0);
   const { profileId, save } = await stored(page);
   expect(save.profileId).toBe(profileId);
-  expect(save.checkpoint.version).toBe(1);
+  expect(save.checkpoint.version).toBe(2);
   expect(save.checkpoint.map.position).toEqual({ col: 0, row: 0 });
   // Quitting keeps the save.
   await page

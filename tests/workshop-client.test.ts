@@ -147,7 +147,7 @@ describe('the addresses the client builds', () => {
   test('a call the API would refuse is refused before it leaves', () => {
     for (const bad of [
       { tier: 0 },
-      { tier: 7 },
+      { tier: 9 },
       { tier: 1.5 },
       { tier: Number.NaN },
       { tier: 1, type: 'all' as 'enemy' },

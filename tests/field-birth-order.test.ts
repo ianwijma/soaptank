@@ -67,7 +67,7 @@ test('a normal scaled field samples fresh poses before the background scale sett
   expect(world.mapPosition).toEqual({ col: 3, row: 0 });
   expect(field.boss).toBe(false);
   expect(world.bossTriggered).toBe(false);
-  expect(field.scale).toBe(1.2);
+  expect(field.scale).toBeCloseTo(1.2 * (1 + 3 / 60), 10); // option 1.2, grown at distance 3
   expect(field.enemies.map((tank) => tank.design.id)).toEqual([
     'E10000034',
     'E10000034',

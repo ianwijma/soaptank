@@ -225,15 +225,38 @@ describe('the editor’s rules, for each role the tank is marked for', () => {
   });
 
   test('more gun points than the tier carries are refused', () => {
-    // A big body (tier 4) with Dual Large MGs (4 gun points each): 7 make 28 of 30 allowed, 8 make
-    // 32. Complexity stays far below 100 either way, so only the gun points can refuse it.
+    // A big body (tier 4) with Dual Large MGs (4 gun points each): 11 make 44 of the 46 an enemy of
+    // the tier may carry (1.5 times the level 8 budget, 31), 12 make 48. Complexity stays far below
+    // the cap either way, so only the gun points can refuse it.
     const guns = (count: number) =>
       build([
         part(BUBBLE, 0, 0, 30000),
-        ...Array.from({ length: count }, (_, i) => part(2005, (i - 4) * 500, 2000)),
+        ...Array.from({ length: count }, (_, i) => part(2005, (i - 7) * 500, 2000)),
       ]);
-    expect(checkTankCode(encodeBuildCode(guns(7))).ok).toBe(true);
-    expect(refused(encodeBuildCode(guns(8)))).toBe('Not enough Gun Points!');
+    expect(checkTankCode(encodeBuildCode(guns(11))).ok).toBe(true);
+    expect(refused(encodeBuildCode(guns(12)))).toBe('Not enough Gun Points!');
+  });
+
+  test('a tank of tier 7 or 8 is accepted, with the stat formula version 2 on it', () => {
+    // Bubbles of the largest scale, far enough apart not to overlap: 4 make 58368, 6 make 87552.
+    for (const [bubbles, tier] of [
+      [4, 7],
+      [6, 8],
+    ]) {
+      const big = build(
+        Array.from({ length: bubbles }, (_, i) =>
+          part(BUBBLE, ((i % 3) - 1) * 14000, (Math.floor(i / 3) - 0.5) * 14000, 30000),
+        ),
+      );
+      const result = checkTankCode(encodeBuildCode(big));
+      expect(result.ok ? '' : result.error).toBe('');
+      expect(statsOfBuild(big).enemy?.tier).toBe(tier);
+      if (result.ok) {
+        expect(result.tank.tier).toBe(tier);
+        expect(result.tank.stats.enemy?.version).toBe(2);
+        expect(result.tank.stats.player).toBeUndefined();
+      }
+    }
   });
 
   test('two different behaviors are refused', () => {

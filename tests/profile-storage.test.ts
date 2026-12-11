@@ -132,7 +132,7 @@ test('saving writes one JSON record under soaptank.profile.v1 with these fields'
         'nextTankId',
       ].sort(),
     );
-    expect(stored.version).toBe(11);
+    expect(stored.version).toBe(12);
     expect(stored.favoriteTanks).toEqual(['L10000001', 'avatar-2']);
     // No speed is stored, efficient is never stored on, and all nine bindings are kept.
     expect(stored.settings).toEqual({
@@ -196,8 +196,8 @@ test('a record saved with the removed speed options keeps everything and saves w
     );
     expect(saveProfile(profile)).toBe(true);
     const stored = JSON.parse(storage.items.get(KEY)!);
-    // The version 1 save upgrades on load and is written as version 11.
-    expect(stored.version).toBe(11);
+    // The version 1 save upgrades on load and is written as version 12.
+    expect(stored.version).toBe(12);
     expect(stored.settings).not.toHaveProperty('fps');
     expect(stored.settings).not.toHaveProperty('mainFps');
   });
@@ -232,8 +232,8 @@ test('missing, unreadable, invalid or other-version records reset to the default
       storage.items.set(KEY, raw);
       expect(loadProfile()).toEqual(withId(defaultProfile()));
     }
-    // Any version other than 1 to 11 gives the default profile in memory (the stored text stays).
-    for (const version of [0, 12, '1', undefined]) {
+    // Any version other than 1 to 12 gives the default profile in memory (the stored text stays).
+    for (const version of [0, 13, '1', undefined]) {
       storage.items.set(KEY, JSON.stringify({ ...filledProfile(), version }));
       expect(loadProfile()).toEqual(withId(defaultProfile()));
     }
@@ -244,7 +244,7 @@ test('missing, unreadable, invalid or other-version records reset to the default
   });
 });
 
-test('loading keeps valid entries only and caps tanks at 200, progression at 7, achievements at 30', () => {
+test('loading keeps valid entries only and caps tanks at 200, progression at 9, achievements at 30', () => {
   withStorage((storage) => {
     const broken = { ...STARTER, parts: [] };
     storage.items.set(
@@ -254,7 +254,7 @@ test('loading keeps valid entries only and caps tanks at 200, progression at 7, 
         secondaryHelpSeen: 1,
         creatorHelpSeen: true,
         tanks: [broken, ...Array(205).fill(enemy)],
-        progression: [broken, ...Array(9).fill(STARTER)],
+        progression: [broken, ...Array(11).fill(STARTER)],
         achievements: [7, ...Array.from({ length: 35 }, (_, i) => `medal ${i}`)],
         settings: { fps: 12, quality: 'ultra', h2: 'NotAKey', h3: 'ShiftRight', sound: 'no' },
         nextTankId: 1.5,
@@ -262,11 +262,11 @@ test('loading keeps valid entries only and caps tanks at 200, progression at 7, 
     );
     const profile = loadProfile();
     expect([profile.tanks.length, profile.progression.length, profile.achievements.length]).toEqual(
-      [200, 7, 30],
+      [200, 9, 30],
     );
     // The invalid first entry is dropped before the cap, so the cap keeps only valid ones.
     expect(profile.tanks).toEqual(Array(200).fill(enemy));
-    expect(profile.progression).toEqual(Array(7).fill(STARTER));
+    expect(profile.progression).toEqual(Array(9).fill(STARTER));
     expect(profile.achievements[0]).toBe('medal 0');
     expect([profile.secondaryHelpSeen, profile.creatorHelpSeen]).toEqual([false, true]);
     expect(profile.settings).toEqual({ ...DEFAULT_SETTINGS, h3: 'ShiftLeft' });
@@ -291,7 +291,7 @@ test('a storage failure on save reports false instead of throwing', () => {
 test('importing returns the parsed design and rejects invalid JSON or designs', () => {
   expect(importDesign(JSON.stringify(enemy))).toEqual(enemy);
   expect(() => importDesign('{not json')).toThrow(SyntaxError);
-  expect(() => importDesign(JSON.stringify({ ...enemy, classId: 7 }))).toThrow(
+  expect(() => importDesign(JSON.stringify({ ...enemy, classId: 9 }))).toThrow(
     'This file does not contain a valid local tank design.',
   );
 });
@@ -405,7 +405,7 @@ test('a failing step gives the default profile and leaves the stored record unto
 
 test('a record newer than the game knows loads as the default profile and is not written', () => {
   withStorage((storage) => {
-    const raw = JSON.stringify({ ...filledProfile(), version: 12 });
+    const raw = JSON.stringify({ ...filledProfile(), version: 13 });
     storage.items.set(KEY, raw);
     expect(loadProfile()).toEqual(withId(defaultProfile()));
     expect(storage.items.get(KEY)).toBe(raw);

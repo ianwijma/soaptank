@@ -1,6 +1,7 @@
 import { projectileOutside } from './projectile-boundary';
 import { direction, distance } from '../core/math';
 import { displayPixel } from '../core/display-values';
+import { repulsorPush } from '../core/tiers';
 import type { Projectile } from '../core/types';
 import type { World } from './world';
 
@@ -21,7 +22,7 @@ export function tickRepulsor(world: World, b: Projectile) {
       if (tank.dead || Math.trunc(distance(b, tank) - tank.radius) >= 70) continue;
       // The first earlier contact blocks the rest of the array, rather than being skipped.
       if (b.hit.has(tank.uid)) break;
-      const force = direction(b.angle, (15 - 2 * tank.design.classId) * b.artAlpha * 2);
+      const force = direction(b.angle, repulsorPush(tank.design.classId) * b.artAlpha * 2);
       tank.velocity.x += force.x;
       tank.velocity.y += force.y;
       world.recordDamageDone(b.damage);

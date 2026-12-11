@@ -1,4 +1,5 @@
-import { FIELD_RADIUS, STEPS_PER_SECOND } from '../core/constants';
+import { STEPS_PER_SECOND } from '../core/constants';
+import { fieldRadius, type FieldSize } from '../core/field-radius';
 import { arenaPlace } from '../core/arena-setup';
 import { libraryEnemies } from '../core/library-enemy';
 import { length } from '../core/math';
@@ -164,8 +165,8 @@ export function heldArenaEnemies(
  * Whether an enemy spawned at `at` is still inside the field after its first move, by the rule
  * that removes one outside it. One spawned further out would die at once and count as a kill.
  */
-export const fitsInField = (design: TankDesign, at: Vec, fieldScale: number) =>
-  length(at) + tankRadius(design) / 2 + playStats(design).speed <= FIELD_RADIUS * fieldScale;
+export const fitsInField = (design: TankDesign, at: Vec, field: FieldSize) =>
+  length(at) + tankRadius(design) / 2 + playStats(design).speed <= fieldRadius(field);
 
 /** How much closer to the middle a large design's spawn point moves at a time. */
 const SPAWN_STEP = 10;
@@ -178,12 +179,12 @@ const SPAWN_STEP = 10;
 export function arenaSpawnPoint(
   design: TankDesign,
   player: Vec,
-  fieldScale: number,
+  field: FieldSize,
   distance: number,
 ): Vec | null {
   for (let reach = distance; reach >= 0; reach -= SPAWN_STEP) {
     const at = arenaPlace(player, reach);
-    if (fitsInField(design, at, fieldScale)) return at;
+    if (fitsInField(design, at, field)) return at;
   }
   return null;
 }

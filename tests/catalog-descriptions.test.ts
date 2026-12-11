@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { PARTS, partById } from '../src/game/data/catalog';
 
 test('part descriptions keep their damage, special and behavior labels', () => {
-  expect(PARTS).toHaveLength(93);
+  expect(PARTS).toHaveLength(100);
   expect(PARTS.filter((part) => part.id < 2000).every((part) => part.damageText === '')).toBe(true);
   expect(PARTS.filter((part) => part.id >= 2000).every((part) => part.damageText.length > 0)).toBe(
     true,

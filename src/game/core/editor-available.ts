@@ -8,6 +8,7 @@ import {
   type AffordabilityReason,
   type PaletteContext,
 } from '../simulation/editor-palette';
+import { buildPointsCap } from './tiers';
 import type { PartDefinition } from './types';
 
 /** What a dragged card carries, so the canvas knows a part is being dropped on it. */
@@ -54,14 +55,14 @@ export interface AvailableCard {
 export function placementNote(
   part: PartDefinition,
   state: { locked: boolean; reason: AffordabilityReason },
-  context: Pick<PaletteContext, 'budget' | 'gp' | 'bp'>,
+  context: Pick<PaletteContext, 'budget' | 'gp' | 'bp'> & Partial<Pick<PaletteContext, 'classId'>>,
 ): string {
   if (state.locked) return `unlocks at level ${part.tier}`;
   switch (state.reason) {
     case 'gun-points':
       return `needs ${Math.max(1, part.gp - (context.budget - context.gp))} more GP`;
     case 'complexity':
-      return `${context.bp + part.bp - 100} BP over the limit`;
+      return `${context.bp + part.bp - buildPointsCap(context.classId ?? 1)} BP over the limit`;
     case 'minimum-class':
       return `needs Tier ${part.classCost} or more`;
     case 'maximum-class':

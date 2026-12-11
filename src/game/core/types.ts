@@ -128,6 +128,8 @@ export interface GunState {
   beamId?: number;
   /** A healer behavior retains its beam_mc directly, independently of a wrapper's array. */
   beamRef?: Projectile;
+  /** Every beam of a damage-beam mount (the Prism Beam keeps three; `beamRef` is the first). */
+  beamRefs?: Projectile[];
   /** The sapper keeps its shot even when the parented projectile outlives a cached wrapper. */
   sapperRef?: Projectile;
   shieldDiameter?: number;
@@ -190,6 +192,8 @@ export interface Tank extends Vec {
    * of small bubbles. The renderer reads it for the shimmer.
    */
   pinata?: boolean;
+  /** The Hive Mother only: how many escort rings it has called (at most two). */
+  escortRings?: number;
   radius: number;
   velocity: Vec;
   /** The part of `velocity` that weapon pushes gave. Only the player's movement reads it. */
@@ -250,6 +254,8 @@ export type ProjectileKind =
   | 'spin'
   | 'infect'
   | 'star'
+  | 'cluster'
+  | 'singularity'
   | 'apocalypse'
   | 'beam'
   | 'healBeam'
@@ -299,6 +305,8 @@ export interface Projectile extends Vec {
   origin?: Vec;
   splashDamage?: number;
   bounces?: number;
+  /** Wall bounces a non-ricochet shot may make (the Rail Driver slug); a ricochet shot has its own limit. */
+  maxBounces?: number;
   returning?: boolean;
   scatter?: number;
   detonating?: number;

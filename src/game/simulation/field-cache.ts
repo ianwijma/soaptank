@@ -31,6 +31,10 @@ export class FieldCache {
       })),
     });
   }
+  /** Drops a field, so that the next visit meets it as new (a wave arena that was left). */
+  forget(col: number, row: number) {
+    this.cells.delete(`${col},${row}`);
+  }
   *tanks() {
     for (const stored of this.cells.values()) for (const { tank } of stored.enemies) yield tank;
   }

@@ -24,7 +24,7 @@ test('profile class stores the last upgrade allowance, survives damage, and can 
 });
 test('the app-session profile allowance is shared across worlds, not inferred from saved history or permanently maximized', () => {
   const profile = new ProfileClassAllowance();
-  profile.recordUpgrade(6);
+  profile.recordUpgrade(6, false);
   expect(profile.value).toBe(6);
   const world = new World([], [], 1, undefined, profile);
   expect(world.profileClass.value).toBe(6);

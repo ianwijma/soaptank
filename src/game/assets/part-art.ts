@@ -1,4 +1,5 @@
-import layouts from '../data/part-geometry.json';
+import baseLayouts from '../data/part-geometry.json';
+import tierSevenLayouts from '../data/part-geometry-tier7.json';
 import type { Raster } from './raster';
 import { ARTWORK_SCALE } from '../render/sharpness';
 import { bubbleEllipses, LEAVES as leaves, type Rgb } from '../render/tank-shapes';
@@ -21,6 +22,8 @@ interface PartLayout {
     accent: boolean;
   }[];
 }
+/** The tier 7 weapons' stand-in layouts (their base weapon's, 1.6 times as large) live in their own file. */
+const layouts: Record<number, PartLayout> = { ...baseLayouts, ...tierSevenLayouts };
 /** Frozen authored layout facts, separate from procedural paint and simulation. */
 export function partLayout(id: number): PartLayout | undefined {
   return (layouts as Record<number, PartLayout>)[id === 2013 ? 5003 : id];

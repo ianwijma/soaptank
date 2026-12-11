@@ -3,6 +3,7 @@ import type { GunState, Tank, Vec } from '../core/types';
 import emitters from '../data/emitters.json';
 import { actorDirection } from './actor-movement';
 import { displayPixel } from '../core/display-values';
+import { spikePush } from '../core/tiers';
 import { createBehaviorTarget } from './behavior-targets';
 import { pushTank } from './player-velocity';
 import type { World } from './world';
@@ -57,8 +58,8 @@ export function tickSpike(world: World, owner: Tank, gun: GunState) {
         normalize = 1 / vectorLength(force);
       force.x *= normalize;
       force.y *= normalize;
-      force.x *= 8 - target.design.classId;
-      force.y *= 8 - target.design.classId;
+      force.x *= spikePush(target.design.classId);
+      force.y *= spikePush(target.design.classId);
       if (target.design.avatar) pushTank(target, force);
       else {
         force.x *= 2;

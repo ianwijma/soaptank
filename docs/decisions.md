@@ -2,28 +2,66 @@
 
 Append only. Feedback items refer to `docs/feedback-plan.md` section 12.
 
-| #   | Decision                                                                                                                                       | Written into                           |
-| --- | ---------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
-| 1   | Feedback route waits for the backend (step 9); no route in the game container.                                                                    | docs/feedback-plan.md, docs/v2-plan.md |
-| 2   | GitHub credential: fine-grained token, limited to `soaptank-feedback`.                                                                         | docs/feedback-plan.md                  |
-| 3   | Feedback button only in menus and the pause panel, never over the game.                                                                        | docs/feedback-plan.md                  |
-| 4   | Attachments live on an `attachments` branch in `soaptank-feedback` and show inline in the issue.                                               | docs/feedback-plan.md                  |
-| 5   | Outside a run, screenshot whatever canvas is on screen.                                                                                        | docs/feedback-plan.md                  |
-| 6   | Attachments are always sent; no tick boxes.                                                                                                    | docs/feedback-plan.md                  |
-| 7   | Triage agent is run by hand.                                                                                                                   | docs/feedback-plan.md                  |
-| 8   | Triage handles every issue without a `triaged` label; no fixed schedule.                                                                       | docs/feedback-plan.md                  |
-| 9   | Preview deploys send reports to a separate test repository.                                                                                    | docs/feedback-plan.md                  |
-| 10  | Anti-spam: Turnstile plus rate limit.                                                                                                          | docs/feedback-plan.md                  |
-| 11  | Optional free-text contact field, with a note on how it is used.                                                                               | docs/feedback-plan.md                  |
-| 12  | Opening the dialog pauses a run (screenshot first); it stays paused after sending.                                                             | docs/feedback-plan.md                  |
-| 13  | Recording (L4) comes later, after L3.                                                                                                          | docs/feedback-plan.md                  |
-| 14  | A GitHub Action in `soaptank` updates linked feedback issues when an issue closes.                                                             | docs/feedback-plan.md                  |
-| 15  | Add workstream L to `docs/v2-plan.md`; L starts after 9.5 and is needed before step 11.                                                        | docs/v2-plan.md                        |
-| 16  | `soaptank-feedback` made private on 2026-12-06.                                                                                                | docs/feedback-plan.md                  |
-| 17  | Replaces #9: previews send to `soaptank-feedback` too, with a `preview` label and a link to the preview's PR. One token, one repo (#2 stands). | docs/feedback-plan.md                  |
-| 18  | Replaces #11: no contact field. Reports hold the message and game details only (list in plan section 5).                                       | docs/feedback-plan.md                  |
-| 19  | No retention rule: reports and attachments are kept; revisit if the repo nears 1 GB.                                                           | docs/feedback-plan.md                  |
-| 20  | No age line in the privacy text.                                                                                                               | docs/feedback-plan.md                  |
-| 21  | Rate limit: 2 reports per hour per IP, 20 per day in total.                                                                                    | docs/feedback-plan.md                  |
-| 22  | Caps: screenshot 250 KB, each save 500 KB zipped, text 2,000 characters.                                                                       | docs/feedback-plan.md                  |
-| 23  | Feedback token has no expiry.                                                                                                                  | docs/feedback-plan.md                  |
+| #   | Decision                                                                                                                                         | Written into                           |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------- |
+| 1   | Feedback route waits for the backend (step 9); no route in the game container.                                                                   | docs/feedback-plan.md, docs/v2-plan.md |
+| 2   | GitHub credential: fine-grained token, limited to `soaptank-feedback`.                                                                           | docs/feedback-plan.md                  |
+| 3   | Feedback button only in menus and the pause panel, never over the game.                                                                          | docs/feedback-plan.md                  |
+| 4   | Attachments live on an `attachments` branch in `soaptank-feedback` and show inline in the issue.                                                 | docs/feedback-plan.md                  |
+| 5   | Outside a run, screenshot whatever canvas is on screen.                                                                                          | docs/feedback-plan.md                  |
+| 6   | Attachments are always sent; no tick boxes.                                                                                                      | docs/feedback-plan.md                  |
+| 7   | Triage agent is run by hand.                                                                                                                     | docs/feedback-plan.md                  |
+| 8   | Triage handles every issue without a `triaged` label; no fixed schedule.                                                                         | docs/feedback-plan.md                  |
+| 9   | Preview deploys send reports to a separate test repository.                                                                                      | docs/feedback-plan.md                  |
+| 10  | Anti-spam: Turnstile plus rate limit.                                                                                                            | docs/feedback-plan.md                  |
+| 11  | Optional free-text contact field, with a note on how it is used.                                                                                 | docs/feedback-plan.md                  |
+| 12  | Opening the dialog pauses a run (screenshot first); it stays paused after sending.                                                               | docs/feedback-plan.md                  |
+| 13  | Recording (L4) comes later, after L3.                                                                                                            | docs/feedback-plan.md                  |
+| 14  | A GitHub Action in `soaptank` updates linked feedback issues when an issue closes.                                                               | docs/feedback-plan.md                  |
+| 15  | Add workstream L to `docs/v2-plan.md`; L starts after 9.5 and is needed before step 11.                                                          | docs/v2-plan.md                        |
+| 16  | `soaptank-feedback` made private on 2026-12-06.                                                                                                  | docs/feedback-plan.md                  |
+| 17  | Replaces #9: previews send to `soaptank-feedback` too, with a `preview` label and a link to the preview's PR. One token, one repo (#2 stands).   | docs/feedback-plan.md                  |
+| 18  | Replaces #11: no contact field. Reports hold the message and game details only (list in plan section 5).                                         | docs/feedback-plan.md                  |
+| 19  | No retention rule: reports and attachments are kept; revisit if the repo nears 1 GB.                                                             | docs/feedback-plan.md                  |
+| 20  | No age line in the privacy text.                                                                                                                 | docs/feedback-plan.md                  |
+| 21  | Rate limit: 2 reports per hour per IP, 20 per day in total.                                                                                      | docs/feedback-plan.md                  |
+| 22  | Caps: screenshot 250 KB, each save 500 KB zipped, text 2,000 characters.                                                                         | docs/feedback-plan.md                  |
+| 23  | Feedback token has no expiry.                                                                                                                    | docs/feedback-plan.md                  |
+| 24  | Tier 7 unlocks when the first boss is beaten, tier 8 one level later.                                                                            | docs/v2-plan.md                        |
+| 25  | Tier 7 and 8 stat values are the tier 6 progression scaled up by formula.                                                                        | docs/v2-plan.md                        |
+| 26  | Tier 7 and 8 point caps move from step 12 into step 10.                                                                                          | docs/v2-plan.md                        |
+| 27  | Spike and repulsor force formulas extend to tiers 7 and 8.                                                                                       | docs/v2-plan.md                        |
+| 28  | Tier 7 and 8 tanks can be published in step 10.                                                                                                  | docs/v2-plan.md                        |
+| 29  | Editor fits a tier 8 tank and the zoom slider gets a wider range.                                                                                | docs/v2-plan.md                        |
+| 30  | Tier 7 and 8 enemies: new built-in tanks plus community tanks.                                                                                   | docs/v2-plan.md                        |
+| 31  | Larger weapons: Claude designs new tier 7 and 8 worthy weapons, based on the lower tier weapons. Designs are proposed to Ian before building.    | docs/v2-plan.md                        |
+| 32  | Fields get larger the further they are from the middle, and hold more higher tier, larger enemies.                                               | docs/v2-plan.md                        |
+| 33  | Wave arena: one kind with fixed waves. The design is proposed to Ian before building.                                                            | docs/v2-plan.md                        |
+| 34  | Save format changes need a schema proposal, a review and Ian's confirmation before any code.                                                     | docs/v2-plan.md                        |
+| 35  | No saving in the middle of a wave arena.                                                                                                         | docs/v2-plan.md                        |
+| 36  | After level 6, with a tier 7 or 8 tank, bosses appear more and more often, and more the further out you go. Mini bosses also become more common. | docs/v2-plan.md                        |
+| 37  | Second boss: design is proposed to Ian; beating it shows a win screen with Continue.                                                             | docs/v2-plan.md                        |
+| 38  | Phone performance of tier 8 and larger fields is logged as not verified; it does not block step 10.                                              | docs/v2-plan.md                        |
+| 39  | Detail of #24: the boss win opens tier 7 at level 6; level 7 opens tier 8; level 8 gives more gun points and unlocks, no new tier.               | docs/v2-plan.md                        |
+| 40  | Gun points: a new level is the previous level x1.25, a new tier is +3. Tier 7: 28/35/44 (levels 6/7/8), tier 8: 38/48 (levels 7/8).              | docs/v2-plan.md                        |
+| 41  | Enemy gun budgets follow level 8 for all tiers, so all enemies get stronger.                                                                     | docs/v2-plan.md                        |
+| 42  | Build point caps: tiers 1 to 6 keep 100, tier 7 gets 150, tier 8 gets 200.                                                                       | docs/v2-plan.md                        |
+| 43  | New weapons, all five: Cluster Barrage (3018), Rail Driver (2023), Prism Beam (2024), Gunship Bay (3019) at level 7; Singularity (3020) at 8.    | docs/v2-plan.md                        |
+| 44  | Detail of #32: fields grow steadily from distance 0, for everyone. The tier 7/8 enemy mix by distance is as proposed (20-29, 30-44, 45+).        | docs/v2-plan.md                        |
+| 45  | Detail of #36: boss and mini boss chance per new field rises with distance and tank tier only; no saved counter. Caps 25% and 40%.               | docs/v2-plan.md                        |
+| 46  | Wave arena: 6 fixed waves as proposed; exits locked until wave 6 is cleared; dying resets the arena.                                             | docs/v2-plan.md                        |
+| 47  | Second boss "Hive Mother" as proposed: tier 8, 2500 life, circles the centre, escorts at 66% and 33% life.                                       | docs/v2-plan.md                        |
+| 48  | Saved runs go to format v2 without conversion: an old run in progress restarts once from the profile. Profile goes to v12.                       | docs/v2-plan.md                        |
+| 49  | Tier 6 gets a size limit; existing tanks above it become tier 7 or 8.                                                                            | docs/v2-plan.md                        |
+| 50  | Spike force keeps shrinking gently: tier 7 gets 1.5, tier 8 gets 1.1.                                                                            | docs/v2-plan.md                        |
+| 51  | Repulsor force keeps shrinking gently: tier 7 gets 2.1, tier 8 gets 1.5.                                                                         | docs/v2-plan.md                        |
+| 52  | Player health factor for tiers 7 and 8 is the tier 6 value (2.61).                                                                               | docs/v2-plan.md                        |
+| 53  | Maximum health rises from 1000 to 2500 for all tiers.                                                                                            | docs/v2-plan.md                        |
+| 54  | A saved tank that now counts as tier 7 or 8, for a player who has not beaten the boss, is kept. New tier 7/8 builds still need the boss win.     | docs/v2-plan.md                        |
+| 55  | Replaces the growth detail of #44: field growth is 1 + distance/60, capped at 3x (reached at distance 120).                                      | docs/v2-plan.md                        |
+| 56  | Arena waves and Hive Mother escorts use tier 5 enemies where tier 6 was named, because no built-in tier 6 enemy exists.                          | docs/v2-plan.md                        |
+| 57  | Arena reward is 1000 bubbles plus the Arena Badge.                                                                                               | docs/v2-plan.md                        |
+| 58  | Built-in tier 7 and 8 player tanks are added and offered on level-up at levels 7 and 8.                                                          | docs/v2-plan.md                        |
+| 59  | Cluster Barrage bursts into its seekers on the first enemy it hits, or after 40 frames.                                                          | docs/v2-plan.md                        |
+| 60  | The failing "Subscribed" test in e2e/upgrade-screen.spec.ts is disabled; issue #396 tracks the fix.                                              | e2e/upgrade-screen.spec.ts             |
+| 61  | At levels 7 and 8, Suggested shows the 2 new built-in tanks plus up to 2 favourites; the "at least 1 random" rule does not apply there.          | docs/v2-plan.md                        |

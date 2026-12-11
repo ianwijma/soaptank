@@ -98,9 +98,9 @@ test.each([0, -5, NaN, Infinity])('a degenerate window size %p falls back to the
 });
 
 test.each([
-  [0, 0.5],
-  [0.01, 0.5],
-  [-1, 0.5],
+  [0, 0.25],
+  [0.01, 0.25],
+  [-1, 0.25],
   [99, 3],
   [Infinity, 3],
   [NaN, 2],

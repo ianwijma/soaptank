@@ -25,7 +25,7 @@ test('built-in only counts the built-in tanks by tier and none of the library', 
   const pool = enemyPool(on('builtin'), library);
   expect(pool.total).toBe(ENEMIES.length);
   expect(pool.tiers).toHaveLength(TIER_COUNT);
-  expect(pool.tiers.map((t) => t.tier)).toEqual([1, 2, 3, 4, 5, 6]);
+  expect(pool.tiers.map((t) => t.tier)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
   expect(sum(pool.tiers, 'mine')).toBe(0);
   for (const { tier, builtin } of pool.tiers)
     expect(builtin).toBe(ENEMIES.filter((t) => t.classId === tier).length);
@@ -35,7 +35,7 @@ test('built-in only counts the built-in tanks by tier and none of the library', 
 test('mixed adds the library without its avatars, each in its own tier, its own tanks first', () => {
   const pool = enemyPool(on('mixed'), library);
   expect(pool.total).toBe(ENEMIES.length + 3);
-  expect(pool.tiers.map((t) => t.mine)).toEqual([1, 0, 2, 0, 0, 0]);
+  expect(pool.tiers.map((t) => t.mine)).toEqual([1, 0, 2, 0, 0, 0, 0, 0]);
   expect(pool.names.slice(0, 3)).toEqual([
     { name: 'mine-1', mine: true },
     { name: 'mine-2', mine: true },
@@ -56,7 +56,7 @@ test('subscribed enemy tanks count in their own bucket, only while their source 
   const choice: EnemySources = { mix: 'mixed', sources: [SUBSCRIBED_SOURCE] };
   const pool = enemyPool(choice, library, followed);
   expect(pool.total).toBe(ENEMIES.length + 2);
-  expect(pool.tiers.map((t) => t.subscribed)).toEqual([0, 2, 0, 0, 0, 0]);
+  expect(pool.tiers.map((t) => t.subscribed)).toEqual([0, 2, 0, 0, 0, 0, 0, 0]);
   expect(sum(pool.tiers, 'mine')).toBe(0);
   expect(pool.names.slice(0, 2)).toEqual([
     { name: 'sub-1', mine: false, subscribed: true },

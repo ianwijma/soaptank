@@ -1,7 +1,7 @@
 import type { TankPart } from '../core/types';
 import { partUnlocked, RunPartUnlocks } from '../core/part-unlocks';
-import { classLimitForLevel, MAX_LEVEL, TIERS } from '../core/tiers';
-import { costs, gunBudget, partById } from '../data/catalog';
+import { classLimitForLevel, firstBossBeatenForLevel, MAX_LEVEL, TIERS } from '../core/tiers';
+import { costs, enemyGunBudget, gunBudget, partById } from '../data/catalog';
 import { bodyCells } from './body-size';
 import { classFromPixelCount } from './designer';
 
@@ -14,7 +14,7 @@ import { classFromPixelCount } from './designer';
  * stats of today's built-in tanks, then tuned through play"). Changing the formulas or any
  * constant is a new STAT_FORMULA_VERSION and a deliberate change of the stored examples.
  */
-export const STAT_FORMULA_VERSION = 1;
+export const STAT_FORMULA_VERSION = 2;
 
 /** The effective bubble count may not exceed this times the root of the size (tiny-bubble guard). */
 export const DENSITY_CAP = 0.5;
@@ -24,16 +24,21 @@ export const HEALTH_DIVISOR = 43;
 export const WEAPON_BONUS_SLOPE = 5;
 /** The most the weapon bonus adds (health at most 4 times the bubble part); starting value, fitted. */
 export const WEAPON_BONUS_MAX = 3;
-/** Weapon points a tier is built to carry (tiers 1 to 6): today's level-6 gun budgets, stated. */
-export const WEAPON_LOAD_CAP: readonly number[] = [13, 14, 16, 20, 22, 25];
-/** Player role: health factor per tier (1 to 6), the tier's bar over the median built-in health; fitted. */
-export const PLAYER_HEALTH_FACTOR: readonly number[] = [2.78, 2.38, 1.95, 1.23, 1.32, 2.61];
+/**
+ * Weapon points a tier is built to carry: today's level-6 gun budgets for tiers 1 to 6, stated;
+ * tiers 7 and 8 take their level-8 gun budgets (44, 48).
+ */
+export const WEAPON_LOAD_CAP: readonly number[] = [13, 14, 16, 20, 22, 25, 44, 48];
+/** Player role: health factor per tier (1 to 8), the tier's bar over the median built-in health; fitted. */
+export const PLAYER_HEALTH_FACTOR: readonly number[] = [
+  2.78, 2.38, 1.95, 1.23, 1.32, 2.61, 2.61, 2.61,
+];
 /** Lowest health of an enemy tank. */
 export const MIN_ENEMY_HEALTH = 1;
 /** Lowest health of a player tank: the length of today's first bar. */
 export const MIN_PLAYER_HEALTH = 50;
 /** Highest health, both roles, after the player factor; starting value, no built-in tank reaches it. */
-export const MAX_HEALTH = 1000;
+export const MAX_HEALTH = 2500;
 /** Divisor of the reward formula; starting value fitted to the 43 built-in enemies. */
 export const REWARD_DIVISOR = 2.6;
 /** Highest reward. */
@@ -43,7 +48,7 @@ export const MAX_REWARD = 500;
  * of the tier. Tier 4: its one built-in enemy's 0.19, rounded to 0.2. Tier 5: its one built-in
  * enemy's 0.2. Tier 6: no built-in enemy has it, so the value is extrapolated.
  */
-export const ENEMY_TIER_SPEED: readonly number[] = [2.8, 0.9, 0.5, 0.2, 0.2, 0.15];
+export const ENEMY_TIER_SPEED: readonly number[] = [2.8, 0.9, 0.5, 0.2, 0.2, 0.15, 0.11, 0.08];
 /**
  * Nominal turn rate per unit of speed. Enemies turn by 1.5 times their speed per frame today.
  * Players of tiers 4 to 6 turn by a quarter of their velocity per frame, which is 1.5 times the
@@ -128,10 +133,10 @@ export interface TankStats {
 
 /**
  * The weapon points a tank of this tier may carry. A player tank has the level's budget; an enemy
- * has one and a half times the top level's, whatever the level.
+ * has one and a half times the gun table's last level (8), whatever the level.
  */
 export function weaponPointsAllowed(tier: number, role: TankRole, level: number): number {
-  return role === 'player' ? gunBudget(tier, level) : Math.floor(gunBudget(tier, MAX_LEVEL) * 1.5);
+  return role === 'player' ? gunBudget(tier, level) : enemyGunBudget(tier);
 }
 
 /**
@@ -140,13 +145,17 @@ export function weaponPointsAllowed(tier: number, role: TankRole, level: number)
  * workstream H, "Usable"). Unlocked means what a run unlocks by that level (`RunPartUnlocks`).
  * The tank's role is for the caller to check. `null`: at no level.
  */
-export function usableFromLevel(tier: number, parts: readonly Pick<TankPart, 'type'>[]) {
+export function usableFromLevel(
+  tier: number,
+  parts: readonly Pick<TankPart, 'type'>[],
+  firstBossBeaten = false,
+) {
   const points = costs(parts).gp,
     run = new RunPartUnlocks();
   for (let level = 0; level <= MAX_LEVEL; level++) {
     run.unlockThrough(level);
     if (
-      tier <= classLimitForLevel(level) &&
+      tier <= classLimitForLevel(level, firstBossBeaten || firstBossBeatenForLevel(level)) &&
       points <= weaponPointsAllowed(tier, 'player', level) &&
       parts.every((p) => partUnlocked(partById(p.type)?.id ?? p.type, level, run.parts))
     )
@@ -166,9 +175,10 @@ export function usableAtLevel(
   parts: readonly Pick<TankPart, 'type'>[],
   level: number,
   unlockedParts: readonly number[],
+  firstBossBeaten = false,
 ) {
   return (
-    tier <= classLimitForLevel(level) &&
+    tier <= classLimitForLevel(level, firstBossBeaten || firstBossBeatenForLevel(level)) &&
     costs(parts).gp <= weaponPointsAllowed(tier, 'player', level) &&
     parts.every((p) => partUnlocked(partById(p.type)?.id ?? p.type, level, unlockedParts))
   );

@@ -143,7 +143,7 @@ test('a tier row, "All" first and pressed, filters the cards by tier (decision 1
   await openLibrary(page, {});
   const row = page.getByRole('group', { name: 'Tier' });
   // "All" comes before 1, and is the choice at the start.
-  await expect(row.getByRole('button')).toHaveText(['All', '1', '2', '3', '4', '5', '6']);
+  await expect(row.getByRole('button')).toHaveText(['All', '1', '2', '3', '4', '5', '6', '7', '8']);
   await expect(row.getByRole('button', { name: 'All tiers' })).toHaveAttribute(
     'aria-pressed',
     'true',
@@ -165,7 +165,7 @@ test('a tier row, "All" first and pressed, filters the cards by tier (decision 1
   await row.getByRole('button', { name: 'All tiers' }).click();
   const held = new Set<number>();
   for (let i = 0; i < 4; i++) held.add(await tierOf(i));
-  const empty = [1, 2, 3, 4, 5, 6].find((n) => !held.has(n))!;
+  const empty = [1, 2, 3, 4, 5, 6, 7, 8].find((n) => !held.has(n))!;
   await row.getByRole('button', { name: `Tier ${empty}`, exact: true }).click();
   await expect(cards(page)).toHaveCount(0);
   await expect(page.getByRole('status')).toHaveText(`No tank of tier ${empty} in your library.`);

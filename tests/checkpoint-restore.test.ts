@@ -211,7 +211,7 @@ describe('restoreCheckpoint', () => {
     // Another stat-formula version is not a mismatch.
     expect(restoreCheckpoint({ ...checkpoint, statFormulaVersion: 99 }).ok).toBe(true);
     // Only one set of formulas exists. A second one must be chosen by the stored version here.
-    expect(STAT_FORMULA_VERSION).toBe(1);
+    expect(STAT_FORMULA_VERSION).toBe(2);
   });
 
   test('gives a typed failure for a malformed checkpoint, and never throws', () => {
@@ -303,6 +303,27 @@ describe('restoreCheckpoint', () => {
       allyData.mine,
     ];
     expect(restoreCheckpoint(checkpoint).ok).toBe(true);
+  });
+
+  test('keeps a saved tank that now counts as tier 7 or 8 for a player who has not beaten the boss (decision 54)', () => {
+    const high = ENEMIES.filter((tank) => tank.classId >= 7);
+    expect(high.some((tank) => tank.classId === 7)).toBe(true);
+    expect(high.some((tank) => tank.classId === 8)).toBe(true);
+    for (const base of [high.find((t) => t.classId === 7)!, high.find((t) => t.classId === 8)!]) {
+      const checkpoint = capture(new World([], [], 5));
+      const design = { ...base, id: 'saved-high', avatar: true };
+      checkpoint.tank.design = design;
+      checkpoint.history = [design];
+      const world = restore(checkpoint);
+      expect(world.firstBossBeaten).toBe(false);
+      expect(world.player.design.id).toBe('saved-high');
+      expect(world.player.design.classId).toBe(base.classId);
+      expect(world.progression.history.at(-1)!.classId).toBe(base.classId);
+      // The run goes on with it; only building a new tier 7 or 8 tank still needs the boss.
+      steps(world, 30);
+      expect(world.player.design.classId).toBe(base.classId);
+      expect(world['withinClassLimit']({ ...STARTER, classId: base.classId })).toBe(false);
+    }
   });
 
   test('shares nothing with the data it was given', () => {

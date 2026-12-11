@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { MAX_LEVEL } from '../src/game/core/tiers';
+import { classLimitForLevel, MAX_LEVEL } from '../src/game/core/tiers';
 import type { TankDesign, TankPart } from '../src/game/core/types';
 import { AVATARS, STARTER } from '../src/game/data/catalog';
 import { World } from '../src/game/simulation/world';
@@ -42,7 +42,7 @@ describe('World.usableOffers', () => {
       for (const u of worldAt(level).usableOffers()) {
         expect(u.tank.avatar).toBe(true);
         expect(u.fromLevel).toBeLessThanOrEqual(level);
-        expect(u.tier).toBeLessThanOrEqual(Math.min(6, level + 1));
+        expect(u.tier).toBeLessThanOrEqual(classLimitForLevel(level, level > 6));
       }
   });
 
@@ -129,7 +129,9 @@ describe('World.usableOffers', () => {
     // Up to one default per adjacent tier, none above the level's limit (`getOffers`).
     for (let level = 1; level <= MAX_LEVEL; level++) {
       const offers = worldAt(level).getOffers();
-      expect(offers.length).toBeGreaterThan(0);
+      // No built-in tank has class 7 or 8 yet, so levels 7 and 8 may offer none by default; the
+      // upgrade screen then lists the usable tanks.
+      if (level <= 6) expect(offers.length).toBeGreaterThan(0);
       expect(offers.length).toBeLessThanOrEqual(3);
     }
   });

@@ -25,6 +25,8 @@ const INVENTORY: Record<string, Kind> = {
   achievements: 'plain',
   bossTriggered: 'plain',
   bossDefeated: 'plain',
+  bossesBeaten: 'plain',
+  fallenBossId: 'plain',
   secondaryCounter: 'plain',
   uid: 'plain',
   pinataCount: 'plain',
@@ -34,6 +36,8 @@ const INVENTORY: Record<string, Kind> = {
   avatarLibrary: 'plain',
   secondaryHelpSeen: 'plain',
   arena: 'plain',
+  arenaSites: 'plain',
+  waveArena: 'instance',
   invulnerable: 'plain',
   enemyFire: 'plain',
   // graph

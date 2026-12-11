@@ -7,6 +7,7 @@ import { Random } from '../core/math';
 import type { World } from './world';
 import { createPhasing } from './phasing';
 import { createActorMovement } from './actor-movement';
+import { BOSS_PLAYER_WEAPONS } from './hive-mother';
 import { playerHealth, playStats } from './play-stats';
 import { createWallFlower, setupSkittish } from './behavior-destinations';
 import { acquireBehaviorTarget, createBehaviorTarget } from './behavior-targets';
@@ -34,6 +35,8 @@ export function createTank(
       maxLifeOverride ?? stats?.life ?? (side === 'player' ? playerHealth(design) : design.life),
     life = lifeOverride ?? maxLife;
   const cats = side === 'player' ? [2, 3, 5] : side === 'ally' ? [4, 6, 7] : [4, 6];
+  // A hand-set boss may also fire the two player weapons it is built with (never a regular enemy).
+  const bossWeapons = isBoss ? BOSS_PLAYER_WEAPONS : [];
   const rng = world?.rng ?? new Random(uid || 1),
     registeredBehaviors = new Set<number>();
   const t: Tank = {
@@ -87,7 +90,7 @@ export function createTank(
   };
   t.guns = design.parts.flatMap((part) => {
     const category = Math.floor(part.type / 1000);
-    if (!cats.includes(category)) return [];
+    if (!cats.includes(category) && !bossWeapons.includes(part.type)) return [];
     // The clip constructor runs before behavior registration rejects duplicate IDs.
     const phasing = part.type === 6004 ? createPhasing(rng) : undefined;
     const wallFlower = part.type === 6005 ? createWallFlower(rng) : undefined;

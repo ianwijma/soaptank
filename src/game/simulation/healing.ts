@@ -1,6 +1,6 @@
 import { length, rotate } from '../core/math';
 import { actorAngle, actorDirection, actorHeading } from './actor-movement';
-import { FIELD_RADIUS } from '../core/constants';
+import { fieldRadius } from '../core/field-radius';
 import type { GunState, Projectile, Tank } from '../core/types';
 import { healTank } from './tank';
 import type { World } from './world';
@@ -158,7 +158,7 @@ export function tickHealingBeam(world: World, beam: Projectile, owner?: Tank) {
     return;
   }
   const unit = actorDirection(beam.angle, 1),
-    radius = FIELD_RADIUS * world.field.scale;
+    radius = fieldRadius(world.field);
   for (let n = 0; n < radius * 2; n += 3) {
     const x = beam.x + unit.x * n,
       y = beam.y + unit.y * n;

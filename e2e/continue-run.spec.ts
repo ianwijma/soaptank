@@ -495,7 +495,7 @@ test('Continue goes by what a slow second read finds, not by what the menu saw',
       const get = store.get('1.current');
       get.onsuccess = () => {
         const save = JSON.parse(get.result);
-        save.checkpoint.version = 2;
+        save.checkpoint.version = 3;
         store.put(JSON.stringify(save), '1.current');
         store.delete('1.backup');
         const until = performance.now() + 4000;
@@ -517,7 +517,7 @@ test('Continue goes by what a slow second read finds, not by what the menu saw',
     timeout: 20000,
   });
   await expect(page.locator('.game-canvas')).toHaveCount(0);
-  expect(JSON.parse((await records(page))[0]!).checkpoint.version).toBe(2);
+  expect(JSON.parse((await records(page))[0]!).checkpoint.version).toBe(3);
   expect(errors).toEqual([]);
 });
 

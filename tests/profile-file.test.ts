@@ -37,9 +37,9 @@ function filled(): Profile {
 
 test('the file is the stored record as 2-space indented JSON', () => {
   const text = profileToFile({ ...filled(), settings: { ...filled().settings, efficient: true } });
-  expect(text).toStartWith('{\n  "version": 11,\n  "id": "ada-id",\n  "name": "Ada",');
+  expect(text).toStartWith('{\n  "version": 12,\n  "id": "ada-id",\n  "name": "Ada",');
   const record = JSON.parse(text);
-  expect(record.version).toBe(11);
+  expect(record.version).toBe(12);
   expect(record.favoriteTanks).toEqual(['L10000001']);
   expect(record.settings.efficient).toBe(false);
   expect(Object.keys(record)).toContain('lastPlayed');
@@ -167,7 +167,25 @@ test('each bad input gives its reason', () => {
   expect(reason('')).toContain('not valid JSON');
   for (const text of ['null', '42', '[]', '"x"', '{}', '{"version":"2"}', '{"version":0}'])
     expect(reason(text)).toBe('This file is not a profile.');
-  expect(reason(JSON.stringify({ ...filled(), version: 12 }))).toContain('newer version');
+  expect(reason(JSON.stringify({ ...filled(), version: 13 }))).toContain('newer version');
+});
+
+test('version 12: a version 11 file upgrades unchanged, and levels 7 and 8 are kept', () => {
+  const eleven = { ...JSON.parse(profileToFile(filled())), version: 11 };
+  const read = profileFromFile(JSON.stringify(eleven));
+  expect(read.ok && read.profile).toEqual({ ...filled(), version: 12 });
+  const high = JSON.parse(
+    profileToFile({
+      ...filled(),
+      progression: Array.from({ length: 9 }, () => STARTER),
+      highestLevel: 8,
+    }),
+  );
+  const kept = profileFromFile(JSON.stringify(high));
+  expect(kept.ok && [kept.profile.highestLevel, kept.profile.progression.length]).toEqual([8, 9]);
+  // A level above 8 is not a level: the stored number falls back to what the history shows.
+  const past = profileFromFile(JSON.stringify({ ...high, highestLevel: 9, progression: [] }));
+  expect(past.ok && past.profile.highestLevel).toBe(0);
 });
 
 test('a step that fails gives the failed-upgrade reason', () => {
@@ -206,8 +224,8 @@ test('a maximal valid profile exported with indentation fits the import limit an
     ...filled(),
     name: 'x'.repeat(40),
     tanks: Array.from({ length: 200 }, (_, i) => ({ ...design, id: `L${10000001 + i}` })),
-    progression: Array.from({ length: 7 }, (_, i) => ({ ...design, id: `P${i}` })),
-    highestLevel: 6,
+    progression: Array.from({ length: 9 }, (_, i) => ({ ...design, id: `P${i}` })),
+    highestLevel: 8,
     achievements: Array.from({ length: 30 }, (_, i) => `medal number ${i}`),
   };
   const text = profileToFile(maximal);
@@ -215,7 +233,7 @@ test('a maximal valid profile exported with indentation fits the import limit an
   const read = profileFromFile(text);
   expect(read.ok).toBe(true);
   expect(read.ok && read.profile.tanks).toHaveLength(200);
-  expect(read.ok && read.profile.progression).toHaveLength(7);
+  expect(read.ok && read.profile.progression).toHaveLength(9);
   expect(read).toEqual({ ok: true, profile: maximal });
 }, 60000);
 

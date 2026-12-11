@@ -68,7 +68,7 @@ test('the draw size is a valid step or not chosen, and an old zoom value is drop
   // Off a step and out of range are clamped; a wrong type is not a choice.
   expect(read({ drawSize: 1.6 })).toBe(1.5);
   expect(read({ drawSize: 20 })).toBe(3);
-  expect(read({ drawSize: 0 })).toBe(0.5);
+  expect(read({ drawSize: 0 })).toBe(0.25);
   for (const bad of ['2', true, NaN, Infinity, [2], {}]) expect(read({ drawSize: bad })).toBe(null);
   const old = validateSettings({ zoom: 0.65, soundVolume: 0 });
   expect(old).not.toHaveProperty('zoom');
@@ -94,8 +94,9 @@ test('creator uses authored rings, weapon centers, and the large-class selection
   const weapon = { ...body, type: 2001, x: 55 };
   expect(canPlacePart(weapon, 2, 2)).toBe(true);
   expect(canPlacePart({ ...weapon, x: 55.1 }, 2, 2)).toBe(false);
-  expect(canPlacePart({ ...body, x: 174, y: 174 }, 5, 6)).toBe(true);
-  expect(canPlacePart({ ...body, x: 176 }, 5, 6)).toBe(false);
+  // The large-class rectangle is the last tier row's ring (tier 8: 283.5).
+  expect(canPlacePart({ ...body, x: 283, y: 283 }, 5, 6)).toBe(true);
+  expect(canPlacePart({ ...body, x: 284 }, 5, 6)).toBe(false);
   expect(
     validateBuild({ ...STARTER, parts: [{ ...body, x: 36 }, STARTER.parts[1]] }, 1, 2),
   ).toContain('Place every part inside the Tier 2 ring.');

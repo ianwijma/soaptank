@@ -46,7 +46,9 @@ test('cached cleared fields complete during attachment, with fresh latches and u
   expect(world.stats.visited).toBe(1);
 });
 
-test('live enemies and destroyed fields do not complete, and cached boss wrappers lose their flag', () => {
+// A boss field met again from the cache keeps its flag (review 2, P1): the old port lost it, which
+// left a boss that was left alive without its win.
+test('live enemies and destroyed fields do not complete, and cached boss wrappers keep their flag', () => {
   const world = new World([], [], 50);
   world.jump({ x: 1, y: 0 });
   expect(world.transit!.next.enemies.length).toBeGreaterThan(0);
@@ -60,7 +62,7 @@ test('live enemies and destroyed fields do not complete, and cached boss wrapper
   away.boss = true;
   world.jump({ x: 1, y: 0 });
   expect(world.transit!.next === away).toBe(false);
-  expect(world.transit!.next.boss).toBe(false);
+  expect(world.transit!.next.boss).toBe(true);
   expect(away.boss).toBe(true);
 });
 

@@ -22,7 +22,7 @@ test('new objects obey both the design rectangle and the body/weapon ring checks
   expect(
     acceptedPlacement(placementParts(1001, 10, { x: 170, y: 0 }, false, 'a'), 5, 6),
   ).toHaveLength(1);
-  expect(acceptedPlacement(placementParts(1001, 10, { x: 176, y: 0 }, false, 'a'), 5, 6)).toEqual(
+  expect(acceptedPlacement(placementParts(1001, 10, { x: 284, y: 0 }, false, 'a'), 5, 6)).toEqual(
     [],
   );
 });

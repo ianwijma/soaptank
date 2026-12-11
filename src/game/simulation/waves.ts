@@ -1,4 +1,6 @@
 import data from '../data/waves.json';
+import postBoss from '../data/post-boss-waves.json';
+import { growthAtDistance } from '../core/field-radius';
 import rules from '../data/rules.json';
 import batches from '../data/roster.json';
 import { BOSSES, ENEMIES, PINATA, costs, isSupport } from '../data/catalog';
@@ -7,6 +9,7 @@ import type { SourceMix } from '../core/enemy-sources';
 import { Random } from '../core/math';
 import { tankRosterIdentity } from '../core/tank-identity';
 import { playStats } from './play-stats';
+import { bossFieldScale } from './hive-mother';
 
 export interface WaveOption {
   chance: number;
@@ -57,18 +60,74 @@ export function availableWaves(distance: number, includeLocal = false): WaveOpti
       (w.maxDistance === undefined || d <= w.maxDistance),
   );
 }
+type MixGroup = 'far' | 'tier7' | 'tier8';
+
+/** The share of far, tier 7 and tier 8 waves at a distance after the first boss (percent). */
+export function postBossMix(distance: number): Record<MixGroup, number> | null {
+  const d = Math.floor(distance);
+  const band = postBoss.mix.find(
+    (b: { minDistance: number; maxDistance?: number }) =>
+      d >= b.minDistance && (b.maxDistance === undefined || d <= b.maxDistance),
+  );
+  return band ? { far: band.far, tier7: band.tier7, tier8: band.tier8 } : null;
+}
+
+/** The mix group of a wave at a distance, drawn from the world's rng. Far when no mix applies. */
+function rollMixGroup(distance: number, rng: Random): MixGroup {
+  const mix = postBossMix(distance);
+  if (!mix) return 'far';
+  const ticket = rng.int(0, 99);
+  return ticket < mix.far ? 'far' : ticket < mix.far + mix.tier7 ? 'tier7' : 'tier8';
+}
+
+/** Tier 7 and tier 8 tanks scale the boss odds by this factor (decision 45). */
+export function tierOddsFactor(tier: number): number {
+  return tier >= 8 ? 1.5 : 1;
+}
+/** The chance that an unvisited field is a boss field: tier 7/8 player, after the first boss. */
+export function bossChance(distance: number, tier: number): number {
+  if (tier < 7) return 0;
+  const d = Math.floor(distance);
+  return Math.min(0.25, (0.02 + 0.004 * Math.max(0, d - 10)) * tierOddsFactor(tier));
+}
+/** The chance that an unvisited, non-boss field's wave is a mini boss wave. */
+export function miniBossChance(distance: number, tier: number): number {
+  if (tier < 7) return 0;
+  return Math.min(0.4, (0.08 + 0.006 * Math.floor(distance)) * tierOddsFactor(tier));
+}
+
+/**
+ * What a wave roll adds after the first boss. Before the boss none of it applies and no extra
+ * number is drawn, so a run's rolls up to the boss are as they were.
+ */
+export interface PostBossRoll {
+  /** The player's tier decides the mini boss wave's tier. */
+  miniBossTier?: 7 | 8;
+}
+
 export function rollWave(
   distance: number,
   rng: Random,
   localTanks: readonly TankDesign[] = [],
   roster?: UnitRoster,
+  /** Set after the first boss: the tier 7/8 mix applies from distance 20, see `post-boss-waves.json`. */
+  after?: PostBossRoll,
 ): { scale: number; designs: TankDesign[] } {
+  // Fields grow with distance: the size, and the number of tanks in the wave, by the same factor.
+  const growth = growthAtDistance(distance);
+  let list: WaveOption[];
+  if (after?.miniBossTier) {
+    list = postBoss.miniBoss[after.miniBossTier === 8 ? 'tier8' : 'tier7'];
+  } else {
+    const group = after ? rollMixGroup(distance, rng) : 'far';
+    list = group === 'far' ? availableWaves(distance, localTanks.length > 0) : postBoss[group];
+  }
   // Adding an instruction draws NUM while constructing every available option.
-  const options = availableWaves(distance, localTanks.length > 0).map((option) => ({
+  const options = list.map((option) => ({
     ...option,
     instructions: option.instructions.map((instruction) => ({
       key: instruction.key,
-      count: rng.int(instruction.min, instruction.max),
+      count: Math.round(rng.int(instruction.min, instruction.max) * growth),
     })),
   }));
   const ticket = rng.int(
@@ -103,17 +162,35 @@ export function rollWave(
     previousIndex = index;
     for (let i = 0; i < instruction.count; i++) designs.push(pool[index]);
   }
-  return { scale: option.scale, designs };
+  return { scale: option.scale * growth, designs };
 }
-/** The boss table has a sentinel at0; the roll still draws for a singleton. */
-export function rollBossWave(rng: Random): { scale: number; designs: TankDesign[] } {
-  return { scale: 1, designs: [BOSSES[rng.int(1, BOSSES.length) - 1]] };
+/** The bosses a boss field may roll at a distance and tier. */
+export function bossPool(distance: number, tier: number, firstBoss = false): readonly TankDesign[] {
+  // The very first boss encounter always meets the first boss.
+  if (firstBoss) return BOSSES.slice(0, 1);
+  // The second boss (the Hive Mother) joins only far out (distance 30) or for a tier 8 tank.
+  return Math.floor(distance) >= HIVE_MIN_DISTANCE || tier >= HIVE_MIN_TIER
+    ? BOSSES
+    : BOSSES.slice(0, 1);
+}
+/** The Hive Mother may be rolled at this distance, or with a tank of this tier (decision 37). */
+export const HIVE_MIN_DISTANCE = 30;
+export const HIVE_MIN_TIER = 8;
+/** One boss of the pool, uniformly; its field has the size that boss asks for. */
+export function rollBossWave(
+  rng: Random,
+  pool: readonly TankDesign[] = BOSSES,
+): { scale: number; designs: TankDesign[] } {
+  const boss = pool[rng.int(1, pool.length) - 1];
+  return { scale: bossFieldScale(boss), designs: [boss] };
 }
 export class UnitRoster {
   units = new Map<string, TankDesign[]>();
   stage = 1;
   traversed = 0;
   private tenLoaded = false;
+  /** After-boss keys that hold only the built-in tank `tanksFor` gave them, not yet loaded. */
+  private pendingAfterBoss = new Set<string>();
   /** The community tanks of the pool: none for a run of built-in tanks only. */
   readonly localTanks: readonly TankDesign[];
   /**
@@ -145,6 +222,7 @@ export class UnitRoster {
     this.stage = saved.stage;
     this.traversed = saved.traversed;
     this.tenLoaded = saved.tenLoaded;
+    this.pendingAfterBoss.clear();
   }
   /**
    * The tanks a wave takes for a rule key. A key with none, because no enabled tank matches its
@@ -159,7 +237,11 @@ export class UnitRoster {
     const rule = rules[key as keyof typeof rules];
     const builtin = ENEMIES.filter((t) => matchesRule(t, rule));
     const list = [builtin[this.rng.int(0, builtin.length - 1)]];
-    if (!this.lookupKey(tankRosterIdentity(list[0]))) this.units.set(key, list);
+    if (!this.lookupKey(tankRosterIdentity(list[0]))) {
+      this.units.set(key, list);
+      // A key of the after-boss batch kept this way has not been loaded: its load is still due.
+      if (batches.afterBoss.includes(key)) this.pendingAfterBoss.add(key);
+    }
     return list;
   }
   /** Walks the key-sorted unit table and returns its first exact identity match. */
@@ -177,14 +259,25 @@ export class UnitRoster {
       // few built-in ones shows mostly the community ones (decided on 2026-12-06).
       const pool = this.mix === 'community' ? local : [...local, ...builtin];
       if (!pool.length) continue;
-      const list = this.units.get(key) ?? [],
+      // The built-in tank `tanksFor` kept under a key not loaded yet is a stand-in: the load
+      // replaces it, so a community-only roster holds no built-in next to a community tank.
+      const list = this.pendingAfterBoss.has(key) ? [] : (this.units.get(key) ?? []),
         tank = pool[this.rng.int(0, pool.length - 1)];
       if (!list.some((t) => t.id === tank.id)) list.push(tank);
       this.units.set(key, list);
+      this.pendingAfterBoss.delete(key);
     }
   }
-  update(distance: number) {
+  update(distance: number, afterFirstBoss = false) {
     this.traversed++;
+    // Tier 7/8 keys join the roster only after the first boss (never through the batches above).
+    // A first wave of a tier 7 or 8 rule may have kept a built-in tank under its key already
+    // (`tanksFor`): that does not count as loaded.
+    if (
+      afterFirstBoss &&
+      (!this.units.has(batches.afterBoss[0]) || this.pendingAfterBoss.has(batches.afterBoss[0]))
+    )
+      this.load(batches.afterBoss);
     const suffix = this.localTanks.length ? 'Local' : 'Default';
     if (distance >= 7 && this.stage === 1) {
       this.load(batches[`seven${suffix}`]);

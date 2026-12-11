@@ -294,7 +294,9 @@ describe('the tier a device remembers', () => {
     expect(parseRememberedTier('all')).toBe('all');
     expect(parseRememberedTier('1')).toBe(1);
     expect(parseRememberedTier('6')).toBe(6);
-    for (const bad of ['0', '7', '07', 'ALL', '', ' 3', '3.5', 'x', null, undefined])
+    expect(parseRememberedTier('7')).toBe(7);
+    expect(parseRememberedTier('8')).toBe(8);
+    for (const bad of ['0', '9', '07', 'ALL', '', ' 3', '3.5', 'x', null, undefined])
       expect(parseRememberedTier(bad), String(bad)).toBeNull();
   });
 

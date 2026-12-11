@@ -2,8 +2,9 @@ import type { ActorMovementState, Tank, Vec } from '../core/types';
 import type { Random } from '../core/math';
 import * as exactMath from '../core/exact-math';
 import { displayPixel } from '../core/display-values';
-import { FIELD_RADIUS } from '../core/constants';
+import { fieldRadius, type FieldSize } from '../core/field-radius';
 import { actorSpeed, enemyStats } from './play-stats';
+import { bossPosition } from './hive-mother';
 
 /** Vector arithmetic order, before display coordinate assignment. */
 export function actorHeading(from: Vec, to: Vec) {
@@ -17,7 +18,7 @@ const vectorLength = (v: Vec) => Math.sqrt(v.x * v.x + v.y * v.y);
 
 export type MovingActor = Pick<
   Tank,
-  'x' | 'y' | 'side' | 'design' | 'boss' | 'rotation' | 'radius' | 'velocity' | 'status'
+  'x' | 'y' | 'side' | 'design' | 'boss' | 'rotation' | 'radius' | 'velocity' | 'status' | 'age'
 > & { movement: ActorMovementState; guns?: Tank['guns'] };
 export const createActorMovement = (point: Vec = { x: 0, y: 0 }): ActorMovementState => ({
   frames: 0,
@@ -59,11 +60,11 @@ function dampForce(t: MovingActor) {
   if (vectorLength(t.velocity) < 0.1) t.velocity.x = t.velocity.y = 0;
 }
 /** A wall turn is planned without being applied until a later move. */
-function advanceTurn(t: MovingActor, scale: number, speed: number, turn: number, rng: Random) {
+function advanceTurn(t: MovingActor, field: FieldSize, speed: number, turn: number, rng: Random) {
   const m = t.movement,
     look = actorDirection(t.rotation, 30 * speed + t.radius),
     outside =
-      !m.wallFlower && vectorLength({ x: t.x + look.x, y: t.y + look.y }) > FIELD_RADIUS * scale;
+      !m.wallFlower && vectorLength({ x: t.x + look.x, y: t.y + look.y }) > fieldRadius(field);
   if (m.frames === 0 || (outside && !m.safety)) {
     if (outside) {
       const radial = actorHeading({ x: 0, y: 0 }, t);
@@ -87,7 +88,7 @@ function advanceTurn(t: MovingActor, scale: number, speed: number, turn: number,
   }
 }
 /** The behavior run sets next-frame swarmPoint. */
-export function moveActor(t: MovingActor, fieldScale: number, rng: Random, avatar?: Vec) {
+export function moveActor(t: MovingActor, field: FieldSize, rng: Random, avatar?: Vec) {
   const m = t.movement,
     sticky = t.status.sticky > 0 ? 0.3 : 1,
     speed = actorSpeed(t) * sticky,
@@ -95,7 +96,10 @@ export function moveActor(t: MovingActor, fieldScale: number, rng: Random, avata
   // The game's own boss only: the flag set by its encounter, never the shape of the id.
   if (t.boss) {
     if (t.design.id.charAt(1) !== '1') return;
-    t.x = t.y = 0;
+    // The first boss holds the centre; the Hive Mother circles it (`bossPosition`).
+    const spot = bossPosition(t.design, actorSpeed(t), t.age);
+    t.x = displayPixel(spot.x);
+    t.y = displayPixel(spot.y);
     const primaries = t.guns?.filter((gun) => Math.floor(gun.part.type / 1000) === 4) ?? [];
     if (primaries[0]?.aim?.rotates)
       for (const gun of primaries) if (gun.aim) gun.aim.rotates = false;
@@ -116,7 +120,7 @@ export function moveActor(t: MovingActor, fieldScale: number, rng: Random, avata
   const forward = actorDirection(t.rotation, speed);
   t.x = displayPixel(t.x + (forward.x + t.velocity.x));
   t.y = displayPixel(t.y + (forward.y + t.velocity.y));
-  advanceTurn(t, fieldScale, speed, turn, rng);
+  advanceTurn(t, field, speed, turn, rng);
   if (m.hold > 0) m.hold--;
   else if (m.swarmPoint) {
     const dx = t.x - m.swarmPoint.x,

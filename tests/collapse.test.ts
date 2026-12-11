@@ -158,9 +158,11 @@ test('field keeps its fixed center, avatar uses its retained pose and destinatio
   });
   // Compound position setters retain their own twip getters, rather than scaling raw camera coordinates.
   expect(pose.x).not.toBe(-w.player.x * (1 - transform.scale));
-  expect(destination).toMatchObject({ x: offset.x - 200, y: offset.y + 100, scale: 1 });
-  expect(fieldPoint({ x: -30, y: 20 }, destination)).toEqual({
-    x: offset.x - 230,
-    y: offset.y + 120,
-  });
+  // Fields grow with distance (decision 41), so the offset is no longer a whole twip: the
+  // transform rounds to twips, so compare within one twip (0.05).
+  expect(destination).toMatchObject({ y: offset.y + 100, scale: 1 });
+  expect(Math.abs(destination.x - (offset.x - 200))).toBeLessThanOrEqual(0.05);
+  const moved = fieldPoint({ x: -30, y: 20 }, destination);
+  expect(Math.abs(moved.x - (offset.x - 230))).toBeLessThanOrEqual(0.05);
+  expect(moved.y).toBeCloseTo(offset.y + 120, 5);
 });

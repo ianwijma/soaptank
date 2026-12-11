@@ -12,7 +12,7 @@ import {
 } from '../src/game/core/profile-validation';
 import { canonicalBuild, marksOfDesign } from '../src/game/core/tank-build';
 import { MAX_CODE_LENGTH, encodeBuildCode } from '../src/game/core/tank-code-v2';
-import { STARTER } from '../src/game/data/catalog';
+import { ENEMIES, STARTER } from '../src/game/data/catalog';
 
 const history = (levels: number) => Array.from({ length: levels + 1 }, () => STARTER);
 
@@ -92,6 +92,17 @@ test('a fresh run keeps the stored highest level, not the length of the progress
   );
   expect(afterFreshRun.progression).toHaveLength(1);
   expect(afterFreshRun.highestLevel).toBe(4);
+});
+
+test('a stored tank that computes to tier 7 or 8 is kept, whatever the profile has beaten (decision 54)', () => {
+  for (const tier of [7, 8]) {
+    const base = ENEMIES.find((tank) => tank.classId === tier)!;
+    const saved = { ...base, id: `own-${tier}`, avatar: true };
+    const profile = validateProfile({ progression: [saved], tanks: [saved], highestLevel: 1 }, 12);
+    expect(profile.progression.map((tank) => tank.classId)).toEqual([tier]);
+    expect(profile.tanks.map((tank) => tank.classId)).toEqual([tier]);
+    expect(profile.highestLevel).toBe(1);
+  }
 });
 
 test('reaching a level raises the highest level at once, never lowers it, and changes nothing else', () => {

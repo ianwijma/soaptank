@@ -37,7 +37,9 @@ Checked against the code on 2026-12-02; `growth`, `cameFrom` and `editMenu` adde
 | `stats` | plain | The run's counters | yes |
 | `achievements` | plain | `Set` of earned achievement names | no |
 | `bossTriggered` | plain | Boss wave has started | yes |
-| `bossDefeated` | plain | Boss is dead | yes |
+| `bossDefeated` | plain | First boss is dead | yes |
+| `bossesBeaten` | plain | Ids of the bosses beaten in this run | yes |
+| `fallenBossId` | plain | Id of the boss removed in the field being completed; `completeField` reads it once and clears it. Saved, so a save between the boss and the field's last enemy keeps the win | yes |
 | `secondaryCounter` | plain | Secondary weapon use counter | yes |
 | `uid` | plain | Next id for tanks, shots and effects | no (ids are, the counter is not) |
 | `pinataCount` | plain | How many piñatas were spawned; their ids start at `PINATA_UID_BASE`, apart from `uid` | no (the counter is not) |
@@ -47,6 +49,7 @@ Checked against the code on 2026-12-02; `growth`, `cameFrom` and `editMenu` adde
 | `avatarLibrary` | plain | Start configuration: avatar designs; a command can replace it | no |
 | `secondaryHelpSeen` | plain | Start configuration: help already seen | yes |
 | `arena` | plain | Start configuration: this world is the test arena | no |
+| `arenaSites` | plain | `Set` of map keys of wave arenas left unfinished; met again, they start over | no |
 | `invulnerable` | plain | Arena only: the player takes no damage | no |
 | `enemyFire` | plain | Arena only: whether enemy shots are made; true in every other world | no |
 | `player` | graph | The player's `Tank` | partly |
@@ -94,6 +97,7 @@ Checked against the code on 2026-12-02; `growth`, `cameFrom` and `editMenu` adde
 | `actorArtwork` | instance | `ActorArtwork`: tank artwork lifetimes | no |
 | `effectEngine` | instance | `RegisteredEffects`: layers, clips, completion callbacks | no |
 | `pickupDisplays` | instance | `PickupDisplays`: pickup artwork and clocks | no |
+| `waveArena` | instance | `WaveArena`: the wave arena the player is in or on the way to, or null | no |
 | `fieldDisplays` | instance | `FieldDisplays`: field and avatar display poses | no |
 | `worldDisplays` | instance | `WorldDisplays`: world and layer matrices | no |
 | `actorParents` | instance | `ActorParents`: which tank is on which field | no |

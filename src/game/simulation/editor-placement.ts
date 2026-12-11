@@ -1,5 +1,6 @@
 import type { TankPart, Vec } from '../core/types';
 import { displayPixel } from '../core/display-values';
+import { MAX_RING } from '../core/constants';
 import { canPlacePart } from './designer';
 import { removeParts } from './editor-selection';
 import {
@@ -59,6 +60,8 @@ export function acceptedPlacement(parts: TankPart[], currentClass: number, maxCl
 }
 export function validPlacement(part: TankPart, currentClass: number, maxClass: number) {
   return (
-    Math.abs(part.x) <= 175 && Math.abs(part.y) <= 175 && canPlacePart(part, currentClass, maxClass)
+    Math.abs(part.x) <= MAX_RING &&
+    Math.abs(part.y) <= MAX_RING &&
+    canPlacePart(part, currentClass, maxClass)
   );
 }

@@ -1,13 +1,15 @@
 import type { WorldCommand } from '../core/commands';
 import * as exactMath from '../core/exact-math';
 import { enemySourcesOf, validEnemySources, type EnemySources } from '../core/enemy-sources';
+import { BOSS_TRIGGER_GROWTH, GROWTH_LENGTH, SIMULATION_BOX } from '../core/constants';
+import { fieldRadius } from '../core/field-radius';
 import {
-  BOSS_TRIGGER_GROWTH,
-  FIELD_RADIUS,
-  GROWTH_LENGTH,
-  SIMULATION_BOX,
-} from '../core/constants';
-import { classLimitForLevel, LEVEL_COUNT, MAX_LEVEL } from '../core/tiers';
+  classLimitForLevel,
+  FIRST_BOSS_LEVEL,
+  LEVEL_COUNT,
+  MAX_LEVEL,
+  PLAYER_MAX_LEVEL,
+} from '../core/tiers';
 import { direction, distance, length, Random, rotate } from '../core/math';
 import { displayPixel, displayTwips } from '../core/display-values';
 import { displayMatrixPoint, inverseDisplayMatrix } from '../core/display-transform';
@@ -79,14 +81,23 @@ import {
   orderSecondaries,
 } from './weapons';
 import { tickBullet, starSplit, releaseCarrier, explode } from './projectiles';
-import { stopDamageBeam } from './beams';
+import { isBeamCannon, stopDamageBeam } from './beams';
 import { createTank, deactivateTankData } from './tank';
 import { spawnPickups, tickPickups } from './pickups';
 import { PickupDisplays, PickupChildRemovalError, clearPickups } from './pickup-display';
 import { damageTank } from './damage';
-import { rollBossWave, rollWave, UnitRoster } from './waves';
+import { bossBadge, HIVE_MOTHER_ID, tickBossPhases } from './hive-mother';
+import { bossChance, bossPool, miniBossChance, rollBossWave, rollWave, UnitRoster } from './waves';
 import { PINATA_UID_BASE, pinataReward, pinataSeed, rollPinata } from './pinata';
-import { pickSuggested, suggestSeed } from './suggested';
+import {
+  ARENA_SCALE,
+  ARENA_WAVE_COUNT,
+  WaveArena,
+  rollWaveArena,
+  tickWaveArena,
+  type WaveArenaReadout,
+} from './wave-arena';
+import { pickSuggested, suggestSeed, SUGGESTED_COUNT } from './suggested';
 import { PINATA } from '../data/catalog';
 import { tickStatusDecoration, tickStatusTail } from './status';
 import fieldGeometry from '../data/field-geometry.json';
@@ -343,7 +354,9 @@ export class World {
   /** Spawning an ally attaches before recording its callback and live-array entry. */
   spawnAlly(design: TankDesign, point: Vec) {
     const field = this.currentWrapper;
-    const ally = createTank(this.nextId(), design, 'ally', 0, 0, 15, undefined, this);
+    // An ally design carries its own life (15 for the swarm and the mine layer, 60 for the
+    // gunship); `createTank` reads it, the one allowed place for a stored ally life.
+    const ally = createTank(this.nextId(), design, 'ally', 0, 0, undefined, undefined, this);
     ally.x = point.x;
     ally.y = point.y;
     this.attachActor(ally, field);
@@ -434,6 +447,28 @@ export class World {
   viewArea: HudView['visible'] = DEFAULT_VIEW_AREA;
   bossTriggered = false;
   bossDefeated = false;
+  /** The ids of the bosses beaten in this run, in the order they fell. Saved in the checkpoint. */
+  bossesBeaten: string[] = [];
+  /** The id of the boss removed in the field being completed; read once by `completeField`. */
+  fallenBossId: string | null = null;
+  /** The wave arena the player is in or on the way to, if any. Never saved. */
+  waveArena: WaveArena | null = null;
+  /** Map keys of wave arenas that were left unfinished: met again, they start over (never saved). */
+  readonly arenaSites = new Set<string>();
+  /** Whether the field's edge is closed: a wave arena whose last wave is not cleared yet. */
+  waveArenaClosed(field: Field): boolean {
+    return this.waveArena !== null && this.waveArena.field === field && !this.waveArena.finished;
+  }
+  /** The player is in a wave arena that is not cleared: nothing is saved, nothing is left. */
+  get insideWaveArena(): boolean {
+    return this.waveArenaClosed(this.currentField);
+  }
+  /** What the wave counter shows, or null outside a closed wave arena. Reads, changes nothing. */
+  waveArenaReadout(): WaveArenaReadout | null {
+    const arena = this.waveArena;
+    if (!arena || !this.insideWaveArena) return null;
+    return { wave: Math.max(1, arena.wave), waves: ARENA_WAVE_COUNT, countdown: arena.timer };
+  }
   secondaryCounter = 0;
   /** Rule state: hit tests read the offset. The shake setting only decides whether it is drawn. */
   readonly shake = new ScreenShake();
@@ -744,7 +779,7 @@ export class World {
         break;
       case 'arena-spawn-enemy': {
         const design = this.arena ? arenaEnemy(command.id, this.localTanks) : undefined;
-        if (!design || !fitsInField(design, command.at, this.currentField.scale)) return false;
+        if (!design || !fitsInField(design, command.at, this.currentField)) return false;
         this.spawnEnemy(design, command.at);
         this.revision++;
         break;
@@ -878,8 +913,10 @@ export class World {
     this.stats.frames++;
     // State0 detects an exit before interface/field/avatar work. Its initiation frame
     // still reaches the avatar run; subsequent state2 frames skip it.
-    if (!this.transit && length(this.player) > FIELD_RADIUS * this.field.scale)
-      this.jump(nearestExit(this.player));
+    if (!this.transit && length(this.player) > fieldRadius(this.field)) {
+      if (this.insideWaveArena) this.holdInsideWall();
+      else this.jump(nearestExit(this.player));
+    }
     this.interfaceFrame(input);
     this.tickActiveFields(input);
     // The avatar run follows the field run; infection cannot promote/demote a tank until
@@ -887,6 +924,22 @@ export class World {
     this.tickAvatar(input);
     this.pollEffects();
     if (this.stats.frames % 5 === 0) this.revision++;
+  }
+  /** A closed edge: the avatar stops at the wall and loses the part of its motion that went out. */
+  private holdInsideWall() {
+    const player = this.player,
+      radius = fieldRadius(this.field),
+      reach = length(player);
+    const normal = { x: player.x / reach, y: player.y / reach };
+    // The avatar stays at the view's centre: the field moves back under it.
+    this.shiftFieldObjects({ x: normal.x * radius - player.x, y: normal.y * radius - player.y });
+    for (const motion of [player.velocity, player.push]) {
+      const outward = motion.x * normal.x + motion.y * normal.y;
+      if (outward > 0) {
+        motion.x -= outward * normal.x;
+        motion.y -= outward * normal.y;
+      }
+    }
   }
   private interfaceFrame(input: InputFrame) {
     const tank = this.player;
@@ -955,7 +1008,7 @@ export class World {
     return { visible: this.viewArea, zoom: this.viewZoom };
   }
   stopPrimaryFire() {
-    for (const gun of this.player.guns) if (gun.part.type === 2017) stopDamageBeam(this, gun);
+    for (const gun of this.player.guns) if (isBeamCannon(gun.part.type)) stopDamageBeam(this, gun);
   }
   startRocketTimer(owner: Tank, gun: GunState) {
     this.stepTimers.repeat(owner.uid, 5, 10, (index) => {
@@ -1003,6 +1056,10 @@ export class World {
       else index++;
     }
     tickPickups(this);
+    // The wave arena runs once the player is in it (not while crossing), before the field's clear.
+    const arena = this.waveArena;
+    if (arena && arena.field === this.field && this.field === this.currentField && !this.transit)
+      tickWaveArena(this, arena);
     this.completeField(this.field, visit);
     // Queued effects are flushed after the combat/pickup/completion work. The engine
     // still targets the outgoing layer while both wrappers run during a crossing.
@@ -1033,8 +1090,9 @@ export class World {
     const target = tank === this.practiceTarget?.tank;
     // Nothing pushes the damage target away.
     if (target) tank.velocity = { x: 0, y: 0 };
-    moveActor(tank, this.currentField.scale, this.rng, this.player);
+    moveActor(tank, this.currentField, this.rng, this.player);
     if (tank.status.jam > 0) tank.status.jam--;
+    if (boss) tickBossPhases(this, tank);
     if (tank.status.jam === 0) this.tickGuns(tank, input);
     tickStatusDecoration(tank);
     this.tickProtection(tank);
@@ -1043,7 +1101,7 @@ export class World {
       tank.dead ||
       boss ||
       target ||
-      length(tank) + tank.radius / 2 <= FIELD_RADIUS * this.currentField.scale
+      length(tank) + tank.radius / 2 <= fieldRadius(this.currentField)
     )
       return;
     if (tank.side === 'enemy') {
@@ -1060,8 +1118,8 @@ export class World {
   beginCollapse(angle: number) {
     if (this.collapse) return;
     this.runtime.apocalypse = false;
-    // The arena's one field cannot be destroyed.
-    if (this.arena) return;
+    // The arena's one field cannot be destroyed, nor can a wave arena while its edge is closed.
+    if (this.arena || this.insideWaveArena) return;
     const effect = this.addCombatEffect(
       {
         x: -this.player.x * this.viewZoom + this.shake.position.x,
@@ -1239,9 +1297,12 @@ export class World {
           return;
         if (carrier.kind === 'shield') killMountedShield(carrier.owner, carrier.gun);
         else {
-          this.shake.shake(20);
-          this.mainEffects.flash();
-          this.spawnVolley(carrier.owner, carrier.gun, WEAPONS[3008]);
+          const type = carrier.gun.part.type;
+          if (type === 3008) {
+            this.shake.shake(20);
+            this.mainEffects.flash();
+          }
+          this.spawnVolley(carrier.owner, carrier.gun, WEAPONS[type]);
         }
       },
     };
@@ -1345,6 +1406,7 @@ export class World {
     for (const tank of runtime.enemyRemovals) {
       const index = this.field.enemies.indexOf(tank);
       if (index < 0) continue;
+      if (tank.boss) this.fallenBossId = tank.design.id;
       const key = this.roster.lookupKey(tank.rosterIdentity);
       if (key.includes('DeadHead')) this.stats.deadheads++;
       if (key.includes('Fighter')) this.stats.fighters++;
@@ -1384,20 +1446,28 @@ export class World {
     }
   }
   private completeField(field: Field, visit: FieldVisit) {
-    if (!visit.canComplete(field)) return;
+    if (!visit.canComplete(field) || this.waveArenaClosed(field)) return;
     // The field is marked completed before the reward, unlock, map and wipe writes.
     this.stats.completed++;
     this.revision++;
     // The completion check uses the current wrapper, even if the next one called it.
-    if (this.currentField.boss && !this.bossDefeated) {
+    // The first win over each boss of a run shows the win screen and gives its badge; a repeat
+    // win over the same boss is a normal clear.
+    const bossId = this.currentField.boss ? this.fallenBossId : null;
+    if (this.currentField.boss) this.fallenBossId = null;
+    if (
+      this.currentField.boss &&
+      (bossId === null ? !this.bossDefeated : !this.bossesBeaten.includes(bossId))
+    ) {
       this.bossDefeated = true;
+      if (bossId !== null) this.bossesBeaten.push(bossId);
       if (this.flow.state === 'playing') {
         this.flow.openWin();
         this.backgroundState(false);
         this.onWinScreenOpen();
         this.emit('win');
       }
-      this.award('Boss Badge');
+      this.award(bossBadge(bossId));
       const cells = [...this.fields.values()];
       const col = this.transit?.next.col ?? this.currentField.col,
         row = this.transit?.next.row ?? this.currentField.row;
@@ -1407,7 +1477,8 @@ export class World {
         Math.abs(Math.min(0, row, ...cells.map((f) => f.row))),
         Math.max(0, row, ...cells.map((f) => f.row)),
       ];
-      if (extremes.includes(this.stats.visited)) this.award('Masochist');
+      if (bossId !== HIVE_MOTHER_ID && extremes.includes(this.stats.visited))
+        this.award('Masochist');
     }
     const runtime = this.runtimeFor(field);
     this.editSlider.trigger(this.progression.level, this.mapMode);
@@ -1435,15 +1506,22 @@ export class World {
         this.progression.level--;
         this.growth = 0;
         this.rebuildPlayer(this.progression.history[this.progression.level]);
+        // A death in a wave arena throws the tank out as well; the arena starts over.
+        if (this.insideWaveArena && !this.transit)
+          this.jump(this.throwDirection() ?? nearestExit(this.avatarPosition()), true);
       }
       return;
     }
-    if (this.growth >= this.growthLength && this.progression.level < 6) {
+    // Level 6 is the boss level: the levels above it open once the first boss is beaten.
+    const mayRise =
+      this.progression.level < FIRST_BOSS_LEVEL ||
+      (this.progression.level < PLAYER_MAX_LEVEL && this.firstBossBeaten);
+    if (this.growth >= this.growthLength && mayRise) {
       this.progression.level++;
       // The new level's bar empties here, once, also while the upgrade menu is open. What is
       // collected after this moment stays, whether the tank is placed by the menu or re-earned.
       this.growth = 0;
-      this.profileClass.recordUpgrade(this.progression.level);
+      this.profileClass.recordUpgrade(this.progression.level, this.firstBossBeaten);
       this.emit('upgrade');
       const design = this.progression.history[this.progression.level];
       if (design) this.rebuildPlayer(design);
@@ -1463,7 +1541,8 @@ export class World {
     this.partUnlocks.unlockThrough(level);
     const offers: TankDesign[] = [];
     const library = [...AVATARS, ...this.avatarLibrary];
-    for (const classId of upgradeClasses(current)) {
+    const limit = classLimitForLevel(level, this.firstBossBeaten);
+    for (const classId of upgradeClasses(current, level > FIRST_BOSS_LEVEL ? limit : undefined)) {
       // A fresh profile still rolls its default-vs-search preference, because the draw
       // advances the random stream; both routes reach the default tank since online
       // search is unavailable.
@@ -1478,7 +1557,11 @@ export class World {
     // is offered then, the lookup a fresh profile uses for the level's own class. It draws no
     // random numbers. Level 0 has no default tank (no upgrade happens there).
     if (!offers.length) {
-      const fallback = defaultUpgradeTank(library, classLimitForLevel(level), level);
+      const fallback = defaultUpgradeTank(
+        library,
+        classLimitForLevel(level, this.firstBossBeaten),
+        level,
+      );
       if (fallback) offers.push(fallback);
     }
     return offers;
@@ -1506,6 +1589,7 @@ export class World {
       [...AVATARS, ...this.avatarLibrary],
       this.progression.level,
       unlocks.parts,
+      this.firstBossBeaten,
     ))
       byId.set(found.tank.id, found);
     return [...byId.values()];
@@ -1525,11 +1609,31 @@ export class World {
       this.suggestRng,
       this.player.design.id,
     );
+    // The built-in tier 7 and 8 tanks offered at levels 7 and 8 (decision 58) are always among the
+    // suggestions, not left to the draw: they take the last slots, after the favorites. The draw
+    // itself is made as before.
+    const required = this.offers.filter(
+      (offer) =>
+        offer.classId >= 7 &&
+        offer.id !== this.player.design.id &&
+        AVATARS.some((avatar) => avatar.id === offer.id),
+    );
+    if (required.length) {
+      const rest = picked.filter((tank) => !required.some((r) => r.id === tank.id));
+      return [...rest.slice(0, Math.max(0, SUGGESTED_COUNT - required.length)), ...required];
+    }
     return picked.length ? picked : [...this.offers];
   }
   /** Whether the design's calculated class is one the current level allows (`classLimitForLevel`). */
   private withinClassLimit(design: TankDesign) {
-    return design.classId <= classLimitForLevel(this.progression.level);
+    return design.classId <= classLimitForLevel(this.progression.level, this.firstBossBeaten);
+  }
+  /**
+   * Whether the first boss is beaten in this run. A level above 6 can only be reached after it, so
+   * a run that starts at such a level counts as having beaten it.
+   */
+  get firstBossBeaten() {
+    return this.bossDefeated || this.progression.level > FIRST_BOSS_LEVEL;
   }
   /** Headless choice adapter; the browser separates placement from presentation completion. */
   selectUpgrade(design: TankDesign) {
@@ -1718,22 +1822,48 @@ export class World {
     };
     this.fieldDisplays.create(next);
     if (!stored) {
-      const boss =
+      const distance = deadhead ? -1 : exactMath.hypot(col, row);
+      const firstBoss =
         !deadhead &&
         !this.bossTriggered &&
-        this.progression.level === 6 &&
+        this.progression.level === FIRST_BOSS_LEVEL &&
         this.growth >= BOSS_TRIGGER_GROWTH;
-      const wave = boss
-        ? rollBossWave(this.rng)
-        : rollWave(
-            deadhead ? -1 : exactMath.hypot(col, row),
-            this.rng,
-            this.roster.localTanks,
-            this.roster,
-          );
-      if (boss) this.bossTriggered = true;
+      // After the first boss, a player with a tier 7 or 8 tank meets bosses and mini bosses by
+      // chance. Both rolls use the world rng, only then, so earlier rolls are unchanged. The
+      // wave's own rolls and the field's size follow in `rollWave`.
+      const tier = this.player.design.classId;
+      const later = !deadhead && !firstBoss && this.firstBossBeaten && tier >= 7;
+      const laterBoss = later && this.rng.next() < bossChance(distance, tier);
+      // A wave arena is met after the first boss, far out, in the same roll: never in a boss
+      // field. A site that was left unfinished starts over, with no new draw.
+      const key = `${col},${row}`;
+      const arenaField =
+        !deadhead &&
+        (this.arenaSites.has(key) ||
+          (!firstBoss && !laterBoss && this.firstBossBeaten && rollWaveArena(distance, this.rng)));
+      const miniBoss =
+        later && !laterBoss && !arenaField && this.rng.next() < miniBossChance(distance, tier);
+      // An arena field is never a boss field, even when its boss roll came up.
+      const boss = (firstBoss || laterBoss) && !arenaField;
+      const wave = arenaField
+        ? { scale: ARENA_SCALE, designs: [] }
+        : boss
+          ? rollBossWave(this.rng, bossPool(distance, tier, firstBoss))
+          : rollWave(
+              distance,
+              this.rng,
+              this.roster.localTanks,
+              this.roster,
+              this.firstBossBeaten && !deadhead
+                ? { miniBossTier: miniBoss ? (tier >= 8 ? 8 : 7) : undefined }
+                : undefined,
+            );
+      if (firstBoss) this.bossTriggered = true;
       next.scale = wave.scale;
       next.boss = boss;
+      // A jump made while another is still crossing leaves that field behind unvisited.
+      if (this.transit && this.waveArena?.field === this.transit.next) this.waveArena = null;
+      if (arenaField) this.waveArena = new WaveArena(next);
       for (const design of wave.designs) {
         // Only the boss encounter's designs (the built-in `BOSSES` table) make a boss tank.
         const t = createTank(
@@ -1756,7 +1886,7 @@ export class World {
       }
       // A normal wave (never the boss's) may bring one piñata. Everything it draws comes from its
       // own stream, and its uid from its own range, so the rules' sequences stay as they were.
-      if (!boss && rollPinata(this.pinataRng) && wave.designs.length) {
+      if (!boss && !arenaField && rollPinata(this.pinataRng) && wave.designs.length) {
         const bonus = createTank(
           PINATA_UID_BASE + this.pinataCount++,
           PINATA,
@@ -1781,6 +1911,8 @@ export class World {
     } else {
       next.scale = stored.scale;
       next.cleared = this.fields.get(`${col},${row}`)?.cleared ?? false;
+      // A boss field stays one when it is left and met again.
+      next.boss = this.fields.get(`${col},${row}`)?.boss ?? false;
       next.enemies = this.cache.restore(stored);
       for (const tank of next.enemies) this.attachActor(tank, next);
       // Cached attachment resets only the offensive primary target.
@@ -1805,7 +1937,7 @@ export class World {
       fieldGeometry.transitDiameter * next.scale +
       Math.trunc((fieldGeometry.transitDiameter * (this.currentField.scale - next.scale)) / 2) -
       4;
-    this.roster.update(exactMath.hypot(col, row));
+    this.roster.update(exactMath.hypot(col, row), this.firstBossBeaten);
     const offset = { x: dir.x * spacing, y: dir.y * spacing };
     const entry = 317 * next.scale; // BF_over_detail_mc markers: ±6340 twips.
     if (this.transit) {
@@ -1833,7 +1965,8 @@ export class World {
     this.fieldDisplays.attachBottom(next);
     this.effectEngine.createFieldLayers(next);
     this.worldDisplays.construct(next, this.currentField);
-    if (holdsNoField(next.enemies)) this.editSlider.trigger(this.progression.level, this.mapMode);
+    if (holdsNoField(next.enemies) && !this.waveArenaClosed(next))
+      this.editSlider.trigger(this.progression.level, this.mapMode);
     else if (this.editSlider.atRest) this.editSlider.hide();
     this.flow.cross();
     // The caller-owned writes and finals run only after the field is attached
@@ -1874,7 +2007,15 @@ export class World {
       this.player.push = { x: 0, y: 0 };
       // Deactivation clears only a completed wrapper. An uncleared detached
       // wrapper retains its collections; neither wrapper itself enters the cache.
-      if (this.fieldVisit.completed) {
+      // A wave arena left before its last wave fell starts over when met again: its tanks go.
+      const leftArena = this.waveArena?.field === outgoingField ? this.waveArena : null;
+      const resetArena = leftArena !== null && !leftArena.finished;
+      if (resetArena)
+        for (const enemy of this.currentField.enemies) {
+          this.actorParents.detach(enemy);
+          this.actorArtwork.release(enemy);
+        }
+      if (this.fieldVisit.completed || resetArena) {
         const outgoing = this.runtimeFor(this.currentField);
         for (const bullet of outgoing.bullets) bullet.dead = true;
         this.replaceBullets(outgoing, []);
@@ -1890,11 +2031,16 @@ export class World {
         this.effectEngine.detachLayer(this.effectEngine.layer(this.currentField, kind)!);
       this.worldDisplays.detachLayers(this.currentField);
       this.fieldDisplays.detach(this.currentField);
-      this.cache.store(
-        this.currentField,
-        this.previousMapPosition.col,
-        this.previousMapPosition.row,
-      );
+      if (resetArena) {
+        this.cache.forget(this.previousMapPosition.col, this.previousMapPosition.row);
+        this.arenaSites.add(`${this.previousMapPosition.col},${this.previousMapPosition.row}`);
+      } else
+        this.cache.store(
+          this.currentField,
+          this.previousMapPosition.col,
+          this.previousMapPosition.row,
+        );
+      if (leftArena) this.waveArena = null;
       this.cameFrom = { col: outgoingField.col, row: outgoingField.row };
       this.field = tr.next;
       this.effectEngine.register(this.effectEngine.layer(this.field, 'top')!);

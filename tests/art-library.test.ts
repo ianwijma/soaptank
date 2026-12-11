@@ -14,7 +14,7 @@ const timelineShapes = partTimelines.shapes.map((shape) => shape.id);
 const attachmentShapes = attachmentGeometry.shapes.map((shape) => shape.id);
 
 test('every catalog part has a timeline symbol, so no part is sized or hit from a poster', () => {
-  expect(PARTS).toHaveLength(93);
+  expect(PARTS).toHaveLength(100);
   expect(
     PARTS.filter((part) => !catalogArt.hasPartTimeline(part.id)).map((part) => part.id),
   ).toEqual([]);

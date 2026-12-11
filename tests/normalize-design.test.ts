@@ -54,16 +54,16 @@ const avatarOfClass = (classId: number) => AVATARS.find((t) => t.classId === cla
 const enemyOfClass = (classId: number) =>
   ENEMIES.find((t) => t.classId === classId && !t.avatar && t.parts.length < 60)!;
 
-test('the 75 built-in tanks: normalizeDesign changes only what play recalculates anyway', () => {
-  expect(BUILT_IN).toHaveLength(75);
+test('the 88 built-in tanks: normalizeDesign changes only what play recalculates anyway', () => {
+  expect(BUILT_IN).toHaveLength(88);
   for (const tank of BUILT_IN) {
     const normal = normalizeDesign(tank);
     const { classId, speed, life, reward, difficulty, ...unchanged } = normal;
     // Never touched: parts, name, author, id, role and sourceCode, so identity (sourceCode) holds.
     const { classId: c0, speed: _s, life: _l, reward: _r, difficulty: _d, ...before } = tank;
     expect([tank.name, unchanged]).toEqual([tank.name, before]);
-    // The stored tier of every built-in tank is the calculated one.
-    expect([tank.name, classId]).toEqual([tank.name, c0]);
+    // The stored tier of every built-in tank is the calculated one (the boss keeps its hand-set 6).
+    if (!BOSSES.includes(tank)) expect([tank.name, classId]).toEqual([tank.name, c0]);
     if (tank.avatar) {
       // An avatar: its stored speed is its tier's, life and reward placeholders stay as they are.
       expect(normal).toEqual({ ...tank });
@@ -334,7 +334,7 @@ test('F1: at level 1 a saved tier 3 body-only tank is neither offered nor instal
     sturdy = avatarOfClass(2);
   expect(tankStats({ parts: tank.parts, role: 'player' }).tier).toBe(3);
   expect(costs(tank.parts).gp).toBe(0);
-  expect(classLimitForLevel(1)).toBe(2);
+  expect(classLimitForLevel(1, false)).toBe(2);
   const world = new World([], [STARTER, sturdy], 1, undefined, undefined, [tank]);
   expect(world.progression.level).toBe(1);
   // Offers: the saved tank matches class, gun points and tier of class 3's slot, but class 3 is
@@ -362,7 +362,7 @@ test('F1: at level 1 a saved tier 3 body-only tank is neither offered nor instal
 test('F1: the same body-only tank is installable where the level allows its class', () => {
   const tank = bodyOnlyOfClass3('L10000011');
   const world = new World([], [STARTER, STARTER, STARTER], 1);
-  expect(classLimitForLevel(world.progression.level)).toBe(3);
+  expect(classLimitForLevel(world.progression.level, false)).toBe(3);
   expect(world.editPlayer(tank)).toBe(true);
   expect(world.player.design.id).toBe(tank.id);
 });
@@ -377,15 +377,16 @@ test('F2: an enemy-flagged design edited in a run gets the player budget, not th
   expect(stats.tier).toBe(1);
   expect(gp).toBeGreaterThan(gunBudget(1, 1));
   // What the creator used to compute in a run for a design flagged enemy: 19 points at level 1.
-  expect(creatorBudget(1, 1, false)).toBe(Math.floor(gunBudget(1, 6) * 1.5));
+  // Now one and a half times the level-8 budget (decision 41).
+  expect(creatorBudget(1, 1, false)).toBe(Math.floor(gunBudget(1, 8) * 1.5));
   expect(creatorSaveLimitError(talon.parts, 1, 2, creatorBudget(1, 1, false))).toBe(0);
   // In a run the design is played as the player's tank (`asPlayer`): 2 points at level 1.
   expect(creatorBudget(1, 1, true)).toBe(gunBudget(1, 1));
   expect(creatorBudget(1, 1, true)).toBe(2);
   expect(creatorSaveLimitError(talon.parts, 1, 2, creatorBudget(1, 1, true))).toBe(2);
   // The standalone creator is unchanged: an enemy keeps its own budget, an avatar its level's.
-  for (let tier = 1; tier <= 6; tier++) {
-    expect(creatorBudget(tier, 6, false)).toBe(Math.floor(gunBudget(tier, 6) * 1.5));
+  for (let tier = 1; tier <= 8; tier++) {
+    expect(creatorBudget(tier, 6, false)).toBe(Math.floor(gunBudget(tier, 8) * 1.5));
     expect(creatorBudget(tier, 6, true)).toBe(gunBudget(tier, 6));
   }
 });
@@ -617,14 +618,14 @@ test('G1d: a successful save is stored once, installed once, and the progression
 test('G2: a history that starts above the level’s class limit still gets an offer', () => {
   const tier4 = avatarOfClass(4),
     saved = bodyOnlyOfClass3('L10000021');
-  expect(classLimitForLevel(1)).toBe(2);
+  expect(classLimitForLevel(1, false)).toBe(2);
   for (let level = 1; level <= 6; level++) {
     const history = Array.from({ length: level + 1 }, () => tier4),
       world = new World([], history, 1, undefined, undefined, [saved]);
     expect(world.progression.level).toBe(level);
     const offers = world.getOffers();
     expect(offers.length, `level ${level}`).toBeGreaterThan(0);
-    expect(offers.every((o) => o.classId <= classLimitForLevel(level))).toBe(true);
+    expect(offers.every((o) => o.classId <= classLimitForLevel(level, false))).toBe(true);
   }
   // The reviewer's case: level 1, only classes 3 to 5 would be offered, all above the limit of 2.
   const world = new World([], [tier4, tier4], 1, undefined, undefined, [saved]);

@@ -159,7 +159,11 @@ import {
 } from '@/game/core/published';
 import type { WorkshopReference } from '@/game/core/workshop-reference';
 import type { Published } from '@/game/services/account-publish';
-import { SAVE_FAILED_MESSAGE, type CreatorSaveResult } from '@/game/simulation/editor-save';
+import {
+  SAVE_FAILED_MESSAGE,
+  editorMaxTier,
+  type CreatorSaveResult,
+} from '@/game/simulation/editor-save';
 import { CREATOR_EDIT_ERRORS } from '@/game/simulation/editor-validation';
 import { initialEditorSnapshots, type EditorSnapshots } from '@/game/simulation/editor-history';
 import {
@@ -174,7 +178,7 @@ import {
 } from '@/game/core/editor-session';
 import { TankLibrary } from './tank-library';
 import { ProfileClassAllowance } from '@/game/core/profile-class';
-import { classLimitForLevel } from '@/game/core/tiers';
+import { classLimitForLevel, firstBossBeatenForLevel, PLAYER_MAX_LEVEL } from '@/game/core/tiers';
 import { removeViewerTank, sameViewerTank } from '@/game/core/viewer-storage';
 import { LINK_NOT_AN_ENEMY, builtinOpponent, wrongRoleFor } from '@/game/core/link-roles';
 import { VersionPicker } from './version-picker';
@@ -884,7 +888,8 @@ export default function GameShell() {
     if (!profile) return;
     const history = profile.progression;
     // The editor's class allowance is the session's: the run had reached these levels.
-    if (history.length > 1) profileClass.recordUpgrade(history.length - 1);
+    if (history.length > 1)
+      profileClass.recordUpgrade(history.length - 1, firstBossBeatenForLevel(history.length - 1));
     beginRun(chosen ?? enemySourcesOf(localSources), history, true);
   }
   /**
@@ -916,7 +921,7 @@ export default function GameShell() {
       const next = restored.world;
       // The editor's class allowance is the session's: the run had reached these levels.
       const reached = next.progression.history.length - 1;
-      if (reached > 0) profileClass.recordUpgrade(reached);
+      if (reached > 0) profileClass.recordUpgrade(reached, next.firstBossBeaten);
       savedLibrary.current = { world: next, tanks: profile.tanks, subscribed };
       runExtra.current = null;
       // The restore moved the field before anything listened: the background follows now.
@@ -1037,8 +1042,7 @@ export default function GameShell() {
     // own "spawn enemy" puts it.
     if (arenaOpponent && opponentToPlace.current) {
       const design = arenaEnemy(arenaOpponent.id, next.localTanks);
-      const at =
-        design && arenaSpawnPoint(design, next.player, next.field.scale, ARENA_SPAWN_DISTANCE);
+      const at = design && arenaSpawnPoint(design, next.player, next.field, ARENA_SPAWN_DISTANCE);
       if (at) next.command({ type: 'arena-spawn-enemy', id: arenaOpponent.id, at });
     }
     // A built-in opponent the address names (`enemy=builtin:<id>`) stands in the field as well:
@@ -1046,8 +1050,7 @@ export default function GameShell() {
     const builtin = builtinIdOfKey(arenaEnemyKey);
     if (builtin) {
       const design = arenaEnemy(builtin, next.localTanks);
-      const at =
-        design && arenaSpawnPoint(design, next.player, next.field.scale, ARENA_SPAWN_DISTANCE);
+      const at = design && arenaSpawnPoint(design, next.player, next.field, ARENA_SPAWN_DISTANCE);
       if (at) next.command({ type: 'arena-spawn-enemy', id: builtin, at });
     }
     startingWorld.current = next;
@@ -2723,15 +2726,23 @@ export default function GameShell() {
                     ? 'Workshop'
                     : 'Menu'
           }
-          level={editor.returnTo === 'game' ? (world?.progression.level ?? 1) : 6}
+          level={editor.returnTo === 'game' ? (world?.progression.level ?? 1) : PLAYER_MAX_LEVEL}
           run={
             editor.returnTo === 'game'
               ? {
-                  maxTier: classLimitForLevel(world?.progression.level ?? 0),
+                  maxTier: classLimitForLevel(
+                    world?.progression.level ?? 0,
+                    world?.firstBossBeaten ?? false,
+                  ),
                   unlockedParts: world?.unlockedParts,
                 }
               : undefined
           }
+          maxTier={editorMaxTier(
+            profile.progression.length - 1,
+            profile.achievements,
+            editor.initial.classId,
+          )}
           onWork={keepWork}
           onExit={exitEditor}
           onSave={saveTank}

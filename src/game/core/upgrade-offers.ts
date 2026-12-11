@@ -1,6 +1,7 @@
 import { GUN_BUDGET } from './constants';
 import type { TankDesign } from './types';
 import { costs, PART_BY_ID } from '../data/catalog';
+import { PLAYER_MAX_CLASS } from './tiers';
 
 /** This tier is cached when an avatar enters its local library. */
 export function avatarLibraryTier(tank: TankDesign) {
@@ -16,9 +17,15 @@ export function avatarLibraryTier(tank: TankDesign) {
   return tier;
 }
 
-/** Adjacent class order is preserved, including empty slots. */
-export function upgradeClasses(currentClass: number) {
-  return [currentClass - 1, currentClass, currentClass + 1].filter((id) => id > 0 && id < 7);
+/**
+ * Adjacent class order is preserved, including empty slots. The built-in tier 7 and 8 tanks are
+ * offered at levels 7 and 8 (decision 58): from level 7 on, the level's own class limit (`limit`)
+ * is a slot too, so a tier 6 tank reaching level 7 is offered the tier 8 tank.
+ */
+export function upgradeClasses(currentClass: number, limit?: number) {
+  const classes = [currentClass - 1, currentClass, currentClass + 1];
+  if (limit !== undefined && limit >= 7 && limit > currentClass + 1) classes.push(limit);
+  return classes.filter((id) => id > 0 && id <= PLAYER_MAX_CLASS);
 }
 
 /** Default-tank lookup: exact class/GP/tier, newest matching profile record first. */

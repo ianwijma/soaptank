@@ -28,9 +28,9 @@ test('invalid and truncated tank codes fail with an actionable error', async () 
   const code = await encodeTankCode(STARTER);
   await expect(decodeTankCode(code.slice(0, -3))).rejects.toThrow();
 });
-test('all 75 built-in tanks survive the old code and are read from it', async () => {
+test('all 88 built-in tanks survive the old code and are read from it', async () => {
   const builtin = [AVATARS, ENEMIES, BOSSES].flat();
-  expect(builtin).toHaveLength(75);
+  expect(builtin).toHaveLength(88);
   for (const built of builtin) {
     // The old code has no hit sizes: its design holds the hit circle as its radius.
     const design = legacyDesign(built);
@@ -47,7 +47,8 @@ test('all 75 built-in tanks survive the old code and are read from it', async ()
     expect(read).toEqual(design.avatar ? { ...expected, difficulty: read.difficulty } : expected);
     if (design.avatar)
       expect(read).toEqual({ ...design, sourceCode: code, difficulty: read.difficulty });
-    expect(decoded.classId).toBe(design.classId);
+    // The boss's hand-set class 6 is not read back: its build calculates to tier 8.
+    expect(decoded.classId).toBe(BOSSES.includes(built) ? 8 : design.classId);
   }
 });
 
