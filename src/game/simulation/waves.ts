@@ -55,7 +55,7 @@ export function ruleFit(tank: TankDesign, rule: string): number {
   return rule.split(';').filter((clause) => matchesRule(tank, clause)).length;
 }
 /**
- * The tanks of a pool that fit a rule best (decision 62): those that meet the most of its clauses
+ * The tanks of a pool that fit a rule best (decision 68): those that meet the most of its clauses
  * (`ruleFit`). A tank that matches the rule meets them all.
  */
 export function bestFits(pool: readonly TankDesign[], rule: string): TankDesign[] {
@@ -239,7 +239,7 @@ export class UnitRoster {
   }
   /**
    * The tanks a wave takes for a rule key. A key with none, because no enabled tank matches its
-   * rule, takes the community tank that fits it best in a community-only run (decision 62), else a
+   * rule, takes the community tank that fits it best in a community-only run (decision 68), else a
    * built-in tank, so no wave comes up short. Every rule matches a built-in enemy (never the
    * piñata, which is not in `ENEMIES`). A built-in pick is kept under the key like a loaded
    * one, so its kills count there, unless the roster already lists that tank: then it stays under
@@ -250,7 +250,7 @@ export class UnitRoster {
     const loaded = this.units.get(key);
     if (loaded?.length) return loaded;
     const rule = rules[key as keyof typeof rules];
-    // Community only takes no built-in tank (decision 62): the chosen tank that fits the rule best
+    // Community only takes no built-in tank (decision 68): the chosen tank that fits the rule best
     // stands in. A pool with no community tank at all keeps the built-in one.
     const community = this.mix === 'community' ? this.localTanks.filter((t) => !t.avatar) : [];
     const pool = community.length

@@ -73,7 +73,7 @@ test('a built-in kept for a tier 7 wave rolled first does not stay beside a comm
   expect(names(roster.units.get('Tier7Unit')!)).toEqual(['Community seven']);
 });
 
-// Decision 62: a run uses only the chosen sources. One community tank and no built-in ones
+// Decision 68: a run uses only the chosen sources. One community tank and no built-in ones
 // means every enemy of every wave is that tank, from the first wave on.
 test('a single community tank with no built-in tanks fills every wave from the first', () => {
   const base = ENEMIES.find((tank) => tank.name === 'Horned Tank')!;
@@ -274,7 +274,7 @@ test.skip('mixed mode picks uniformly from the matching tanks, saved and built-i
   expect(local / total).toBeLessThan(0.45);
 });
 
-test('community mode picks only saved tanks, also where none fits (decision 62)', () => {
+test('community mode picks only saved tanks, also where none fits (decision 68)', () => {
   const locals = fighters(2);
   const { local, total } = shareOf('community', locals);
   expect(total).toBeGreaterThan(0);

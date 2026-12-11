@@ -308,7 +308,7 @@ const SOURCES_MIXED = source(
 );
 
 /**
- * Community only (decision 62): only the custom enemies fight, and a rule none of them fits takes
+ * Community only (decision 68): only the custom enemies fight, and a rule none of them fits takes
  * the one that fits it best, so no wave comes up short and no built-in tank turns up. `reached`:
  * both custom enemies were hurt, a field from distance 3 on (where every wave has a gap) held
  * custom tanks only, and at the end the two roster keys of the custom tanks hold custom tanks and
@@ -324,7 +324,7 @@ const SOURCES_COMMUNITY = source(
       rustbucket: hurt(RUSTBUCKET.id),
       driftwood: hurt(DRIFTWOOD.id),
       // From distance 3 on every wave asks for a rule the custom tanks do not fit (a gap), so a
-      // field there holds custom tanks only because the gap took them (decision 62).
+      // field there holds custom tanks only because the gap took them (decision 68).
       gapFilled: (w) =>
         w.field.col * w.field.col + w.field.row * w.field.row >= 9 &&
         w.field.enemies.some((e) => SOURCE_TANK_IDS.has(e.design.id)) &&
