@@ -31,7 +31,7 @@ const USAGE = `Usage:
   bun run tank:render <id|code|file.json> --frames 8 --step 5 --out x.webp   (or --strip --out x.png)
   bun run tank:render --sheet players|enemies|bosses|all --out x.png
   bun run tank:render --ids a,b,c [--files a.json,b.json] --out x.png
-  bun run tank:render --items id:Dreadnought,file:a.json,id:Eclipse [--row-breaks 1,2] --out x.png
+  bun run tank:render --items id:Manta,file:a.json,id:Maelstrom [--row-breaks 1,2] --out x.png
     --items keeps the given order and mixes ids and files (a bare entry is an id; --ids and
     --files list all ids, then all files). --row-breaks lists the tank indexes (from 0) that
     start a new row on a custom sheet, e.g. 3,7 gives rows of tanks 0-2, 3-6 and 7 on.

@@ -16,30 +16,30 @@ import {
   loadTank,
 } from '../tools/tank-design/lib/tank-load';
 
-const eclipse = AVATARS.find((t) => t.id === 'A10000074')!;
+const maelstrom = AVATARS.find((t) => t.id === 'A10000074')!;
 
 test('loadTank resolves an id, a name, a code and a tank JSON', () => {
   const byId = loadTank('A10000074');
-  expect(byId.name).toBe('Eclipse');
+  expect(byId.name).toBe('Maelstrom');
   expect(byId.tier).toBe(8);
-  expect(loadTank('eclipse').design.id).toBe('A10000074');
-  const byCode = loadTank(eclipse.sourceCode!);
-  expect(byCode.design.parts).toHaveLength(eclipse.parts.length);
+  expect(loadTank('maelstrom').design.id).toBe('A10000074');
+  const byCode = loadTank(maelstrom.sourceCode!);
+  expect(byCode.design.parts).toHaveLength(maelstrom.parts.length);
   expect(byCode.tier).toBe(8);
-  const byJson = loadTank({ name: 'J', code: eclipse.sourceCode });
+  const byJson = loadTank({ name: 'J', code: maelstrom.sourceCode });
   expect(byJson.name).toBe('J');
-  expect(byJson.design.parts).toHaveLength(eclipse.parts.length);
+  expect(byJson.design.parts).toHaveLength(maelstrom.parts.length);
   const byParts = loadTank({ name: 'P', parts: [{ type: 1001 }, { type: 2001, x: 10 }] });
   expect(byParts.design.parts.map((p) => p.type)).toEqual([1001, 2001]);
   expect(() => loadTank('nonsense')).toThrow();
 });
 
 test('designCode round-trips a design through designFromCode', () => {
-  const back = designFromCode(designCode(eclipse));
+  const back = designFromCode(designCode(maelstrom));
   expect(back.avatar).toBe(true);
-  expect(back.parts).toHaveLength(eclipse.parts.length);
+  expect(back.parts).toHaveLength(maelstrom.parts.length);
   const near = (a: number, b: number) => Math.abs(a - b) <= 0.01;
-  eclipse.parts.forEach((p, i) => {
+  maelstrom.parts.forEach((p, i) => {
     const q = back.parts[i];
     expect(q.type).toBe(p.type);
     expect(near(q.x, p.x) && near(q.y, p.y)).toBe(true);
@@ -49,13 +49,13 @@ test('designCode round-trips a design through designFromCode', () => {
     expect(Math.min(turn, 360 - turn) <= 0.01).toBe(true);
     expect(q.twin === '').toBe(p.twin === '');
   });
-  expect(designCode(back)).toBe(designCode(eclipse));
+  expect(designCode(back)).toBe(designCode(maelstrom));
 });
 
 test('a tank JSON with both parts and code uses the parts and warns when they differ', () => {
-  const other = AVATARS.find((t) => t.id !== eclipse.id)!;
+  const other = AVATARS.find((t) => t.id !== maelstrom.id)!;
   const parts = [{ type: 1001 }, { type: 2001, x: 10 }];
-  const both = loadTank({ name: 'B', code: eclipse.sourceCode, parts });
+  const both = loadTank({ name: 'B', code: maelstrom.sourceCode, parts });
   expect(both.design.parts.map((p) => p.type)).toEqual([1001, 2001]);
   expect(both.warning).toContain('code ignored, parts used');
   const same = loadTank({ name: 'S', code: designCode(both.design), parts });
@@ -64,9 +64,10 @@ test('a tank JSON with both parts and code uses the parts and warns when they di
 });
 
 test('tankFacts counts a built-in tank and finds it valid', () => {
-  const f = tankFacts(eclipse);
-  expect(f.tier).toBe(8);
-  expect(f.parts).toBe(51);
+  // Manta: the one new tier 7 tank whose extent stays inside the tier ring (most tier 8 ones do not).
+  const f = tankFacts(AVATARS.find((t) => t.id === 'A10000070')!);
+  expect(f.tier).toBe(7);
+  expect(f.parts).toBe(78);
   expect(f.bodyParts + Object.values(f.weapons).reduce((a, b) => a + b, 0)).toBe(f.parts);
   expect(f.bp).toBeLessThanOrEqual(f.bpCap);
   expect(f.gp).toBeLessThanOrEqual(f.gpCap);
@@ -77,13 +78,13 @@ test('tankFacts counts a built-in tank and finds it valid', () => {
 
 test('every built-in tank has facts, and the checked ones are valid', () => {
   const all = builtInTanks();
-  expect(all).toHaveLength(88);
+  expect(all).toHaveLength(90);
   for (const { design } of all.filter((t) => t.design.avatar && t.design.classId >= 7))
     expect(tankFacts(design).valid).toEqual([]);
 });
 
 test('isMirrorSymmetric tells a mirrored tank from a lopsided one', () => {
-  const part = (y: number) => ({ ...eclipse.parts[0], x: 5, y });
+  const part = (y: number) => ({ ...maelstrom.parts[0], x: 5, y });
   expect(isMirrorSymmetric([part(4), part(-4)])).toBe(true);
   expect(isMirrorSymmetric([part(4)])).toBe(false);
   expect(isMirrorSymmetric([])).toBe(true);
@@ -123,21 +124,21 @@ test('wrapLabel wraps and shortens', () => {
 });
 
 test('contactSheetSvg lays out every tank with its labels at one scale', () => {
-  const items = [AVATARS[0], AVATARS[1], eclipse].map((design) => ({
+  const items = [AVATARS[0], AVATARS[1], maelstrom].map((design) => ({
     design,
     labels: tankLabels(design.name, tankFacts(design)),
   }));
   const svg = contactSheetSvg(items, { columns: 2, cell: 200, title: 'T', rowBreaks: [2] });
   expect(svg.match(/<g transform="translate/g)).toHaveLength(3);
-  expect(svg).toContain('Eclipse');
-  expect(svg).toContain('T8 · 51 parts');
+  expect(svg).toContain('Maelstrom');
+  expect(svg).toContain('T8 · 41 parts');
   expect(svg).toContain('GP 48/48');
   expect(svg.match(/scale\(([\d.]+)\)/g)!.length).toBe(3);
   expect(new Set(svg.match(/scale\(([\d.]+)\)/g)).size).toBe(1);
 });
 
 test('facts report bodyCells and the cell range of the tier', () => {
-  const f = tankFacts(eclipse);
+  const f = tankFacts(maelstrom);
   expect(f.bodyCells).toBeGreaterThanOrEqual(f.tierRange.min);
   if (f.tierRange.max !== null) expect(f.bodyCells).toBeLessThanOrEqual(f.tierRange.max);
   expect(tankFacts(AVATARS[0]).tierRange.min).toBe(0);
@@ -216,10 +217,10 @@ test('animated parts are counted in facts and the label; labels and rings draw o
 });
 
 test('parseItems keeps order and kinds; parseRowBreaks validates', () => {
-  expect(parseItems('id:Dreadnought, file:/a/x.json,Eclipse')).toEqual([
-    { kind: 'id', value: 'Dreadnought' },
+  expect(parseItems('id:Manta, file:/a/x.json,Maelstrom')).toEqual([
+    { kind: 'id', value: 'Manta' },
     { kind: 'file', value: '/a/x.json' },
-    { kind: 'id', value: 'Eclipse' },
+    { kind: 'id', value: 'Maelstrom' },
   ]);
   expect(() => parseItems('file:')).toThrow();
   expect(parseItems('id:The Forsaken@ref, file:/a/p.json@A (round 2)')).toEqual([

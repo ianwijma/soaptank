@@ -1,6 +1,6 @@
 /*
  * Pure: reads the text options of a custom contact sheet.
- *   --items id:Dreadnought,file:/path/x.json@B,...  tanks in exactly this order (a bare entry is an
+ *   --items id:Manta,file:/path/x.json@B,...  tanks in exactly this order (a bare entry is an
  *                                                  id); an @label suffix is shown before the name
  *   --row-breaks 3,7                               indexes of the tanks that start a new row
  */
