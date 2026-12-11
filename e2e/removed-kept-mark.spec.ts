@@ -143,7 +143,8 @@ test('a roles-only change does not offer Publish', async ({ page }) => {
   await expectWithheld(page);
 });
 
-const CARDS = fakeCards(40);
+// More cards than there are built-in player tanks (39), so some card is an enemy with a publisher.
+const CARDS = fakeCards(44);
 const removed = CARDS.find(
   (candidate) => candidate.usableAsEnemy && !candidate.usableByPlayer && candidate.publisher.handle,
 )!;
