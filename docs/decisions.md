@@ -64,3 +64,4 @@ Append only. Feedback items refer to `docs/feedback-plan.md` section 12.
 | 58  | Built-in tier 7 and 8 player tanks are added and offered on level-up at levels 7 and 8.                                                          | docs/v2-plan.md                        |
 | 59  | Cluster Barrage bursts into its seekers on the first enemy it hits, or after 40 frames.                                                          | docs/v2-plan.md                        |
 | 60  | The failing "Subscribed" test in e2e/upgrade-screen.spec.ts is disabled; issue #396 tracks the fix.                                              | e2e/upgrade-screen.spec.ts             |
+| 61  | At levels 7 and 8, Suggested shows the 2 new built-in tanks plus up to 2 favourites; the "at least 1 random" rule does not apply there.          | docs/v2-plan.md                        |
