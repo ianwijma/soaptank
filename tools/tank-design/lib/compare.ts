@@ -21,6 +21,8 @@ export interface CompareInput {
   fit: FitResult;
   /** Width and height of one panel in px (default 360). */
   panel?: number;
+  /** Extra text lines under the panels (the style figures and flags). */
+  extraLines?: string[];
 }
 
 const num = (n: number) => String(Math.round(n * 100) / 100);
@@ -51,7 +53,7 @@ export function compareSvg(input: CompareInput): string {
   const P = input.panel ?? 360,
     gap = 12,
     top = 28,
-    textRows = 3;
+    textRows = 3 + (input.extraLines?.length ?? 0);
   const { fit } = input;
   const width = 5 * P + 6 * gap,
     height = top + P + textRows * 18 + 2 * gap + 6;
@@ -92,6 +94,7 @@ export function compareSvg(input: CompareInput): string {
     `${input.name}  |  tier ${fit.tier} (asked ${fit.requestedTier})  |  mirror ${fit.mirror}  |  forward = ${fit.orient === 'up' ? 'picture up' : 'picture right'}`,
     `IoU ${pct(s.iou)}  precision ${pct(s.precision)}  recall ${pct(s.recall)}  (vs plain picture: IoU ${pct(o.iou)})  |  overlap ${pct(fit.overlap)}`,
     `${fit.parts.length} parts  |  BP ${fit.bp}/${fit.bpBudget}  |  ${fit.bodyCells} body cells  |  extent ${fit.extent.toFixed(0)}/${fit.ring}${fit.thickenPx > 0 ? `  |  grown ${fit.thickenPx.toFixed(1)} px` : ''}`,
+    ...(input.extraLines ?? []),
   ];
   const text = lines
     .map(

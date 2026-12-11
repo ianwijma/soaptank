@@ -13,6 +13,7 @@ import { bodyCells } from '../../../src/game/simulation/body-size';
 import { classFromPixelCount } from '../../../src/game/simulation/designer';
 import { distanceTransform, maskArea, type Mask } from './mask';
 import { overlapOfRaster, placedCircles, rasterCircles } from './overlap';
+import { pairDepthOf, TOUCH_DEPTH } from './style';
 
 /*
  * Pure: fits a tank body of plain bubbles to a silhouette.
@@ -91,6 +92,20 @@ export interface FitOptions {
   noOutline?: boolean;
   /** Most body parts; wins over `maxBodyParts` (the build limit of 400 is the ceiling). */
   maxParts?: number;
+  /**
+   * `house`: loose bubbles like the built-in tanks (no pair deeper than `maxDepth`, a small seeded
+   * jitter of positions and radii, gaps accepted); trades silhouette match for style. `tight`
+   * (the default here; the CLI defaults to `house`): cover the silhouette as well as possible.
+   */
+  style?: 'tight' | 'house';
+  /** House style: deepest pair allowed (see `pairDepthOf`; 1 = a centre on the other's rim). Default 1.05. */
+  maxDepth?: number;
+  /** House style: shallowest overlap allowed; a pair either clears or overlaps by at least this (default 0.7). */
+  minDepth?: number;
+  /** House style: most neighbours one bubble may have (default 4). */
+  maxNeighbours?: number;
+  /** House style: seed of the jitter (default 1). */
+  seed?: number;
 }
 
 export interface FitScore {
@@ -145,6 +160,12 @@ interface TypeInfo {
 }
 
 const MIN_GAIN = 1.5;
+/** House style radius range (px); the built-in tanks' bubbles run from 7 to about 45, median 12. */
+const HOUSE_MIN_RADIUS = 9;
+const HOUSE_MAX_RADIUS = 36;
+const HOUSE_MIN_DEPTH = 0.7;
+/** Most neighbours (touching or overlapping bubbles) one bubble may have: the house median is 2 to 3. */
+const HOUSE_MAX_NEIGHBOURS = 4;
 const LADDER_RATIO = 1.22;
 const FAMILY_OFFSET: Record<BubbleFamily, number> = { base: 0, dark: 100, light: 200 };
 const DEFAULT_SIZES = [1001, 1002, 1003, 1004, 1005];
@@ -351,6 +372,91 @@ interface Ctx {
   bpLeft: number;
   partsLeft: number;
   typeFor: (r: number) => { info: TypeInfo; scale: number } | null;
+  /** House style: the depth limit, the jitter source and the bounds the jitter keeps radii in. */
+  house?: {
+    maxDepth: number;
+    minDepth: number;
+    maxNeighbours: number;
+    rand: () => number;
+    jitterRadius: boolean;
+  };
+}
+
+/** A small deterministic random source (mulberry32). */
+function seeded(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * True when every pair the circles of `u` make with the other units' circles (or with its own
+ * twin) is either apart/touching or overlaps by a depth from `minDepth` to `maxDepth`: the
+ * built-in tanks overlap clearly at the edges, not by a mere kiss, and not deeply.
+ */
+function looseEnough(
+  u: Unit,
+  others: readonly Unit[],
+  skip: number,
+  house: { maxDepth: number; minDepth: number; maxNeighbours: number },
+): boolean {
+  const ok = (a: Circle, b: Circle) => {
+    const depth = pairDepthOf(a, b);
+    return depth <= 0 || (depth >= house.minDepth && depth <= house.maxDepth);
+  };
+  const near = (a: Circle, b: Circle) => pairDepthOf(a, b) >= TOUCH_DEPTH;
+  const mine = circlesOf(u);
+  if (mine.length === 2 && !ok(mine[0], mine[1])) return false;
+  // Pairs: depth limits, and the neighbours the new bubble would get (itself: the first circle).
+  let own = mine.length === 2 && near(mine[0], mine[1]) ? 1 : 0;
+  const touched: number[] = [];
+  for (let k = 0; k < others.length; k++) {
+    if (k === skip) continue;
+    let hit = false;
+    for (const o of circlesOf(others[k]))
+      for (const c of mine) {
+        if (!ok(c, o)) return false;
+        if (near(c, o)) {
+          hit = true;
+          if (c === mine[0]) own++;
+        }
+      }
+    if (hit) touched.push(k);
+  }
+  if (own > house.maxNeighbours) return false;
+  // The bubbles it touches must stay within the neighbour cap too.
+  for (const k of touched) {
+    const first = circlesOf(others[k])[0];
+    let count = mine.filter((c) => near(c, first)).length;
+    for (let m = 0; m < others.length; m++) {
+      if (m === k || m === skip) continue;
+      if (circlesOf(others[m]).some((o) => near(first, o))) count++;
+      if (count > house.maxNeighbours) return false;
+    }
+    if (count > house.maxNeighbours) return false;
+  }
+  return true;
+}
+
+/** The unit nudged by the house jitter: position by up to half a cell, radius by up to 6 %. */
+function jittered(ctx: Ctx, u: Unit, axis: boolean): Unit {
+  const { house, field, ladder } = ctx;
+  if (!house) return u;
+  const g = field.g;
+  const j = () => (house.rand() - 0.5) * g;
+  const r = house.jitterRadius
+    ? Math.min(
+        ladder[ladder.length - 1],
+        Math.max(ladder[0], u.r * (1 + (house.rand() - 0.5) * 0.12)),
+      )
+    : u.r;
+  const y = axis ? 0 : u.y + j();
+  return { x: u.x + j(), y: u.pair && y < 0 ? u.y : y, r, pair: u.pair };
 }
 
 const inReserve = (ctx: Ctx, x: number, y: number) =>
@@ -387,7 +493,7 @@ function makeTypeFor(sizes: TypeInfo[], allowScale: boolean, minScale: number) {
 }
 
 /** Lazy greedy: the unit with the best gain per BP, again and again (gains only fall). */
-function greedy(ctx: Ctx): Unit[] {
+function greedy(ctx: Ctx, existing: readonly Unit[] = []): Unit[] {
   const { field, target, depth, ladder, ladderBp, mirror, limit } = ctx;
   const { N, g, H } = field;
   const cxs: number[] = [],
@@ -457,10 +563,15 @@ function greedy(ctx: Ctx): Unit[] {
   const units: Unit[] = [];
   while (heap.length && ctx.bpLeft > 0 && ctx.partsLeft > 0) {
     const id = pop();
-    const cost = ladderBp[ks[id]] * (pairs[id] ? 2 : 1),
-      count = pairs[id] ? 2 : 1;
+    const count = pairs[id] ? 2 : 1;
+    const asked: Unit = { x: cxs[id], y: cys[id], r: ladder[ks[id]], pair: pairs[id] };
+    const u = jittered(ctx, asked, mirror && !asked.pair);
+    const cost = (ctx.house ? ctx.typeFor(u.r)!.info.bp : ladderBp[ks[id]]) * count;
     if (cost > ctx.bpLeft || count > ctx.partsLeft) continue;
-    const u: Unit = { x: cxs[id], y: cys[id], r: ladder[ks[id]], pair: pairs[id] };
+    if (ctx.house) {
+      if (inReserve(ctx, u.x, u.y) || Math.hypot(u.x, u.y) + u.r > limit) continue;
+      if (!looseEnough(u, [...existing, ...units], -1, ctx.house)) continue;
+    }
     const gain = field.gainUnit(u);
     if (gain < MIN_GAIN) continue;
     const score = gain / cost;
@@ -482,7 +593,7 @@ function refine(ctx: Ctx, units: Unit[], rounds: number) {
   const { field, limit, ladder } = ctx;
   const g = field.g;
   // With an overlap target, every cell painted on top of another costs half a shape cell.
-  const dupCost = field.maxOverlap === undefined ? 0 : 0.5;
+  const dupCost = field.maxOverlap === undefined && !ctx.house ? 0 : 0.5;
   const rMin = ladder[0],
     rMax = ladder[ladder.length - 1];
   const bpOf = (u: Unit) => {
@@ -508,6 +619,7 @@ function refine(ctx: Ctx, units: Unit[], rounds: number) {
             if (Math.hypot(u.x, u.y) + u.r > limit) continue;
             if (inReserve(ctx, u.x, u.y)) continue;
             if (bpOf(u) > bpOf(old) + ctx.bpLeft) continue;
+            if (ctx.house && !looseEnough(u, units, n, ctx.house)) continue;
             const value = field.paintUnit(u, 1) - dupCost * field.dup;
             field.paintUnit(u, -1);
             if (value > bestValue + 1e-6) {
@@ -676,8 +788,14 @@ export function fitBubbles(mask: Mask, options: FitOptions = {}): FitResult {
   // Radii the fit may use.
   const ladder: number[] = [];
   if (allowScale) {
-    const rLow = Math.max(minScale * Math.min(...sizes.map((s) => s.r)), 1.1 * g),
-      rHigh = 3 * Math.max(...sizes.map((s) => s.r));
+    // House style keeps to the built-in tanks' radii (7 to about 45 px, the median about 12).
+    const house = options.style === 'house';
+    const rLow = Math.max(
+        minScale * Math.min(...sizes.map((s) => s.r)),
+        1.1 * g,
+        house ? HOUSE_MIN_RADIUS : 0,
+      ),
+      rHigh = Math.min(3 * Math.max(...sizes.map((s) => s.r)), house ? HOUSE_MAX_RADIUS : Infinity);
     for (let r = rLow; r < rHigh * LADDER_RATIO; r *= LADDER_RATIO) {
       const radius = Math.min(r, rHigh);
       if (typeFor(radius) && !ladder.includes(radius)) ladder.push(radius);
@@ -717,6 +835,16 @@ export function fitBubbles(mask: Mask, options: FitOptions = {}): FitResult {
       bpLeft: bpBudget,
       partsLeft: maxParts,
       typeFor,
+      house:
+        options.style === 'house'
+          ? {
+              maxDepth: options.maxDepth ?? 1.05,
+              minDepth: options.minDepth ?? HOUSE_MIN_DEPTH,
+              maxNeighbours: options.maxNeighbours ?? HOUSE_MAX_NEIGHBOURS,
+              rand: seeded(options.seed ?? 1),
+              jitterRadius: allowScale,
+            }
+          : undefined,
     };
     const units = greedy(ctx);
     refine(ctx, units, Math.max(0, options.refine ?? 6));
@@ -725,7 +853,7 @@ export function fitBubbles(mask: Mask, options: FitOptions = {}): FitResult {
       field.resetFromCounts();
       ctx.ladder = ladder;
       ctx.ladderBp = ladderBp;
-      units.push(...greedy(ctx));
+      units.push(...greedy(ctx, units));
       refine(ctx, units, 3);
     }
 

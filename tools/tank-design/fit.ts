@@ -5,6 +5,7 @@ import { compareSvg } from './lib/compare';
 import { fitBubbles, type BubbleFamily, type FitOptions } from './lib/fit-bubbles';
 import { maskFromRgba, type MaskMode } from './lib/mask';
 import { tankFacts } from './lib/tank-facts';
+import { styleOf } from './lib/style-house';
 import { designFromCode } from './lib/tank-load';
 
 /*
@@ -35,7 +36,14 @@ Options:
                         (overlap = 1 - union area / sum of circle areas; printed and on the sheet)
   --min-radius px       smallest bubble the main pass may use (the outline pass can still go smaller)
   --no-outline          skip the outline pass (the final pass of small bubbles that spends what is left)
-  --max-parts N         most body parts (default 400)`;
+  --max-parts N         most body parts (default 400)
+  --style house|tight   house (default): loose bubbles like the built-in tanks (no deep overlaps,
+                        a little seeded jitter, gaps accepted); IoU is traded for style.
+                        tight: cover the silhouette as closely as possible.
+  --max-depth f         house: deepest pair allowed (1 = a centre on the other's rim; default 1.05)
+  --min-depth f         house: shallowest overlap allowed; pairs clear or overlap by this much (default 0.7)
+  --max-neighbours n    house: most neighbours one bubble may have (default 4)
+  --seed n            house: seed of the jitter (default 1)`;
 
 const args = process.argv.slice(2);
 const flags = new Map<string, string>();
@@ -79,6 +87,11 @@ const options: FitOptions = {
   minRadius: flag('min-radius') ? Number(flag('min-radius')) : undefined,
   noOutline: flag('no-outline') === 'true',
   maxParts: flag('max-parts') ? Number(flag('max-parts')) : undefined,
+  style: flag('style') === 'tight' ? 'tight' : 'house',
+  maxDepth: flag('max-depth') ? Number(flag('max-depth')) : undefined,
+  maxNeighbours: flag('max-neighbours') ? Number(flag('max-neighbours')) : undefined,
+  minDepth: flag('min-depth') ? Number(flag('min-depth')) : undefined,
+  seed: flag('seed') ? Number(flag('seed')) : undefined,
   reserve: flag('reserve')
     ?.split(';')
     .filter(Boolean)
@@ -113,6 +126,8 @@ const fit = fitBubbles(mask, options);
 mkdirSync(outDir, { recursive: true });
 const design = designFromCode(fit.code, name);
 const facts = tankFacts(design);
+const { style, styleFlags: styleOff } = styleOf(design);
+const flagTexts = styleOff.map((f) => f.text);
 const tank = {
   name,
   avatar: true,
@@ -136,6 +151,9 @@ const tank = {
     score: fit.score,
     scoreSource: fit.scoreSource,
     overlap: fit.overlap,
+    style: options.style,
+    styleMetrics: style,
+    styleFlags: flagTexts,
     scale: fit.scale,
     thickenPx: fit.thickenPx,
     notes: fit.notes,
@@ -157,6 +175,12 @@ const svg = compareSvg({
   sourceHeight: info.height,
   design,
   fit,
+  extraLines: [
+    `style ${options.style} | depth ${style.pairDepth.median} (p90 ${style.pairDepth.p90}) | deepShare ${style.deepShare} | edgeOnly ${style.edgeOnlyShare} | buried ${style.buriedShare} | gaps ${style.gapShare} | sizeCv ${style.sizeCv} | irregularity ${style.irregularity}`,
+    flagTexts.length
+      ? `style flags: ${flagTexts.join('; ')}`
+      : 'style flags: none (inside the house range)',
+  ],
 });
 const comparePath = join(outDir, `${name}-compare.png`);
 await sharp(Buffer.from(svg)).png().toFile(comparePath);
@@ -165,6 +189,9 @@ const pct = (v: number) => `${(v * 100).toFixed(1)}%`;
 console.log(
   `${name}: tier ${fit.tier} (asked ${fit.requestedTier}), IoU ${pct(fit.score.iou)} (plain ${pct(fit.scoreSource.iou)}), overlap ${pct(fit.overlap)}, ` +
     `${fit.parts.length} parts, BP ${fit.bp}/${fit.bpBudget}, ${fit.bodyCells} cells, extent ${fit.extent.toFixed(0)}/${fit.ring}`,
+);
+console.log(
+  `  style ${options.style}: depth ${style.pairDepth.median}, deepShare ${style.deepShare}, edgeOnly ${style.edgeOnlyShare}, buried ${style.buriedShare}, gaps ${style.gapShare}, sizeCv ${style.sizeCv}, irregularity ${style.irregularity}; flags: ${flagTexts.length ? flagTexts.join('; ') : 'none'}`,
 );
 for (const note of fit.notes) console.log(`  note: ${note}`);
 if (facts.valid.length) console.log(`  problems: ${facts.valid.join(' | ')}`);

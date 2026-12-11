@@ -9,6 +9,8 @@ import type { TankFacts } from './tank-facts';
 export interface SheetItem {
   design: Pick<TankDesign, 'parts'>;
   labels: string[];
+  /** A fill colour per label line (same index as `labels`); a missing one uses the default. */
+  labelColors?: (string | undefined)[];
 }
 
 export interface SheetOptions {
@@ -47,12 +49,13 @@ export function wrapLabel(text: string, maxChars: number): string[] {
 }
 
 /** The standard label lines of a tank: name, tier and parts, GP and BP, then its weapons. */
-export function tankLabels(name: string, facts: TankFacts): string[] {
+export function tankLabels(name: string, facts: TankFacts, styleLine?: string): string[] {
   const weapons = Object.entries(facts.weapons).map(([n, c]) => (c > 1 ? `${c}x ${n}` : n));
   return [
     name,
     `T${facts.tier} · ${facts.parts} parts`,
     `GP ${facts.gp}/${facts.gpCap} · BP ${facts.bp}/${facts.bpCap}`,
+    ...(styleLine ? [styleLine] : []),
     ...(weapons.length ? [weapons.join(', ')] : []),
   ];
 }
@@ -80,11 +83,16 @@ export function contactSheetSvg(items: SheetItem[], options: SheetOptions): stri
   const rows = sheetRows(items.length, options.columns, options.rowBreaks);
   const columns = Math.max(1, ...rows.map((r) => r.length));
   const cellWidth = cell + PAD * 2;
-  const cellHeight = cell + LABEL_LINES * LINE + PAD * 2;
+  const maxChars = Math.floor((cellWidth - 8) / CHAR_WIDTH);
+  // At least 6 label lines; more when an item has more (the style figures).
+  const labelLines = Math.max(
+    LABEL_LINES,
+    ...items.map((i) => i.labels.flatMap((l) => wrapLabel(l, maxChars)).length),
+  );
+  const cellHeight = cell + labelLines * LINE + PAD * 2;
   const titleHeight = options.title ? 44 : 0;
   const width = columns * cellWidth;
   const height = titleHeight + rows.length * cellHeight;
-  const maxChars = Math.floor((cellWidth - 8) / CHAR_WIDTH);
   const parts: string[] = [
     `<rect width="${width}" height="${height}" fill="${esc(options.background ?? '#101a2b')}"/>`,
   ];
@@ -101,10 +109,14 @@ export function contactSheetSvg(items: SheetItem[], options: SheetOptions): stri
         `<rect x="${x + 2}" y="${y + 2}" width="${cellWidth - 4}" height="${cellHeight - 4}" rx="8" fill="#16243b" stroke="#2a3b57"/>`,
         tankGroup(item.design, x + cellWidth / 2, y + PAD + cell / 2, pxPerUnit, options.ring),
       );
-      const lines = item.labels.flatMap((l) => wrapLabel(l, maxChars)).slice(0, LABEL_LINES);
+      const lines = item.labels
+        .flatMap((l, k) =>
+          wrapLabel(l, maxChars).map((text) => ({ text, color: item.labelColors?.[k] })),
+        )
+        .slice(0, labelLines);
       lines.forEach((line, i) =>
         parts.push(
-          `<text x="${x + cellWidth / 2}" y="${y + PAD + cell + 16 + i * LINE}" text-anchor="middle" font-family="sans-serif" font-size="${FONT}" font-weight="${i === 0 ? 'bold' : 'normal'}" fill="${i === 0 ? '#ffffff' : '#c3d0e2'}">${esc(line)}</text>`,
+          `<text x="${x + cellWidth / 2}" y="${y + PAD + cell + 16 + i * LINE}" text-anchor="middle" font-family="sans-serif" font-size="${FONT}" font-weight="${i === 0 ? 'bold' : 'normal'}" fill="${line.color ?? (i === 0 ? '#ffffff' : '#c3d0e2')}">${esc(line.text)}</text>`,
         ),
       );
     }),

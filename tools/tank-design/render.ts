@@ -4,6 +4,8 @@ import sharp from 'sharp';
 import { contactSheetSvg, tankLabels, type SheetItem } from './lib/contact-sheet';
 import { tankFrameSvgs, tankStripSvg, tankSvg } from './lib/render-svg';
 import { parseItems, parseRowBreaks } from './lib/sheet-spec';
+import { styleFigureLines, styleFlags, styleLabel, styleMetrics } from './lib/style';
+import { houseEntries, houseReference, referenceEntries, firstBoss } from './lib/style-house';
 import { tankFacts } from './lib/tank-facts';
 import {
   BUILT_IN_GROUPS,
@@ -52,12 +54,26 @@ const USAGE = `Usage:
   Code: --code prints the tank code (as the editor loads it); --code-out file.txt writes it.
   A tank JSON with both "code" and "parts" uses "parts"; a differing code is ignored with a
   warning on stderr.
+  Style: --facts also holds "style" (house-style metrics of the body bubbles) and "styleFlags" (the
+    metrics outside the built-in range, p10 to p90 over players and enemies tier 1-6 and the first
+    boss). Sheets add a "style: ok" or "style: 2 off (depth, buried)" line.
+    --style-labels prints the key style figures with the house range under each tank of a sheet
+    (orange = outside the range, red = far outside).
+    --style-ref --out-json file.json computes the metrics of every built-in tank and the range.
   Options: --facts-out file.json --columns n --cell px --title text`;
 
 const args = process.argv.slice(2);
 const flags = new Map<string, string>();
 const positional: string[] = [];
-const BOOLEAN = new Set(['ring', 'facts', 'same-scale', 'code', 'strip']);
+const BOOLEAN = new Set([
+  'ring',
+  'facts',
+  'same-scale',
+  'code',
+  'strip',
+  'style-ref',
+  'style-labels',
+]);
 for (let i = 0; i < args.length; i++) {
   const arg = args[i];
   if (arg.startsWith('--')) {
@@ -91,6 +107,42 @@ function writeJson(path: string, value: unknown) {
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, `${JSON.stringify(value, null, 2)}\n`);
   console.error(`wrote ${path}`);
+}
+
+let referenceCache: ReturnType<typeof houseReference> | undefined;
+const getReference = () => (referenceCache ??= houseReference());
+
+/** The facts of a design plus its style metrics and the flags against the house range. */
+function factsWithStyle(design: LoadedTank['design']) {
+  const style = styleMetrics(design);
+  const flags = styleFlags(style, getReference());
+  return {
+    facts: { ...tankFacts(design), style, styleFlags: flags.map((f) => f.text) },
+    flags,
+    style,
+  };
+}
+
+async function styleRef() {
+  const out = flag('out-json');
+  if (!out) fail('--style-ref needs --out-json file.json.');
+  const entries = houseEntries();
+  const reference = houseReference(entries);
+  const row = (e: (typeof entries)[number]) => ({
+    id: e.id,
+    name: e.name,
+    tier: e.tier,
+    metrics: e.metrics,
+  });
+  const boss = firstBoss();
+  writeJson(out, {
+    range: reference,
+    rangeFrom: referenceEntries(entries).map((e) => `${e.group}:${e.name}`),
+    players: entries.filter((e) => e.group === 'players' && e.tier <= 6).map(row),
+    enemies: entries.filter((e) => e.group === 'enemies' && e.tier <= 6).map(row),
+    firstBoss: entries.filter((e) => e.group === 'bosses' && e.id === boss.id).map(row),
+    tier7and8: entries.filter((e) => e.tier >= 7).map(row),
+  });
 }
 
 interface Entry {
@@ -146,7 +198,8 @@ async function sheet() {
   const groupOrder = ['players', 'enemies', 'bosses'];
   if (flag('sheet') === 'all')
     entries.sort((a, b) => groupOrder.indexOf(a.group!) - groupOrder.indexOf(b.group!));
-  const facts = entries.map((e) => tankFacts(e.design));
+  const styled = entries.map((e) => factsWithStyle(e.design));
+  const facts = styled.map((s) => s.facts);
   const rowBreaks: number[] = [];
   if (flag('row-breaks') && !grouped)
     rowBreaks.push(...parseRowBreaks(flag('row-breaks')!, entries.length));
@@ -155,10 +208,22 @@ async function sheet() {
       if (i > 0 && (facts[i].tier !== facts[i - 1].tier || e.group !== entries[i - 1].group))
         rowBreaks.push(i);
     });
-  const items: SheetItem[] = entries.map((e, i) => ({
-    design: e.design,
-    labels: tankLabels(e.name, facts[i]),
-  }));
+  const items: SheetItem[] = entries.map((e, i) => {
+    const line = styleLabel(styled[i].flags);
+    if (!flag('style-labels'))
+      return { design: e.design, labels: tankLabels(e.name, facts[i], line) };
+    const figures = styleFigureLines(styled[i].style, getReference());
+    return {
+      design: e.design,
+      labels: [
+        e.name,
+        `T${facts[i].tier} · ${facts[i].parts} parts · ${styled[i].style.bubbles} bubbles`,
+        ...figures.map((f) => f.text),
+        line,
+      ],
+      labelColors: [undefined, undefined, ...figures.map((f) => f.color), undefined],
+    };
+  });
   const out = flag('out');
   if (out) {
     const columns = Number(flag('columns') ?? (grouped ? 8 : Math.min(3, items.length)));
@@ -185,7 +250,7 @@ async function sheet() {
 
 async function single() {
   const tank = loadArg(positional[0]);
-  const facts = tankFacts(tank.design);
+  const { facts } = factsWithStyle(tank.design);
   const size = Number(flag('size') ?? 512);
   const ring = flag('ring') ? facts.ring : undefined;
   const out = flag('out');
@@ -231,7 +296,8 @@ async function single() {
     fail('Give --out, --facts, --facts-out, --code or --code-out.');
 }
 
-if (flag('sheet') || flag('ids') || flag('files') || flag('items')) await sheet();
+if (flag('style-ref')) await styleRef();
+else if (flag('sheet') || flag('ids') || flag('files') || flag('items')) await sheet();
 else if (positional.length) await single();
 else if (flag('facts-out') && !positional.length) {
   writeJson(
@@ -240,7 +306,7 @@ else if (flag('facts-out') && !positional.length) {
       id: design.id,
       name: design.name,
       group,
-      facts: tankFacts(design),
+      facts: factsWithStyle(design).facts,
     })),
   );
 } else fail('Give a tank or --sheet.');
