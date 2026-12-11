@@ -244,7 +244,7 @@ describe('stored examples', () => {
 describe('built-in tanks', () => {
   test('the tier equals the stored class, and the size is bodySize', () => {
     const all = [...AVATARS, ...ENEMIES, ...BOSSES];
-    expect(all.length).toBe(88);
+    expect(all.length).toBe(90);
     for (const tank of all) {
       const result = stats(tank.parts, tank.avatar ? 'player' : 'enemy');
       // The boss keeps its hand-set class 6; its build calculates to tier 8 (decision 49).
@@ -254,7 +254,7 @@ describe('built-in tanks', () => {
   });
   test('players move at the player speed of their tier, which is today’s', () => {
     expect(TIERS.map((t) => t.speed)).toEqual(PLAYER_SPEED);
-    expect(AVATARS.length).toBe(37);
+    expect(AVATARS.length).toBe(39);
     for (const tank of AVATARS) {
       const result = stats(tank.parts, 'player');
       expect(result.speed).toBe(PLAYER_SPEED[tank.classId - 1]);

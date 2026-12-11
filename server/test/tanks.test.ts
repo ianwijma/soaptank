@@ -340,14 +340,15 @@ describe('what a list holds', () => {
   test('a tier 7 tank that fits level 6 is usable from level 6, after the first boss', async () => {
     const { connection, get } = setup();
     const ann = addUser(connection, { handle: 'ann' });
-    // The Dreadnought's body with one light weapon: tier 7, and the weapon points fit level 6.
+    // The Manta's body with one light weapon: tier 7, and the weapon points fit level 6.
     const build = decodeBuildCode(AVATARS.find((tank) => tank.id === 'A10000070')!.sourceCode!);
     let kept = false;
     const code = encodeBuildCode({
       ...build,
       parts: build.parts
-        .filter((part) => part.type < 2000 || (part.type === 2003 && !kept && (kept = true)))
-        .map((part) => ({ ...part, twin: -1 })),
+        .filter((part) => part.type < 2000 || (part.type === 2023 && !kept && (kept = true)))
+        // The one kept weapon is turned into the light one, whatever the Manta carries.
+        .map((part) => ({ ...part, type: part.type === 2023 ? 2003 : part.type, twin: -1 })),
     });
     const checked = checkTankCode(code);
     if (!checked.ok) throw new Error(checked.error);

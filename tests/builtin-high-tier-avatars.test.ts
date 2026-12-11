@@ -11,13 +11,18 @@ import { World, emptyInput } from '../src/game/simulation/world';
 // Decision 58: built-in tier 7 and 8 player tanks, offered on level-up at levels 7 and 8.
 
 const NEW = [
-  { id: 'A10000070', name: 'Dreadnought', tier: 7, level: 7, offered: true },
-  { id: 'A10000071', name: 'Overlord', tier: 7, level: 8, offered: true },
-  { id: 'A10000072', name: 'Warden', tier: 7, level: 8, offered: false },
-  { id: 'A10000073', name: 'Behemoth', tier: 8, level: 7, offered: true },
-  { id: 'A10000074', name: 'Eclipse', tier: 8, level: 8, offered: true },
-  { id: 'A10000075', name: 'Rearguard', tier: 8, level: 8, offered: false },
+  { id: 'A10000070', name: 'Manta', tier: 7, level: 8, offered: false },
+  { id: 'A10000071', name: 'Scorpion', tier: 7, level: 7, offered: true },
+  { id: 'A10000072', name: 'Trident', tier: 7, level: 8, offered: false },
+  { id: 'A10000073', name: 'Starship', tier: 8, level: 8, offered: false },
+  { id: 'A10000074', name: 'Maelstrom', tier: 8, level: 8, offered: true },
+  { id: 'A10000075', name: 'Kraken', tier: 8, level: 8, offered: false },
+  { id: 'A10000076', name: 'Crab Fortress', tier: 8, level: 8, offered: false },
+  { id: 'A10000077', name: 'Dragon', tier: 8, level: 8, offered: false },
 ] as const;
+// Open question to the owner: which built-ins fill the other slots (decision 61). A slot is filled
+// only by a tank whose gun points equal the level's budget exactly (t7: 35 at L7, 44 at L8; t8: 38
+// at L7, 48 at L8), so today only Scorpion (L7) and Maelstrom (L8) are offered.
 const tank = (id: string) => AVATARS.find((t) => t.id === id)!;
 const NEW_WEAPONS = [3018, 2023, 2024, 3019, 3020];
 
@@ -52,7 +57,9 @@ test('the default tank of a tier and level is the one built for it', () => {
     if (offered) expect(defaultUpgradeTank(AVATARS, tier, level)?.id).toBe(id);
   // Nothing of these tiers exists below level 7.
   expect(defaultUpgradeTank(AVATARS, 7, 6)).toBeNull();
-  expect(defaultUpgradeTank(AVATARS, 8, 7)?.id).toBe('A10000073');
+  // Open question to the owner: which built-ins fill the other slots (decision 61).
+  expect(defaultUpgradeTank(AVATARS, 8, 7)).toBeNull();
+  expect(defaultUpgradeTank(AVATARS, 7, 8)).toBeNull();
 });
 
 test('they are usable from their level, and never at level 6', () => {
@@ -64,7 +71,7 @@ test('they are usable from their level, and never at level 6', () => {
     expect(at(level).has(id)).toBe(true);
     expect(at(6).has(id)).toBe(false);
   }
-  expect(at(7).has('A10000071')).toBe(false);
+  expect(at(7).has('A10000070')).toBe(false);
 });
 
 /** A run at level 6, driving a tier 6 tank, that has beaten the first boss. */
@@ -85,7 +92,8 @@ test('the level 7 and 8 built-in tier 7 and 8 offers are always Suggested, whate
     levelUp(world);
     expect(world.progression.level).toBe(7);
     const ids = world.suggested.map((t) => t.id);
-    expect(ids).toEqual(expect.arrayContaining(['A10000070', 'A10000073']));
+    // Open question to the owner: which built-ins fill the other slots (decision 61).
+    expect(ids).toEqual(expect.arrayContaining(['A10000071']));
     expect(ids.length).toBeLessThanOrEqual(4);
     expect(new Set(ids).size).toBe(ids.length);
   }
@@ -95,22 +103,23 @@ test('the level 7 and level 8 upgrade offers hold the new tanks', () => {
   const world = afterBoss();
   levelUp(world);
   expect(world.progression.level).toBe(7);
-  expect(world.offers.map((offer) => offer.id)).toContain('A10000070');
-  // The tier 8 tank is offered too, though the player drives a tier 6 tank (decisions 39 and 58).
+  expect(world.offers.map((offer) => offer.id)).toContain('A10000071');
+  // Open question to the owner: which built-ins fill the other slots (decision 61).
+  // No tier 8 built-in has 38 gun points, so none is offered at level 7.
   expect(world.player.design.classId).toBe(6);
-  expect(world.offers.map((offer) => offer.id)).toContain('A10000073');
-  world.selectUpgrade(tank('A10000070'));
+  expect(world.offers.map((offer) => offer.id)).not.toContain('A10000073');
+  world.selectUpgrade(tank('A10000071'));
   if (world.mode === 'secondary-help') world.closeSecondaryHelp();
   levelUp(world);
   expect(world.progression.level).toBe(8);
-  expect(world.offers.map((offer) => offer.id)).toEqual(
-    expect.arrayContaining(['A10000071', 'A10000074']),
-  );
-  // The level 7 tier 8 tank is offered at level 7 from a tier 7 tank as well.
+  // Only Maelstrom has the level 8 budget of 48; no tier 7 built-in has 44.
+  const ids = world.offers.map((offer) => offer.id);
+  expect(ids).toContain('A10000074');
+  expect(ids).not.toContain('A10000070');
+  expect(ids).not.toContain('A10000072');
+  // The level 7 tier 7 tank is offered at level 7 from a tier 7 tank as well.
   const seven = afterBoss();
   seven.progression.level = 7;
   seven.player.design = { ...seven.player.design, classId: 7 };
-  expect(seven.getOffers().map((offer) => offer.id)).toEqual(
-    expect.arrayContaining(['A10000070', 'A10000073']),
-  );
+  expect(seven.getOffers().map((offer) => offer.id)).toEqual(expect.arrayContaining(['A10000071']));
 });
