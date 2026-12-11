@@ -19,6 +19,9 @@ import { rasterCircles, type RasterCircle } from './overlap';
  * Calibration: the built-in tanks have a median pair depth of about 0.8, so an overlap reaching
  * the rim (depth 1) is still "at the edge". The edge and deep limits sit there, not at the 0.35
  * and 0.5 first guessed.
+ *
+ * Reference range: min..max (+5% of the span) over the players and enemies of tier 1 to 6, so no
+ * built-in of those tiers is flagged. The first boss is an outlier: reported, not range-defining.
  */
 
 /** Depth at or above this counts as a neighbour (a near touch is still a neighbour). */
@@ -215,12 +218,26 @@ export interface StyleRange {
 }
 export type StyleReference = Record<StyleKey, StyleRange>;
 
-/** The house range per metric: the 10th to the 90th percentile over the given tanks' metrics. */
+/** Margin added on each side of the observed span: this share of the span, plus `RANGE_PAD`. */
+export const RANGE_MARGIN = 0.05;
+export const RANGE_PAD = 0.005;
+
+/**
+ * The house range per metric: the minimum to the maximum over the given tanks' metrics, widened by
+ * `RANGE_MARGIN` of the span (+ `RANGE_PAD`) on both sides. So every tank the range is taken from
+ * lies inside it (a p10..p90 range flagged real built-ins). Which tanks to pass in is decided in
+ * style-house.ts (the boss is left out there).
+ */
 export function styleReference(entries: readonly StyleMetrics[]): StyleReference {
   const out = {} as StyleReference;
   for (const { key } of STYLE_KEYS) {
     const values = entries.map((m) => styleValue(m, key));
-    out[key] = { min: round(percentile(values, 0.1)), max: round(percentile(values, 0.9)) };
+    const lo = values.length ? Math.min(...values) : 0,
+      hi = values.length ? Math.max(...values) : 0;
+    const margin = (hi - lo) * RANGE_MARGIN + RANGE_PAD;
+    // Every metric is 0 or more; the shares are at most 1.
+    const top = key.endsWith('Share') ? 1 : Infinity;
+    out[key] = { min: round(Math.max(0, lo - margin)), max: round(Math.min(top, hi + margin)) };
   }
   return out;
 }

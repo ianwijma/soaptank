@@ -57,9 +57,13 @@ export function tankGroup(
   cy: number,
   pxPerUnit: number,
   ring?: number,
+  square?: number,
 ): string {
-  return shapesGroup(tankShapes(design), cx, cy, pxPerUnit, ring);
+  return shapesGroup(tankShapes(design), cx, cy, pxPerUnit, ring, square);
 }
+
+/** Half-side of the placement square tiers 5 and up use (game px). */
+export const PLACEMENT_SQUARE = 283.5;
 
 function shapesGroup(
   shapes: TankShape[],
@@ -67,11 +71,16 @@ function shapesGroup(
   cy: number,
   pxPerUnit: number,
   ring?: number,
+  square?: number,
 ): string {
   const ringSvg = ring
     ? `<circle cx="0" cy="0" r="${num(ring)}" fill="none" stroke="#7f8ea3" stroke-opacity="0.45" stroke-width="${num(1 / pxPerUnit)}" stroke-dasharray="${num(6 / pxPerUnit)} ${num(4 / pxPerUnit)}"/>`
     : '';
-  return `<g transform="translate(${num(cx)} ${num(cy)}) scale(${num(pxPerUnit)})">${ringSvg}${shapes.map(shapeSvg).join('')}</g>`;
+  // Fainter and dotted, so it reads apart from the ring.
+  const squareSvg = square
+    ? `<rect x="${num(-square)}" y="${num(-square)}" width="${num(square * 2)}" height="${num(square * 2)}" fill="none" stroke="#7f8ea3" stroke-opacity="0.3" stroke-width="${num(1 / pxPerUnit)}" stroke-dasharray="${num(1 / pxPerUnit)} ${num(4 / pxPerUnit)}"/>`
+    : '';
+  return `<g transform="translate(${num(cx)} ${num(cy)}) scale(${num(pxPerUnit)})">${squareSvg}${ringSvg}${shapes.map(shapeSvg).join('')}</g>`;
 }
 
 /** The body of one picture (background, tank, label) at the origin of a `size` square. */

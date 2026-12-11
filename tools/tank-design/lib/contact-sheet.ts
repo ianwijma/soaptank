@@ -11,6 +11,10 @@ export interface SheetItem {
   labels: string[];
   /** A fill colour per label line (same index as `labels`); a missing one uses the default. */
   labelColors?: (string | undefined)[];
+  /** This tank's own ring radius (its tier ring); overrides `SheetOptions.ring`. */
+  ring?: number;
+  /** Half-side of a faint dotted square around the tank (the tier 5+ placement area). */
+  square?: number;
 }
 
 export interface SheetOptions {
@@ -48,12 +52,20 @@ export function wrapLabel(text: string, maxChars: number): string[] {
   return out;
 }
 
-/** The standard label lines of a tank: name, tier and parts, GP and BP, then its weapons. */
-export function tankLabels(name: string, facts: TankFacts, styleLine?: string): string[] {
+/**
+ * The standard label lines of a tank: name (after an optional `label ·`), tier, parts and animated
+ * parts, GP and BP, then its weapons.
+ */
+export function tankLabels(
+  name: string,
+  facts: TankFacts,
+  styleLine?: string,
+  label?: string,
+): string[] {
   const weapons = Object.entries(facts.weapons).map(([n, c]) => (c > 1 ? `${c}x ${n}` : n));
   return [
-    name,
-    `T${facts.tier} · ${facts.parts} parts`,
+    label ? `${label} · ${name}` : name,
+    `T${facts.tier} · ${facts.parts} parts${facts.animatedParts ? ` · ${facts.animatedParts} animated` : ''}`,
     `GP ${facts.gp}/${facts.gpCap} · BP ${facts.bp}/${facts.bpCap}`,
     ...(styleLine ? [styleLine] : []),
     ...(weapons.length ? [weapons.join(', ')] : []),
@@ -74,7 +86,11 @@ export function sheetRows(count: number, columns: number, rowBreaks: number[] = 
 
 /** The scale that fits the largest tank of the items in a cell. */
 export function sharedScale(items: SheetItem[], cell: number): number {
-  return (cell / 2 - 6) / Math.max(10, ...items.map((i) => designExtent(i.design)));
+  // A tank's own ring counts too, so the ring fits the cell (the square does not; it is clipped).
+  return (
+    (cell / 2 - 6) /
+    Math.max(10, ...items.map((i) => Math.max(designExtent(i.design), i.ring ?? 0)))
+  );
 }
 
 export function contactSheetSvg(items: SheetItem[], options: SheetOptions): string {
@@ -107,7 +123,8 @@ export function contactSheetSvg(items: SheetItem[], options: SheetOptions): stri
       const y = titleHeight + r * cellHeight;
       parts.push(
         `<rect x="${x + 2}" y="${y + 2}" width="${cellWidth - 4}" height="${cellHeight - 4}" rx="8" fill="#16243b" stroke="#2a3b57"/>`,
-        tankGroup(item.design, x + cellWidth / 2, y + PAD + cell / 2, pxPerUnit, options.ring),
+        // Clipped to the drawing area, so a big square does not run into the next cell.
+        `<svg x="${x + PAD}" y="${y + PAD}" width="${cell}" height="${cell}" overflow="hidden">${tankGroup(item.design, cell / 2, cell / 2, pxPerUnit, item.ring ?? options.ring, item.square)}</svg>`,
       );
       const lines = item.labels
         .flatMap((l, k) =>

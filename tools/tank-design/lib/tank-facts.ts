@@ -29,6 +29,8 @@ export interface TankFacts {
   /** The class the design stores, if any. */
   classId: number | undefined;
   parts: number;
+  /** Animated body parts: types 1501 to 1505 (limb tentacles are expanded into parts already). */
+  animatedParts: number;
   bodyParts: number;
   gp: number;
   bp: number;
@@ -153,6 +155,7 @@ export function tankFacts(design: TankDesign): TankFacts {
     },
     classId: design.classId || undefined,
     parts: design.parts.length,
+    animatedParts: design.parts.filter((p) => p.type >= 1501 && p.type <= 1505).length,
     bodyParts: body.length,
     gp,
     bp,

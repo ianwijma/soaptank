@@ -109,8 +109,11 @@ test('percentile and the reference range', () => {
   const a = styleMetrics(of(bubble(0, 0, 10), bubble(15, 0, 10)));
   const b = styleMetrics(of(bubble(0, 0, 10), bubble(12, 0, 10)));
   const range = styleReference([a, b]);
-  expect(range.pairDepth.min).toBeGreaterThanOrEqual(a.pairDepth.median);
-  expect(range.pairDepth.max).toBeLessThanOrEqual(b.pairDepth.median);
+  // min..max of the inputs, widened by a small margin: both inputs are inside.
+  expect(range.pairDepth.min).toBeLessThan(b.pairDepth.median);
+  expect(range.pairDepth.max).toBeGreaterThan(a.pairDepth.median);
+  expect(styleFlags(a, range)).toEqual([]);
+  expect(styleFlags(b, range)).toEqual([]);
   expect(range.pairDepth.min).toBeLessThanOrEqual(range.pairDepth.max);
 });
 
@@ -131,20 +134,20 @@ test('flags name the metric, its value and the house range', () => {
   expect(lines[1].color).toBeUndefined();
 });
 
-test('the house reference is the p10 to p90 of players and enemies up to tier 6 and the first boss', () => {
+test('the house reference is min..max of players and enemies up to tier 6; the boss is not in it', () => {
   const entries = houseEntries();
   const used = referenceEntries(entries);
-  expect(used.every((e) => e.group === 'bosses' || e.tier <= 6)).toBe(true);
-  expect(used.filter((e) => e.group === 'bosses').map((e) => e.id)).toEqual([firstBoss().id]);
+  expect(used.every((e) => e.group !== 'bosses' && e.tier <= 6)).toBe(true);
+  expect(firstBoss().id).toBeTruthy();
+  // No built-in player or enemy of tier 1 to 6 is flagged.
+  for (const e of used) expect(styleFlags(e.metrics, houseReference(entries)), e.name).toEqual([]);
   const range = houseReference(entries);
   expect(range).toEqual(styleReference(used.map((e) => e.metrics)));
   for (const r of Object.values(range)) expect(r.min).toBeLessThanOrEqual(r.max);
-  // The built-in range sits around a median depth of 0.8 and overlaps that reach the rim.
-  expect(range.pairDepth.min).toBeGreaterThan(0.5);
+  expect(range.pairDepth.min).toBeGreaterThanOrEqual(0);
   expect(range.pairDepth.max).toBeLessThan(1.3);
-  // A tank of the range's own tanks is mostly inside it.
   const forsaken = entries.find((e) => e.name === 'The Forsaken')!;
-  expect(styleFlags(forsaken.metrics, range).length).toBeLessThanOrEqual(2);
+  expect(styleFlags(forsaken.metrics, range)).toEqual([]);
 });
 
 function blob(width = 120, height = 240): Mask {

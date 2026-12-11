@@ -10,9 +10,10 @@ import {
 } from './style';
 
 /*
- * The built-in tanks as the house-style reference: players tier 1 to 6, enemies tier 1 to 6 and the
- * first boss (the lowest tier, the first listed on a tie). Computed on every call from the game's
- * own data; cheap, so nothing is cached.
+ * The built-in tanks as the house-style reference: players and enemies of tier 1 to 6 give the range
+ * (min..max plus a small margin, so none of them is flagged). The first boss (lowest tier, first
+ * listed on a tie) is reported but not range-defining. Computed on every call from the game's own
+ * data; cheap, so nothing is cached.
  */
 
 export interface HouseEntry {
@@ -43,12 +44,13 @@ export function houseEntries(): HouseEntry[] {
   return out;
 }
 
-/** The entries the reference range is taken from. */
+/**
+ * The entries the reference range is taken from: players and enemies of tier 1 to 6. The boss is
+ * reported (--style-ref, "firstBoss") but does not define the range: it is an outlier, and a range
+ * stretched to it would let loose tanks through.
+ */
 export function referenceEntries(entries: readonly HouseEntry[] = houseEntries()): HouseEntry[] {
-  const boss = firstBoss().id;
-  return entries.filter(
-    (e) => (e.group !== 'bosses' && e.tier <= 6) || (e.group === 'bosses' && e.id === boss),
-  );
+  return entries.filter((e) => e.group !== 'bosses' && e.tier <= 6);
 }
 
 export function houseReference(entries: readonly HouseEntry[] = houseEntries()): StyleReference {

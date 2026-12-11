@@ -194,6 +194,27 @@ test('extent counts the radius of body parts but only the centre of weapons', ()
   );
 });
 
+test('animated parts are counted in facts and the label; labels and rings draw on the sheet', () => {
+  const design = loadTank({
+    parts: [{ type: 1001 }, { type: 1503, x: 10 }, { type: 1505, x: 20 }, { type: 2001, x: 5 }],
+  }).design;
+  const facts = tankFacts(design);
+  expect(facts.animatedParts).toBe(2);
+  expect(tankLabels('X', facts, undefined, 'A (round 2)')[0]).toBe('A (round 2) · X');
+  expect(tankLabels('X', facts)[1]).toContain('4 parts · 2 animated');
+  expect(tankLabels('X', tankFacts(loadTank({ parts: [{ type: 1001 }] }).design))[1]).not.toContain(
+    'animated',
+  );
+  const plain = contactSheetSvg([{ design, labels: ['X'] }], { columns: 1, cell: 200 });
+  expect(plain).not.toContain('stroke-dasharray');
+  const ringed = contactSheetSvg([{ design, labels: ['X'], ring: facts.ring, square: 283.5 }], {
+    columns: 1,
+    cell: 200,
+  });
+  expect(ringed).toContain('<circle');
+  expect(ringed).toContain('<rect x="-283.5"');
+});
+
 test('parseItems keeps order and kinds; parseRowBreaks validates', () => {
   expect(parseItems('id:Dreadnought, file:/a/x.json,Eclipse')).toEqual([
     { kind: 'id', value: 'Dreadnought' },
@@ -201,6 +222,11 @@ test('parseItems keeps order and kinds; parseRowBreaks validates', () => {
     { kind: 'id', value: 'Eclipse' },
   ]);
   expect(() => parseItems('file:')).toThrow();
+  expect(parseItems('id:The Forsaken@ref, file:/a/p.json@A (round 2)')).toEqual([
+    { kind: 'id', value: 'The Forsaken', label: 'ref' },
+    { kind: 'file', value: '/a/p.json', label: 'A (round 2)' },
+  ]);
+  expect(() => parseItems('@x')).toThrow();
   expect(parseRowBreaks('7,3,3', 9)).toEqual([3, 7]);
   expect(() => parseRowBreaks('0', 5)).toThrow();
   expect(() => parseRowBreaks('5', 5)).toThrow();
