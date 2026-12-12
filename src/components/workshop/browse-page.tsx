@@ -39,7 +39,7 @@ export function BrowsePage({
     if (filters.tier !== null) rememberTier(filters.tier);
   }, [filters.tier]);
   const open = (card: WorkshopCard) => onPlace({ page: 'tank', id: card.id, version: null });
-  // The "Remix of" link: the exact version the tank was remixed from (decision 74).
+  // The "Remix of" link: the exact version the tank was remixed from (decision 81).
   const openOriginal = (link: { id: string; version: number }) =>
     onPlace({ page: 'tank', id: link.id, version: link.version });
   const openPublisher = (card: WorkshopCard) => {

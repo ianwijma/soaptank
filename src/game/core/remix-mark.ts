@@ -1,5 +1,5 @@
 /**
- * The remix mark of a tank (decisions 62 to 78): which tank it was remixed from. Pure helpers for
+ * The remix mark of a tank (decisions 69 to 85): which tank it was remixed from. Pure helpers for
  * the guard, the stripping of a bad mark on load, the draft of a built-in remix and the marks the
  * Workshop copies take. The shape is the server's `RemixMark` (`server/src/library.ts`).
  */
@@ -57,7 +57,7 @@ export function stripBadRemixMark<T>(design: T): T {
   return rest as T;
 }
 
-/** The design without its remix mark: what a tank export (file or code) holds (decision 75). */
+/** The design without its remix mark: what a tank export (file or code) holds (decision 82). */
 export function withoutRemixMark(design: TankDesign): TankDesign {
   if (design.remixOf === undefined) return design;
   const { remixOf: _mark, ...rest } = design;
@@ -65,7 +65,7 @@ export function withoutRemixMark(design: TankDesign): TankDesign {
 }
 
 /**
- * The unsaved draft of a remix of a built-in (decisions 63, 66, 78): a copy of the built-in with
+ * The unsaved draft of a remix of a built-in (decisions 70, 73, 85): a copy of the built-in with
  * the id `new`, no source code, the name "<Name> Remix" (cut to the editor's name limit, the
  * ending kept), the mark, and its class, avatar flag and parts as they are. Its author is the
  * player (the profile slot's name, as a new enemy tank's is, decision 157); with no name to give,

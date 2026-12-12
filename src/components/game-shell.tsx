@@ -2795,7 +2795,7 @@ export default function GameShell() {
           onWorkshop={() => openWorkshopFrom('library')}
           onEdit={(t) => edit(t, false, undefined, { ownTank: t.id })}
           onEditCode={editAsDraft}
-          // "Remix a built-in" (decisions 62, 63): an unsaved copy in the editor, kept as the draft
+          // "Remix a built-in" (decisions 69, 70): an unsaved copy in the editor, kept as the draft
           // `remix:<built-in id>`; it joins My tanks only when saved.
           onRemix={(design) => edit(builtInRemixDraft(design, profile?.name), false, false)}
           onTry={tryInArena}

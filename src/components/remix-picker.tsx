@@ -27,7 +27,7 @@ const GROUP_LABEL: Record<BuiltInGroup, string> = {
 export const LIBRARY_FULL_TEXT = 'Your library is full. Remove a tank to make room.';
 
 /**
- * "Remix a built-in" (decisions 62, 67, 68, 70; mockup variant C): the built-in tanks as the cards
+ * "Remix a built-in" (decisions 69, 74, 75, 77; mockup variant C): the built-in tanks as the cards
  * of My tanks, grouped Player, Enemy and Boss and filtered by tier. Each card has one Remix button,
  * which opens a copy in the editor; nothing joins My tanks until the player saves. A boss cannot
  * be remixed yet, and nothing can be where the library is full.

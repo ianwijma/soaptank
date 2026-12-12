@@ -6,7 +6,7 @@ import { migrationsUpTo, throwawayDirectory } from './helpers';
 
 /**
  * Migrations 0017 and 0018 add the remix mark to the account's library tanks and to published tanks
- * (decision 71). A database that already holds rows keeps every one, with no mark, and the checks
+ * (decision 78). A database that already holds rows keeps every one, with no mark, and the checks
  * hold the parts of a mark together.
  */
 const cleanups: (() => void)[] = [];

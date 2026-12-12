@@ -43,7 +43,7 @@ test('before the boss, scaling a tier 6 build up to tier 8 cannot be saved, in o
   // The same build in a run: the level's budget is given and the cap holds all the same.
   expect(editorSaveBlock(design, tier, 6, 1e9)).toBe('Exceeds your maximum Tier.');
   // A tank saved above the cap keeps its own tier: saving it unchanged is fine, growing it is not.
-  const saved = AVATARS.find((tank) => tank.id === 'A10000070')!;
+  const saved = AVATARS.find((tank) => tank.id === 'A10000078')!;
   const savedTier = editorStatsBar(saved.parts, true, 8, true).tierNumber;
   expect(savedTier).toBe(7);
   expect(editorSaveBlock(saved, savedTier, editorMaxTier(0, [], savedTier))).toBeNull();
@@ -63,8 +63,8 @@ test('outside a run, tier 7 and 8 builds need the first boss win; a tank saved a
   expect(editorMaxTier(0, [], 8)).toBe(8);
 });
 
-test('before the boss, a remix of a tier 7 built-in can be saved at its tier and not raised (decision 78)', () => {
-  const draft = builtInRemixDraft(AVATARS.find((tank) => tank.id === 'A10000070')!);
+test('before the boss, a remix of a tier 7 built-in can be saved at its tier and not raised (decision 85)', () => {
+  const draft = builtInRemixDraft(AVATARS.find((tank) => tank.id === 'A10000078')!);
   const tier = editorStatsBar(draft.parts, true, 8, true).tierNumber;
   expect(tier).toBe(7);
   // The editor opens with the draft's own tier as the cap, so a pre-boss profile may save it.

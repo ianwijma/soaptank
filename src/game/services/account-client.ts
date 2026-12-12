@@ -96,7 +96,7 @@ export interface AccountClient {
     }): Promise<LibraryTank>;
     /**
      * Replaces the name and the code of a tank, keeping its id (the sync, decision 168). The kept
-     * mark (decisions 208, 210) and the remix mark (decisions 62 to 78) are stored when sent; left
+     * mark (decisions 208, 210) and the remix mark (decisions 69 to 85) are stored when sent; left
      * out, the account's stays.
      */
     replace(

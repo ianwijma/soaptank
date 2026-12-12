@@ -26,7 +26,7 @@ export interface FakeCard {
   uses: { total: number; recent: number };
   createdAt: number;
   updatedAt: number;
-  /** The tank this one was remixed from, as the server shows it (decisions 64, 73, 74). */
+  /** The tank this one was remixed from, as the server shows it (decisions 71, 80, 81). */
   remixOf?:
     | { kind: 'builtin'; id: string }
     | { kind: 'workshop'; id: string; version: number; name: string; removed?: true };

@@ -33,18 +33,18 @@ export interface LibraryCard {
   card: WorkshopCard;
   /** Whether the tank is a subscribed workshop tank (read-only), not one of the player's own. */
   subscribed: boolean;
-  /** The tank an own tank was remixed from (decisions 65, 76); the card says "Remix of". */
+  /** The tank an own tank was remixed from (decisions 72, 83); the card says "Remix of". */
   remixOf?: RemixMark;
 }
 
-/** What the card of a built-in says for its author (the Remix picker; decision 67). */
+/** What the card of a built-in says for its author (the Remix picker; decision 74). */
 export const BUILTIN_AUTHOR = 'Soap Tank';
 /** The chip on a built-in's card. */
 export const BUILTIN_MARK = 'Built-in';
-/** What the Remix picker says in place of the button for a boss (decision 70). */
+/** What the Remix picker says in place of the button for a boss (decision 77). */
 export const BOSS_LOCKED_TEXT = 'Bosses cannot be edited yet.';
 
-/** The three groups of the Remix picker, in order (decision 67). */
+/** The three groups of the Remix picker, in order (decision 74). */
 export const BUILTIN_GROUPS = ['player', 'enemy', 'boss'] as const;
 export type BuiltInGroup = (typeof BUILTIN_GROUPS)[number];
 

@@ -43,7 +43,7 @@ export interface LibraryTank {
   code: string;
   createdAt: number;
   kept?: KeptMark;
-  /** The remix mark (decisions 62 to 78): the direct parent the tank was remixed from. */
+  /** The remix mark (decisions 69 to 85): the direct parent the tank was remixed from. */
   remixOf?: RemixMark;
 }
 

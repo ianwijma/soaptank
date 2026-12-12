@@ -449,7 +449,7 @@ button.wk-card-publisher:hover {
   margin-left: auto;
   color: #d9f3f8;
 }
-/* "Remix of <name>" (decisions 65, 74) beside the version; a card prints it under the author. */
+/* "Remix of <name>" (decisions 72, 81) beside the version; a card prints it under the author. */
 .wk-tank-remix {
   display: inline-flex;
   align-items: center;

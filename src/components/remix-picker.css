@@ -1,5 +1,5 @@
 /*
- * "Remix a built-in" (decisions 62, 67, 68, 70; mockup variant C): a dark editor-style panel over
+ * "Remix a built-in" (decisions 69, 74, 75, 77; mockup variant C): a dark editor-style panel over
  * the screen, with the library's tank cards in a grid. The scrim is window-sized like the library's.
  */
 .dialog.remix-picker {

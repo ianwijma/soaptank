@@ -256,7 +256,7 @@
   background: #ffffff22;
 }
 
-/* The banner of a remix of a built-in (decision 66): a line under the top bar's buttons. */
+/* The banner of a remix of a built-in (decision 73): a line under the top bar's buttons. */
 .editor-remix-banner {
   display: flex;
   flex: 1 0 100%;

@@ -59,7 +59,7 @@ export interface NewTank {
   note: string;
   /** Only the first time an account publishes. */
   handle?: string;
-  /** The tank's remix mark; sent only when it has one, set once at the first publish (decision 64). */
+  /** The tank's remix mark; sent only when it has one, set once at the first publish (decision 71). */
   remixOf?: RemixMark;
 }
 

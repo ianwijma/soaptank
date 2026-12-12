@@ -264,7 +264,7 @@ async function pass(options: SyncOptions): Promise<SyncOutcome> {
         // The maker of a tank kept from a removed workshop tank stays its author (decision 208).
         author: design.keptFrom ? design.author : old.author,
         ...(design.keptFrom || old.keptFrom ? { keptFrom: design.keptFrom ?? old.keptFrom } : {}),
-        // The player cannot remove the mark (decision 77): the account's wins, else the tank's own.
+        // The player cannot remove the mark (decision 84): the account's wins, else the tank's own.
         ...(design.remixOf || old.remixOf ? { remixOf: design.remixOf ?? old.remixOf } : {}),
         name: cutName(remote.name),
         difficulty: difficulty(design),

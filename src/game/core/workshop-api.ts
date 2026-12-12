@@ -48,7 +48,7 @@ export interface WorkshopUses {
 }
 
 /**
- * The tank a Workshop tank was remixed from, as the server shows it (decisions 64, 73, 74, 76): a
+ * The tank a Workshop tank was remixed from, as the server shows it (decisions 71, 80, 81, 83): a
  * built-in by its id (the name is the game's catalog), a Workshop tank with the exact version and its
  * name (names never change), `removed` when the original has been taken down (no link then).
  */

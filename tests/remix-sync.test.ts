@@ -19,7 +19,7 @@ import { AVATARS } from '../src/game/data/catalog';
 import { copySubscription, subscriptionDraft } from '../src/game/services/workshop-library';
 
 /**
- * The remix mark on the account side and the Workshop services (decisions 62 to 78): the account
+ * The remix mark on the account side and the Workshop services (decisions 69 to 85): the account
  * library carries it, a Workshop copy takes the exact version copied, the publish call sends it
  * only when there is one, and the public reads show it (with `removed`).
  */
@@ -99,7 +99,7 @@ describe('the account library carries the mark', () => {
   });
 });
 
-describe('a Workshop copy takes the exact version copied (decisions 64, 76)', () => {
+describe('a Workshop copy takes the exact version copied (decisions 71, 83)', () => {
   test('Copy to library marks the copy with the version held and the name', () => {
     const done = copySubscription(defaultProfile(), sub(4), 1);
     expect(done.status === 'copied' && done.tank.remixOf).toEqual(
@@ -143,7 +143,7 @@ describe('publishing sends the mark only when there is one', () => {
   });
 });
 
-describe('the public reads show the mark (decisions 73, 74)', () => {
+describe('the public reads show the mark (decisions 80, 81)', () => {
   const card = (remixOf?: unknown) => ({
     id: 'abc_DEF-123',
     name: 'Remix',

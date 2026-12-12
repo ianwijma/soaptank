@@ -4,7 +4,7 @@ import { watchForPageErrors } from './helpers/journey/app';
 import { leaveEditor, openMyTanks } from './helpers/journey/editor';
 import { waitForMainMenu } from './helpers/main-menu';
 
-// Remix a built-in (decisions 62 to 70, 78): the button in My tanks opens a picker of the built-in
+// Remix a built-in (decisions 69 to 77, 85): the button in My tanks opens a picker of the built-in
 // tanks; Remix opens an unsaved copy in the editor with a banner; the copy joins My tanks only when
 // saved, and its card says "Remix of <name>". Bosses are locked.
 const API_HOST = /^https:\/\/api-soaptank\.wijma\.cloud\//;
@@ -53,7 +53,7 @@ test('the picker has the three groups with their counts and a tier row', async (
   await expect(picker(page)).toContainText(
     'Pick a tank to open a copy in the editor. It joins My tanks only when you save.',
   );
-  await expect(group(page, /^Player/)).toHaveText(/37/);
+  await expect(group(page, /^Player/)).toHaveText(/39/);
   await expect(group(page, /^Enemy/)).toHaveText(/49/);
   await expect(group(page, /^Boss/)).toHaveText(/2/);
   // The tier row narrows the group.

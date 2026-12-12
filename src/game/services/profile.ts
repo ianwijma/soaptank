@@ -81,7 +81,7 @@ export function submitCreatedTank(profile: Profile, design: TankDesign, now?: nu
  */
 export function importTank(profile: Profile, arriving: TankDesign, now: number): Profile {
   // It joins under its trimmed name (decision 224), and is looked for under that name too.
-  // An arriving remix mark is dropped (decision 75): a tank file or code never brings one.
+  // An arriving remix mark is dropped (decision 82): a tank file or code never brings one.
   const tank = { ...withoutRemixMark(arriving), name: savedTankName(arriving.name) };
   if (viewerTankExists(profile.tanks, tank)) return profile;
   const taken = takeLibraryId(profile);

@@ -82,7 +82,7 @@ export function TankLibrary({
   onEditCode?: (t: TankDesign) => void;
   onImport: (t: TankDesign) => void;
   /**
-   * "Remix a built-in" (decision 62): the draft of the copy the editor opens on. Without it the
+   * "Remix a built-in" (decision 69): the draft of the copy the editor opens on. Without it the
    * screen offers no Remix.
    */
   onRemix?: (draft: TankDesign) => void;
@@ -125,7 +125,7 @@ export function TankLibrary({
     [tanks, subscriptions, changed, published],
   );
   const visible = entries.filter(({ shown }) => inTier(shown, tier));
-  // A link to a Workshop original waits until that version is known to be there (decision 73).
+  // A link to a Workshop original waits until that version is known to be there (decision 80).
   const reachable = useRemixReachable(entries.map(({ shown }) => shown.remixOf));
   // A published tank still as it was published gives its link; any other, its code. Worked out
   // when Share is pressed, not at every draw (it hashes the tank's parts).

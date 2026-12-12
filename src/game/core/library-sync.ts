@@ -68,7 +68,7 @@ export interface RemoteTank {
   changedAt: number;
   /** The kept mark of a tank kept from a removed workshop tank (decisions 208, 210). */
   kept?: KeptMark;
-  /** The remix mark (decisions 62 to 78). */
+  /** The remix mark (decisions 69 to 85). */
   remixOf?: RemixMark;
 }
 

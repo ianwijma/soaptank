@@ -108,7 +108,7 @@ const MAX_TIER = PLAYER_MAX_CLASS;
  */
 const startsWithBothRoles = (tank: TankDesign, resumed: boolean) =>
   tank.id === 'new' &&
-  // A remix of a built-in keeps the role of the built-in (decision 63).
+  // A remix of a built-in keeps the role of the built-in (decision 70).
   tank.remixOf?.kind !== 'builtin' &&
   savedRoles(tank) === null &&
   (!resumed || tank.avatar);
@@ -298,7 +298,7 @@ export function EditorScreen({
   );
   // What the last button press could not do, said in words until the next press.
   const [notice, setNotice] = useState('');
-  // Whether the remix of a built-in has been saved (decision 66): the banner goes with the save.
+  // Whether the remix of a built-in has been saved (decision 73): the banner goes with the save.
   const [remixSaved, setRemixSaved] = useState(false);
   const builtInRemix =
     !run && !remixSaved && design.id === 'new' && design.remixOf?.kind === 'builtin'

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { fakeCards, fakeWorkshop } from './helpers/workshop-fake';
 
-// "Remix of <name>" on the Workshop's cards and tank page (decisions 65, 73, 74): a link to the exact
+// "Remix of <name>" on the Workshop's cards and tank page (decisions 72, 80, 81): a link to the exact
 // version of a Workshop original, plain text for a built-in or a removed original. The API is a
 // stand-in (`helpers/workshop-fake.ts`), which sends `remixOf` for the cards that have it.
 test.describe.configure({ mode: 'parallel' });

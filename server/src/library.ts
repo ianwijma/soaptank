@@ -69,7 +69,7 @@ export function cleanKeptMark(raw: unknown): KeptMark | null {
 }
 
 /**
- * The remix mark (decisions 62 to 78): the direct parent a tank was remixed from. A built-in is
+ * The remix mark (decisions 69 to 85): the direct parent a tank was remixed from. A built-in is
  * named by its id alone (its name comes from the game's catalog); a workshop tank by its id, the
  * exact version remixed and its name at that time (names never change, decision 109).
  */

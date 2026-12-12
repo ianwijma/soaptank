@@ -154,7 +154,7 @@ export function publishRoutes(connection: Connection, options: PublishRoutesOpti
     if (!read.ok) return read.response;
     const { body } = read;
 
-    // The remix mark (decisions 64, 72, 76): set once, here, at the first publish.
+    // The remix mark (decisions 71, 79, 83): set once, here, at the first publish.
     let remixOf: RemixMark | undefined;
     if (body.remixOf !== undefined) {
       const mark = cleanRemixMark(body.remixOf);

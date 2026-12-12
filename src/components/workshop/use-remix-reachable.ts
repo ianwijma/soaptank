@@ -4,7 +4,7 @@ import type { RemixMark } from '@/game/core/types';
 import { WorkshopError, workshop } from '@/game/services/workshop-client';
 
 /**
- * Whether the Workshop original of a remix can still be opened (decision 73), per distinct
+ * Whether the Workshop original of a remix can still be opened (decision 80), per distinct
  * original (id and exact version), asked once per session. A tank that answers is reachable; a
  * 404 is gone for good; any other failure (offline) is not remembered, and counts as not
  * reachable until the screen is shown again. The card's link waits for a yes.

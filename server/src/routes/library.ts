@@ -33,7 +33,7 @@ import { readSession, requireSession } from './session';
  * kept with. It is only carried: listed with the tank, stored when sent, and a `PUT` without it
  * leaves the stored mark as it is. A mark in any other shape is `400 bad_kept`.
  *
- * `remixOf` is the remix mark (decisions 62 to 78): `{ kind: 'builtin', id }` for a built-in tank
+ * `remixOf` is the remix mark (decisions 69 to 85): `{ kind: 'builtin', id }` for a built-in tank
  * (the id must be a real built-in id), or `{ kind: 'workshop', id, version, name }` for a workshop
  * tank (the exact version remixed and its name then). Handled like `kept`: listed with the tank,
  * stored when sent, kept by a `PUT` without it. Any other shape is `400 bad_remix`.
@@ -100,7 +100,7 @@ export function libraryRoutes(connection: Connection, options: LibraryRoutesOpti
         };
       kept = mark;
     }
-    // The remix mark (decisions 62 to 78): optional, and refused when it is not what the game writes.
+    // The remix mark (decisions 69 to 85): optional, and refused when it is not what the game writes.
     let remixOf: RemixMark | undefined;
     if (read.body.remixOf !== undefined) {
       const mark = cleanRemixMark(read.body.remixOf);

@@ -123,7 +123,7 @@ export const libraryTanks = sqliteTable(
     /** Decision 210: the identity of the build it was kept with; Publish waits for another build. */
     keptBuild: text('kept_build'),
     /**
-     * Decision 71: the direct parent of a remix. `remixKind` is 'builtin' or 'workshop'; `remixOf`
+     * Decision 78: the direct parent of a remix. `remixKind` is 'builtin' or 'workshop'; `remixOf`
      * the built-in id or the workshop tank id; `remixVersion` and `remixName` only for a workshop
      * tank (the exact version remixed, and its name then). All four null for a tank that is no remix.
      */
@@ -196,7 +196,7 @@ export const tanks = sqliteTable(
     removedAt: integer('removed_at'),
     removedBy: text('removed_by').references(() => users.id),
     /**
-     * Decisions 64, 72, 76: the direct parent of a remix, set once at the first publish. Either a
+     * Decisions 71, 79, 83: the direct parent of a remix, set once at the first publish. Either a
      * workshop tank and the exact version remixed (the original's row stays when it is removed), or
      * a built-in id; never both. All null for a tank that is no remix.
      */

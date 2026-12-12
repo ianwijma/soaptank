@@ -9,7 +9,7 @@ import { NOW, addTank, addUser } from './helpers';
 import { GAME, closeWorldsAfterEach, moderationWorld, type Who } from './moderation-world';
 
 /**
- * The remix mark (decisions 62 to 78): the direct parent of a tank made by remixing. The account
+ * The remix mark (decisions 69 to 85): the direct parent of a tank made by remixing. The account
  * library carries it (`library_tanks`), a published tank has it from its first publish (`tanks`) and
  * the public reads show it, with the original's name and whether it was removed.
  */

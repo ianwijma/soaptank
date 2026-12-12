@@ -242,7 +242,7 @@ test('on a phone held upright the page scrolls, nothing runs off the side, the a
   await expect(action(page, 'share')).toBeVisible();
 });
 
-// Remix lineage (decisions 64, 73, 74): the server's `remixOf` on the page and on the browse card.
+// Remix lineage (decisions 71, 80, 81): the server's `remixOf` on the page and on the browse card.
 const LINEAGE = CARDS.map((card) =>
   card.id === playerOnly.id
     ? {

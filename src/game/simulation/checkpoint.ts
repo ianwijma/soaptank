@@ -142,7 +142,7 @@ function copyDesign(design: TankDesign): TankDesign {
       typeof design.keptFrom.build === 'string' && {
         keptFrom: { maker: design.keptFrom.maker, build: design.keptFrom.build },
       }),
-    // The remix mark (decision 77) also goes with the tank, so a save from the in-run editor keeps it.
+    // The remix mark (decision 84) also goes with the tank, so a save from the in-run editor keeps it.
     ...(isRemixMark(design.remixOf) && { remixOf: { ...design.remixOf } }),
     id: design.id,
     name: design.name,

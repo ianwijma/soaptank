@@ -151,8 +151,8 @@ describe('the remix mark and the cards of the Remix picker', () => {
     expect('remixOf' in libraryCardOf(own(AVATARS[1]), AVATARS[1], [])).toBe(false);
   });
 
-  test('the groups hold the whole catalog: 37 players, 49 enemies, 2 bosses', () => {
-    expect(BUILTIN_GROUPS.map((group) => builtInsOf(group).length)).toEqual([37, 49, 2]);
+  test('the groups hold the whole catalog: 39 players, 49 enemies, 2 bosses', () => {
+    expect(BUILTIN_GROUPS.map((group) => builtInsOf(group).length)).toEqual([39, 49, 2]);
   });
 
   test('a built-in card is by Soap Tank, has no version, and sorts by its tier', () => {

@@ -121,9 +121,9 @@ export function Icon({
         <circle cx="17.5" cy="18" r="2.5" />
       </>
     ),
-    // Two arrows going opposite ways: a remix (decisions 62, 65).
+    // Two arrows going opposite ways: a remix (decisions 69, 72).
     remix: <path d="m17 3 4 4-4 4M21 7H8m-1 6-4 4 4 4m-4-4h13" />,
-    // A closed padlock: the locked Remix of a boss (decision 70).
+    // A closed padlock: the locked Remix of a boss (decision 77).
     lock: (
       <>
         <rect x="5" y="11" width="14" height="9" rx="2" />

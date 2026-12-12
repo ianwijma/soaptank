@@ -1,6 +1,6 @@
--- The remix mark of an own library tank (decision 71): a tank made by remixing a built-in tank or a
+-- The remix mark of an own library tank (decision 78): a tank made by remixing a built-in tank or a
 -- workshop tank records its direct parent, so "Remix of ..." follows the account to other devices
--- (decisions 64, 72 and 76). Four parts, all null for a tank that is no remix:
+-- (decisions 71, 79 and 83). Four parts, all null for a tank that is no remix:
 --   * `remix_kind`: 'builtin' or 'workshop';
 --   * `remix_of`: the built-in id, or the id of the workshop tank that was remixed;
 --   * `remix_version`: the exact version of the workshop tank that was remixed (a built-in has none);

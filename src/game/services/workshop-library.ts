@@ -77,7 +77,7 @@ export function subscriptionDraft(subscription: Subscription): TankDesign | null
     // An own tank's name is kept to 100 characters (`validateDesign`), or it would vanish on reload.
     name: design.name.slice(0, OWN_NAME_MAX),
     difficulty: difficulty(design),
-    // Saving it adds a remix of the exact version the page shows (decisions 64, 76).
+    // Saving it adds a remix of the exact version the page shows (decisions 71, 83).
     remixOf: workshopRemixMark(subscription.id, subscription.version, subscription.name),
   };
 }
@@ -304,7 +304,7 @@ export function copySubscription(
     name: cutName(design.name),
     id: taken.id,
     difficulty: difficulty(design),
-    // The direct parent: the exact version copied, named as it is now (decisions 64, 72, 76).
+    // The direct parent: the exact version copied, named as it is now (decisions 71, 79, 83).
     remixOf: workshopRemixMark(subscription.id, subscription.version, subscription.name),
   };
   return {

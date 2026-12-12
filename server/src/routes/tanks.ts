@@ -185,7 +185,7 @@ const remixColumns = {
 const withOriginal = eq(original.id, tanks.remixOfTankId);
 
 /**
- * The remix mark as the public sees it (decisions 64, 73, 74, 76): a built-in by its id (its name is
+ * The remix mark as the public sees it (decisions 71, 80, 81, 83): a built-in by its id (its name is
  * the game's catalog's); a workshop tank by its id, the exact version, and its name (names never
  * change, decision 109, and the row stays when the tank is removed) with `removed: true` once it is.
  * Absent for a tank that is no remix.

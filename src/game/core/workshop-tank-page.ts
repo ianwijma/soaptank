@@ -74,13 +74,13 @@ export function tankLink(origin: string, id: string, version: number | null): st
 export interface RemixLine {
   /** "Remix of Striker". The mark's own sign is drawn beside it. */
   text: string;
-  /** The exact version of the Workshop original to open, or null: plain text (decision 73). */
+  /** The exact version of the Workshop original to open, or null: plain text (decision 80). */
   link: { id: string; version: number } | null;
 }
 
 /**
- * The line of a remix as the Workshop's server shows it (a card or a tank page; decisions 65, 73,
- * 74): a built-in by its catalog name, a Workshop tank by the stored name, linked to the exact
+ * The line of a remix as the Workshop's server shows it (a card or a tank page; decisions 72, 80,
+ * 81): a built-in by its catalog name, a Workshop tank by the stored name, linked to the exact
  * version unless the original was removed. None for no mark.
  */
 export function remixLineOfWorkshop(mark: WorkshopRemixOf | undefined): RemixLine | null {
@@ -91,7 +91,7 @@ export function remixLineOfWorkshop(mark: WorkshopRemixOf | undefined): RemixLin
 }
 
 /**
- * The line of a remix on a card of My tanks (decision 73): the link only once the original version
+ * The line of a remix on a card of My tanks (decision 80): the link only once the original version
  * is known to be reachable (`reachable`); plain text until then, offline, or when it is gone.
  */
 export function remixLineOfOwn(mark: RemixMark | undefined, reachable: boolean): RemixLine | null {
