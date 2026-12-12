@@ -38,7 +38,12 @@ test('the terms carry their version and say they had no legal review (decisions 
 test('the publisher statement says that publishing is not permanent and what a ban stops', () => {
   const text = wordsOf([PUBLISHER_STATEMENT]);
   expect(PUBLISHER_STATEMENT.heading).toBe('What you agree to when you publish');
-  expect(text).toContain('You can hide a published tank at any time');
+  expect(text).toContain('You can hide a published tank, unless you are banned.');
+  // A hidden tank stays in weekly packs (decision 227); a removed one stays with subscribers (199).
+  expect(text).toContain('it can still appear in weekly packs');
+  expect(text).toContain('players who subscribed keep the copy they already have');
+  expect(text).not.toContain('reached only by its link');
+  expect(text).not.toContain('are dropped');
   expect(text).toContain('Publishing is not permanent.');
   expect(text).not.toContain('cannot be undone');
   expect(text).toContain('stops publishing and reporting');
@@ -81,6 +86,12 @@ test('the privacy placeholder makes no promise the plan does not make', () => {
   // No contact details, company names, dates or legal wording: none is decided yet.
   const text = wordsOf(LEGAL_PAGES.privacy.sections);
   expect(text).not.toMatch(/@|https?:|\b20\d\d\b|\bLtd\b|\bB\.?V\.?\b|\bwarrant|\bliab/i);
+});
+
+test('the terms name one daily limit per account, no limit per tank (decisions 174, 225)', () => {
+  const text = wordsOf(LEGAL_PAGES.terms.sections);
+  expect(text).toContain('First publishes and new versions count together.');
+  expect(text).not.toContain('per tank per day');
 });
 
 test('the terms name no contact, company, link or date (decision 94: minimal terms)', () => {

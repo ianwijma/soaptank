@@ -34,9 +34,9 @@ export const PUBLISHER_STATEMENT: LegalSection = {
     {
       points: [
         'Nothing reaches the workshop until you press Publish.',
-        'You can hide a published tank at any time. It is then reached only by its link, and people who subscribed keep it. Publishing is not permanent.',
+        'You can hide a published tank, unless you are banned. A hidden tank is left out of Browse, search and your publisher page, but its link still works, people who subscribed keep it, and it can still appear in weekly packs. Publishing is not permanent.',
         'A published version never changes. Older versions stay listed on the tank page.',
-        'A moderator can remove a tank after a report. A removed tank is hidden, not erased: it stays on the server, and copies already on devices are dropped the next time the game is online. You can ask to have it restored.',
+        'A moderator can remove a tank after a report. A removed tank is hidden, not erased: it stays on the server, and players who subscribed keep the copy they already have, as their own tank. You can ask to have it restored.',
         'Others can copy a published tank, change it and publish it as a remix that shows "Remix of" your tank.',
         'Deleting your account is a soft delete: your username is freed and your published tanks are shown under "deleted user". You can return to the account later. Your published tanks stay, even after full erasure.',
         'A ban stops publishing and reporting. It does not stop playing or browsing. It survives deleting your account and full erasure. Appeals go through the Soap Tank Discord server.',
@@ -55,7 +55,7 @@ export const TERMS: readonly LegalSection[] = [
         points: [
           'Publishing adds a version (v1, v2, v3) to one tank entry. Each version can carry a short note on what changed.',
           'A tank is listed under the tier worked out from its latest version. No publisher can set a tier.',
-          'A limit on new versions per tank per day applies.',
+          'A daily limit applies to your account. First publishes and new versions count together.',
         ],
       },
     ],
