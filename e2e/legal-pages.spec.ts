@@ -1,26 +1,23 @@
 import { expect, test } from '@playwright/test';
 
-// `/terms` and `/privacy` are plain document pages outside the game frame. The terms are real text
-// with no legal review (decision 91); the privacy text is still a placeholder and says so.
+// `/terms` and `/privacy` are plain document pages outside the game frame. Both are real text with
+// no legal review (decision 91), and say so; only the terms carry a version.
 test.describe.configure({ mode: 'parallel' });
 
-for (const [path, title, other, placeholder] of [
-  ['/terms', 'Terms', 'Privacy', false],
-  ['/privacy', 'Privacy', 'Terms', true],
+for (const [path, title, other, version] of [
+  ['/terms', 'Terms', 'Privacy', '(version 1)'],
+  ['/privacy', 'Privacy', 'Terms', null],
 ] as const) {
-  test(`${path} loads${placeholder ? ' and shows the placeholder mark' : ' with no placeholder mark, its version and the no-review note'}`, async ({
+  test(`${path} loads with no placeholder mark${version ? ', its version' : ''} and the no-review note`, async ({
     page,
   }) => {
     const response = await page.goto(path);
     expect(response?.status()).toBe(200);
     await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
-    if (placeholder) {
-      await expect(page.getByTestId('placeholder-mark')).toHaveText('Placeholder, not final');
-    } else {
-      await expect(page.getByTestId('placeholder-mark')).toHaveCount(0);
-      await expect(page.getByTestId('terms-version')).toHaveText('(version 1)');
-      await expect(page.getByTestId('legal-note')).toHaveText('This text has had no legal review.');
-    }
+    await expect(page.getByTestId('placeholder-mark')).toHaveCount(0);
+    if (version) await expect(page.getByTestId('terms-version')).toHaveText(version);
+    else await expect(page.getByTestId('terms-version')).toHaveCount(0);
+    await expect(page.getByTestId('legal-note')).toHaveText('This text has had no legal review.');
     // A document page: the game frame is not mounted.
     await expect(page.locator('.site-shell')).toHaveCount(0);
     await page.getByRole('link', { name: other, exact: true }).click();
@@ -56,6 +53,25 @@ test('the privacy page states the deletion, erasure and IP address facts', async
     page.getByText('Erasure removes your Discord id and your private library.'),
   ).toBeVisible();
   await expect(page.getByText('you get the account back', { exact: false })).toBeVisible();
+});
+
+test('the privacy page names the Discord server as its contact and the services used', async ({
+  page,
+}) => {
+  await page.goto('/privacy');
+  await expect(
+    page.getByText(
+      'Contact us through the Soap Tank Discord server: https://discord.gg/TVqJdFJNE9.',
+      {
+        exact: false,
+      },
+    ),
+  ).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Feedback' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Services that handle your data' })).toBeVisible();
+  await expect(
+    page.getByText('GitHub stores feedback reports in a private repository.'),
+  ).toBeVisible();
 });
 
 test('the start screen links to both pages and the pages lead back to the game', async ({
