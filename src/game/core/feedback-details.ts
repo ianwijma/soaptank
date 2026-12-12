@@ -166,18 +166,22 @@ function pick<T extends object>(source: T, keys: readonly (keyof T)[]): Partial<
 
 /**
  * The page address without anything personal: no query string, no fragment and no login part
- * (`user:password@`). An address that does not parse is cut at the first `?` or `#` instead.
+ * (`user:password@`). An address that does not parse as an absolute URL is cut down to its plain
+ * path (`/play`, without query or fragment); when it has no such path, nothing is sent. That also
+ * drops scheme-relative addresses (`//user:password@host/play`), which carry a login part too.
  */
 function reportableAddress(address: string): string {
   try {
     const url = new URL(address);
+    // Other schemes (`ian:secret@host`) parse too, but their remainder is opaque: treat as unparsed.
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error('not http(s)');
     url.search = '';
     url.hash = '';
     url.username = '';
     url.password = '';
     return url.href;
   } catch {
-    return address.split(/[?#]/, 1)[0];
+    return /^\/(?![/\\])[^?#]*/.exec(address)?.[0] ?? '';
   }
 }
 

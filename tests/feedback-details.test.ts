@@ -180,6 +180,15 @@ describe('buildFeedbackDetails', () => {
     expect(addressOf('https://ian:secret@soaptank.net/play')).toBe('https://soaptank.net/play');
     expect(addressOf('/?email=player@example.com#private-note')).toBe('/');
     expect(addressOf('/workshop#x?y')).toBe('/workshop');
+    expect(addressOf('/workshop?tier=3&name=Ian#top')).toBe('/workshop');
+    expect(addressOf('/play#x')).toBe('/play');
+    // Scheme-relative, backslash and unparseable forms: no login, query or fragment survive.
+    expect(addressOf('//ian:secret@soaptank.net/play')).toBe('');
+    expect(addressOf('//ian:secret@soaptank.net/play?a=1#b')).toBe('');
+    expect(addressOf('/\\ian:secret@soaptank.net/play')).toBe('');
+    expect(addressOf('ian:secret@soaptank.net/play?a=1#b')).toBe('');
+    expect(addressOf('not a url ?a=1#b')).toBe('');
+    expect(addressOf('')).toBe('');
     const out = buildFeedbackDetails({
       build: { version: '1' },
       page: { address: 'https://soaptank.net/?email=player@example.com#note', area: 'menu' },
