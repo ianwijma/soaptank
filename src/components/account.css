@@ -284,16 +284,6 @@
   margin: 6px 0 0;
   padding-left: 20px;
 }
-.publish-placeholder {
-  margin-left: 8px;
-  padding: 1px 8px;
-  border-radius: 10px;
-  background: #ffe9a3;
-  color: #5b4300;
-  font-size: 10px;
-  letter-spacing: 1px;
-  text-transform: uppercase;
-}
 .publish-hint {
   color: #fff;
   font-size: 12px;

@@ -199,7 +199,13 @@ describe('publishing with a fake server', () => {
       {
         method: 'POST',
         path: '/me/tanks',
-        body: { name: 'Foam Fortress', code: CODE, changeNote: 'First one', handle: 'foam wright' },
+        body: {
+          name: 'Foam Fortress',
+          code: CODE,
+          termsVersion: '1',
+          changeNote: 'First one',
+          handle: 'foam wright',
+        },
       },
     ]);
     expect(out).toEqual({
@@ -215,7 +221,7 @@ describe('publishing with a fake server', () => {
   test('an empty note and no handle are left out of the request', async () => {
     const { client, calls } = fake(() => created());
     await publishNewTank(client, { name: 'Pops', code: CODE, note: '   ' });
-    expect(calls[0]!.body).toEqual({ name: 'Pops', code: CODE });
+    expect(calls[0]!.body).toEqual({ name: 'Pops', code: CODE, termsVersion: '1' });
   });
 
   test('a new version goes to the tank, with no name', async () => {
@@ -224,7 +230,7 @@ describe('publishing with a fake server', () => {
     expect(calls[0]).toEqual({
       method: 'POST',
       path: '/me/tanks/abc_DEF-123/versions',
-      body: { code: CODE, changeNote: 'Faster' },
+      body: { code: CODE, termsVersion: '1', changeNote: 'Faster' },
     });
     expect(out.version).toBe(2);
     await expect(

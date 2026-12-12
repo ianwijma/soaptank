@@ -1,3 +1,4 @@
+import { TERMS_VERSION } from '@/components/legal-text';
 import { buildOfDesign } from './tank-code-build';
 import { encodeBuildCode } from '../core/tank-code-v2';
 import { isWorkshopId } from '../core/workshop-api';
@@ -73,6 +74,7 @@ export async function publishNewTank(
     await client.request('POST', '/me/tanks', {
       name: tidy(tank.name),
       code: tank.code,
+      termsVersion: TERMS_VERSION,
       ...(note ? { changeNote: note } : {}),
       ...(tank.handle !== undefined ? { handle: tidy(tank.handle, 'NFKC') } : {}),
       ...(tank.remixOf ? { remixOf: tank.remixOf } : {}),
@@ -90,6 +92,7 @@ export async function publishNewVersion(
   return readPublished(
     await client.request('POST', `/me/tanks/${id}/versions`, {
       code: version.code,
+      termsVersion: TERMS_VERSION,
       ...(note ? { changeNote: note } : {}),
     }),
   );
