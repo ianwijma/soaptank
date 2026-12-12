@@ -2,6 +2,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { buildFeedbackDetails, type FeedbackDetailsInput } from '@/game/core/feedback-details';
 import {
+  addLeftOut,
   canSendFeedback,
   clipFeedback,
   FEEDBACK_CATEGORIES,
@@ -10,6 +11,11 @@ import {
   type FeedbackCategory,
 } from '@/game/core/feedback-form';
 import { browserFeedbackClient, type FeedbackClient } from '@/game/services/feedback-client';
+import {
+  filesSent,
+  type FeedbackFiles,
+  type FeedbackFileSet,
+} from '@/game/services/feedback-files';
 import { Dialog, Icon } from './ui';
 import './feedback.css';
 
@@ -25,23 +31,52 @@ type Phase =
   | { kind: 'unavailable' };
 
 /**
- * The Feedback dialog (docs/feedback-plan.md, section 9, level 1; mockup B, decision 106): the
- * message on the left, what is sent with it on the right. Window-sized, so its text stays readable
- * on a phone. Opened only from the menu and the pause panel (decision 3); a run stays paused.
+ * The Feedback dialog (docs/feedback-plan.md, section 9, levels 1 and 2; mockup B, decision 106):
+ * the message on the left, what is sent with it on the right, the picture of the game first.
+ * Window-sized, so its text stays readable on a phone. Opened only from the menu and the pause
+ * panel (decision 3); a run stays paused.
  */
 export function FeedbackDialog({
   details,
+  files,
   onClose,
   client: given,
 }: {
   /** The game details as they are when the dialog opens. */
   details: FeedbackDetailsInput;
+  /**
+   * The picture, the save and the run, made when the dialog opened (level 2), and the ones left
+   * out with why, which the game details list (decision 130).
+   */
+  files: Promise<FeedbackFileSet>;
   onClose: () => void;
   client?: FeedbackClient;
 }) {
   const client = useMemo(() => given ?? browserFeedbackClient(), [given]);
   const report = useMemo(() => buildFeedbackDetails(details), [details]);
-  const items = useMemo(() => feedbackSentItems(report), [report]);
+  // The files once made, and the picture's address for its preview. Until then, and for a file
+  // that could not be made, the column lists nothing it does not send.
+  const [attached, setAttached] = useState<{ files: FeedbackFiles; picture: string | null }>({
+    files: {},
+    picture: null,
+  });
+  useEffect(() => {
+    let live = true;
+    let picture: string | null = null;
+    void files.then((ready) => {
+      if (!live) return;
+      picture = ready.files.screenshot ? URL.createObjectURL(ready.files.screenshot) : null;
+      setAttached({ files: ready.files, picture });
+    });
+    return () => {
+      live = false;
+      if (picture) URL.revokeObjectURL(picture);
+    };
+  }, [files]);
+  const items = useMemo(
+    () => feedbackSentItems(report, filesSent(attached.files)),
+    [report, attached.files],
+  );
   const [message, setMessage] = useState('');
   const [category, setCategory] = useState<FeedbackCategory | null>(null);
   const [phase, setPhase] = useState<Phase>({ kind: 'form' });
@@ -75,6 +110,8 @@ export function FeedbackDialog({
   const send = async () => {
     if (!canSendFeedback(message) || phase.kind === 'sending') return;
     setPhase({ kind: 'sending' });
+    // The files are made by now in nearly every case; a send waits for them, never without them.
+    const ready = await files;
     const key = await (siteKey.current ?? client.siteKey());
     if (key === null || !widget.current) return setPhase({ kind: 'unavailable' });
     const check = await client.token(key, widget.current);
@@ -83,8 +120,10 @@ export function FeedbackDialog({
     const outcome = await client.send({
       message: message.trim(),
       category,
-      details: report,
+      // The files left out and why, always listed, also when none is sent (decision 130).
+      details: addLeftOut(report, ready.leftOut),
       token: check.token,
+      files: ready.files,
     });
     setPhase(outcome.kind === 'sent' ? { kind: 'sent', issue: outcome.issue } : outcome);
   };
@@ -154,8 +193,17 @@ export function FeedbackDialog({
                       <span className="feedback-tick" aria-hidden="true">
                         ✓
                       </span>
-                      <span>
+                      <span className="feedback-item-body">
                         <b>{item.title}</b>
+                        {item.id === 'screenshot' && attached.picture ? (
+                          // The picture that is sent, as it is sent: the larger preview of mockup B.
+                          <img
+                            className="feedback-picture"
+                            src={attached.picture}
+                            alt=""
+                            data-testid="feedback-picture"
+                          />
+                        ) : null}
                         {item.text}
                       </span>
                     </li>

@@ -1,10 +1,10 @@
 # Feedback from the game: plan
 
-Status: decisions confirmed (2026-12-06). They are listed in `docs/decisions.md` (#1 to #23, and #86 to #89 and #106 to #120 of 2026-12-12) and written into this plan.
+Status: decisions confirmed (2026-12-06). They are listed in `docs/decisions.md` (#1 to #23, and #86 to #89, #106 to #124 and #126 to #134 of 2026-12-12) and written into this plan.
 
 ## 1. Goal
 
-A Feedback button in the menus and the pause panel. The player writes a message. The game sends it, with a screenshot, the save and game details, to the backend, and the backend opens an issue in the private repository `ianwijma/soaptank-feedback`. Later, a triage agent, run by hand, groups new reports into issues in the main `soaptank` repository and links both ways.
+A Feedback button in the menus and the pause panel. The player writes a message. The game sends it, with a screenshot, the save and game details, to the backend, and the backend opens an issue in the private feedback repository (today `ianwijma/soaptank-feedback`, set by an environment variable of the backend, #119). Later, a triage agent, run by hand, groups new reports into issues in the main `soaptank` repository and links both ways.
 
 ## 2. Verdict per item
 
@@ -41,7 +41,7 @@ flowchart LR
 
 ### Credential
 
-Decided (#119): the feedback repository is an environment variable of the backend, like the secrets (today `ianwijma/soaptank-feedback`). Decided (#2): a fine-grained personal access token, limited to the repository `soaptank-feedback` and to the rights Issues and Contents (read and write). The token covers that one repository only; previews use the same repository (#17) and get the same token (#110). It is a secret of the backend. Issues appear as the token's owner. The token has no expiry (#23); revoke it at once if it leaks. A GitHub App was considered and not chosen. Decided (#87): the backend still starts when the feedback secrets (GitHub token, Turnstile secret) are missing; feedback can then not be submitted to GitHub.
+Decided (#119): the feedback repository is an environment variable of the backend, like the secrets (today `ianwijma/soaptank-feedback`). The variable is `SOAPTANK_FEEDBACK_REPOSITORY` (name UNCONFIRMED), strictly `owner/name`, read when the backend starts and used for the issues, the `attachments` branch and the links in the issue body; a value that is set but malformed stops the start, and a missing one counts like a missing secret (#87), so feedback is off. No default value is recorded. The game never names the repository. Decided (#2): a fine-grained personal access token, limited to the repository `soaptank-feedback` and to the rights Issues and Contents (read and write). The token covers that one repository only; previews use the same repository (#17) and get the same token (#110). It is a secret of the backend. Issues appear as the token's owner. The token has no expiry (#23); revoke it at once if it leaks. A GitHub App was considered and not chosen. Decided (#87): the backend still starts when the feedback settings (GitHub token, Turnstile secret, hash secret, and with #119 the repository) are missing; feedback can then not be submitted to GitHub.
 
 ### Abuse protection
 
@@ -60,10 +60,12 @@ Decided (#10): Turnstile plus a rate limit.
 
 The GitHub REST API cannot upload issue attachments the way the web page does. Decided (#4): the backend commits the files to an `attachments` branch of `soaptank-feedback`, and the issue shows the screenshot inline. Other options (a Cloudflare R2 bucket, gists, text inline in the issue body) were not chosen.
 
-- Path per report: `attachments/<yyyy>/<mm>/<report-id>/screenshot.webp` (`screenshot.jpg` when the browser cannot encode WebP), `profile.json.gz`, `run.json.gz`.
-- The issue links each file and shows the screenshot inline.
-- **One commit per report.** The backend uses the Git Data API: create blobs, build a tree, create one commit, update the branch ref. On a ref conflict (two reports at once) it retries from the new head.
-- **Spike in L2:** check that inline images from the private repository render in the issue for the owner.
+- Path per report (#122): a folder named after the report's GitHub issue number, `attachments/<issue number>/screenshot.webp` (`screenshot.jpg` when the browser cannot encode WebP), `profile.json.gz`, `run.json.gz`. The release and every preview file into the same repository, so the number is unique across them.
+- **Order (#122).** The number exists only once the issue does, so the backend (1) creates the issue, which names the files sent, (2) commits the files under the issue number, (3) edits the issue body to link each file and show the screenshot inline. When GitHub clearly refuses the issue (a 4xx answer), nothing has been written and the rate-limit hit is given back. A 5xx answer (GitHub's own error, or a gateway's 502 or 504), a timeout or a lost answer keeps the hit, as the issue may exist; after the issue exists, no step gives it back.
+- **Storing fails (#121).** If the files cannot be stored but the text report can be sent, the report is still sent: step 3 edits the issue to say the files could not be stored. If the edit itself fails, the issue keeps its first text, which names the files and their folder. The player is not told (#127): the dialog shows the normal Sent screen; only the issue says the files could not be stored.
+- **One commit per report.** The backend uses the Git Data API: create blobs, build a tree, create one commit, update the branch ref. On a ref conflict (two reports at once) it retries from the new head, at most 3 tries in all (#123).
+- **The screenshot is checked beyond its first bytes:** the backend reads the WebP or JPEG container far enough to find the picture's size and refuses a file whose size is missing (a side of 0), or that holds headers but no picture data. A screenshot has no side limit in pixels; only the 250 KB file size limit applies (#124). A multipart body has one boundary and at most 7 parts, the fields the route knows.
+- **Inline images in the private repository:** a manual check by the owner after deploy (`docs/deployment.md`), not a test.
 - **The repository is private (#16, since 2026-12-06).** Links into it only work for signed-in people with access. That is fine for the owner and the triage agent (its token has access). The public `soaptank` repository must never quote feedback text or show feedback images (risk R3).
 - The repository grows. Nothing is removed automatically (#19). Revisit if the repository nears 1 GB; an orphan branch can then be replaced to drop old files, by hand.
 
@@ -84,8 +86,10 @@ All from what the code has today, unless marked "to add".
 | Tank     | Current tank code, its tier, health, speed, reward from the stats function                                                             | Profile and the stats function (workstream K)                                                                 |
 | Run      | Mode, level, growth, health, current field, map position, fields cleared, kills, frame count (`stats.frames`), RNG seed, paused or not | `World` (`src/game/simulation/world.ts`)                                                                      |
 | Profile  | Slot number, profile format version                                                                                                    | `src/game/services/profile-slots.ts`                                                                          |
-| Errors   | Last 20 console errors and unhandled errors with time                                                                                  | To add: a small capture of `error` and `unhandledrejection` (none exists today)                               |
+| Errors   | Last 20 console errors and unhandled errors with time                                                                                  | `src/game/services/error-capture.ts`: wraps `console.error` and listens to `error` and `unhandledrejection`; the game details' `errors`, oldest first, each `time`, `kind` and `message` (no stack, at most 500 characters, #132) |
 | Files    | Screenshot, profile file, run checkpoint (always sent, #6; section 6)                                                                  | Canvas, localStorage, IndexedDB                                                                               |
+
+**Errors:** the 20 are one list of both kinds together (UNCONFIRMED reading). Decided (#132): each message is cut at 500 characters when it is caught, so the list stays small and one error cannot push out the others; when the details would still pass the backend's limit (32 KB) the oldest errors are dropped until they fit. Decided (#133): messages are not scrubbed; they go as they are (unlike the page address, which loses its query and fragment).
 
 **No contact field (#120):** the optional contact field of decision 11 is dropped (as #18 already said); the dialog asks for the message and the optional category only.
 
@@ -115,6 +119,8 @@ All from what the code has today, unless marked "to add".
 - The screenshot is WebP, or JPEG when the browser cannot encode WebP (iOS Safari returns PNG for a WebP request). Check the blob type after encoding; if it is not the one asked for, encode JPEG, lowering quality and size until it fits the cap.
 - Measure profile and checkpoint sizes on real saves in phase 2; if real saves do not fit the caps, report it rather than change them (a new decision).
 - A file over its cap is left out and the issue says so.
+- **Files left out (#130).** The game details always list which files were left out of a report and why (`files.leftOut`), also when no file is sent at all: none to send, the browser cannot make it, over its cap, or refused by the backend and the report sent again without it.
+- **Waiting for the answer (#134).** A report with files waits up to 60 seconds for the backend's answer (the upload, then the GitHub calls before it answers); a text-only report, also one sent again without its files, waits 20 seconds.
 
 ## 7. Screenshot
 
@@ -122,7 +128,7 @@ All from what the code has today, unless marked "to add".
 - Take that frame from the renderer, in `src/game/render/held-picture.ts` (the picture the renderer already keeps when the game pauses), not in `World.pause`: simulation holds no renderer and stays apart from rendering. Read it with `renderer.extract` (or `toBlob` in the same task as a draw), before any dim, and hand it to the dialog.
 - On an upright phone the held picture leaves out some pieces on purpose; check in phase 2 that the screenshot is still useful there.
 - The pause panel and other panels are DOM, so they are not in the canvas. To check in phase 2: whether the dim behind panels is drawn on the canvas. If it is, take the frame before the dim.
-- Outside a run (menu, editor, library), capture whatever canvas is on screen (#5).
+- Outside a run (menu, editor, library), capture whatever canvas is on screen (#5). On the menu that stays the particle background (#129).
 - Creator and tank portrait canvases already set `preserveDrawingBuffer` and can be read directly.
 
 ## 8. Triage agent
@@ -140,7 +146,7 @@ All from what the code has today, unless marked "to add".
 ## 9. Phases
 
 1. **L1. Text reports.** Starts after the backend (built in step 9). Build values in the image (version, commit). `POST /api/feedback` in the backend with a fine-grained token, Turnstile, rate and size limits, origin allow-list, sanitising. Preview deploys send to the same repository with the kind label `preview` and a link to the preview's PR (#17, #110, #113); each instance has its own rate counter (#112). The Feedback dialog is a new screen and gets two mockups before it is built (#88). It is built from mockup B (#106): a wide panel in two columns, the message on the left and a larger preview with the list of what is sent (screenshot, save, game details) on the right. The optional categories are Bug, Idea and Other; none has to be picked (#107). End states (#108): Sent shows "Thank you. Your report was sent.", the report number, "Quote this number to ask us to delete your report." and Close. Error shows "Your report was not sent. Something went wrong. Your message is still here. You can try again." with Cancel and Try again. Unavailable shows "Feedback cannot be sent right now. The game cannot reach the feedback service. You can copy your message and send it later." with Close and Copy text. Feedback button only in the menus and the pause panel, never over the game; the game is paused there, the screenshot is the frame kept at the moment of pausing, and it stays paused after sending (#12). After sending, the dialog shows the issue number. Game details from section 5, no files. Offline: the dialog says it cannot send and offers to copy the text. Rule tests for the payload builder; one browser test with the route mocked.
-2. **L2. Attachments.** Screenshot (section 7), gzipped profile and run checkpoint, always sent, caps, the `attachments` branch with single-commit upload (Git Data API, retry on ref conflict), the inline-image spike for the private repository, the unzipped-size check, error capture.
+2. **L2. Attachments.** Screenshot (section 7), gzipped profile and run checkpoint, always sent, caps, the `attachments` branch with single-commit upload (Git Data API, at most 3 tries on a ref conflict, #123) in a folder per issue number (#122), the owner's manual check after deploy that inline images from the private repository render, the unzipped-size check, error capture. The dialog's "Sent with your message" list gains the rows "Screenshot", with the picture under it, and "Save", with "Profile" or "Profile, run" (#126); on an upright, narrow phone the picture is a small thumbnail beside the "Screenshot" title (#128). The 40 px thumbnail stays; on short phones a small scroll is still needed to reach Send (about 28 px at 390 x 844), which is accepted (#131). The game details list the files left out and why (#130).
 3. **L3. Triage agent.** Labels created in both repositories (including `triaged`), the agent's instructions for a run by hand, the solved Action in `soaptank`.
 4. **L4. Recording (later, after L3).** An in-browser input recorder from the last checkpoint, so a report can be replayed with the recorded-runs tools (#13).
 
@@ -183,4 +189,4 @@ In section 6, a new workstream **L. Feedback from the game** points to `docs/fee
 
 ## 12. Decisions
 
-The maintainer's choices are recorded in `docs/decisions.md`, #1 to #23, #86 to #89 and #106 to #120. This plan follows them. New choices are appended there.
+The maintainer's choices are recorded in `docs/decisions.md`, #1 to #23, #86 to #89, #106 to #124 and #126 to #134. This plan follows them. New choices are appended there.

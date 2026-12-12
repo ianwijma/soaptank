@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import {
+  addLeftOut,
   canSendFeedback,
   clipFeedback,
+  FEEDBACK_LEFT_OUT_REASONS,
   FEEDBACK_CATEGORIES,
   FEEDBACK_MAX_CHARACTERS,
   feedbackCounter,
@@ -9,7 +11,21 @@ import {
   feedbackOutcome,
   feedbackSentItems,
   feedbackSettings,
+  FEEDBACK_FILE_FIELDS,
+  FEEDBACK_SAVE_MAX_BYTES,
+  FEEDBACK_SAVE_MAX_UNZIPPED_BYTES,
+  FEEDBACK_SCREENSHOT_MAX_BYTES,
+  refusedFiles,
+  SCREENSHOT_QUALITIES,
+  SCREENSHOT_SCALES,
+  screenshotTries,
 } from '../src/game/core/feedback-form';
+import {
+  ATTACHMENT_FIELDS,
+  MAX_SAVE_BYTES,
+  MAX_SAVE_UNZIPPED_BYTES,
+  MAX_SCREENSHOT_BYTES,
+} from '../server/src/feedback-attachments';
 import { buildFeedbackDetails } from '../src/game/core/feedback-details';
 import { DEFAULT_SETTINGS } from '../src/game/core/constants';
 
@@ -91,6 +107,107 @@ describe('"Sent with your message"', () => {
   test('a run adds "run"', () => {
     const details = buildFeedbackDetails({ build: { version: '0.2.0' }, run: { frames: 3 } });
     expect(feedbackSentItems(details)[0].text).toBe('Game version, run');
+  });
+  test('level 2: the screenshot, the save and the game details, in that order', () => {
+    const details = buildFeedbackDetails({ build: { version: '0.2.0' } });
+    expect(
+      feedbackSentItems(details, { screenshot: true, profile: true, run: true }).map((item) => [
+        item.id,
+        item.title,
+        item.text,
+      ]),
+    ).toEqual([
+      ['screenshot', 'Screenshot', ''],
+      ['save', 'Save', 'Profile, run'],
+      ['details', 'Game details', 'Game version'],
+    ]);
+  });
+  test('a file that is not sent has no row; the save names only what it holds', () => {
+    const details = buildFeedbackDetails({ build: { version: '0.2.0' } });
+    expect(feedbackSentItems(details, { profile: true }).map((item) => item.id)).toEqual([
+      'save',
+      'details',
+    ]);
+    expect(feedbackSentItems(details, { profile: true })[0].text).toBe('Profile');
+    expect(feedbackSentItems(details, { run: true })[0].text).toBe('Run');
+    expect(feedbackSentItems(details, { screenshot: false, profile: false, run: false })).toEqual(
+      feedbackSentItems(details),
+    );
+  });
+});
+
+describe('files (level 2, decision 22)', () => {
+  test('the caps are the backend’s own', () => {
+    expect(FEEDBACK_SCREENSHOT_MAX_BYTES).toBe(MAX_SCREENSHOT_BYTES);
+    expect(FEEDBACK_SAVE_MAX_BYTES).toBe(MAX_SAVE_BYTES);
+    expect(FEEDBACK_SAVE_MAX_UNZIPPED_BYTES).toBe(MAX_SAVE_UNZIPPED_BYTES);
+    expect([...FEEDBACK_FILE_FIELDS]).toEqual([...ATTACHMENT_FIELDS]);
+  });
+
+  test('a refused file is left out of the resend, with why; other answers are the outcome', () => {
+    const all = ['screenshot', 'profile', 'run'] as const;
+    expect(refusedFiles(413, { error: 'attachment_too_large', field: 'profile' }, all)).toEqual([
+      { file: 'profile', reason: 'refused-too-large' },
+    ]);
+    // A field the report did not send, or none: all files go.
+    expect(refusedFiles(413, { error: 'attachment_too_large', field: 'x' }, ['run'])).toEqual([
+      { file: 'run', reason: 'refused-too-large' },
+    ]);
+    // Any 400 of a report with files: the text alone.
+    expect(
+      refusedFiles(400, { error: 'bad_body', message: '"run" is gzipped JSON.' }, all),
+    ).toEqual(all.map((file) => ({ file, reason: 'refused' })));
+    // Without files, or for any other answer, nothing is sent again.
+    expect(refusedFiles(400, { error: 'bad_body' }, [])).toBeNull();
+    expect(refusedFiles(413, { error: 'attachment_too_large', field: 'run' }, [])).toBeNull();
+    expect(refusedFiles(413, { error: 'details_too_large' }, all)).toBeNull();
+    for (const status of [201, 403, 429, 502, 503])
+      expect(refusedFiles(status, {}, all)).toBeNull();
+  });
+
+  test('the files left out are added to the details, after the ones already there (decision 130)', () => {
+    const details = buildFeedbackDetails({ build: { version: '1.0.0' } });
+    // Always listed once a report goes, empty when every file is sent.
+    expect(addLeftOut(details, [])).toEqual({
+      build: { version: '1.0.0' },
+      files: { leftOut: [] },
+    });
+    const first = addLeftOut(details, [{ file: 'run', reason: 'none' }]);
+    const second = addLeftOut(first, [{ file: 'profile', reason: 'refused-too-large' }]);
+    expect(second.files).toEqual({
+      leftOut: [
+        { file: 'run', reason: 'none' },
+        { file: 'profile', reason: 'refused-too-large' },
+      ],
+    });
+    // The details given are not changed.
+    expect(details.files).toBeUndefined();
+    expect(first.files?.leftOut).toHaveLength(1);
+    // Every reason is one the builder keeps.
+    for (const reason of FEEDBACK_LEFT_OUT_REASONS)
+      expect(
+        buildFeedbackDetails({
+          build: { version: '1' },
+          files: { leftOut: [{ file: 'run', reason }] },
+        }).files,
+      ).toEqual({ leftOut: [{ file: 'run', reason }] });
+  });
+
+  test('a screenshot is tried whole first, then smaller, each size at two qualities', () => {
+    const tries = screenshotTries(1200, 1000);
+    expect(tries[0]).toEqual({ width: 1200, height: 1000, quality: SCREENSHOT_QUALITIES[0] });
+    expect(tries[1]).toEqual({ width: 1200, height: 1000, quality: SCREENSHOT_QUALITIES[1] });
+    expect(tries[2]).toEqual({ width: 840, height: 700, quality: SCREENSHOT_QUALITIES[0] });
+    expect(tries).toHaveLength(SCREENSHOT_SCALES.length * SCREENSHOT_QUALITIES.length);
+    for (let i = 2; i < tries.length; i += 2)
+      expect(tries[i].width).toBeLessThan(tries[i - 2].width);
+  });
+
+  test('a tiny picture never goes under one pixel and tries each size once', () => {
+    const tries = screenshotTries(3, 2);
+    expect(tries.every((t) => t.width >= 1 && t.height >= 1)).toBe(true);
+    const sizes = tries.map((t) => `${t.width}x${t.height}`);
+    expect(new Set(sizes).size).toBe(sizes.length / SCREENSHOT_QUALITIES.length);
   });
 });
 

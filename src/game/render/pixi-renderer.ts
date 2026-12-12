@@ -272,6 +272,19 @@ export class GameRenderer {
     this.renderedRestores = this.contextRestores;
   }
   /**
+   * Renders the picture as last drawn once more, so the canvas can be read in this same task:
+   * `preserveDrawingBuffer` is off, so a shown WebGL canvas reads empty. Behind a screen that holds
+   * the picture (`screenHoldsPicture`) the scene is untouched, so this is the held picture of the
+   * moment the hold began, before any dim (docs/feedback-plan.md, section 7). Nothing while the
+   * graphics context is lost: then the canvas is blank and this answers false, so no picture of
+   * the game is sent as if it were one.
+   */
+  present(): boolean {
+    if (this.destroyed || this.contextLost) return false;
+    this.render();
+    return true;
+  }
+  /**
    * Pixi makes its shaders, buffers and textures again from what it still holds (the artwork's
    * canvases included) as the next render uses them. That render must happen even for a held
    * picture, because the restored canvas is empty.

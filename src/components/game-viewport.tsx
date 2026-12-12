@@ -280,8 +280,12 @@ export function GameViewport({
         ready = true;
         const painted = stage.flashesHeld;
         stage.flashesHeld = () => screenHoldsFlashes(world.mode);
+        const presented = stage.presentPicture;
+        const present = () => drawing.present();
+        stage.presentPicture = present;
         releaseFlashes = () => {
           stage.flashesHeld = painted;
+          if (stage.presentPicture === present) stage.presentPicture = presented;
         };
         readyRef.current?.();
         let lastRevision = -1;

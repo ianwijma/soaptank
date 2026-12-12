@@ -7,9 +7,17 @@ import { addressKey, addressOf } from '../auth/address-limit';
 import type { AuthConfig, FeedbackConfig } from '../config';
 import { writeTransaction, type Connection } from '../db';
 import {
+  ATTACHMENT_BRANCH,
+  ATTACHMENT_FIELDS,
+  commitAttachments,
+  issueFolder,
+  readAttachments,
+} from '../feedback-attachments';
+import {
   MAX_FEEDBACK_DETAILS_BYTES,
   MAX_FEEDBACK_DETAILS_DEPTH,
   MAX_FEEDBACK_DETAILS_VALUES,
+  MAX_FEEDBACK_PARTS,
   MAX_FEEDBACK_REQUEST_BYTES,
   tankBodyLimit,
 } from '../limits';
@@ -17,20 +25,28 @@ import { feedbackHits } from '../schema';
 
 /**
  * `POST /api/feedback` (docs/feedback-plan.md, sections 3, 5, 6 and 9, level 1): a player's report
- * becomes an issue in `ianwijma/soaptank-feedback`. No login. In this order:
+ * becomes an issue in the feedback repository, which the deployment names (decision 119). No login.
+ * In this order:
  *
  *   1. the `Origin` is the game's or a preview's (no login is needed, previews have none, so the
  *      login guard is not used): CORS for that origin alone, never cached;
- *   2. the three secrets are set (decision 87), else 503;
- *   3. the body is within the limit and well formed, the details are bounded (bytes, depth,
- *      number of values) and the rendered issue is within GitHub's body limit (400, 413): all
- *      before anything counts;
+ *   2. the three secrets and the repository are set (decisions 87 and 119), else 503;
+ *   3. the body is within the limit, has one boundary and at most `MAX_FEEDBACK_PARTS` parts and
+ *      is well formed,
+ *      the details are bounded (bytes, depth, number of values), the optional files (level 2:
+ *      screenshot, profile, run) are of the kind their bytes show and within their caps
+ *      (`feedback-attachments.ts`), and the rendered issue is within GitHub's body limit (400,
+ *      413): all before anything counts;
  *   4. Cloudflare Turnstile accepts the token, for the page's own host name (403);
  *   5. the rate limit (decisions 86, 111 and 112), 429: per address (an IPv6 address by its /64)
  *      behind Cloudflare, else one shared counter for all players;
- *   6. the issue is created (201 with its number, 502 when GitHub refuses; a refused issue gives
- *      its hit back), labelled `from-game`, `release` or `preview`, the version and the optional
- *      category (decision 113).
+ *   6. the issue is created (201 with its number, else 502; only a clear refusal, a 4xx, gives
+ *      its hit back, as nothing has been written yet; a 5xx or a lost answer keeps it, as the
+ *      issue may exist), labelled `from-game`, `release` or `preview`, the version and the
+ *      optional category (decision 113);
+ *   7. the files, if any, are committed to the `attachments` branch in the folder named after the
+ *      issue's number (decisions 4 and 122), and the issue is edited to link them, or to say they
+ *      could not be stored (decision 121). The report is sent either way: still 201.
  *
  * Nothing is logged here: no message, no details, no address, no secret. The request log holds the
  * method, path and status only (`request-log.ts`), and the address is only ever kept as a hash.
@@ -67,10 +83,13 @@ export const GAME_ORIGINS: readonly string[] = ['https://soaptank.wijma.cloud'];
 /** A preview's game: `soaptank-pr-<n>.wijma.cloud`, n digits. */
 const PREVIEW_ORIGIN = /^https:\/\/soaptank-pr-[1-9]\d{0,8}\.wijma\.cloud$/;
 
-export const FEEDBACK_REPOSITORY = 'ianwijma/soaptank-feedback';
 const TURNSTILE_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
-const GITHUB_ISSUES_URL = `https://api.github.com/repos/${FEEDBACK_REPOSITORY}/issues`;
+/** The issues of the feedback repository (`owner/name`, from the deployment, decision 119). */
+const issuesUrl = (repository: string) => `https://api.github.com/repos/${repository}/issues`;
 const GAME_PULL_URL = 'https://github.com/ianwijma/soaptank/pull/';
+/** A file on the `attachments` branch, by the branch's name, so links outlive a rewrite of it. */
+const attachmentUrl = (repository: string) =>
+  `https://github.com/${repository}/blob/${ATTACHMENT_BRANCH}/`;
 
 export const MAX_MESSAGE_CHARACTERS = 2000;
 const TITLE_PREFIX = 'From the game';
@@ -191,12 +210,84 @@ function issueLabels(
   ];
 }
 
+/**
+ * A report's files as the issue names them. `pending`: the issue is made before the files are
+ * stored, as their folder is its number (decision 122); `stored`: they are in `folder`; `failed`:
+ * they could not be stored (decision 121).
+ */
+export type IssueAttachments =
+  | { names: readonly string[]; state: 'pending' }
+  | { names: readonly string[]; state: 'failed' }
+  | { names: readonly string[]; state: 'stored'; folder: string; repository: string };
+
+/**
+ * The files the game details list as left out (`files.leftOut`, decision 130), by field, or null
+ * when the details hold no such list. Only the field names are read, and only to compare them.
+ */
+function listedLeftOut(details: Record<string, unknown>): Set<string> | null {
+  const files = details.files;
+  if (typeof files !== 'object' || files === null) return null;
+  const list = (files as Record<string, unknown>).leftOut;
+  if (!Array.isArray(list)) return null;
+  const fields = new Set<string>();
+  for (const entry of list) {
+    const file = typeof entry === 'object' && entry !== null ? (entry as { file?: unknown }) : {};
+    if (typeof file.file === 'string') fields.add(file.file);
+  }
+  return fields;
+}
+
+/**
+ * The attachments part of the body (docs/feedback-plan.md, section 4): a link to each file on the
+ * `attachments` branch, the screenshot shown inline, and the files that were not sent (the client
+ * leaves out a file over its cap, section 6). Before the files are stored, or when they could not
+ * be, the issue says so instead. Every name and path is the route's own, never text from the
+ * client. The game details list the files left out and why (decision 130): when that list names
+ * exactly the files missing here, the line points to it instead of naming them again; otherwise
+ * the line names what the backend itself did not get.
+ */
+function attachmentsPart(attachments: IssueAttachments, listed: Set<string> | null): string {
+  const { names } = attachments;
+  const lines = ['**Attachments**', ''];
+  if (attachments.state === 'pending') {
+    // Stays only when the edit after the upload fails: it says where to look.
+    lines.push(
+      `Files sent: ${names.join(', ')}. Their links are added here once they are stored, in the folder named after this issue's number on the \`${ATTACHMENT_BRANCH}\` branch.`,
+    );
+  } else if (attachments.state === 'failed') {
+    lines.push(`The files could not be stored: ${names.join(', ')}.`);
+  } else {
+    const { folder, repository } = attachments;
+    const link = (name: string) => `${attachmentUrl(repository)}${folder}/${name}`;
+    const picture = names.find((name) => name.startsWith('screenshot.'));
+    if (picture !== undefined) lines.push(`![Screenshot](${link(picture)}?raw=true)`, '');
+    for (const name of names) lines.push(`- [${name}](${link(name)})`);
+  }
+  const missing = ATTACHMENT_FIELDS.filter(
+    (field) => !names.some((name) => name.startsWith(`${field}.`)),
+  );
+  if (missing.length > 0) {
+    const same =
+      listed !== null &&
+      listed.size === missing.length &&
+      missing.every((field) => listed.has(field));
+    lines.push(
+      '',
+      same
+        ? 'Not sent: see `files.leftOut` in the game details for which files and why.'
+        : `Not sent: ${missing.join(', ')}.`,
+    );
+  }
+  return lines.join('\n');
+}
+
 export function feedbackIssue(
   message: string,
   details: Record<string, unknown>,
   origin: string,
   category: FeedbackCategory | null = null,
   serverVersion: string = SERVER_VERSION,
+  attachments: IssueAttachments | null = null,
 ) {
   const clean = sanitiseMessage(message);
   const firstLine = (clean.split(/\r\n|\r|\n/)[0] ?? '').trim();
@@ -206,6 +297,8 @@ export function feedbackIssue(
   const pull = previewPull(origin);
   const parts = [quote(clean)];
   if (pull !== null) parts.push(`Preview: ${GAME_PULL_URL}${pull}`);
+  if (attachments !== null && attachments.names.length > 0)
+    parts.push(attachmentsPart(attachments, listedLeftOut(details)));
   parts.push(fencedJson(details));
   return {
     title,
@@ -263,12 +356,31 @@ export function feedbackRoutes(connection: Connection, options: FeedbackRoutesOp
     if (feedback === null) return c.json({ error: 'feedback_unavailable' }, 503);
 
     const bad = (message: string) => c.json({ error: 'bad_body', message }, 400);
+    const contentType = c.req.header('Content-Type') ?? '';
+    // Exactly one boundary parameter: with two, the parser and the count below could each take
+    // another one (Bun takes the first), and the count would see no parts at all.
+    if ((contentType.match(/boundary\s*=/gi) ?? []).length !== 1)
+      return bad('The body is multipart/form-data.');
+    const boundary =
+      /^multipart\/form-data\s*;.*\bboundary=(?:"([^"]{1,70})"|([^\s;"]{1,70}))/i.exec(contentType);
+    if (boundary === null) return bad('The body is multipart/form-data.');
+    const tooMany = () => bad(`At most ${MAX_FEEDBACK_PARTS} parts.`);
     let form: FormData;
     try {
-      form = await c.req.formData();
+      // The parts are counted in the raw body before it is parsed. Every part, and the closing
+      // line, starts with the delimiter; the boundary may not occur inside a part.
+      const raw = Buffer.from(await c.req.arrayBuffer());
+      const delimiter = Buffer.from(`--${boundary[1] ?? boundary[2]}`);
+      let delimiters = 0;
+      for (let at = raw.indexOf(delimiter); at !== -1; at = raw.indexOf(delimiter, at + 1))
+        if (++delimiters > MAX_FEEDBACK_PARTS + 1) return tooMany();
+      form = await new Response(raw, { headers: { 'Content-Type': contentType } }).formData();
     } catch {
       return bad('The body is multipart/form-data.');
     }
+    // And again on what the parser made of it, so the limit holds whatever the raw count missed.
+    let parts = 0;
+    for (const _ of form.keys()) if (++parts > MAX_FEEDBACK_PARTS) return tooMany();
     const rawMessage = form.get('message');
     const rawDetails = form.get('details');
     const rawToken = form.get('turnstileToken');
@@ -302,18 +414,42 @@ export function feedbackRoutes(connection: Connection, options: FeedbackRoutesOp
     if (typeof details !== 'object' || details === null || Array.isArray(details))
       return bad('"details" is a JSON object.');
     if (!withinBounds(details)) return c.json({ error: 'details_too_large' }, 413);
+    // The files (level 2), checked by their bytes, caps and count before anything counts. A
+    // text-only report has none.
+    const files = await readAttachments(form);
+    if (!Array.isArray(files))
+      return files.status === 413
+        ? c.json({ error: files.error, field: files.field }, 413)
+        : bad(files.message);
     const requestOrigin = c.req.header('Origin') ?? '';
+    const names = files.map((file) => file.name);
+    const render = (attachments: IssueAttachments) =>
+      feedbackIssue(
+        message,
+        details as Record<string, unknown>,
+        requestOrigin,
+        category,
+        options.feedbackVersion ?? SERVER_VERSION,
+        attachments,
+      );
     // Rendered before anything is counted, and refused when GitHub would refuse it: the escaping,
     // the quote and the pretty print can grow a report that is within the bounds past GitHub's
-    // body limit. `length` counts UTF-16 units, never fewer than GitHub's characters.
-    const issue = feedbackIssue(
-      message,
-      details as Record<string, unknown>,
-      requestOrigin,
-      category,
-      options.feedbackVersion ?? SERVER_VERSION,
+    // body limit. `length` counts UTF-16 units, never fewer than GitHub's characters. Every form
+    // of the attachments part is checked, the stored one with the longest issue number, as which
+    // one is sent is known only later.
+    const longest = Math.max(
+      ...[
+        render({ names, state: 'pending' }),
+        render({ names, state: 'failed' }),
+        render({
+          names,
+          state: 'stored',
+          folder: issueFolder(Number.MAX_SAFE_INTEGER),
+          repository: feedback.repository,
+        }),
+      ].map((issue) => issue.body.length),
     );
-    if (issue.body.length > GITHUB_BODY_LIMIT) return c.json({ error: 'details_too_large' }, 413);
+    if (longest > GITHUB_BODY_LIMIT) return c.json({ error: 'details_too_large' }, 413);
 
     const fetcher = options.feedbackFetch ?? fetch;
     // `CF-Connecting-IP` is Cloudflare's only when every request comes through the tunnel, which
@@ -376,39 +512,79 @@ export function feedbackRoutes(connection: Connection, options: FeedbackRoutesOp
     });
     if (hit === null) return c.json({ error: 'rate_limited' }, 429);
 
-    // Only a complete answer with a refusing status gives the hit back: then GitHub surely made no
-    // issue. A timeout, a dropped connection or an unreadable answer keeps it, since the issue may
-    // exist, and a retry must not make a second one uncounted.
+    // The issue first: its number names the files' folder (decision 122), so nothing is written
+    // to the branch before GitHub has made the issue.
     const failed = () => c.json({ error: 'github_failed' }, 502);
+    const headers = {
+      Authorization: `Bearer ${feedback.githubToken}`,
+      Accept: 'application/vnd.github+json',
+      'X-GitHub-Api-Version': '2022-11-28',
+      'User-Agent': 'soaptank-backend',
+      'Content-Type': 'application/json',
+    };
     let answer: Response;
     try {
-      answer = await fetcher(GITHUB_ISSUES_URL, {
+      answer = await fetcher(issuesUrl(feedback.repository), {
         method: 'POST',
-        headers: {
-          Authorization: `Bearer ${feedback.githubToken}`,
-          Accept: 'application/vnd.github+json',
-          'X-GitHub-Api-Version': '2022-11-28',
-          'User-Agent': 'soaptank-backend',
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(issue),
+        headers,
+        body: JSON.stringify(render({ names, state: 'pending' })),
       });
     } catch {
       return failed();
     }
+    // Only a clear refusal gives the hit back: a complete 4xx answer, so GitHub surely made no
+    // issue, and no file was written. A 5xx (GitHub's own error, or a gateway's 502 or 504 after
+    // GitHub may have made it), a timeout, a dropped connection or an unreadable answer keeps it,
+    // since the issue may exist, and a retry must not make a second one uncounted. No later step
+    // gives the hit back: from here on the issue may exist.
     if (!answer.ok) {
-      writeTransaction(connection, (tx) => {
-        tx.delete(feedbackHits).where(eq(feedbackHits.id, hit)).run();
-      });
+      if (answer.status >= 400 && answer.status < 500)
+        writeTransaction(connection, (tx) => {
+          tx.delete(feedbackHits).where(eq(feedbackHits.id, hit)).run();
+        });
       return failed();
+    }
+    let number: number | null;
+    try {
+      number = wholeNumber(((await answer.json()) as { number?: unknown } | null)?.number);
+    } catch {
+      return failed();
+    }
+    if (number === null) return failed();
+    if (files.length === 0) return c.json({ issue: number }, 201);
+
+    // Then the files, and the issue is edited to link them. The report's text matters most: when
+    // the files cannot be stored the issue says so (decision 121) and the report still counts as
+    // sent. When the edit fails, the issue keeps its first text, which says where the files are.
+    const folder = issueFolder(number);
+    let stored: boolean;
+    try {
+      stored = await commitAttachments(
+        fetcher,
+        feedback.repository,
+        feedback.githubToken,
+        folder,
+        files,
+      );
+    } catch {
+      stored = false;
     }
     try {
-      const created = (await answer.json()) as { number?: unknown } | null;
-      const number = wholeNumber(created?.number);
-      return number === null ? failed() : c.json({ issue: number }, 201);
+      await fetcher(`${issuesUrl(feedback.repository)}/${number}`, {
+        method: 'PATCH',
+        headers,
+        body: JSON.stringify({
+          body: render(
+            stored
+              ? { names, state: 'stored', folder, repository: feedback.repository }
+              : { names, state: 'failed' },
+          ).body,
+        }),
+      });
     } catch {
-      return failed();
+      // The issue exists; its first text stays.
     }
+    return c.json({ issue: number }, 201);
   });
 
   return routes;
