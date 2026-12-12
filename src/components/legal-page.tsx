@@ -10,6 +10,22 @@ export function PlaceholderMark() {
   );
 }
 
+/** A web address in the text, up to a closing full stop or comma (the privacy contact). */
+const WEB_ADDRESS = /(https:\/\/\S+?)(?=[.,]?(?:\s|$))/;
+
+/** The text with each web address in it as a link. */
+function withLinks(text: string) {
+  return text.split(WEB_ADDRESS).map((part, index) =>
+    index % 2 === 1 ? (
+      <a key={index} href={part}>
+        {part}
+      </a>
+    ) : (
+      part
+    ),
+  );
+}
+
 /** One section: a heading, then short paragraphs and lists. */
 export function LegalSectionView({ section }: { section: LegalSection }) {
   return (
@@ -17,11 +33,11 @@ export function LegalSectionView({ section }: { section: LegalSection }) {
       <h2>{section.heading}</h2>
       {section.blocks.map((block, index) =>
         'text' in block ? (
-          <p key={index}>{block.text}</p>
+          <p key={index}>{withLinks(block.text)}</p>
         ) : (
           <ul key={index}>
             {block.points.map((point) => (
-              <li key={point}>{point}</li>
+              <li key={point}>{withLinks(point)}</li>
             ))}
           </ul>
         ),

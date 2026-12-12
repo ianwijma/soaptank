@@ -6,16 +6,17 @@
 // stores the terms version its publisher saw (`TERMS_VERSION`, decision 95): change the version
 // whenever the terms change in a way a publisher must see again.
 //
-// PRIVACY: still a placeholder until step 11's privacy PR (docs/v2-plan.md, section 8, step 11).
-// It only restates what the plan already fixes, including the security decisions of 2026-12-07
-// (docs/v2-plan.md, section 2, "Decided on 2026-12-07, for step 9 (security)"): account deletion,
-// erasure, IP addresses and bans. Nothing there is a legal promise, and no contact, company or date
-// appears: those are not decided.
+// PRIVACY: real text, drafted by Claude from the recorded facts (step 11; decisions 90 to 93,
+// 102 to 105 and the feedback decisions in docs/feedback-plan.md) and checked against what the
+// server and the game really do. It has had no legal review (decision 91), says so on the page, and
+// is approved by the maintainer before it merges. It names the Discord server as the one contact
+// (decisions 90, 102) and no company, email address, date, legal basis or retention period that is
+// not recorded.
 
 /** The version of the terms text. Sent with every publish and stored with the version (decision 95). */
 export const TERMS_VERSION = '1';
 
-/** The mark shown on a page, as long as its text is a placeholder (the privacy page). */
+/** The mark shown on a page, as long as its text is a placeholder (no page is one now). */
 export const PLACEHOLDER_MARK = 'Placeholder, not final';
 
 /** One short paragraph, or a list of short points. */
@@ -76,18 +77,15 @@ export const TERMS: readonly LegalSection[] = [
   },
 ];
 
+/** The one contact of the privacy page (decisions 90, 102): the Soap Tank Discord server. */
+export const PRIVACY_CONTACT = 'https://discord.gg/TVqJdFJNE9';
+
 export const PRIVACY: readonly LegalSection[] = [
   {
-    heading: 'What is stored',
+    heading: 'Questions and requests',
     blocks: [
       {
-        points: [
-          'Users: a Discord id and a handle. As little Discord data as possible is stored.',
-          'Published tank versions.',
-          'Reports.',
-          'Use counters: how often a tank is used.',
-          'Weekly packs.',
-        ],
+        text: `Contact us through the Soap Tank Discord server: ${PRIVACY_CONTACT}. This is the place for questions about your data, for deleting a feedback report and for full erasure of your account. There is no email address.`,
       },
     ],
   },
@@ -98,6 +96,33 @@ export const PRIVACY: readonly LegalSection[] = [
       { text: 'Saves of a run in progress live on your device.' },
       {
         text: 'Without a login your library lives on your device. With a login it is tied to your account and follows you to other devices.',
+      },
+    ],
+  },
+  {
+    heading: 'Logging in with Discord',
+    blocks: [
+      {
+        points: [
+          'You log in with Discord. Soap Tank asks Discord only who you are: no email address and no servers.',
+          'Soap Tank stores your Discord id and the username you choose. Discord also tells whether two-step login is on for your account; this is stored with your login.',
+          'Discord also gives your display name. The game uses it once, to name tanks it offers to bring in from this device. The server does not store it, except in those tank names if you keep them.',
+          'A login lasts 30 days after you last used it. The server keeps only a scrambled form (a hash) of each login, never the login itself.',
+        ],
+      },
+    ],
+  },
+  {
+    heading: 'What is stored with your account',
+    blocks: [
+      {
+        points: [
+          'Your Discord id and your username.',
+          'Your private library: the tanks you keep there and the workshop tanks you subscribed to.',
+          'The tanks you publish: their name, each version, its change note, when it was published and which version of the terms you saw.',
+          'The reports you file: the tank and your reason.',
+          'Moderation: bans, with their reason, and every moderator action, with who did it and when.',
+        ],
       },
     ],
   },
@@ -125,7 +150,7 @@ export const PRIVACY: readonly LegalSection[] = [
       },
       {
         points: [
-          'Erasure removes your Discord id and your private library. The one exception is a banned account, below.',
+          'Erasure removes your Discord id, your kept old username and your private library. The one exception is a banned account, below.',
           'Your published tanks stay, shown under "deleted user". The reports you filed stay, without a name.',
           'A ban survives erasure. If your account has a ban on it when it is erased, your Discord id is kept as it is, so that the ban still holds when you log in again and a new account with that Discord id starts banned. No other erased account keeps its Discord id.',
         ],
@@ -138,14 +163,77 @@ export const PRIVACY: readonly LegalSection[] = [
       {
         text: "Soap Tank's own server does not keep IP addresses: not in logs and not in the database. To slow down abuse, it counts requests per address in its memory only. These counts are never written anywhere and are lost when the server restarts.",
       },
+      {
+        text: 'Feedback has one exception. To limit how many reports one address can send, the server stores a code made from the address with a secret key, and the time. Codes older than 24 hours are deleted when a later report gets through this limit. It never stores the address itself. To check that a person sent the report, the server passes the address on to Cloudflare Turnstile.',
+      },
+    ],
+  },
+  {
+    heading: 'Feedback',
+    blocks: [
+      {
+        text: 'The Feedback button sends a report: your message, the category you picked (if any), a picture of the game, your save and the run in progress, details about the game and your device (browser, screen, settings) and the last errors the game caught.',
+      },
+      {
+        points: [
+          'The report is stored as an issue in a private GitHub repository. GitHub stores it for us.',
+          'We do not ask for your name or email, and there is no field for contact details. Do not write personal details in the message.',
+          'The report is labelled with where it came from (the release or a test build), the game version and the category.',
+          'Reports have no set end date. After sending you see a report number: quote it in the Discord server to have your report and its files deleted.',
+          'Before a report is sent, Cloudflare Turnstile, a check that usually stays invisible, makes sure a person sent it and not a bot.',
+        ],
+      },
+    ],
+  },
+  {
+    heading: 'Counting uses',
+    blocks: [
+      {
+        text: 'When you play with a workshop tank, the game tells the server, so tanks can be ranked. It sends the tank and its version, whether it came in a pack, when the run started, a random id for the run and a random id for your device. The server keeps the counts per tank and day. For up to 8 days it also keeps the run id with the tank, its version and whether it came in a pack, so a run is not counted twice; after that only the counts remain. Of the device id it keeps only a hash, with hourly counts; counts older than a day are deleted when the next use report arrives.',
+      },
+    ],
+  },
+  {
+    heading: 'On your device',
+    blocks: [
+      {
+        points: [
+          "Soap Tank's server sets two cookies: one that keeps you logged in, and one that lasts 10 minutes while you log in.",
+          "The game keeps your saves, settings, editor drafts, library, the random device id and uses not yet sent in your browser's storage. A run in progress is kept there too. These stay on your device until you clear them.",
+        ],
+      },
+    ],
+  },
+  {
+    heading: 'Server logs and backups',
+    blocks: [
+      {
+        points: [
+          "For each request the server logs the method, the address within Soap Tank, the result, how long it took and, when you are logged in, your internal account number. When you subscribe to or unsubscribe from a tank, that address holds the tank's id. No IP address, browser details or Discord id.",
+          "This log is not kept centrally. It lives only in the server container's own rotating log and is stored nowhere else. Erasure does not reach this log: its lines go only as the log rotates.",
+          'The database is backed up once a night. 14 backups are kept, so the oldest is about 14 days old. Nothing is copied off-site. A backup holds the whole database, so a deletion or erasure stays in older backups until they are replaced.',
+        ],
+      },
+    ],
+  },
+  {
+    heading: 'Services that handle your data',
+    blocks: [
+      {
+        points: [
+          'GitHub stores feedback reports in a private repository.',
+          'Discord handles the login.',
+          'Cloudflare delivers the site, runs the bot check (Turnstile), which usually stays invisible, and carries traffic to the server through a tunnel. Cloudflare handles requests under its own privacy policy and retention. We keep no Cloudflare logs ourselves.',
+        ],
+      },
     ],
   },
 ];
 
 /**
  * The two pages: the address, the heading and the sections, whether the text is still a
- * placeholder (shows `PLACEHOLDER_MARK`), and for the terms the version line and the note that the
- * text has had no legal review.
+ * placeholder (shows `PLACEHOLDER_MARK`), for the terms the version line, and for both the note that
+ * the text has had no legal review.
  */
 export const LEGAL_PAGES = {
   terms: {
@@ -160,8 +248,8 @@ export const LEGAL_PAGES = {
     path: '/privacy',
     title: 'Privacy',
     sections: PRIVACY,
-    placeholder: true,
+    placeholder: false,
     versionLine: null,
-    note: null,
+    note: 'This text has had no legal review.',
   },
 } as const;

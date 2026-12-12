@@ -128,6 +128,7 @@ Append only. Feedback items refer to `docs/feedback-plan.md` section 12.
 | 122 | Attachment files of a report live in a folder named after its GitHub issue number on the `attachments` branch (user, 2026-12-12). | docs/feedback-plan.md |
 | 123 | The backend tries a write to the `attachments` branch at most 3 times when GitHub refuses it because of a concurrent write (user, 2026-12-12). | docs/feedback-plan.md |
 | 124 | A feedback screenshot has no side limit in pixels; only the file size limit applies (user, 2026-12-12). | docs/feedback-plan.md, docs/deployment.md |
+| 125 | The privacy text does not promise a fixed deletion time for the feedback address codes or the hourly device counts; it says they are removed when the next report arrives. No code change (user, 2026-12-12). | src/components/legal-text.ts |
 | 126 | The Feedback dialog's new rows keep the wording as built: "Screenshot" with the picture under it, and "Save" with "Profile" or "Profile, run" (user, 2026-12-12). | docs/feedback-plan.md |
 | 127 | When a report is sent but its files could not be stored, the player is not told: the dialog shows the normal Sent screen; the issue itself says the files could not be stored (user, 2026-12-12). | docs/feedback-plan.md |
 | 128 | On phones (upright, narrow) the screenshot shows as a small thumbnail beside the row title, so Send stays in view without scrolling (user, 2026-12-12). | docs/feedback-plan.md |
