@@ -164,6 +164,23 @@ function pick<T extends object>(source: T, keys: readonly (keyof T)[]): Partial<
   return out;
 }
 
+/**
+ * The page address without anything personal: no query string, no fragment and no login part
+ * (`user:password@`). An address that does not parse is cut at the first `?` or `#` instead.
+ */
+function reportableAddress(address: string): string {
+  try {
+    const url = new URL(address);
+    url.search = '';
+    url.hash = '';
+    url.username = '';
+    url.password = '';
+    return url.href;
+  } catch {
+    return address.split(/[?#]/, 1)[0];
+  }
+}
+
 function bindingsOf(source: Record<string, string>): Record<string, string> {
   const out: Record<string, string> = {};
   for (const key of Object.keys(source)) {
@@ -174,7 +191,11 @@ function bindingsOf(source: Record<string, string>): Record<string, string> {
 
 export function buildFeedbackDetails(input: FeedbackDetailsInput): FeedbackDetails {
   const details: FeedbackDetails = { build: pick(input.build, BUILD_KEYS) as FeedbackBuild };
-  if (input.page) details.page = pick(input.page, PAGE_KEYS);
+  if (input.page) {
+    const page = pick(input.page, PAGE_KEYS);
+    if (page.address !== undefined) page.address = reportableAddress(page.address);
+    details.page = page;
+  }
   if (input.device) details.device = pick(input.device, DEVICE_KEYS);
   if (input.screen) details.screen = pick(input.screen, SCREEN_KEYS);
   if (input.graphics) details.graphics = pick(input.graphics, GRAPHICS_KEYS);

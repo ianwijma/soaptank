@@ -14,12 +14,15 @@ export function buildValue(raw: string | undefined): string | undefined {
   return value ? value : undefined;
 }
 
-/** A preview's pull request number: a positive whole number, else undefined. */
+/**
+ * A preview's pull request number: a positive safe integer, else undefined. A number too large to
+ * be exact (it would round to another number, or overflow to Infinity) counts as not given.
+ */
 export function parsePreviewPr(raw: string | undefined): number | undefined {
   const value = buildValue(raw);
   if (!value || !/^\d+$/.test(value)) return undefined;
   const n = Number(value);
-  return n > 0 ? n : undefined;
+  return Number.isSafeInteger(n) && n > 0 ? n : undefined;
 }
 
 /**

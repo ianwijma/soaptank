@@ -167,6 +167,27 @@ describe('buildFeedbackDetails', () => {
     expect(out.run?.mapPosition).toEqual({ x: 1, y: 3 });
   });
 
+  test('the page address keeps no query, fragment or login part', () => {
+    const addressOf = (address: string) =>
+      buildFeedbackDetails({ build: { version: '1' }, page: { address } }).page?.address;
+    expect(addressOf('https://soaptank.net/?email=player@example.com#private-note')).toBe(
+      'https://soaptank.net/',
+    );
+    expect(addressOf('https://soaptank.net/workshop?tier=3&name=Ian')).toBe(
+      'https://soaptank.net/workshop',
+    );
+    expect(addressOf('https://soaptank.net/#private-note')).toBe('https://soaptank.net/');
+    expect(addressOf('https://ian:secret@soaptank.net/play')).toBe('https://soaptank.net/play');
+    expect(addressOf('/?email=player@example.com#private-note')).toBe('/');
+    expect(addressOf('/workshop#x?y')).toBe('/workshop');
+    const out = buildFeedbackDetails({
+      build: { version: '1' },
+      page: { address: 'https://soaptank.net/?email=player@example.com#note', area: 'menu' },
+    });
+    expect(JSON.stringify(out)).not.toContain('example.com');
+    expect(JSON.stringify(out)).not.toContain('note');
+  });
+
   test('the input is not changed', () => {
     const copy = JSON.parse(JSON.stringify(full)) as FeedbackDetailsInput;
     buildFeedbackDetails(full);

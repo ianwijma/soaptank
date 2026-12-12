@@ -24,6 +24,12 @@ describe('parsePreviewPr', () => {
     expect(parsePreviewPr('-3')).toBeUndefined();
     expect(parsePreviewPr('4.5')).toBeUndefined();
   });
+  test('a number too large to be exact is not a preview', () => {
+    expect(parsePreviewPr('9007199254740991')).toBe(9007199254740991);
+    expect(parsePreviewPr('9007199254740992')).toBeUndefined();
+    expect(parsePreviewPr('9007199254740993')).toBeUndefined();
+    expect(parsePreviewPr('1'.repeat(400))).toBeUndefined();
+  });
 });
 
 describe('buildInfo', () => {
