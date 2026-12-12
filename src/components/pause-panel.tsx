@@ -35,6 +35,15 @@ const buttons = [
     icon: 'settings',
     action: 'settings',
   },
+  // Feedback (docs/feedback-plan.md, decision 3) takes the layout's spare place, right of Settings,
+  // as mockup B shows it.
+  {
+    name: 'btnSpare_mc',
+    label: 'Feedback',
+    caption: 'Feedback',
+    icon: 'feedback',
+    action: 'feedback',
+  },
 ] as const;
 
 export interface PauseControls {
@@ -63,7 +72,13 @@ export function PausePanel({
   controls,
   onInfoChange,
   onHintHeld,
+  onFeedback,
+  away = false,
 }: {
+  /** Opens the Feedback dialog over this menu. Without it there is no Feedback button. */
+  onFeedback?: () => void;
+  /** Another dialog (Feedback) is over this menu: it takes no keys or presses, and stays paused. */
+  away?: boolean;
   /** Tells when the tank information is up, for the picture behind it. */
   onInfoChange?: (open: boolean) => void;
   /** Tells while a finger holds a button's words up, for the lettering behind them. */
@@ -180,12 +195,12 @@ export function PausePanel({
     controls,
     () => ({
       closeByPad: () => {
-        if (covered || info !== 'closed') return;
+        if (covered || away || info !== 'closed') return;
         motion.phase = 'closing';
         setClosing(true);
       },
     }),
-    [covered, info, motion],
+    [covered, away, info, motion],
   );
   const hover = (name = '', text = '') => {
     motion.hovered = name;
@@ -210,6 +225,7 @@ export function PausePanel({
       closeKey={covered && settingsHotkeys ? undefined : closeKey || undefined}
       onClose={close}
       onShortcutClose={resume}
+      active={!away}
       scrimClassName="pause-scrim"
       // The live game view stays visible behind this layer; it dims in and out with the pause. The
       // dim sits on the scrim, which covers the whole window, not in the box-sized dialog.
@@ -240,6 +256,7 @@ export function PausePanel({
             <BubbleText size={40}>paused</BubbleText>
           </div>
           {buttons.map((button) => {
+            if (button.action === 'feedback' && !onFeedback) return null;
             const piece = PAUSE.pieces.find((piece) => piece.name === button.name)!;
             return (
               <button
@@ -283,7 +300,8 @@ export function PausePanel({
                     setSettingsFrozen(false);
                     setInfoFrozen(true);
                     onSettings();
-                  } else onMenu();
+                  } else if (button.action === 'feedback') onFeedback?.();
+                  else onMenu();
                 }}
               >
                 <Icon name={button.icon} size={20} />

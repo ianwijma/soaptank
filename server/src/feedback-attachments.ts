@@ -15,11 +15,6 @@ export const MAX_SCREENSHOT_BYTES = 250 * 1024;
 export const MAX_SAVE_BYTES = 500 * 1024;
 /** The unzipped size of a save may be 10 times its zipped cap, checked here (decision 22). */
 export const MAX_SAVE_UNZIPPED_BYTES = 10 * MAX_SAVE_BYTES;
-/**
- * The longest side a screenshot may claim, in pixels. The game sends at most 1600 px wide
- * (section 6); this leaves room for a tall phone frame. UNCONFIRMED starting value.
- */
-export const MAX_SCREENSHOT_SIDE = 4096;
 
 export const ATTACHMENT_BRANCH = 'attachments';
 /** How often a write to the branch is tried when another report moved it first (decision 123). */
@@ -55,9 +50,11 @@ const u16be = (bytes: Uint8Array, at: number) => (bytes[at]! << 8) | bytes[at + 
 const fourCc = (bytes: Uint8Array, at: number) =>
   String.fromCharCode(...bytes.subarray(at, at + 4));
 
-/** A picture size a screenshot may have: at least 1 by 1, at most `MAX_SCREENSHOT_SIDE` a side. */
-const plausible = (width: number, height: number) =>
-  width >= 1 && height >= 1 && width <= MAX_SCREENSHOT_SIDE && height <= MAX_SCREENSHOT_SIDE;
+/**
+ * A picture size a screenshot may have: at least 1 by 1. There is no upper limit in pixels
+ * (decision 124); the file size cap is the only one, and each format can only express so much.
+ */
+const hasSize = (width: number, height: number) => width >= 1 && height >= 1;
 
 /**
  * The fewest bytes a `VP8L` bitstream can have after its 5-byte header: even a one-colour picture
@@ -67,7 +64,7 @@ const MIN_VP8L_DATA = 3;
 
 /**
  * Whether a WebP image chunk (`VP8 ` lossy or `VP8L` lossless) at `at`, `size` bytes long, starts
- * as a picture does, names a plausible size and carries picture data behind its header: a file
+ * as a picture does, names a size and carries picture data behind its header: a file
  * that is only a header is refused.
  */
 function webpPicture(bytes: Uint8Array, kind: string, at: number, size: number): boolean {
@@ -82,7 +79,7 @@ function webpPicture(bytes: Uint8Array, kind: string, at: number, size: number):
     if ((tag & 1) !== 0 || ((tag >>> 1) & 7) > 3 || ((tag >>> 4) & 1) !== 1) return false;
     if (firstPartition < 1 || 10 + firstPartition >= size) return false;
     if (!startsWith(bytes, [0x9d, 0x01, 0x2a], at + 3)) return false;
-    return plausible(u16le(bytes, at + 6) & 0x3fff, u16le(bytes, at + 8) & 0x3fff);
+    return hasSize(u16le(bytes, at + 6) & 0x3fff, u16le(bytes, at + 8) & 0x3fff);
   }
   if (kind === 'VP8L') {
     // The signature 2f, then width - 1 and height - 1 in 14 bits each, then a version of 0, then
@@ -90,14 +87,14 @@ function webpPicture(bytes: Uint8Array, kind: string, at: number, size: number):
     if (size < 5 + MIN_VP8L_DATA || bytes[at] !== 0x2f) return false;
     const bits = u32le(bytes, at + 1);
     if (bits >>> 29 !== 0) return false;
-    return plausible((bits & 0x3fff) + 1, ((bits >>> 14) & 0x3fff) + 1);
+    return hasSize((bits & 0x3fff) + 1, ((bits >>> 14) & 0x3fff) + 1);
   }
   return false;
 }
 
 /**
  * Whether the bytes are a whole WebP still picture: the RIFF size is the file's, every chunk fits,
- * and the picture's own header (behind a `VP8X` header, if any) names a plausible size. An
+ * and the picture's own header (behind a `VP8X` header, if any) names a size. An
  * animation is no screenshot and is refused.
  */
 function isWebp(bytes: Uint8Array): boolean {
@@ -113,7 +110,7 @@ function isWebp(bytes: Uint8Array): boolean {
     if (at === 12) {
       // The first chunk is the picture or the extended header; the header names the canvas.
       if (kind !== 'VP8X' || size < 10) return false;
-      if (!plausible(u24le(bytes, data + 4) + 1, u24le(bytes, data + 7) + 1)) return false;
+      if (!hasSize(u24le(bytes, data + 4) + 1, u24le(bytes, data + 7) + 1)) return false;
     } else if (kind === 'ANIM' || kind === 'ANMF') return false;
     at = data + size + (size & 1);
   }
@@ -123,7 +120,7 @@ function isWebp(bytes: Uint8Array): boolean {
 
 /**
  * Whether the bytes are a whole JPEG picture: every segment before the scan has a length that
- * fits, exactly one frame header names a plausible size and well-formed components, the tables a
+ * fits, exactly one frame header names a size and well-formed components, the tables a
  * picture needs come before the scan (quantisation, and Huffman unless the frame is arithmetic
  * coded), the scan header names 1 to that many components, coded data follows it, and the file
  * ends with the end-of-image marker. A file of headers alone is refused.
@@ -153,7 +150,7 @@ function isJpeg(bytes: Uint8Array): boolean {
     if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
       components = bytes[at + 7] ?? 0;
       if (frame || components < 1 || components > 4 || length !== 8 + 3 * components) return false;
-      if (!plausible(u16be(bytes, at + 5), u16be(bytes, at + 3))) return false;
+      if (!hasSize(u16be(bytes, at + 5), u16be(bytes, at + 3))) return false;
       frame = true;
       // SOF9 to SOF11 and SOF13 to SOF15 are arithmetic coded: they need no Huffman tables.
       arithmetic = marker >= 0xc9;
@@ -181,7 +178,7 @@ function isJpeg(bytes: Uint8Array): boolean {
 
 /**
  * The screenshot's file name: WebP or JPEG (section 6), read from the container far enough to find
- * a plausible picture size, else null. A file that only starts like a picture is refused.
+ * a picture size, else null. A file that only starts like a picture is refused.
  */
 function screenshotName(bytes: Uint8Array): string | null {
   if (isWebp(bytes)) return 'screenshot.webp';

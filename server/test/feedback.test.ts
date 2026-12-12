@@ -7,7 +7,6 @@ import {
   MAX_SAVE_BYTES,
   MAX_SAVE_UNZIPPED_BYTES,
   MAX_SCREENSHOT_BYTES,
-  MAX_SCREENSHOT_SIDE,
 } from '../src/feedback-attachments';
 import { setMonitoringForTests } from '../src/monitoring';
 import {
@@ -1171,6 +1170,23 @@ describe('attachments (level 2, decisions 4, 6 and 22)', () => {
     }
   });
 
+  test('a screenshot has no side limit in pixels: a valid picture over 4,096 px is accepted (decision 124)', async () => {
+    const wide = 5000;
+    for (const [bytes, name] of [
+      [toBytes(await picture(wide, 8).jpeg().toBuffer()), 'screenshot.jpg'],
+      [toBytes(await picture(wide, 8).webp().toBuffer()), 'screenshot.webp'],
+      [toBytes(await picture(8, wide).webp({ lossless: true }).toBuffer()), 'screenshot.webp'],
+      [toBytes(await picture(wide, 8, true).webp().toBuffer()), 'screenshot.webp'],
+    ] as const) {
+      // Only the file size limit applies, and these pictures are far below it.
+      expect(bytes.length).toBeLessThan(MAX_SCREENSHOT_BYTES);
+      const w = world();
+      expect((await w.sendFiles([['screenshot', new Blob([bytes])]])).status).toBe(201);
+      const tree = JSON.parse(String(w.calls.find((c) => c.url.endsWith('/git/trees'))!.init.body));
+      expect(tree.tree[0].path).toBe(`${FOLDER}${name}`);
+    }
+  });
+
   test('the client type and file name are ignored: the bytes decide', async () => {
     const w = world();
     const claimed = new Blob([await PROFILE().arrayBuffer()], { type: 'image/webp' });
@@ -1180,7 +1196,7 @@ describe('attachments (level 2, decisions 4, 6 and 22)', () => {
     expect(w.calls).toEqual([]);
   });
 
-  test('a screenshot that only starts like a picture, or names an implausible size, is refused before anything counts', async () => {
+  test('a screenshot that only starts like a picture, or is not whole, is refused before anything counts', async () => {
     const patched = (bytes: Uint8Array<ArrayBuffer>, at: number, values: number[]) => {
       const copy = bytes.slice();
       copy.set(values, at);
@@ -1192,7 +1208,6 @@ describe('attachments (level 2, decisions 4, 6 and 22)', () => {
     expect(frame).toBeGreaterThan(0);
     const fakeJpeg = new Uint8Array(64);
     fakeJpeg.set([0xff, 0xd8, 0xff, 0xe0]);
-    const tooWide = MAX_SCREENSHOT_SIDE + 1;
     // A 30-byte WebP whose `VP8 ` chunk is a 10-byte frame header naming 48 by 32 and nothing
     // else (third review of #409): the frame tag says a shown key frame with a first partition
     // of `partition` bytes, which the chunk does not hold.
@@ -1232,8 +1247,6 @@ describe('attachments (level 2, decisions 4, 6 and 22)', () => {
       ['WebP with a wrong RIFF size', patched(WEBP_LOSSY, 4, [0xff, 0xff, 0, 0])],
       ['VP8 without its start code', patched(WEBP_LOSSY, 23, [0, 0, 0])],
       ['JPEG of width 0', patched(JPEG_BYTES, frame + 7, [0, 0])],
-      ['JPEG too wide', toBytes(await picture(tooWide, 8).jpeg().toBuffer())],
-      ['WebP too wide', toBytes(await picture(tooWide, 8).webp().toBuffer())],
       ['WebP of 30 bytes, a frame header and no frame data', headerOnlyWebp(0)],
       ['WebP of 30 bytes whose first partition is missing', headerOnlyWebp(15)],
       [
