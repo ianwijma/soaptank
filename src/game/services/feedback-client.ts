@@ -21,6 +21,14 @@ export const TURNSTILE_SCRIPT =
   'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
 /** How long a send, and the Turnstile check before it, may take. */
 export const FEEDBACK_TIMEOUT_MS = 20000;
+/** How long the site key may take: past it, feedback cannot be sent (Unavailable). */
+export const FEEDBACK_CONFIG_TIMEOUT_MS = 8000;
+
+/**
+ * A Turnstile check's end: a token, `unavailable` when Turnstile could not be loaded (offline, say:
+ * decision 108's Unavailable with Copy text), or `failed` when it loaded but the check did not pass.
+ */
+export type FeedbackToken = { token: string } | { failure: 'unavailable' | 'failed' };
 
 interface TurnstileApi {
   render(
@@ -42,8 +50,8 @@ interface TurnstileApi {
 export interface FeedbackClient {
   /** The Turnstile site key the deployment set, or null: feedback cannot be sent. */
   siteKey(): Promise<string | null>;
-  /** A fresh Turnstile token for one send, or null when the check could not run. */
-  token(siteKey: string, container: HTMLElement): Promise<string | null>;
+  /** A fresh Turnstile token for one send, or why there is none. */
+  token(siteKey: string, container: HTMLElement): Promise<FeedbackToken>;
   send(report: {
     message: string;
     category: FeedbackCategory | null;
@@ -72,9 +80,14 @@ function turnstile(): Promise<TurnstileApi | null> {
   return script;
 }
 
-function withTimeout<T>(work: Promise<T>, fallback: T): Promise<T> {
+/** `work`'s answer, or `fallback` when it fails or takes longer than `ms`. */
+export function withTimeout<T>(
+  work: Promise<T>,
+  fallback: T,
+  ms = FEEDBACK_TIMEOUT_MS,
+): Promise<T> {
   return new Promise<T>((resolve) => {
-    const timer = setTimeout(() => resolve(fallback), FEEDBACK_TIMEOUT_MS);
+    const timer = setTimeout(() => resolve(fallback), ms);
     void work.then(
       (value) => {
         clearTimeout(timer);
@@ -88,51 +101,60 @@ function withTimeout<T>(work: Promise<T>, fallback: T): Promise<T> {
   });
 }
 
-export function browserFeedbackClient(): FeedbackClient {
+export function browserFeedbackClient({
+  configTimeoutMs = FEEDBACK_CONFIG_TIMEOUT_MS,
+}: { configTimeoutMs?: number } = {}): FeedbackClient {
   return {
     async siteKey() {
-      try {
-        const answer = await fetch(FEEDBACK_CONFIG_PATH, { cache: 'no-store' });
+      // A stalled answer must not hold the dialog: past the deadline there is no key.
+      const controller = new AbortController();
+      const ask = (async () => {
+        const answer = await fetch(FEEDBACK_CONFIG_PATH, {
+          cache: 'no-store',
+          signal: controller.signal,
+        });
         if (!answer.ok) return null;
         const body = (await answer.json()) as { turnstileSiteKey?: unknown } | null;
         const key = body?.turnstileSiteKey;
         return typeof key === 'string' && key.trim() ? key.trim() : null;
-      } catch {
-        return null;
-      }
+      })();
+      const key = await withTimeout(ask, null, configTimeoutMs);
+      controller.abort();
+      return key;
     },
-    token(siteKey, container) {
-      const check = turnstile().then(
-        (api) =>
-          new Promise<string | null>((resolve) => {
-            if (!api) return resolve(null);
-            container.replaceChildren();
-            let widget = '';
-            const done = (token: string | null) => {
-              resolve(token);
-              // A token is for one send: the widget goes, the next send renders a new one.
-              queueMicrotask(() => {
-                try {
-                  api.remove(widget);
-                } catch {}
-              });
-            };
+    async token(siteKey, container) {
+      // Offline, or Turnstile cannot be loaded: the service cannot be reached (decision 108).
+      if (navigator.onLine === false) return { failure: 'unavailable' };
+      const api = await withTimeout(turnstile(), null);
+      if (!api) return { failure: 'unavailable' };
+      const check = new Promise<string | null>((resolve) => {
+        container.replaceChildren();
+        let widget = '';
+        const done = (token: string | null) => {
+          resolve(token);
+          // A token is for one send: the widget goes, the next send renders a new one.
+          queueMicrotask(() => {
             try {
-              widget = api.render(container, {
-                sitekey: siteKey,
-                execution: 'execute',
-                appearance: 'interaction-only',
-                callback: (token) => done(token),
-                'error-callback': () => done(null),
-                'expired-callback': () => done(null),
-              });
-              api.execute(widget);
-            } catch {
-              done(null);
-            }
-          }),
-      );
-      return withTimeout(check, null);
+              api.remove(widget);
+            } catch {}
+          });
+        };
+        try {
+          widget = api.render(container, {
+            sitekey: siteKey,
+            execution: 'execute',
+            appearance: 'interaction-only',
+            callback: (token) => done(token),
+            'error-callback': () => done(null),
+            'expired-callback': () => done(null),
+          });
+          api.execute(widget);
+        } catch {
+          done(null);
+        }
+      });
+      const token = await withTimeout(check, null);
+      return token === null ? { failure: 'failed' } : { token };
     },
     async send({ message, category, details, token }) {
       const base = workshopBaseUrl();

@@ -417,7 +417,10 @@ export default function GameShell() {
       run: running
         ? {
             mode: running.mode,
+            level: running.progression.level,
             growth: running.growth,
+            health: running.player.life,
+            mapPosition: { x: running.mapPosition.col, y: running.mapPosition.row },
             frames: running.stats.frames,
             kills: running.stats.kills,
             paused: running.mode === 'paused',
@@ -2292,7 +2295,9 @@ export default function GameShell() {
   const routerPath = usePathname();
   const updateState = {
     runInProgress: world !== null,
-    onMainMenu: !!pack && !!profile && screen === 'menu' && overlay === null,
+    // The Feedback dialog counts as away from the menu: no update dialog or reload takes the focus
+    // or the draft from it.
+    onMainMenu: !!pack && !!profile && screen === 'menu' && overlay === null && feedback === null,
     unsaved: storageError || startUnsaved,
   };
   const mayReload = mayReloadForUpdate(updateState);
@@ -2882,7 +2887,12 @@ export default function GameShell() {
       ) : null}
       {/* The notices over the bottom of the window take no room from the stage. They stack, so
           that no two overlap; on a short menu they keep to a corner, clear of the buttons. */}
-      <div className="notices" data-menu={atMenu || undefined} inert={updateDialogShown}>
+      <div
+        className="notices"
+        data-menu={atMenu || undefined}
+        // Under the Feedback dialog (which draws above them) they take no focus or presses.
+        inert={updateDialogShown || feedback !== null}
+      >
         <UpdateNotice
           shown={showsUpdateNotice({ ...updateState, updateReady }) && !updateDialogShown}
           onReload={() => appUpdate.apply()}

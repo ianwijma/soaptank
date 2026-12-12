@@ -165,6 +165,11 @@ test('from the pause panel: an error keeps the message, try again sends, the run
   const details = JSON.parse(field(seen[1]!, 'details')!);
   expect(details.page.area).toBe('game');
   expect(details.run.paused).toBe(true);
+  // The run's details the plan lists (section 5) and the World has at hand.
+  expect(details.run.level).toBe(0);
+  expect(details.run.health).toBeGreaterThan(0);
+  expect(details.run.mapPosition).toEqual({ x: expect.any(Number), y: expect.any(Number) });
+  expect(details.run.frames).toBeGreaterThan(0);
   expect(field(seen[1]!, 'category')).toBeNull();
 
   await dialog.getByRole('button', { name: 'CLOSE', exact: true }).click();
@@ -201,6 +206,71 @@ test('unavailable: no site key set, or the backend without its secrets (503)', a
   await expect(dialog.getByRole('textbox', { name: 'Your message' })).toHaveValue('Hello.');
 });
 
+/** Unavailable with its Copy text, the focus on that button, and Escape still closing. */
+async function expectUnavailable(page: Page, message: string) {
+  const dialog = page.getByRole('dialog', { name: 'Feedback', exact: true });
+  await expect(dialog.getByText('Feedback cannot be sent right now.')).toBeVisible();
+  await expect(dialog.getByRole('textbox', { name: 'Your message' })).toHaveValue(message);
+  await expect(dialog.getByRole('button', { name: 'COPY TEXT', exact: true })).toBeFocused();
+  for (let n = 0; n < 4; n++) {
+    await page.keyboard.press('Tab');
+    expect(await dialog.evaluate((node) => node.contains(document.activeElement))).toBe(true);
+  }
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+}
+
+test('a stalled site key answer does not lock the dialog: Send ends in Unavailable', async ({
+  page,
+}) => {
+  // The game's own server never answers.
+  await page.route('**/feedback-config', () => {});
+  const dialog = await openFromMenu(page);
+  await dialog.getByRole('textbox', { name: 'Your message' }).fill('Waiting forever?');
+  await dialog.getByRole('button', { name: 'SEND', exact: true }).click();
+  await expect(dialog.getByText('Feedback cannot be sent right now.')).toBeVisible({
+    timeout: 15000,
+  });
+  await expectUnavailable(page, 'Waiting forever?');
+});
+
+test('a late "no site key" answer while typing moves the focus to Copy text', async ({ page }) => {
+  await page.route('**/feedback-config', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    await route.fulfill({ json: { turnstileSiteKey: null } });
+  });
+  const dialog = await openFromMenu(page);
+  const message = dialog.getByRole('textbox', { name: 'Your message' });
+  await message.click();
+  await page.keyboard.type('Half a sentence');
+  await expect(message).toBeFocused();
+  await expectUnavailable(page, 'Half a sentence');
+});
+
+test('Turnstile cannot be loaded, or the player is offline: Unavailable with Copy text', async ({
+  page,
+}) => {
+  await page.route('**/feedback-config', (route) =>
+    route.fulfill({ json: { turnstileSiteKey: 'test-site-key' } }),
+  );
+  await page.route(TURNSTILE, (route) => route.abort('internetdisconnected'));
+  const seen = await backend(page, [{ status: 201, body: { issue: 1 } }]);
+  let dialog = await openFromMenu(page);
+  await dialog.getByRole('textbox', { name: 'Your message' }).fill('No script.');
+  await dialog.getByRole('button', { name: 'SEND', exact: true }).click();
+  await expectUnavailable(page, 'No script.');
+
+  // Offline once the dialog has its key: the same, not Try again.
+  await page.getByRole('button', { name: 'Feedback', exact: true }).click();
+  dialog = page.getByRole('dialog', { name: 'Feedback', exact: true });
+  await dialog.getByRole('textbox', { name: 'Your message' }).fill('Offline.');
+  await page.context().setOffline(true);
+  await dialog.getByRole('button', { name: 'SEND', exact: true }).click();
+  await expectUnavailable(page, 'Offline.');
+  await page.context().setOffline(false);
+  expect(seen).toHaveLength(0);
+});
+
 test('the message stops at 2,000 characters', async ({ page }) => {
   await withSiteKey(page);
   const dialog = await openFromMenu(page);
@@ -221,6 +291,18 @@ test('keyboard: Tab stays in the dialog, Escape closes it and gives the focus ba
   await page.keyboard.press('Enter');
   const dialog = page.getByRole('dialog', { name: 'Feedback', exact: true });
   await expect(dialog).toBeVisible();
+  // The corner notices sit under the dialog, out of reach: nothing draws over it.
+  await expect(page.locator('.notices')).toHaveAttribute('inert', '');
+  expect(
+    await page.evaluate(() => {
+      const notices = document.querySelector('.notices')!;
+      notices.insertAdjacentHTML('beforeend', '<p class="save-notice">TEST NOTICE</p>');
+      const box = notices.lastElementChild!.getBoundingClientRect();
+      const top = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+      notices.lastElementChild!.remove();
+      return !!top?.closest('.feedback-window');
+    }),
+  ).toBe(true);
   for (let n = 0; n < 12; n++) {
     await page.keyboard.press('Tab');
     expect(await dialog.evaluate((node) => node.contains(document.activeElement))).toBe(true);

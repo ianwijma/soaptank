@@ -4,7 +4,8 @@
 .feedback-window {
   position: absolute;
   inset: 0;
-  z-index: 40;
+  /* Above the notices (z-index 40, later in the page): nothing draws over the open dialog. */
+  z-index: 41;
   font-size: 14px;
 }
 .feedback-window .modal-scrim {

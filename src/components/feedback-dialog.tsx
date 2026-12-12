@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { buildFeedbackDetails, type FeedbackDetailsInput } from '@/game/core/feedback-details';
 import {
   canSendFeedback,
@@ -48,7 +48,7 @@ export function FeedbackDialog({
   const siteKey = useRef<Promise<string | null> | null>(null);
   const widget = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
-  const closing = useRef<HTMLButtonElement>(null);
+  const primary = useRef<HTMLButtonElement>(null);
   // Asked for once, on opening: no site key set means feedback cannot be sent (decision 118).
   useEffect(() => {
     let live = true;
@@ -62,9 +62,14 @@ export function FeedbackDialog({
       live = false;
     };
   }, [client]);
-  // The sent state's only control takes the focus; the other states keep it on the message.
-  useEffect(() => {
-    if (phase.kind === 'sent') closing.current?.focus();
+  // Each end state (sent, error, unavailable) replaces the controls that held the focus: its
+  // primary button takes it in the same commit, so keys never fall out of the dialog. The form
+  // keeps the focus where the player put it; sending holds it in the dialog (`Dialog`'s busy focus).
+  useLayoutEffect(() => {
+    if (phase.kind === 'form' || phase.kind === 'sending') return;
+    const button = primary.current;
+    if (button && !button.disabled) button.focus({ preventScroll: true });
+    else field.current?.focus({ preventScroll: true });
   }, [phase.kind]);
 
   const send = async () => {
@@ -72,13 +77,14 @@ export function FeedbackDialog({
     setPhase({ kind: 'sending' });
     const key = await (siteKey.current ?? client.siteKey());
     if (key === null || !widget.current) return setPhase({ kind: 'unavailable' });
-    const token = await client.token(key, widget.current);
-    if (token === null) return setPhase({ kind: 'error' });
+    const check = await client.token(key, widget.current);
+    if ('failure' in check)
+      return setPhase({ kind: check.failure === 'unavailable' ? 'unavailable' : 'error' });
     const outcome = await client.send({
       message: message.trim(),
       category,
       details: report,
-      token,
+      token: check.token,
     });
     setPhase(outcome.kind === 'sent' ? { kind: 'sent', issue: outcome.issue } : outcome);
   };
@@ -189,7 +195,7 @@ export function FeedbackDialog({
             </p>
             <p>Quote this number to ask us to delete your report.</p>
             <div className="dialog-actions feedback-center">
-              <button ref={closing} type="button" className="game-button primary" onClick={onClose}>
+              <button ref={primary} type="button" className="game-button primary" onClick={onClose}>
                 CLOSE
               </button>
             </div>
@@ -226,6 +232,7 @@ export function FeedbackDialog({
                     Cancel
                   </button>
                   <button
+                    ref={primary}
                     type="button"
                     className="game-button primary"
                     disabled={!canSendFeedback(message)}
@@ -240,6 +247,7 @@ export function FeedbackDialog({
                     Close
                   </button>
                   <button
+                    ref={primary}
                     type="button"
                     className="game-button primary"
                     onClick={() => void client.copy(message)}
