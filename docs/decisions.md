@@ -65,3 +65,20 @@ Append only. Feedback items refer to `docs/feedback-plan.md` section 12.
 | 59  | Cluster Barrage bursts into its seekers on the first enemy it hits, or after 40 frames.                                                          | docs/v2-plan.md                        |
 | 60  | The failing "Subscribed" test in e2e/upgrade-screen.spec.ts is disabled; issue #396 tracks the fix.                                              | e2e/upgrade-screen.spec.ts             |
 | 61  | At levels 7 and 8, Suggested shows the 2 new built-in tanks plus up to 2 favourites; the "at least 1 random" rule does not apply there.          | docs/v2-plan.md                        |
+| 62  | A "Remix a built-in" button in My tanks opens a picker with all built-in tanks (player, enemy and boss) in a grid; bosses are shown but cannot be remixed until they are editable. | docs/v2-plan.md                        |
+| 63  | Remix opens the editor on an unsaved draft; the tank joins My tanks only on Save and never changes the built-in.                                 | docs/v2-plan.md                        |
+| 64  | A remixed tank keeps track of its original tank; this lineage also applies to and shows in the Workshop.                                         | docs/v2-plan.md                        |
+| 65  | Cards of a remixed tank show "Remix of <tank name>"; the name links to the original's Workshop page when the original is a Workshop tank.        | docs/v2-plan.md                        |
+| 66  | A remix's name is prefilled as "<Name> Remix" and can be changed before saving.                                                                  | docs/v2-plan.md                        |
+| 67  | Built-in tank cards show the author as "by Soap Tank".                                                                                           | docs/v2-plan.md                        |
+| 68  | The remix picker uses the same tank card as the My tanks overview, with all its information.                                                     | docs/v2-plan.md                        |
+| 69  | Remix of built-ins and remix lineage for Workshop tanks are built in one go.                                                                     | docs/v2-plan.md                        |
+| 70  | Cards in the remix picker have one full-width Remix button and no Try button.                                                                    | docs/v2-plan.md                        |
+| 71  | Remix lineage storage: an optional remix mark on own tanks, 4 nullable columns on `library_tanks` and 3 on the Workshop `tanks` table; old data is not backfilled. | docs/v2-plan.md                        |
+| 72  | A remix records its direct parent only, not the whole chain.                                                                                     | docs/v2-plan.md                        |
+| 73  | When the original Workshop tank is removed, the card keeps "Remix of <name>" as plain text without a link.                                       | docs/v2-plan.md                        |
+| 74  | The "Remix of" link opens the exact version of the Workshop tank that was remixed.                                                               | docs/v2-plan.md                        |
+| 75  | The remix mark does not survive export or import, by JSON file or tank code.                                                                     | docs/v2-plan.md                        |
+| 76  | Every way of copying a Workshop tank records "Remix of": Copy to library, Open in editor plus Save, and a pasted Workshop link. Replaces "no link back" for copies. | docs/v2-plan.md                        |
+| 77  | A player cannot remove the remix mark from their own tank.                                                                                       | docs/v2-plan.md                        |
+| 78  | Built-in tier 7 and 8 tanks can be remixed before the boss win; the editor's tier limit is lifted for that draft.                                | docs/v2-plan.md                        |
