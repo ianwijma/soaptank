@@ -1,0 +1,265 @@
+/* The Feedback dialog (mockup B, decision 106): window-sized, in real pixels, so its text stays
+   readable on a phone. The game's dark dialog, two panes on a wide window, one column on a narrow
+   one. */
+.feedback-window {
+  position: absolute;
+  inset: 0;
+  /* Above the notices (z-index 40, later in the page): nothing draws over the open dialog. */
+  z-index: 41;
+  font-size: 14px;
+}
+.feedback-window .modal-scrim {
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+}
+.dialog.feedback-dialog {
+  width: min(460px, calc(100% - 24px));
+  max-height: calc(100% - 24px);
+  padding: 22px 26px 20px;
+}
+.dialog.feedback-dialog.feedback-wide {
+  width: min(920px, calc(100% - 24px));
+  padding: 24px 34px 22px;
+}
+.dialog.feedback-dialog h2 {
+  font-size: 34px;
+}
+.dialog.feedback-wide h2 {
+  font-size: 40px;
+}
+.dialog.feedback-dialog .dialog-heading > .icon-button {
+  width: 40px;
+  height: 40px;
+  right: -14px;
+  top: -12px;
+}
+.feedback-panes {
+  display: grid;
+  grid-template-columns: 1fr minmax(0, 360px);
+  gap: 28px;
+  text-align: left;
+}
+.feedback-pane-title {
+  display: block;
+  margin: 0 0 8px;
+  font:
+    bold 17px Verdana,
+    Arial,
+    sans-serif;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: #c4dde4;
+}
+.tank-code.feedback-message {
+  height: auto;
+  font:
+    17px/1.6 Verdana,
+    Arial,
+    sans-serif;
+  padding: 14px 18px;
+  border-radius: 8px;
+}
+.tank-code.feedback-message::placeholder {
+  color: #6f9aa6;
+}
+.feedback-count {
+  margin-top: 6px;
+  text-align: right;
+  font-size: 15px;
+  color: #789ca5;
+}
+.feedback-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+}
+.feedback-chip {
+  min-height: 44px;
+  padding: 0 20px;
+  border-radius: 999px;
+  background: #1b3a49;
+  border: 1px solid #88bed333;
+  color: #b8d5de;
+  font-size: 17px;
+}
+.feedback-chip:hover:not(:disabled) {
+  background: #24495b;
+}
+.feedback-chip[aria-pressed='true'] {
+  background: #558a9c;
+  border-color: #a6f3ff66;
+  color: #f4fbff;
+}
+.feedback-preview {
+  margin: 0;
+  padding: 14px 18px 16px;
+  list-style: none;
+  background: #0d2a38;
+  border: 1px solid #88bed322;
+  border-radius: 10px;
+}
+.feedback-item {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  font-size: 16px;
+  line-height: 1.45;
+  color: #b8d5de;
+}
+.feedback-item + .feedback-item {
+  margin-top: 12px;
+}
+.feedback-item b {
+  display: block;
+  color: #e9f7fa;
+}
+.feedback-tick {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  margin-top: 1px;
+  border-radius: 50%;
+  background: #558a9c;
+  display: grid;
+  place-items: center;
+  font-size: 15px;
+  color: #f4fbff;
+}
+.dialog.feedback-dialog .feedback-consent {
+  margin: 18px 0 0;
+  padding-top: 16px;
+  border-top: 1px solid #88bed322;
+  text-align: left;
+  font-size: 15px;
+  line-height: 1.6;
+  color: #9fc3cd;
+}
+.feedback-consent a {
+  color: #a6f3ff;
+  text-underline-offset: 3px;
+}
+.dialog.feedback-dialog .dialog-actions {
+  margin-top: 18px;
+}
+.dialog.feedback-dialog .game-button {
+  min-height: 44px;
+  padding: 12px 28px;
+  font-size: 17px;
+  border-radius: 8px;
+}
+.dialog.feedback-dialog .text-button {
+  min-height: 44px;
+  font-size: 17px;
+  padding: 8px 12px;
+}
+.dialog.feedback-dialog .text-button:disabled,
+.dialog.feedback-dialog .game-button:disabled {
+  opacity: 0.55;
+}
+.feedback-end p {
+  margin: 0 0 6px;
+  font-size: 14px;
+}
+.dialog.feedback-dialog .feedback-lead {
+  font-size: 16px;
+  color: #e9f7fa;
+}
+.dialog.feedback-dialog .feedback-warn {
+  color: #f3d9a0;
+}
+.dialog.feedback-dialog .feedback-report-number {
+  margin: 10px 0 12px;
+  font:
+    900 40px 'Comic Sans MS',
+    'Trebuchet MS',
+    sans-serif;
+  letter-spacing: -1px;
+  color: #fff;
+  text-shadow: 0 0 9px #fff7;
+}
+.feedback-end .tank-code.feedback-message {
+  margin-top: 10px;
+  font-size: 14px;
+  text-align: left;
+}
+.feedback-status {
+  width: 46px;
+  height: 46px;
+  margin: 0 auto 12px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 24px;
+  font-weight: bold;
+}
+.feedback-status.ok {
+  background: #9be28f33;
+  color: #9be28f;
+  border: 1px solid #9be28f77;
+}
+.feedback-status.err {
+  background: #f3d9a022;
+  color: #f3d9a0;
+  border: 1px solid #f3d9a077;
+}
+.dialog-actions.feedback-center {
+  justify-content: center;
+}
+.feedback-turnstile:empty {
+  display: none;
+}
+.feedback-turnstile {
+  margin-top: 12px;
+  display: flex;
+  justify-content: center;
+}
+/* A narrow window (a phone held upright): one column, the list of what is sent under the message. */
+@media (max-width: 700px) {
+  .dialog.feedback-dialog.feedback-wide {
+    padding: 16px 16px 14px;
+  }
+  .dialog.feedback-dialog h2,
+  .dialog.feedback-wide h2 {
+    font-size: 26px;
+  }
+  .feedback-panes {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+  .feedback-pane-title {
+    font-size: 13px;
+  }
+  .tank-code.feedback-message {
+    font-size: 16px;
+    padding: 10px 12px;
+  }
+  .feedback-item {
+    font-size: 14px;
+  }
+  .dialog.feedback-dialog .feedback-consent {
+    font-size: 13px;
+    line-height: 1.5;
+  }
+}
+/* The menu's Feedback button: in the window's bottom left corner, clear of the safe area. */
+.feedback-pill {
+  position: absolute;
+  z-index: 25;
+  left: calc(12px + var(--safe-left));
+  bottom: calc(12px + var(--safe-bottom));
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 0 14px 0 12px;
+  font-size: 12px;
+  letter-spacing: 0.5px;
+}
+/* The dialog is open over it: unseen, but still the element focus returns to. */
+.feedback-pill[data-covered] {
+  opacity: 0;
+  pointer-events: none;
+}

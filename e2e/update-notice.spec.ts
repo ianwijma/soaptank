@@ -222,6 +222,35 @@ test('a new version opens a dialog once; dismissing leaves the corner notice', a
   await expect(updateDialog(page)).toHaveCount(0);
 });
 
+test('an update waits while the Feedback dialog is open: no dialog, notice or focus taken', async ({
+  page,
+  server,
+}) => {
+  await openGame(page);
+  await workerReady(page);
+  await page.getByRole('button', { name: 'Feedback', exact: true }).click();
+  const feedback = page.getByRole('dialog', { name: 'Feedback', exact: true });
+  // This server sets no site key: the dialog settles on Unavailable, whose message stays editable.
+  await expect(feedback.getByText('Feedback cannot be sent right now.')).toBeVisible();
+  const message = feedback.getByRole('textbox', { name: 'Your message' });
+  await message.fill('A draft in progress.');
+  await mark(page);
+  server.release();
+  await findNewVersion(page);
+  // The worker has the new version, but nothing shows over the draft and the focus stays in it.
+  await page.waitForTimeout(300);
+  await expect(updateDialog(page)).toHaveCount(0);
+  await expect(notice(page)).toHaveCount(0);
+  await expect(page.locator('.notices')).toHaveAttribute('inert', '');
+  await expect(message).toBeFocused();
+  await expect(message).toHaveValue('A draft in progress.');
+  expect(await marked(page)).toBe(true);
+  // Closed, the menu offers the update as usual.
+  await page.keyboard.press('Escape');
+  await expect(feedback).toHaveCount(0);
+  await expect(updateDialog(page)).toBeVisible();
+});
+
 test('Update now in the dialog takes the new version', async ({ page, server }) => {
   await openGame(page);
   await workerReady(page);
