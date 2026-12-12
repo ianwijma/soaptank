@@ -41,6 +41,8 @@ export interface AppOptions extends TankRoutesOptions {
   feedback?: FeedbackConfig | null;
   /** How the feedback route calls Turnstile and GitHub: a test hands in a fake. */
   feedbackFetch?: FeedbackRoutesOptions['feedbackFetch'];
+  /** The backend's own version for the feedback labels: a test hands in another. */
+  feedbackVersion?: string;
 }
 
 /**

@@ -7,6 +7,8 @@ import {
   FEEDBACK_PER_ADDRESS_PER_HOUR,
   FEEDBACK_PER_DAY,
   FEEDBACK_SHARED_KEY,
+  GITHUB_BODY_LIMIT,
+  SERVER_VERSION,
   feedbackIssue,
   hashAddress,
   sanitiseMessage,
@@ -45,6 +47,8 @@ function world(
     /** The host name Turnstile reports. Left out: the host of the request's `Origin`. */
     hostname?: string | null;
     github?: 'ok' | 'refuse' | 'throw';
+    /** The backend's own version. Left out: `1.2.3`, the version the default report sends. */
+    version?: string;
   } = {},
 ) {
   const connection = throwawayDatabase();
@@ -73,6 +77,7 @@ function world(
     auth: options.login === false ? null : AUTH,
     feedback: options.feedback === undefined ? SECRETS : options.feedback,
     feedbackFetch,
+    feedbackVersion: options.version ?? '1.2.3',
   });
   const send = (
     fields: Record<string, string> = {},
@@ -386,6 +391,30 @@ describe('the body', () => {
     }
   });
 
+  test("a report within the bounds whose rendered issue passes GitHub's limit is 413 and counts nothing", async () => {
+    // Each backtick run grows by a third and each line takes 16 spaces of indentation, and every
+    // "<" of the message becomes "&lt;": the details stay within every bound, the body does not.
+    const nest = (levels: number, leaf: unknown): unknown =>
+      levels === 0 ? leaf : { k: nest(levels - 1, leaf) };
+    const details = nest(
+      MAX_FEEDBACK_DETAILS_DEPTH - 1,
+      Array.from({ length: 990 }, () => '`'.repeat(30)),
+    ) as Record<string, unknown>;
+    const raw = JSON.stringify(details);
+    expect(new TextEncoder().encode(raw).length).toBeLessThanOrEqual(MAX_FEEDBACK_DETAILS_BYTES);
+    expect(feedbackIssue('<'.repeat(2000), details, GAME).body.length).toBeGreaterThan(
+      GITHUB_BODY_LIMIT,
+    );
+    const w = world();
+    const response = await w.send({ message: '<'.repeat(2000), details: raw });
+    expect(response.status).toBe(413);
+    expect(await response.json()).toEqual({ error: 'details_too_large' });
+    expect(w.calls).toEqual([]);
+    expect(w.connection.db.select().from(feedbackHits).all()).toEqual([]);
+    // The same details with a short message fit, and pass.
+    expect((await w.send({ message: 'short', details: raw })).status).toBe(201);
+  });
+
   test('a refused report does not use up the rate limit', async () => {
     const w = world();
     for (let i = 0; i < 5; i++)
@@ -553,10 +582,52 @@ describe('the rate limit (decisions 86, 111 and 112)', () => {
     expect(rows[0]!.addressHash).not.toBe(hashAddress('another secret', '203.0.113.7'));
   });
 
-  test('a report that GitHub refuses still counts (the hit is stored before the issue)', async () => {
-    const w = world({ github: 'refuse' });
-    expect((await w.send()).status).toBe(502);
-    expect(w.connection.db.select().from(feedbackHits).all()).toHaveLength(1);
+  // Changed on purpose (review of #406): a report GitHub refuses used to keep its hit (length 1);
+  // now it gives the hit back, since no issue was made.
+  test('a report that GitHub refuses or does not answer gives its hit back', async () => {
+    for (const github of ['refuse', 'throw'] as const) {
+      const w = world({ github });
+      expect((await w.send()).status).toBe(502);
+      expect(w.connection.db.select().from(feedbackHits).all()).toHaveLength(0);
+      // More refusals than the hourly limit still do not use it up.
+      for (let i = 0; i < FEEDBACK_PER_ADDRESS_PER_HOUR; i++)
+        expect((await w.send()).status).toBe(502);
+      expect(w.github()).toHaveLength(FEEDBACK_PER_ADDRESS_PER_HOUR + 1);
+    }
+  });
+
+  test('a refused issue gives back only its own hit, not earlier ones', async () => {
+    // The fake reads `github` on each call, so it can start refusing halfway.
+    const options: { github: 'ok' | 'refuse' } = { github: 'ok' };
+    const w = world(options);
+    expect((await w.send({}, {}, '192.0.2.1')).status).toBe(201);
+    expect((await w.send({}, {}, '192.0.2.2')).status).toBe(201);
+    options.github = 'refuse';
+    expect((await w.send({}, {}, '192.0.2.1')).status).toBe(502);
+    const rows = w.connection.db.select().from(feedbackHits).all();
+    expect(rows).toHaveLength(2);
+    expect(rows.map((row) => row.addressHash)).toEqual([
+      hashAddress(SECRETS.hashSecret, '192.0.2.1'),
+      hashAddress(SECRETS.hashSecret, '192.0.2.2'),
+    ]);
+  });
+
+  test('an IPv6 address counts by its /64, the key the login and use-report limits use', async () => {
+    const w = world();
+    // Ten reports from ten addresses of one /64: the eleventh, from yet another, is 429.
+    for (let i = 1; i <= FEEDBACK_PER_ADDRESS_PER_HOUR; i++)
+      expect((await w.send({}, {}, `2001:db8:1:2::${i.toString(16)}`)).status).toBe(201);
+    expect((await w.send({}, {}, '2001:db8:1:2:ffff:ffff:ffff:ffff')).status).toBe(429);
+    // Another /64 counts on its own.
+    expect((await w.send({}, {}, '2001:db8:1:3::1')).status).toBe(201);
+    const rows = w.connection.db.select().from(feedbackHits).all();
+    expect(rows[0]!.addressHash).toBe(hashAddress(SECRETS.hashSecret, '2001:0db8:0001:0002::/64'));
+    expect(rows[0]!.addressHash).not.toBe(hashAddress(SECRETS.hashSecret, '2001:db8:1:2::1'));
+    // An IPv4-mapped address is its IPv4 address.
+    const v4 = world();
+    await v4.send({}, {}, '::ffff:192.0.2.9');
+    const [row] = v4.connection.db.select().from(feedbackHits).all();
+    expect(row!.addressHash).toBe(hashAddress(SECRETS.hashSecret, '192.0.2.9'));
   });
 });
 
@@ -665,12 +736,28 @@ describe('the issue', () => {
     expect(fences).toEqual(['```json', '```']);
   });
 
-  test('a preview is labelled and linked, from the details', async () => {
+  // Changed on purpose (review of #406): the details' previewPr used to give the labels
+  // `preview` and `pr-123` and the PR link; a client could make up any number of labels that way.
+  // Now only the allowed Origin says which preview a report is from; the value stays in the body.
+  test("the details' previewPr makes no label and no link: it stays in the body only", async () => {
     const w = world();
     await w.send({ details: JSON.stringify({ build: { previewPr: 123 } }) });
     const issue = w.issue();
-    expect(issue.labels).toEqual(['from-game', 'preview', 'pr-123']);
-    expect(issue.body).toContain('https://github.com/ianwijma/soaptank/pull/123');
+    expect(issue.labels).toEqual(['from-game', 'release']);
+    expect(issue.body).not.toContain('https://github.com/ianwijma/soaptank/pull/123');
+    expect(issue.body).toContain('"previewPr": 123');
+  });
+
+  test('a preview origin gives the label and link, whatever previewPr the details claim', async () => {
+    const w = world({ login: false });
+    await w.send(
+      { details: JSON.stringify({ build: { previewPr: 999 } }) },
+      { Origin: 'https://soaptank-pr-12.wijma.cloud' },
+    );
+    const issue = w.issue();
+    expect(issue.labels).toEqual(['from-game', 'preview', 'pr-12']);
+    expect(issue.body).toContain('https://github.com/ianwijma/soaptank/pull/12');
+    expect(issue.body).not.toContain('/pull/999');
   });
 
   test('a preview is labelled and linked, from the origin host', async () => {
@@ -697,22 +784,50 @@ describe('the issue', () => {
   });
 
   test('a release is labelled from-game, release and its version, and has no PR link', async () => {
-    const w = world();
+    const w = world({ version: '2.0.1' });
     await w.send({ details: JSON.stringify({ build: { version: '2.0.1', release: true } }) });
     expect(w.issue().labels).toEqual(['from-game', 'release', 'v2.0.1']);
     expect(w.issue().body).not.toContain('/pull/');
   });
 
-  test('the version label takes a "v" once, and keeps a pre-release tail', async () => {
+  // Changed on purpose (review of #406): 'v2.0.1' and '3.4.5-rc.1' used to give the labels
+  // 'v2.0.1' and 'v3.4.5-rc.1'. A version is now a plain x.y.z, with no prefix and no tail.
+  test('the version label is a plain x.y.z with one "v"; a prefix or a pre-release tail gets none', async () => {
     for (const [version, label] of [
-      ['v2.0.1', 'v2.0.1'],
+      ['v2.0.1', null],
       ['0.1.1', 'v0.1.1'],
-      ['3.4.5-rc.1', 'v3.4.5-rc.1'],
+      ['3.4.5-rc.1', null],
     ] as const) {
-      const w = world();
+      // The backend runs the same version without the prefix or tail.
+      const w = world({ version: version.replace(/^v/, '').replace(/-.*$/, '') });
       await w.send({ details: JSON.stringify({ build: { version } }) });
-      expect(w.issue().labels).toEqual(['from-game', 'release', label]);
+      expect(w.issue().labels).toEqual(['from-game', 'release', ...(label ? [label] : [])]);
     }
+  });
+
+  test("a version becomes a label only when it is the backend's own; the body keeps it either way", async () => {
+    // An old cached game, a made-up version: no label.
+    for (const version of ['1.2.4', '0.0.1', '99.99.99', '1.2.30']) {
+      const w = world({ version: '1.2.3' });
+      await w.send({ details: JSON.stringify({ build: { version } }) });
+      expect(w.issue().labels).toEqual(['from-game', 'release']);
+      expect(w.issue().body).toContain(`"version": "${version}"`);
+    }
+    // A backend with a version that is not plain labels nothing, not even a matching report.
+    const rc = world({ version: '1.3.0-rc.0' });
+    await rc.send({ details: JSON.stringify({ build: { version: '1.3.0-rc.0' } }) });
+    expect(rc.issue().labels).toEqual(['from-game', 'release']);
+  });
+
+  test("the backend's own version is package.json's", async () => {
+    const { default: packageJson } = await import('../../package.json');
+    expect(SERVER_VERSION).toBe(packageJson.version);
+    // Without an injected version, a report of that version gets it as its label.
+    expect(feedbackIssue('x', { build: { version: SERVER_VERSION } }, GAME).labels).toEqual([
+      'from-game',
+      'release',
+      `v${SERVER_VERSION}`,
+    ]);
   });
 
   test('a version that is not a plain version gets no version label, and no free text becomes a label', async () => {
@@ -725,6 +840,14 @@ describe('the issue', () => {
       '',
       42,
       null,
+      'v1.2.3',
+      ' 1.2.3',
+      '1.2.3 ',
+      '1.2.3-rc.1',
+      '1.2.3+build.5',
+      'x1.2.3',
+      '1.2.3.4',
+      '01.2.3x',
     ]) {
       const w = world();
       await w.send({ details: JSON.stringify({ build: { version }, labels: ['admin'] }) });
@@ -789,7 +912,12 @@ describe('the issue', () => {
       { build: { previewPr: Number.MAX_SAFE_INTEGER } },
       'https://soaptank.wijma.cloud',
     );
-    expect(huge.labels).toEqual(['from-game', 'preview', `pr-${Number.MAX_SAFE_INTEGER}`]);
+    // Changed on purpose (review of #406): this used to be
+    // ['from-game', 'preview', `pr-${Number.MAX_SAFE_INTEGER}`]; the details no longer make labels.
+    expect(huge.labels).toEqual(['from-game', 'release']);
+    // The largest preview the origin allows: nine digits.
+    const largest = feedbackIssue('x', {}, 'https://soaptank-pr-999999999.wijma.cloud', 'bug');
+    expect(largest.labels).toEqual(['from-game', 'preview', 'pr-999999999', 'bug']);
   });
 
   test('GitHub refusing the issue is 502 and nothing about the token is answered', async () => {

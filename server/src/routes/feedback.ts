@@ -2,7 +2,8 @@ import { createHmac } from 'node:crypto';
 import { and, eq, gt, lt, sql, type SQL } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { createMiddleware } from 'hono/factory';
-import { addressOf } from '../auth/address-limit';
+import packageJson from '../../../package.json';
+import { addressKey, addressOf } from '../auth/address-limit';
 import type { AuthConfig, FeedbackConfig } from '../config';
 import { writeTransaction, type Connection } from '../db';
 import {
@@ -21,14 +22,15 @@ import { feedbackHits } from '../schema';
  *   1. the `Origin` is the game's or a preview's (no login is needed, previews have none, so the
  *      login guard is not used): CORS for that origin alone, never cached;
  *   2. the three secrets are set (decision 87), else 503;
- *   3. the body is within the limit and well formed, and the details are bounded (bytes, depth,
- *      number of values, which keeps the issue under GitHub's limit) (400, 413): all before
- *      anything counts;
+ *   3. the body is within the limit and well formed, the details are bounded (bytes, depth,
+ *      number of values) and the rendered issue is within GitHub's body limit (400, 413): all
+ *      before anything counts;
  *   4. Cloudflare Turnstile accepts the token, for the page's own host name (403);
- *   5. the rate limit (decisions 86, 111 and 112), 429: per address behind Cloudflare, else one
- *      shared counter for all players;
- *   6. the issue is created (201 with its number, 502 when GitHub refuses), labelled `from-game`,
- *      `release` or `preview`, the version and the optional category (decision 113).
+ *   5. the rate limit (decisions 86, 111 and 112), 429: per address (an IPv6 address by its /64)
+ *      behind Cloudflare, else one shared counter for all players;
+ *   6. the issue is created (201 with its number, 502 when GitHub refuses; a refused issue gives
+ *      its hit back), labelled `from-game`, `release` or `preview`, the version and the optional
+ *      category (decision 113).
  *
  * Nothing is logged here: no message, no details, no address, no secret. The request log holds the
  * method, path and status only (`request-log.ts`), and the address is only ever kept as a hash.
@@ -43,7 +45,19 @@ export interface FeedbackRoutesOptions {
   allowedOrigins?: readonly string[];
   /** How the route calls Turnstile and GitHub: a test hands in a fake, the program uses `fetch`. */
   feedbackFetch?: (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
+  /** The backend's own version. Left out: `SERVER_VERSION`. A test hands in another. */
+  feedbackVersion?: string;
 }
+
+/**
+ * The backend's own version: `package.json`'s, baked into the bundle when the image is built, as
+ * the game's image bakes in the same value (docs/deployment.md, "Version label"). A report's
+ * version becomes a label only when it is this one, so no client can make up new labels.
+ */
+export const SERVER_VERSION: string = packageJson.version;
+
+/** GitHub refuses an issue body over 65,536 characters. */
+export const GITHUB_BODY_LIMIT = 65_536;
 
 /**
  * The game's own origin. `https://soaptank.net` is left out on purpose: the domain is not owned
@@ -130,53 +144,49 @@ function wholeNumber(value: unknown): number | null {
   return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : null;
 }
 
-/** The preview a report comes from: the build's own note first, else the game's host name. */
-function previewPull(details: Record<string, unknown>, origin: string): number | null {
-  const build = details.build;
-  if (typeof build === 'object' && build !== null) {
-    const fromDetails = wholeNumber((build as Record<string, unknown>).previewPr);
-    if (fromDetails !== null) return fromDetails;
-  }
+/**
+ * The preview a report comes from: the game's host name alone (`soaptank-pr-<n>`, at most nine
+ * digits), which the origin allow-list and Turnstile's host name check have vouched for. The
+ * backend's image has no PR number of its own (only the game's image gets `BUILD_PREVIEW_PR`), and
+ * the `previewPr` in the details is the client's word: it stays in the body as information only.
+ */
+function previewPull(origin: string): number | null {
   const match = /^soaptank-pr-([1-9]\d{0,8})\.wijma\.cloud$/.exec(new URL(origin).hostname);
   return match ? Number(match[1]) : null;
 }
 
-/** GitHub refuses a label name over 50 characters. */
-const MAX_LABEL_CHARACTERS = 50;
-const VERSION = /^v?(\d{1,6}\.\d{1,6}\.\d{1,6}(?:-[0-9A-Za-z][0-9A-Za-z.-]{0,20})?)$/;
+/** A plain version, `x.y.z`: no prefix, no pre-release or build tail. */
+const VERSION = /^\d{1,6}\.\d{1,6}\.\d{1,6}$/;
 
-/** A label name GitHub accepts: no commas or line breaks, trimmed, at most 50 characters. */
-function labelName(text: string): string {
-  return Array.from(text.replace(/[,\r\n]/g, ' ').trim())
-    .slice(0, MAX_LABEL_CHARACTERS)
-    .join('')
-    .trim();
-}
-
-/** The release's version as a label (`v2.0.1`), or null when the build's own note is not one. */
-function releaseVersion(details: Record<string, unknown>): string | null {
+/**
+ * The version label (`v2.0.1`): only when the report's version is a plain version and is the
+ * backend's own. Anything else (an old cached game, a made-up value) gets no version label.
+ */
+function releaseVersion(details: Record<string, unknown>, serverVersion: string): string | null {
   const build = details.build;
   if (typeof build !== 'object' || build === null) return null;
   const version = (build as Record<string, unknown>).version;
-  const match = typeof version === 'string' ? VERSION.exec(version.trim()) : null;
-  return match ? labelName(`v${match[1]}`) : null;
+  if (typeof version !== 'string' || !VERSION.test(version) || !VERSION.test(serverVersion))
+    return null;
+  return version === serverVersion ? `v${serverVersion}` : null;
 }
 
 /**
  * The labels of an issue (decision 113): `from-game`, the kind (`preview` or `release`), the
- * version (`pr-<n>` or the build version) and the category when one was picked. Every label comes
- * from a value the route checked itself, never from a label text the client sent.
+ * version (`pr-<n>` or the backend's own version) and the category when one was picked. Every
+ * label comes from a bounded set the route knows itself, never from text the client sent.
  */
 function issueLabels(
   pull: number | null,
   details: Record<string, unknown>,
   category: FeedbackCategory | null,
+  serverVersion: string,
 ): string[] {
-  const version = pull !== null ? `pr-${pull}` : releaseVersion(details);
+  const version = pull !== null ? `pr-${pull}` : releaseVersion(details, serverVersion);
   return [
     'from-game',
     pull !== null ? 'preview' : 'release',
-    ...(version === null ? [] : [labelName(version)]),
+    ...(version === null ? [] : [version]),
     ...(category === null ? [] : [category]),
   ];
 }
@@ -186,20 +196,21 @@ export function feedbackIssue(
   details: Record<string, unknown>,
   origin: string,
   category: FeedbackCategory | null = null,
+  serverVersion: string = SERVER_VERSION,
 ) {
   const clean = sanitiseMessage(message);
   const firstLine = (clean.split(/\r\n|\r|\n/)[0] ?? '').trim();
   const title = firstLine
     ? `${TITLE_PREFIX}: ${Array.from(firstLine).slice(0, TITLE_LINE_CHARACTERS).join('')}`
     : TITLE_PREFIX;
-  const pull = previewPull(details, origin);
+  const pull = previewPull(origin);
   const parts = [quote(clean)];
   if (pull !== null) parts.push(`Preview: ${GAME_PULL_URL}${pull}`);
   parts.push(fencedJson(details));
   return {
     title,
     body: parts.join('\n\n'),
-    labels: issueLabels(pull, details, category),
+    labels: issueLabels(pull, details, category, serverVersion),
   };
 }
 
@@ -292,14 +303,17 @@ export function feedbackRoutes(connection: Connection, options: FeedbackRoutesOp
       return bad('"details" is a JSON object.');
     if (!withinBounds(details)) return c.json({ error: 'details_too_large' }, 413);
     const requestOrigin = c.req.header('Origin') ?? '';
-    // Rendered before anything is counted. The bounds keep it well under GitHub's 65,536
-    // characters (a test builds the worst case), so no check of its length is needed.
+    // Rendered before anything is counted, and refused when GitHub would refuse it: the escaping,
+    // the quote and the pretty print can grow a report that is within the bounds past GitHub's
+    // body limit. `length` counts UTF-16 units, never fewer than GitHub's characters.
     const issue = feedbackIssue(
       message,
       details as Record<string, unknown>,
       requestOrigin,
       category,
+      options.feedbackVersion ?? SERVER_VERSION,
     );
+    if (issue.body.length > GITHUB_BODY_LIMIT) return c.json({ error: 'details_too_large' }, 413);
 
     const fetcher = options.feedbackFetch ?? fetch;
     // `CF-Connecting-IP` is Cloudflare's only when every request comes through the tunnel, which
@@ -330,10 +344,14 @@ export function feedbackRoutes(connection: Connection, options: FeedbackRoutesOp
     }
     if (!human) return c.json({ error: 'turnstile_failed' }, 403);
 
-    // The rate limit, and the hit itself, in one step.
+    // The rate limit, and the hit itself, in one step. An address is counted by the key the login
+    // and use-report limits use (an IPv6 address by its /64), so one machine cannot hop addresses.
     const time = now();
-    const hash = hashAddress(feedback.hashSecret, trusted ? address : FEEDBACK_SHARED_KEY);
-    const limited = writeTransaction(connection, (tx) => {
+    const hash = hashAddress(
+      feedback.hashSecret,
+      trusted ? addressKey(address) : FEEDBACK_SHARED_KEY,
+    );
+    const hit = writeTransaction(connection, (tx) => {
       const count = (where: SQL | undefined) =>
         tx
           .select({ n: sql<number>`count(*)` })
@@ -344,15 +362,27 @@ export function feedbackRoutes(connection: Connection, options: FeedbackRoutesOp
         and(eq(feedbackHits.addressHash, hash), gt(feedbackHits.createdAt, time - HOUR_MS)),
       );
       const today = count(gt(feedbackHits.createdAt, time - DAY_MS));
-      if (sameAddress >= FEEDBACK_PER_ADDRESS_PER_HOUR || today >= FEEDBACK_PER_DAY) return true;
+      if (sameAddress >= FEEDBACK_PER_ADDRESS_PER_HOUR || today >= FEEDBACK_PER_DAY) return null;
       tx.delete(feedbackHits)
         .where(lt(feedbackHits.createdAt, time - DAY_MS))
         .run();
-      tx.insert(feedbackHits).values({ addressHash: hash, createdAt: time }).run();
-      return false;
+      return (
+        tx
+          .insert(feedbackHits)
+          .values({ addressHash: hash, createdAt: time })
+          .returning({ id: feedbackHits.id })
+          .get()?.id ?? null
+      );
     });
-    if (limited) return c.json({ error: 'rate_limited' }, 429);
+    if (hit === null) return c.json({ error: 'rate_limited' }, 429);
 
+    // A report GitHub does not take gives its hit back: no issue was made, so no quota is used.
+    const failed = () => {
+      writeTransaction(connection, (tx) => {
+        tx.delete(feedbackHits).where(eq(feedbackHits.id, hit)).run();
+      });
+      return c.json({ error: 'github_failed' }, 502);
+    };
     try {
       const answer = await fetcher(GITHUB_ISSUES_URL, {
         method: 'POST',
@@ -367,10 +397,10 @@ export function feedbackRoutes(connection: Connection, options: FeedbackRoutesOp
       });
       const created = answer.ok ? ((await answer.json()) as { number?: unknown } | null) : null;
       const number = wholeNumber(created?.number);
-      if (number === null) return c.json({ error: 'github_failed' }, 502);
+      if (number === null) return failed();
       return c.json({ issue: number }, 201);
     } catch {
-      return c.json({ error: 'github_failed' }, 502);
+      return failed();
     }
   });
 
