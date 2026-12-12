@@ -10,8 +10,11 @@ import {
   type FeedbackCategory,
 } from '@/game/core/feedback-form';
 import { browserFeedbackClient, type FeedbackClient } from '@/game/services/feedback-client';
+import { filesSent, type FeedbackFiles } from '@/game/services/feedback-files';
 import { Dialog, Icon } from './ui';
 import './feedback.css';
+
+const NO_FILES: Promise<FeedbackFiles> = Promise.resolve({});
 
 /** Decision 89: used as is, with a link to the privacy page. */
 const CONSENT =
@@ -25,23 +28,49 @@ type Phase =
   | { kind: 'unavailable' };
 
 /**
- * The Feedback dialog (docs/feedback-plan.md, section 9, level 1; mockup B, decision 106): the
- * message on the left, what is sent with it on the right. Window-sized, so its text stays readable
- * on a phone. Opened only from the menu and the pause panel (decision 3); a run stays paused.
+ * The Feedback dialog (docs/feedback-plan.md, section 9, levels 1 and 2; mockup B, decision 106):
+ * the message on the left, what is sent with it on the right, the picture of the game first.
+ * Window-sized, so its text stays readable on a phone. Opened only from the menu and the pause
+ * panel (decision 3); a run stays paused.
  */
 export function FeedbackDialog({
   details,
+  files = NO_FILES,
   onClose,
   client: given,
 }: {
   /** The game details as they are when the dialog opens. */
   details: FeedbackDetailsInput;
+  /** The picture, the save and the run, made when the dialog opened (level 2). */
+  files?: Promise<FeedbackFiles>;
   onClose: () => void;
   client?: FeedbackClient;
 }) {
   const client = useMemo(() => given ?? browserFeedbackClient(), [given]);
   const report = useMemo(() => buildFeedbackDetails(details), [details]);
-  const items = useMemo(() => feedbackSentItems(report), [report]);
+  // The files once made, and the picture's address for its preview. Until then, and for a file
+  // that could not be made, the column lists nothing it does not send.
+  const [attached, setAttached] = useState<{ files: FeedbackFiles; picture: string | null }>({
+    files: {},
+    picture: null,
+  });
+  useEffect(() => {
+    let live = true;
+    let picture: string | null = null;
+    void files.then((ready) => {
+      if (!live) return;
+      picture = ready.screenshot ? URL.createObjectURL(ready.screenshot) : null;
+      setAttached({ files: ready, picture });
+    });
+    return () => {
+      live = false;
+      if (picture) URL.revokeObjectURL(picture);
+    };
+  }, [files]);
+  const items = useMemo(
+    () => feedbackSentItems(report, filesSent(attached.files)),
+    [report, attached.files],
+  );
   const [message, setMessage] = useState('');
   const [category, setCategory] = useState<FeedbackCategory | null>(null);
   const [phase, setPhase] = useState<Phase>({ kind: 'form' });
@@ -75,6 +104,8 @@ export function FeedbackDialog({
   const send = async () => {
     if (!canSendFeedback(message) || phase.kind === 'sending') return;
     setPhase({ kind: 'sending' });
+    // The files are made by now in nearly every case; a send waits for them, never without them.
+    const ready = await files;
     const key = await (siteKey.current ?? client.siteKey());
     if (key === null || !widget.current) return setPhase({ kind: 'unavailable' });
     const check = await client.token(key, widget.current);
@@ -85,6 +116,7 @@ export function FeedbackDialog({
       category,
       details: report,
       token: check.token,
+      files: ready,
     });
     setPhase(outcome.kind === 'sent' ? { kind: 'sent', issue: outcome.issue } : outcome);
   };
@@ -154,8 +186,17 @@ export function FeedbackDialog({
                       <span className="feedback-tick" aria-hidden="true">
                         ✓
                       </span>
-                      <span>
+                      <span className="feedback-item-body">
                         <b>{item.title}</b>
+                        {item.id === 'screenshot' && attached.picture ? (
+                          // The picture that is sent, as it is sent: the larger preview of mockup B.
+                          <img
+                            className="feedback-picture"
+                            src={attached.picture}
+                            alt=""
+                            data-testid="feedback-picture"
+                          />
+                        ) : null}
                         {item.text}
                       </span>
                     </li>

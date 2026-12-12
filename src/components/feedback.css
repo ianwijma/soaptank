@@ -116,6 +116,21 @@
   display: block;
   color: #e9f7fa;
 }
+.feedback-item-body {
+  min-width: 0;
+  flex: 1;
+}
+/* The picture that is sent (level 2): the larger preview of mockup B, whole and undistorted. */
+.feedback-picture {
+  display: block;
+  width: 100%;
+  max-height: 200px;
+  margin-top: 6px;
+  object-fit: contain;
+  background: #04141c;
+  border: 1px solid #88bed333;
+  border-radius: 6px;
+}
 .feedback-tick {
   flex: none;
   width: 26px;
@@ -238,6 +253,9 @@
   }
   .feedback-item {
     font-size: 14px;
+  }
+  .feedback-picture {
+    max-height: 100px;
   }
   .dialog.feedback-dialog .feedback-consent {
     font-size: 13px;

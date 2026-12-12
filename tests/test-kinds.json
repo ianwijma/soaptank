@@ -99,6 +99,7 @@
     "feedback-form.test.ts": "engine",
     "feedback-config.test.ts": "engine",
     "feedback-client.test.ts": "engine",
+    "feedback-files.test.ts": "engine",
     "field-birth-order.test.ts": "engine",
     "field-display.test.ts": "presentation",
     "field-population.test.ts": "presentation",

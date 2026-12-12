@@ -142,7 +142,14 @@ import { FeedbackDialog, FeedbackPill } from './feedback-dialog';
 import { buildInfo } from './build-info';
 import type { FeedbackDetailsInput } from '@/game/core/feedback-details';
 import { feedbackSettings } from '@/game/core/feedback-form';
+import { profileToFile } from '@/game/core/profile-file';
 import { browserFeedbackDetails } from '@/game/services/feedback-client';
+import {
+  captureStage,
+  collectFeedbackFiles,
+  readRunSave,
+  type FeedbackFiles,
+} from '@/game/services/feedback-files';
 import { GameViewport, shownHudLayout } from './game-viewport';
 import { MainStage } from './main-stage';
 import { MainMenu } from './main-menu';
@@ -350,8 +357,12 @@ export default function GameShell() {
   // The account dialog (login, log out). The session asks the API who is logged in only for a
   // player who logged in on this device, so a game that never logs in makes no call.
   const [accountOpen, setAccountOpen] = useState(false);
-  // The Feedback dialog, with the game details as they were when it opened (docs/feedback-plan.md).
-  const [feedback, setFeedback] = useState<FeedbackDetailsInput | null>(null);
+  // The Feedback dialog, with the game details as they were when it opened and its files, still
+  // being made (docs/feedback-plan.md).
+  const [feedback, setFeedback] = useState<{
+    details: FeedbackDetailsInput;
+    files: Promise<FeedbackFiles>;
+  } | null>(null);
   const account = useMemo(() => accountSession(), []);
   const accountView = useAccountState(account);
   // The tanks of this device offered to a brand-new account (decision 14), once, right after the
@@ -403,9 +414,20 @@ export default function GameShell() {
   /** Opens the Feedback dialog from the menu or the pause panel; a run stays paused under it. */
   const openFeedback = () => {
     if (!profile) return;
+    // The picture first, in this very task (docs/feedback-plan.md, section 7): the game's picture
+    // as it stands, behind pause the one held at the moment of pausing, never the dialog over it.
+    stage.presentPicture();
+    const picture = stageSpace.current ? captureStage(stageSpace.current) : null;
+    const slot = getSelectedSlot();
+    // The save and the run checkpoint, zipped while the player writes (section 6).
+    const files = collectFeedbackFiles({
+      picture,
+      profile: profileToFile(profile),
+      run: slot === null ? null : readRunSave(slot),
+    });
     const browser = browserFeedbackDetails();
     const running = inPlay ? world : null;
-    setFeedback({
+    const details: FeedbackDetailsInput = {
       build: buildInfo(),
       page: {
         address: browser.address,
@@ -426,8 +448,9 @@ export default function GameShell() {
             paused: running.mode === 'paused',
           }
         : undefined,
-      profile: { slot: getSelectedSlot() ?? undefined, formatVersion: profile.version },
-    });
+      profile: { slot: slot ?? undefined, formatVersion: profile.version },
+    };
+    setFeedback({ details, files });
   };
   const [upgrade, setUpgrade] = useState<UpgradeContext | null>(null);
   const upgradeRef = useRef<UpgradeContext | null>(null);
@@ -2696,7 +2719,11 @@ export default function GameShell() {
         <FeedbackPill onOpen={openFeedback} covered={feedback !== null || accountOpen} />
       ) : null}
       {pack && profile && feedback ? (
-        <FeedbackDialog details={feedback} onClose={() => setFeedback(null)} />
+        <FeedbackDialog
+          details={feedback.details}
+          files={feedback.files}
+          onClose={() => setFeedback(null)}
+        />
       ) : null}
       {pack && profile && accountOpen ? (
         <AccountDialog

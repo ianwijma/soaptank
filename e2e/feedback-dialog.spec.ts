@@ -1,9 +1,12 @@
+import { gunzipSync } from 'node:zlib';
 import { expect, test, type Page, type Request } from '@playwright/test';
+import { readAttachments } from '../server/src/feedback-attachments';
 import { waitForMainMenu } from './helpers/main-menu';
 
-// The Feedback dialog, level 1 (docs/feedback-plan.md, section 9): text reports. The game's own
-// site key answer, Cloudflare Turnstile and the backend's `POST /api/feedback` are all answered
-// here, at the network, so nothing leaves the test.
+// The Feedback dialog, levels 1 and 2 (docs/feedback-plan.md, section 9): text reports with the
+// picture of the game, the save and the run. The game's own site key answer, Cloudflare Turnstile
+// and the backend's `POST /api/feedback` are all answered here, at the network, so nothing leaves
+// the test. The files are checked with the backend's own checks (`readAttachments`).
 
 const FEEDBACK_API = /^https:\/\/api-soaptank\.wijma\.cloud\/api\/feedback$/;
 const TURNSTILE = /^https:\/\/challenges\.cloudflare\.com\/turnstile\//;
@@ -48,6 +51,57 @@ function field(request: Request, name: string): string | null {
   return match ? match[1] : null;
 }
 
+/**
+ * More colours than the background alone has in a picture's middle. Measured locally on
+ * 2026-12-12: the menu's picture (background only) has 5 to 8, a paused run's (the tank) 94.
+ */
+const MIDDLE_COLOURS_OF_A_TANK = 30;
+
+/** The multipart body as the backend parses it. */
+function formOf(request: Request): Promise<FormData> {
+  return new Response(new Uint8Array(request.postDataBuffer() ?? []), {
+    headers: { 'Content-Type': request.headers()['content-type'] ?? '' },
+  }).formData();
+}
+
+/**
+ * The files of a send, checked by the backend's own checks (kind by bytes, caps, unzipped size):
+ * the game never sends what the backend would refuse. By the name the backend gives each.
+ */
+async function filesOf(request: Request): Promise<Map<string, Uint8Array>> {
+  const checked = await readAttachments(await formOf(request));
+  if (!Array.isArray(checked)) throw new Error(`refused: ${JSON.stringify(checked)}`);
+  return new Map(checked.map((file) => [file.name, file.bytes]));
+}
+
+/**
+ * The picture's size and how many colours its middle holds (the player's tank in a run), decoded
+ * by the browser.
+ */
+async function pictureOf(page: Page, bytes: Uint8Array, type: string) {
+  return page.evaluate(
+    async ({ data, type }) => {
+      const blob = new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], { type });
+      const bitmap = await createImageBitmap(blob);
+      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+      const context = canvas.getContext('2d')!;
+      context.drawImage(bitmap, 0, 0);
+      const side = Math.round(Math.min(bitmap.width, bitmap.height) / 8);
+      const middle = context.getImageData(
+        Math.round(bitmap.width / 2 - side / 2),
+        Math.round(bitmap.height / 2 - side / 2),
+        side,
+        side,
+      ).data;
+      const colours = new Set<number>();
+      for (let i = 0; i < middle.length; i += 4)
+        colours.add((middle[i] >> 4) * 256 + (middle[i + 1] >> 4) * 16 + (middle[i + 2] >> 4));
+      return { width: bitmap.width, height: bitmap.height, middleColours: colours.size };
+    },
+    { data: Buffer.from(bytes).toString('base64'), type },
+  );
+}
+
 async function toMenu(page: Page) {
   await page.goto('/');
   await page.getByRole('button', { name: 'Play' }).click();
@@ -86,10 +140,13 @@ test('from the menu: two panes, optional category, consent, and a sent report', 
   const sentWith = dialog.getByRole('list', { name: 'Sent with your message' });
   const [left, right] = [await message.boundingBox(), await sentWith.boundingBox()];
   expect(right!.x).toBeGreaterThan(left!.x + left!.width);
-  // Level 1 sends the game details only; the list names nothing it does not send.
-  await expect(sentWith.getByRole('listitem')).toHaveCount(1);
-  await expect(sentWith).toContainText('Game details');
-  await expect(sentWith).not.toContainText('Screenshot');
+  // Level 2: the picture, the save and the game details, in mockup B's order. On the menu there
+  // is no run yet, so the save is the profile alone; the list names nothing it does not send.
+  await expect(sentWith.getByRole('listitem')).toHaveCount(3);
+  await expect(sentWith.getByRole('listitem').nth(0)).toContainText('Screenshot');
+  await expect(sentWith.getByRole('listitem').nth(1)).toHaveText(/^✓\s*SaveProfile$/);
+  await expect(sentWith.getByRole('listitem').nth(2)).toContainText('Game details');
+  await expect(dialog.getByTestId('feedback-picture')).toBeVisible();
   await expect(dialog.getByText(CONSENT)).toBeVisible();
   await expect(dialog.getByRole('link', { name: 'Privacy' })).toHaveAttribute('href', '/privacy');
   await expect(dialog.getByText('0 / 2,000')).toBeVisible();
@@ -131,6 +188,15 @@ test('from the menu: two panes, optional category, consent, and a sent report', 
   expect(details.page).toEqual({ address: 'http://localhost:3101/', area: 'menu' });
   expect(details.settings.bindings.h5).toBeTruthy();
   expect(details.run).toBeUndefined();
+  // The files, as the backend checks them: a WebP of the menu's canvas and the gzipped profile,
+  // which is the save file itself. No run is saved yet.
+  const files = await filesOf(seen[0]!);
+  expect([...files.keys()]).toEqual(['screenshot.webp', 'profile.json.gz']);
+  const save = JSON.parse(gunzipSync(files.get('profile.json.gz')!).toString('utf8'));
+  expect(save.version).toBe(details.profile.formatVersion);
+  const picture = await pictureOf(page, files.get('screenshot.webp')!, 'image/webp');
+  expect(picture.width).toBeGreaterThanOrEqual(600);
+  expect(picture.height).toBeGreaterThanOrEqual(500);
   await dialog.getByRole('button', { name: 'CLOSE', exact: true }).click();
   await expect(dialog).toHaveCount(0);
 });
@@ -149,6 +215,10 @@ test('from the pause panel: an error keeps the message, try again sends, the run
   await expect(dialog).toBeVisible();
   // The pause menu waits under it, and does not close.
   await expect(page.locator('.pause-button-layer')).toHaveAttribute('data-pause-phase', 'menu');
+  // In a run the save holds the run as well.
+  await expect(
+    dialog.getByRole('list', { name: 'Sent with your message' }).getByRole('listitem').nth(1),
+  ).toHaveText(/^✓\s*SaveProfile, run$/);
   await dialog.getByRole('textbox', { name: 'Your message' }).fill('Stuck on the wall.');
   await dialog.getByRole('button', { name: 'SEND', exact: true }).click();
 
@@ -173,12 +243,69 @@ test('from the pause panel: an error keeps the message, try again sends, the run
   expect(details.run.mapPosition).toEqual({ x: expect.any(Number), y: expect.any(Number) });
   expect(details.run.frames).toBeGreaterThan(0);
   expect(field(seen[1]!, 'category')).toBeNull();
+  // The run in progress goes too: the checkpoint the pause wrote, with the profile it belongs to.
+  // Both sends carry the same files.
+  for (const request of seen) {
+    const files = await filesOf(request);
+    expect([...files.keys()]).toEqual(['screenshot.webp', 'profile.json.gz', 'run.json.gz']);
+    const run = JSON.parse(gunzipSync(files.get('run.json.gz')!).toString('utf8'));
+    const profile = JSON.parse(gunzipSync(files.get('profile.json.gz')!).toString('utf8'));
+    expect(run.profileId).toBe(profile.id);
+    expect(run.checkpoint).toBeTruthy();
+    // The picture is the game's, held at the moment of pausing: the WebGL canvas is in it (its
+    // tank in the middle), not an empty frame over the background.
+    const picture = await pictureOf(page, files.get('screenshot.webp')!, 'image/webp');
+    expect(picture.middleColours).toBeGreaterThan(MIDDLE_COLOURS_OF_A_TANK);
+  }
 
   await dialog.getByRole('button', { name: 'CLOSE', exact: true }).click();
   await expect(dialog).toHaveCount(0);
   // Still paused after sending (decision 12).
   await expect(paused).toBeVisible();
   await expect(page.locator('.pause-button-layer')).toHaveAttribute('data-pause-phase', 'menu');
+});
+
+test('a file the backend refuses is left out and the report goes again with the same token', async ({
+  page,
+}) => {
+  await withSiteKey(page);
+  const seen = await backend(page, [
+    { status: 413, body: { error: 'attachment_too_large', field: 'profile' } },
+    { status: 201, body: { issue: 88 } },
+  ]);
+  const dialog = await openFromMenu(page);
+  await dialog.getByRole('textbox', { name: 'Your message' }).fill('Big save.');
+  await dialog.getByRole('button', { name: 'SEND', exact: true }).click();
+  await expect(dialog.getByTestId('feedback-report-number')).toHaveText('Report #88');
+  expect(seen).toHaveLength(2);
+  expect([...(await filesOf(seen[1]!)).keys()]).toEqual(['screenshot.webp']);
+  expect(field(seen[1]!, 'turnstileToken')).toBe('test-token');
+  expect(field(seen[1]!, 'message')).toBe('Big save.');
+});
+
+test('a browser without WebP sends a JPEG; one that cannot zip sends no save', async ({ page }) => {
+  // As iOS Safari does: a WebP request gives a PNG. And no `CompressionStream`.
+  await page.addInitScript(() => {
+    const toBlob = HTMLCanvasElement.prototype.toBlob;
+    HTMLCanvasElement.prototype.toBlob = function (callback, type, quality) {
+      return toBlob.call(this, callback, type === 'image/webp' ? 'image/png' : type, quality);
+    };
+    delete (window as { CompressionStream?: unknown }).CompressionStream;
+  });
+  await withSiteKey(page);
+  const seen = await backend(page, [{ status: 201, body: { issue: 9 } }]);
+  const dialog = await openFromMenu(page);
+  const sentWith = dialog.getByRole('list', { name: 'Sent with your message' });
+  await expect(dialog.getByTestId('feedback-picture')).toBeVisible();
+  await expect(sentWith.getByRole('listitem')).toHaveCount(2);
+  await expect(sentWith).not.toContainText('Save');
+  await dialog.getByRole('textbox', { name: 'Your message' }).fill('On my phone.');
+  await dialog.getByRole('button', { name: 'SEND', exact: true }).click();
+  await expect(dialog.getByTestId('feedback-report-number')).toHaveText('Report #9');
+  const files = await filesOf(seen[0]!);
+  expect([...files.keys()]).toEqual(['screenshot.jpg']);
+  const picture = await pictureOf(page, files.get('screenshot.jpg')!, 'image/jpeg');
+  expect(picture.width).toBeGreaterThanOrEqual(600);
 });
 
 test('unavailable: no site key set, or the backend without its secrets (503)', async ({ page }) => {

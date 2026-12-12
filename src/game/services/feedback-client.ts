@@ -1,17 +1,21 @@
 /**
- * The browser side of a feedback report (docs/feedback-plan.md, section 9, level 1): the dialog's
- * public settings from the game's own server, the invisible Cloudflare Turnstile check, the reads of
- * the browser for the game details, and the send to the backend's `POST /api/feedback`. The rules
+ * The browser side of a feedback report (docs/feedback-plan.md, section 9, levels 1 and 2): the
+ * dialog's public settings from the game's own server, the invisible Cloudflare Turnstile check, the
+ * reads of the browser for the game details, and the send to the backend's `POST /api/feedback`
+ * with its files (`feedback-files.ts`). The rules
  * (cap, outcome, the details' fields) are pure, in `core/feedback-form.ts` and
  * `core/feedback-details.ts`.
  */
 import { isPhone } from '../core/draw-size';
 import type { FeedbackDetailsInput } from '../core/feedback-details';
 import {
+  FEEDBACK_FILE_FIELDS,
   feedbackOutcome,
+  refusedFiles,
   type FeedbackCategory,
   type FeedbackOutcome,
 } from '../core/feedback-form';
+import { FEEDBACK_FILE_NAMES, type FeedbackFiles } from './feedback-files';
 import { workshopBaseUrl } from './workshop-client';
 
 /** Where the game's server answers the site key (`src/app/feedback-config/route.ts`). */
@@ -58,6 +62,8 @@ export interface FeedbackClient {
     category: FeedbackCategory | null;
     details: unknown;
     token: string;
+    /** The picture, the save and the run (level 2); none sends a text report (level 1). */
+    files?: FeedbackFiles;
   }): Promise<FeedbackOutcome>;
   copy(text: string): Promise<boolean>;
 }
@@ -160,32 +166,47 @@ export function browserFeedbackClient({
       // No answer in time: Turnstile cannot be reached, like a send that times out.
       return withTimeout(check, { failure: 'unavailable' });
     },
-    async send({ message, category, details, token }) {
+    async send({ message, category, details, token, files = {} }) {
       const base = workshopBaseUrl();
       if (!base) return { kind: 'unavailable' };
-      const form = new FormData();
-      form.set('message', message);
-      form.set('details', JSON.stringify(details));
-      form.set('turnstileToken', token);
-      if (category) form.set('category', category);
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), FEEDBACK_TIMEOUT_MS);
-      try {
-        const answer = await fetch(`${base}${FEEDBACK_PATH}`, {
-          method: 'POST',
-          body: form,
-          signal: controller.signal,
-        });
+      // The files the backend refuses are left out and the same report goes again, at most once
+      // per file (`refusedFiles`); with none left it is the text report of level 1.
+      let left: FeedbackFiles = { ...files };
+      for (;;) {
+        const form = new FormData();
+        form.set('message', message);
+        form.set('details', JSON.stringify(details));
+        form.set('turnstileToken', token);
+        if (category) form.set('category', category);
+        const sent = FEEDBACK_FILE_FIELDS.filter((field) => left[field] !== undefined);
+        for (const field of sent) {
+          const file = left[field]!;
+          form.set(field, file, FEEDBACK_FILE_NAMES[field](file));
+        }
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), FEEDBACK_TIMEOUT_MS);
+        let status: number;
         let body: unknown = null;
         try {
-          body = await answer.json();
-        } catch {}
-        return feedbackOutcome(answer.status, body);
-      } catch {
-        // No answer at all: offline, refused, or too slow. The service cannot be reached.
-        return { kind: 'unavailable' };
-      } finally {
-        clearTimeout(timer);
+          const answer = await fetch(`${base}${FEEDBACK_PATH}`, {
+            method: 'POST',
+            body: form,
+            signal: controller.signal,
+          });
+          status = answer.status;
+          try {
+            body = await answer.json();
+          } catch {}
+        } catch {
+          // No answer at all: offline, refused, or too slow. The service cannot be reached.
+          return { kind: 'unavailable' };
+        } finally {
+          clearTimeout(timer);
+        }
+        const refused = refusedFiles(status, body, sent);
+        if (refused === null) return feedbackOutcome(status, body);
+        left = { ...left };
+        for (const field of refused) delete left[field];
       }
     },
     async copy(text) {

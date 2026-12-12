@@ -60,8 +60,80 @@ export function feedbackOutcome(status: number, body: unknown): FeedbackOutcome 
 }
 
 /**
- * One row of the "Sent with your message" column. Level 1 sends text reports only, so the game
- * details are the one row; level 2 adds the screenshot and the save as rows of their own.
+ * The files a report may carry (docs/feedback-plan.md, sections 4 and 6, level 2), each under the
+ * backend's own field: the picture of the game, the save (the profile) and the run checkpoint.
+ */
+export const FEEDBACK_FILE_FIELDS = ['screenshot', 'profile', 'run'] as const;
+export type FeedbackFileField = (typeof FEEDBACK_FILE_FIELDS)[number];
+
+/**
+ * Decision 22, as the backend checks them (`server/src/feedback-attachments.ts`): the game keeps
+ * to them, so it never sends a file the backend would refuse. A file over its cap is left out.
+ */
+export const FEEDBACK_SCREENSHOT_MAX_BYTES = 250 * 1024;
+export const FEEDBACK_SAVE_MAX_BYTES = 500 * 1024;
+/** A save's unzipped size may be 10 times its zipped cap. */
+export const FEEDBACK_SAVE_MAX_UNZIPPED_BYTES = 10 * FEEDBACK_SAVE_MAX_BYTES;
+
+/**
+ * The files the backend refused in its answer, to be left out of the same report sent again: the
+ * files are checked before the Turnstile token is (step 3 of the route), so the token still holds.
+ * A 413 `attachment_too_large` names its file; any other 400 of a report that carried files is
+ * taken to be about them, so the report goes again as text alone (level 1). Null: the answer is
+ * the outcome. Every resend carries fewer files, so this ends.
+ */
+export function refusedFiles(
+  status: number,
+  body: unknown,
+  sent: readonly FeedbackFileField[],
+): FeedbackFileField[] | null {
+  if (sent.length === 0) return null;
+  const answer = typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {};
+  if (status === 413 && answer.error === 'attachment_too_large') {
+    const field = sent.find((name) => name === answer.field);
+    return field === undefined ? [...sent] : [field];
+  }
+  if (status === 400) return [...sent];
+  return null;
+}
+
+/** Which files a report sends: what the "Sent with your message" column lists. */
+export type FeedbackFilesSent = Partial<Record<FeedbackFileField, boolean>>;
+
+/**
+ * The sizes and qualities a screenshot is encoded at, in turn, until one fits its cap: the whole
+ * picture first, then smaller (section 6: scaled down first), each size at a high and a lower
+ * quality. There is no side limit in pixels (decision 124); the smallest try is still a picture.
+ */
+export const SCREENSHOT_SCALES = [1, 0.7, 0.5, 0.35, 0.25, 0.18, 0.12, 0.08, 0.05];
+export const SCREENSHOT_QUALITIES = [0.82, 0.6];
+
+export interface ScreenshotTry {
+  width: number;
+  height: number;
+  quality: number;
+}
+
+export function screenshotTries(width: number, height: number): ScreenshotTry[] {
+  const tries: ScreenshotTry[] = [];
+  let last = '';
+  for (const scale of SCREENSHOT_SCALES) {
+    const size = {
+      width: Math.max(1, Math.round(width * scale)),
+      height: Math.max(1, Math.round(height * scale)),
+    };
+    const key = `${size.width}x${size.height}`;
+    if (key === last) continue;
+    last = key;
+    for (const quality of SCREENSHOT_QUALITIES) tries.push({ ...size, quality });
+  }
+  return tries;
+}
+
+/**
+ * One row of the "Sent with your message" column (mockup B, decision 106: screenshot, save, game
+ * details). Only what is really sent is listed: a file that could not be made, or is over its
+ * cap, has no row.
  */
 export interface FeedbackSentItem {
   id: string;
@@ -82,17 +154,26 @@ const GROUP_WORDS: [keyof FeedbackDetails, string][] = [
   ['profile', 'profile'],
 ];
 
-/** The rows for the details that are really sent: only the groups they hold are named. */
-export function feedbackSentItems(details: FeedbackDetails): FeedbackSentItem[] {
-  const words = GROUP_WORDS.filter(([group]) => details[group] !== undefined).map(([, w]) => w);
+const capitalised = (words: string[]) => {
   const text = words.join(', ');
-  return [
-    {
-      id: 'details',
-      title: 'Game details',
-      text: text ? text[0].toUpperCase() + text.slice(1) : '',
-    },
-  ];
+  return text ? text[0].toUpperCase() + text.slice(1) : '';
+};
+
+/**
+ * The rows for what is really sent, in mockup B's order: the screenshot, the save (the profile and
+ * the run, whichever are sent) and the game details, of which only the groups they hold are named.
+ */
+export function feedbackSentItems(
+  details: FeedbackDetails,
+  files: FeedbackFilesSent = {},
+): FeedbackSentItem[] {
+  const items: FeedbackSentItem[] = [];
+  if (files.screenshot) items.push({ id: 'screenshot', title: 'Screenshot', text: '' });
+  const save = [...(files.profile ? ['profile'] : []), ...(files.run ? ['run'] : [])];
+  if (save.length > 0) items.push({ id: 'save', title: 'Save', text: capitalised(save) });
+  const words = GROUP_WORDS.filter(([group]) => details[group] !== undefined).map(([, w]) => w);
+  items.push({ id: 'details', title: 'Game details', text: capitalised(words) });
+  return items;
 }
 
 /** The settings as a report carries them: the values and the bindings, nothing else. */

@@ -37,6 +37,13 @@ export class StageRuntime {
    * smooth motion. The viewport supplies it while a run is on screen.
    */
   cameraLag: (alpha: number) => Readonly<Vec> = () => NO_SHAKE;
+  /**
+   * Renders the game's picture again as it stands, so its canvas can be read in this same task (a
+   * WebGL canvas keeps no picture once it is shown): behind pause that is the picture held at the
+   * moment of pausing (docs/feedback-plan.md, section 7). The viewport supplies it while a run is
+   * on screen; otherwise there is no game picture and nothing to do.
+   */
+  presentPicture: () => void = () => {};
   /** Drawing only: it draws its own numbers, never the rules'. */
   readonly background = new MainBackground();
   private accumulator = 0;

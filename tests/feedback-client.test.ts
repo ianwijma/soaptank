@@ -46,3 +46,99 @@ test('the site key is read from the game server; a failed or empty answer is no 
   }) as unknown as typeof fetch;
   expect(await browserFeedbackClient().siteKey()).toBeNull();
 });
+
+/** A backend that answers each send with the next answer and keeps the forms it saw. */
+function backend(answers: { status: number; body: unknown }[]) {
+  const forms: FormData[] = [];
+  globalThis.fetch = (async (_input: unknown, init?: RequestInit) => {
+    forms.push(init!.body as FormData);
+    const answer = answers.shift() ?? { status: 500, body: { error: 'x' } };
+    return Response.json(answer.body, { status: answer.status });
+  }) as unknown as typeof fetch;
+  return forms;
+}
+
+const FILES = {
+  screenshot: new Blob([new Uint8Array(10)], { type: 'image/webp' }),
+  profile: new Blob([new Uint8Array(20)], { type: 'application/gzip' }),
+  run: new Blob([new Uint8Array(30)], { type: 'application/gzip' }),
+};
+const REPORT = { message: 'Hi.', category: null, details: { build: {} }, token: 't' };
+
+test('the files go as multipart parts under the backend’s field names', async () => {
+  const forms = backend([{ status: 201, body: { issue: 5 } }]);
+  expect(await browserFeedbackClient().send({ ...REPORT, files: FILES })).toEqual({
+    kind: 'sent',
+    issue: 5,
+  });
+  const form = forms[0];
+  expect([...form.keys()]).toEqual([
+    'message',
+    'details',
+    'turnstileToken',
+    'screenshot',
+    'profile',
+    'run',
+  ]);
+  expect((form.get('screenshot') as File).name).toBe('screenshot.webp');
+  expect((form.get('profile') as File).name).toBe('profile.json.gz');
+  expect((form.get('run') as File).size).toBe(30);
+});
+
+test('a text report (no files) is the level 1 form', async () => {
+  const forms = backend([{ status: 201, body: { issue: 6 } }]);
+  await browserFeedbackClient().send({ ...REPORT, category: 'bug' });
+  expect([...forms[0].keys()]).toEqual(['message', 'details', 'turnstileToken', 'category']);
+});
+
+test('a file the backend refuses is left out and the same report goes again', async () => {
+  const forms = backend([
+    { status: 413, body: { error: 'attachment_too_large', field: 'run' } },
+    { status: 201, body: { issue: 7 } },
+  ]);
+  expect(await browserFeedbackClient().send({ ...REPORT, files: FILES })).toEqual({
+    kind: 'sent',
+    issue: 7,
+  });
+  expect(forms).toHaveLength(2);
+  expect(forms[1].has('run')).toBe(false);
+  expect(forms[1].has('screenshot')).toBe(true);
+  expect(forms[1].get('turnstileToken')).toBe('t');
+});
+
+test('a 400 about the files sends the text alone; a second 400 is the error', async () => {
+  const forms = backend([
+    {
+      status: 400,
+      body: { error: 'bad_body', message: '"screenshot" is a WebP or JPEG picture.' },
+    },
+    { status: 201, body: { issue: 8 } },
+  ]);
+  expect(await browserFeedbackClient().send({ ...REPORT, files: FILES })).toEqual({
+    kind: 'sent',
+    issue: 8,
+  });
+  expect([...forms[1].keys()]).toEqual(['message', 'details', 'turnstileToken']);
+
+  const again = backend([
+    { status: 400, body: { error: 'bad_body' } },
+    { status: 400, body: { error: 'bad_body' } },
+  ]);
+  expect(await browserFeedbackClient().send({ ...REPORT, files: FILES })).toEqual({
+    kind: 'error',
+  });
+  expect(again).toHaveLength(2);
+});
+
+test('other answers are not sent again, whatever files the report carries', async () => {
+  for (const [status, kind] of [
+    [403, 'error'],
+    [429, 'error'],
+    [502, 'error'],
+    [503, 'unavailable'],
+  ] as const) {
+    const forms = backend([{ status, body: { error: 'x' } }]);
+    expect(await browserFeedbackClient().send({ ...REPORT, files: FILES })).toEqual({ kind });
+    expect(forms).toHaveLength(1);
+  }
+});
