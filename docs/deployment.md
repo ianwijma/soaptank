@@ -10,7 +10,7 @@ The game runs as two containers in the homelab k3s cluster: the game and its API
 | Server image | `soaptank-server:X.Y.Z` | `soaptank-server:pr-<n>-<full head sha>` |
 | Database | Longhorn volume, backed up nightly | own empty volume per PR, deleted when the preview ends |
 | Login | the six login variables | none: only `SOAPTANK_NO_LOGIN=true` |
-| API outbound traffic | DNS and HTTPS (443) | none at all |
+| API outbound traffic | DNS and HTTPS (443) | DNS, and HTTPS (443) to GitHub's API and Cloudflare Turnstile only (decision 114; planned, not applied yet) |
 
 Both routes are the same: Cloudflare Tunnel, then Traefik's `public` entrypoint, then an Ingress, then a `ClusterIP` Service. There is no tunnel hostname per service, cloudflared does not talk to a pod directly, and the NetworkPolicy lets only Traefik in. Production runs the newest stable release. The previews are described in "Preview deployments".
 
@@ -140,7 +140,7 @@ Everything here is done by the maintainer, in person, in this order. The code an
 
 **4a. Only that route reaches the API** (backend-security.md, section 6, the paragraph after the two layers of limits; and "What the maintainer must do in person"). The only way in is tunnel, Traefik's `public` entrypoint, Ingress, `ClusterIP` Service. Give the API no NodePort, LoadBalancer or hostPort. Traefik's `public` entrypoint itself must be reachable only from cloudflared: if it is exposed on the node or the LAN, a request could skip Cloudflare and forge `CF-Connecting-IP`. Otherwise Cloudflare's rate-limit rule, cache rule and HTTPS-only setting can be walked around, and `SOAPTANK_BEHIND_CLOUDFLARE=true` would trust a header anyone can send. Check from outside the cluster: the node's address on port 8080, any node port and Traefik's public entrypoint port on the node do not answer for the API host, while `https://api-soaptank.wijma.cloud/healthz` does.
 
-**4b. The NetworkPolicy** (backend-security.md, section 8, the last paragraph). One policy in the API's namespace. In: only Traefik's pods (the uptime check goes through the public address). Out, production: DNS and HTTPS (port 443) to the internet, for Discord, the Cloudflare API and the error tracker (if `SOAPTANK_ERROR_REPORT_URL` is set). A plain NetworkPolicy cannot name hosts, so a tighter limit on the outgoing side needs an egress proxy or IP ranges (left open in the security document, BE9). A preview's API has no outbound traffic at all.
+**4b. The NetworkPolicy** (backend-security.md, section 8, the last paragraph). One policy in the API's namespace. In: only Traefik's pods (the uptime check goes through the public address). Out, production: DNS and HTTPS (port 443) to the internet, for Discord, the Cloudflare API and the error tracker (if `SOAPTANK_ERROR_REPORT_URL` is set). A plain NetworkPolicy cannot name hosts, so a tighter limit on the outgoing side needs an egress proxy or IP ranges (left open in the security document, BE9). Out, preview (decision 114, replaces "no outbound traffic at all"): DNS, and HTTPS (443) to GitHub's API and Cloudflare Turnstile only, so previews can send feedback (decision 110, `docs/feedback-plan.md`). Because a plain NetworkPolicy cannot name hosts, this is the same open question as above (BE9): how the two are named is part of the plan for this cluster change, and the plan is shown to the user before anything is applied.
 
 **4c. k3s secrets encryption** (backend-security.md, section 8, rules; "What the maintainer must do in person": "before the first secret"). Turn on `--secrets-encryption` on the k3s server, so the Secrets of step 5 are not stored in plain text in k3s's datastore. Do it before the first Secret is made; one made earlier has to be rewritten to be encrypted. Check with `k3s secrets-encrypt status`.
 
@@ -285,7 +285,7 @@ The main menu (top right) shows the build:
 
 Any open PR from a branch in this repo can get its own copy of the game and of its API. The homelab's Argo CD ApplicationSet (pull request generator) deploys it; this repo builds the two images.
 
-A preview is the game (`https://soaptank-pr-<n>.wijma.cloud`) and its own API (`https://api-soaptank-pr-<n>.wijma.cloud`), with its own empty database, no login (`SOAPTANK_NO_LOGIN=true`) and no outbound traffic. The game is built to talk to that API (see "The game's API address").
+A preview is the game (`https://soaptank-pr-<n>.wijma.cloud`) and its own API (`https://api-soaptank-pr-<n>.wijma.cloud`), with its own empty database, no login (`SOAPTANK_NO_LOGIN=true`) and outbound traffic only to GitHub's API and Cloudflare Turnstile, so previews can send feedback (decisions 110 and 114). The game is built to talk to that API (see "The game's API address").
 
 **To get one, add the `preview` label to the PR.** Once both images are built, a comment on the PR gives the game's address, `https://soaptank-pr-<n>.wijma.cloud`, and the API's, where `<n>` is the PR number.
 
