@@ -1,6 +1,6 @@
 # Feedback from the game: plan
 
-Status: decisions confirmed (2026-12-06). They are listed in `docs/decisions.md` (#1 to #23, and #86 to #89, #106 to #124 and #126 to #130 of 2026-12-12) and written into this plan.
+Status: decisions confirmed (2026-12-06). They are listed in `docs/decisions.md` (#1 to #23, and #86 to #89, #106 to #124 and #126 to #134 of 2026-12-12) and written into this plan.
 
 ## 1. Goal
 
@@ -86,10 +86,10 @@ All from what the code has today, unless marked "to add".
 | Tank     | Current tank code, its tier, health, speed, reward from the stats function                                                             | Profile and the stats function (workstream K)                                                                 |
 | Run      | Mode, level, growth, health, current field, map position, fields cleared, kills, frame count (`stats.frames`), RNG seed, paused or not | `World` (`src/game/simulation/world.ts`)                                                                      |
 | Profile  | Slot number, profile format version                                                                                                    | `src/game/services/profile-slots.ts`                                                                          |
-| Errors   | Last 20 console errors and unhandled errors with time                                                                                  | `src/game/services/error-capture.ts`: wraps `console.error` and listens to `error` and `unhandledrejection`; the game details' `errors`, oldest first, each `time`, `kind` and `message` (no stack) |
+| Errors   | Last 20 console errors and unhandled errors with time                                                                                  | `src/game/services/error-capture.ts`: wraps `console.error` and listens to `error` and `unhandledrejection`; the game details' `errors`, oldest first, each `time`, `kind` and `message` (no stack, at most 500 characters, #132) |
 | Files    | Screenshot, profile file, run checkpoint (always sent, #6; section 6)                                                                  | Canvas, localStorage, IndexedDB                                                                               |
 
-**Errors, UNCONFIRMED readings:** the 20 are one list of both kinds together. The plan sets no size for an error and no scrubbing of its text: each message is sent whole, and when the details would pass the backend's limit (32 KB) the oldest errors are dropped until they fit.
+**Errors:** the 20 are one list of both kinds together (UNCONFIRMED reading). Decided (#132): each message is cut at 500 characters when it is caught, so the list stays small and one error cannot push out the others; when the details would still pass the backend's limit (32 KB) the oldest errors are dropped until they fit. Decided (#133): messages are not scrubbed; they go as they are (unlike the page address, which loses its query and fragment).
 
 **No contact field (#120):** the optional contact field of decision 11 is dropped (as #18 already said); the dialog asks for the message and the optional category only.
 
@@ -120,6 +120,7 @@ All from what the code has today, unless marked "to add".
 - Measure profile and checkpoint sizes on real saves in phase 2; if real saves do not fit the caps, report it rather than change them (a new decision).
 - A file over its cap is left out and the issue says so.
 - **Files left out (#130).** The game details always list which files were left out of a report and why (`files.leftOut`), also when no file is sent at all: none to send, the browser cannot make it, over its cap, or refused by the backend and the report sent again without it.
+- **Waiting for the answer (#134).** A report with files waits up to 60 seconds for the backend's answer (the upload, then the GitHub calls before it answers); a text-only report, also one sent again without its files, waits 20 seconds.
 
 ## 7. Screenshot
 
@@ -145,7 +146,7 @@ All from what the code has today, unless marked "to add".
 ## 9. Phases
 
 1. **L1. Text reports.** Starts after the backend (built in step 9). Build values in the image (version, commit). `POST /api/feedback` in the backend with a fine-grained token, Turnstile, rate and size limits, origin allow-list, sanitising. Preview deploys send to the same repository with the kind label `preview` and a link to the preview's PR (#17, #110, #113); each instance has its own rate counter (#112). The Feedback dialog is a new screen and gets two mockups before it is built (#88). It is built from mockup B (#106): a wide panel in two columns, the message on the left and a larger preview with the list of what is sent (screenshot, save, game details) on the right. The optional categories are Bug, Idea and Other; none has to be picked (#107). End states (#108): Sent shows "Thank you. Your report was sent.", the report number, "Quote this number to ask us to delete your report." and Close. Error shows "Your report was not sent. Something went wrong. Your message is still here. You can try again." with Cancel and Try again. Unavailable shows "Feedback cannot be sent right now. The game cannot reach the feedback service. You can copy your message and send it later." with Close and Copy text. Feedback button only in the menus and the pause panel, never over the game; the game is paused there, the screenshot is the frame kept at the moment of pausing, and it stays paused after sending (#12). After sending, the dialog shows the issue number. Game details from section 5, no files. Offline: the dialog says it cannot send and offers to copy the text. Rule tests for the payload builder; one browser test with the route mocked.
-2. **L2. Attachments.** Screenshot (section 7), gzipped profile and run checkpoint, always sent, caps, the `attachments` branch with single-commit upload (Git Data API, at most 3 tries on a ref conflict, #123) in a folder per issue number (#122), the owner's manual check after deploy that inline images from the private repository render, the unzipped-size check, error capture. The dialog's "Sent with your message" list gains the rows "Screenshot", with the picture under it, and "Save", with "Profile" or "Profile, run" (#126); on an upright, narrow phone the picture is a small thumbnail beside the "Screenshot" title, so Send stays in view without scrolling (#128). The game details list the files left out and why (#130).
+2. **L2. Attachments.** Screenshot (section 7), gzipped profile and run checkpoint, always sent, caps, the `attachments` branch with single-commit upload (Git Data API, at most 3 tries on a ref conflict, #123) in a folder per issue number (#122), the owner's manual check after deploy that inline images from the private repository render, the unzipped-size check, error capture. The dialog's "Sent with your message" list gains the rows "Screenshot", with the picture under it, and "Save", with "Profile" or "Profile, run" (#126); on an upright, narrow phone the picture is a small thumbnail beside the "Screenshot" title (#128). The 40 px thumbnail stays; on short phones a small scroll is still needed to reach Send (about 28 px at 390 x 844), which is accepted (#131). The game details list the files left out and why (#130).
 3. **L3. Triage agent.** Labels created in both repositories (including `triaged`), the agent's instructions for a run by hand, the solved Action in `soaptank`.
 4. **L4. Recording (later, after L3).** An in-browser input recorder from the last checkpoint, so a report can be replayed with the recorded-runs tools (#13).
 
@@ -188,4 +189,4 @@ In section 6, a new workstream **L. Feedback from the game** points to `docs/fee
 
 ## 12. Decisions
 
-The maintainer's choices are recorded in `docs/decisions.md`, #1 to #23, #86 to #89, #106 to #124 and #126 to #130. This plan follows them. New choices are appended there.
+The maintainer's choices are recorded in `docs/decisions.md`, #1 to #23, #86 to #89, #106 to #124 and #126 to #134. This plan follows them. New choices are appended there.

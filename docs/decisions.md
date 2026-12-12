@@ -133,3 +133,7 @@ Append only. Feedback items refer to `docs/feedback-plan.md` section 12.
 | 128 | On phones (upright, narrow) the screenshot shows as a small thumbnail beside the row title, so Send stays in view without scrolling (user, 2026-12-12). | docs/feedback-plan.md |
 | 129 | On the menu the screenshot stays as decision 5 says: whatever canvas is on screen (the particle background) (user, 2026-12-12). | docs/feedback-plan.md |
 | 130 | The game details always list which files were left out of a report and why, also when no file is sent at all (user, 2026-12-12). | docs/feedback-plan.md |
+| 131 | On phones the 40 px screenshot thumbnail stays; the small scroll needed to reach Send on short phones (about 28 px at 390 x 844) is accepted (user, 2026-12-12). | docs/feedback-plan.md |
+| 132 | Each captured error message is cut at 500 characters; the oldest errors are still dropped while the game details are over the backend's limit (user, 2026-12-12). | docs/feedback-plan.md |
+| 133 | Captured error messages are not scrubbed: they go as they are (user, 2026-12-12). | docs/feedback-plan.md |
+| 134 | A report with files waits up to 60 seconds for the answer; a text-only report stays at 20 seconds (user, 2026-12-12). | docs/feedback-plan.md |
