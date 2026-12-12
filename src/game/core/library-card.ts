@@ -59,10 +59,17 @@ export function builtInsOf(group: BuiltInGroup): readonly TankDesign[] {
  */
 export function builtInCardOf(design: TankDesign): LibraryCard {
   const shown = libraryCardOf({ kind: 'own', key: ownKey(design.id), tank: design }, design, []);
+  const boss = BOSSES.some((held) => held.id === design.id);
   return {
     ...shown,
     card: { ...shown.card, publisher: { id: null, handle: BUILTIN_AUTHOR } },
-    facts: { ...shown.facts, publisher: BUILTIN_AUTHOR, version: '' },
+    facts: {
+      ...shown.facts,
+      publisher: BUILTIN_AUTHOR,
+      version: '',
+      // A boss is marked as one, not as an enemy.
+      ...(boss ? { roles: ['Boss' as const] } : {}),
+    },
   };
 }
 

@@ -26,6 +26,10 @@ export interface FakeCard {
   uses: { total: number; recent: number };
   createdAt: number;
   updatedAt: number;
+  /** The tank this one was remixed from, as the server shows it (decisions 64, 73, 74). */
+  remixOf?:
+    | { kind: 'builtin'; id: string }
+    | { kind: 'workshop'; id: string; version: number; name: string; removed?: true };
 }
 
 const script = `
@@ -213,6 +217,7 @@ function tankAnswer(card: FakeCard, n: number | null) {
     uses: card.uses,
     createdAt: card.createdAt,
     updatedAt: card.updatedAt,
+    ...(card.remixOf ? { remixOf: card.remixOf } : {}),
     version: {
       version: shown,
       changeNote: shown === 1 ? null : `Version ${shown}: a better gun`,

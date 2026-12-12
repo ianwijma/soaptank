@@ -163,6 +163,11 @@ describe('the remix mark and the cards of the Remix picker', () => {
     expect(inTier(shown, shown.facts.tier)).toBe(true);
     expect(inTier(shown, shown.facts.tier === 6 ? 5 : shown.facts.tier + 1)).toBe(false);
   });
+
+  test('a boss is marked Boss, an enemy Enemy', () => {
+    expect(builtInCardOf(builtInsOf('boss')[0]).facts.roles).toEqual(['Boss']);
+    expect(builtInCardOf(builtInsOf('enemy')[0]).facts.roles).toEqual(['Enemy']);
+  });
 });
 
 describe('the tier row of My tanks', () => {

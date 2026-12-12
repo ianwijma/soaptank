@@ -173,7 +173,10 @@ export function WorkshopTankCard({
         )}
         <span className="wk-card-roles">
           {facts.roles.map((role) => (
-            <span key={role} className={`wk-pill${role === 'Enemy' ? ' wk-pill-enemy' : ''}`}>
+            <span
+              key={role}
+              className={`wk-pill${role === 'Enemy' || role === 'Boss' ? ' wk-pill-enemy' : ''}`}
+            >
               {role}
             </span>
           ))}
