@@ -2,9 +2,11 @@ import { afterEach, expect, test } from 'bun:test';
 import { MAX_FEEDBACK_DETAILS_BYTES } from '../server/src/limits';
 import { buildFeedbackDetails } from '../src/game/core/feedback-details';
 import {
+  clipErrorMessage,
   consoleText,
   ErrorLog,
   errorText,
+  FEEDBACK_ERROR_MAX_CHARACTERS,
   FEEDBACK_ERRORS_KEPT,
   reportableErrors,
 } from '../src/game/core/feedback-errors';
@@ -69,12 +71,53 @@ test('the details keep only entries of the listed shape, at most 20', () => {
   expect(reportableErrors('x')).toEqual([]);
 });
 
-test("the details stay within the backend's limit: the oldest errors go first", () => {
-  expect(FEEDBACK_DETAILS_MAX_BYTES).toBe(MAX_FEEDBACK_DETAILS_BYTES);
+test('each message is cut at 500 characters, never inside a character (decision 132)', () => {
+  expect(FEEDBACK_ERROR_MAX_CHARACTERS).toBe(500);
+  expect(clipErrorMessage('short')).toBe('short');
+  expect(clipErrorMessage('x'.repeat(500))).toBe('x'.repeat(500));
+  expect(clipErrorMessage('x'.repeat(10_000))).toBe('x'.repeat(500));
+  // Counted by character: 500 emoji are 1,000 UTF-16 units, and none is split.
+  const emoji = '😀'.repeat(600);
+  expect(Array.from(clipErrorMessage(emoji))).toEqual(Array(500).fill('😀'));
+  expect(clipErrorMessage('a' + '😀'.repeat(600), 2)).toBe('a😀');
+  // At capture time, so the log holds no more than the cut message.
+  const log = new ErrorLog();
+  log.add('error', 'y'.repeat(1_000_000));
+  expect(log.list()[0].message).toBe('y'.repeat(500));
+  // A console call stops turning values into text once it has enough.
+  let read = false;
+  const late = {
+    toJSON() {
+      read = true;
+      return 'late';
+    },
+  };
+  expect(consoleText(['z'.repeat(600), late])).toBe('z'.repeat(500));
+  expect(read).toBe(false);
+  expect(consoleText(['a', 'b'], 3)).toBe('a b');
+});
+
+test('the newest error alone can no longer push out all the others (decision 132)', () => {
   const errors = Array.from({ length: 20 }, (_, n) => ({
     time: '2026-12-12T10:00:00.000Z',
     kind: 'console' as const,
-    message: `${n} ${'x'.repeat(3000)}`,
+    message: n === 19 ? 'x'.repeat(100_000) : `error ${n}`,
+  }));
+  const sent = JSON.parse(detailsJson(buildFeedbackDetails({ build: { version: '1' }, errors })))
+    .errors as { message: string }[];
+  expect(sent).toHaveLength(20);
+  expect(sent[0].message).toBe('error 0');
+  expect(sent.at(-1)!.message).toBe('x'.repeat(500));
+});
+
+test("the details stay within the backend's limit: the oldest errors go first", () => {
+  expect(FEEDBACK_DETAILS_MAX_BYTES).toBe(MAX_FEEDBACK_DETAILS_BYTES);
+  // Cut at 500 characters, a message of characters JSON writes as `\u0001` is still 3,000 bytes,
+  // so 20 of them pass the limit.
+  const errors = Array.from({ length: 20 }, (_, n) => ({
+    time: '2026-12-12T10:00:00.000Z',
+    kind: 'console' as const,
+    message: `${n} ${'\u0001'.repeat(3000)}`,
   }));
   const details = buildFeedbackDetails({ build: { version: '1' }, errors });
   const json = detailsJson(details);
@@ -82,6 +125,7 @@ test("the details stay within the backend's limit: the oldest errors go first", 
   const sent = JSON.parse(json).errors as { message: string }[];
   expect(sent.length).toBeGreaterThan(0);
   expect(sent.length).toBeLessThan(20);
+  expect(sent.every(({ message }) => message.length <= 500)).toBe(true);
   // The newest are kept.
   expect(sent.at(-1)!.message.startsWith('19 ')).toBe(true);
   // Within the limit nothing is dropped.

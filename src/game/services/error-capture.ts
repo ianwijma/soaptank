@@ -2,8 +2,9 @@
  * The error capture for feedback reports (docs/feedback-plan.md, section 5, Errors; level 2): the
  * last 20 console errors and unhandled errors, with their time. It wraps `console.error` (the call
  * still reaches the console) and listens to the window's `error` and `unhandledrejection` events,
- * which it never cancels. Installed once, when the game's frame mounts; the Feedback dialog takes
- * the list as it is when the dialog opens.
+ * which it never cancels. Each message is cut at 500 characters as it is caught (decision 132), so
+ * the log stays small; it is not scrubbed (decision 133). Installed once, when the game's frame
+ * mounts; the Feedback dialog takes the list as it is when the dialog opens.
  */
 import { consoleText, ErrorLog, errorText, type FeedbackError } from '../core/feedback-errors';
 

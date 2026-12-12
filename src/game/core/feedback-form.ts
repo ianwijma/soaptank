@@ -80,7 +80,9 @@ export const FEEDBACK_SAVE_MAX_UNZIPPED_BYTES = 10 * FEEDBACK_SAVE_MAX_BYTES;
  *
  * - `none`: there is nothing to send (no picture on screen, no run saved for the slot);
  * - `unreadable`: the run store holds something for the slot, but no checkpoint that can be read;
- * - `failed`: the browser failed to read or make it (the storage, the canvas or the zip threw);
+ * - `failed`: the browser failed to read or make it (the storage, the canvas or the zip threw; the
+ *   picture may not be read, a tainted canvas; the game's graphics context is lost, so its canvas
+ *   is blank);
  * - `cannot-encode`: the browser makes neither a WebP nor a JPEG picture;
  * - `cannot-zip`: the browser cannot zip (no `CompressionStream`);
  * - `too-large`: over its cap (section 6): a save zipped or unzipped, the picture at every size;
@@ -138,9 +140,10 @@ export function refusedFiles(
 export const FEEDBACK_DETAILS_MAX_BYTES = 32 * 1024;
 
 /**
- * The details as the report sends them: JSON within the backend's limit. The errors are the only
- * part that can grow without bound, so while the JSON is over the limit the oldest error goes
- * first (UNCONFIRMED: the plan sets no size for an error; see docs/feedback-plan.md, section 5).
+ * The details as the report sends them: JSON within the backend's limit. The errors are the part
+ * that grows with what the page logs, so while the JSON is over the limit the oldest error goes
+ * first (decision 132). Each message is cut at 500 characters (`clipErrorMessage`), so one error
+ * weighs at most about 3 KB and the newest alone cannot push out all the others.
  */
 export function detailsJson(details: FeedbackDetails, max = FEEDBACK_DETAILS_MAX_BYTES): string {
   const bytes = (text: string) => new TextEncoder().encode(text).length;

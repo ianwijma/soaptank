@@ -115,7 +115,11 @@ export interface FeedbackDetailsInput {
   run?: FeedbackRun;
   profile?: FeedbackProfile;
   files?: FeedbackFilesGroup;
-  /** Plan section 5, Errors: the last 20 console errors and unhandled errors, oldest first. */
+  /**
+   * Plan section 5, Errors: the last 20 console errors and unhandled errors, oldest first, each
+   * message cut at 500 characters (decision 132) and not scrubbed: unlike the page address, a
+   * message goes as it is (decision 133).
+   */
   errors?: FeedbackError[];
 }
 
