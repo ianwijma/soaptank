@@ -25,11 +25,12 @@ import { feedbackHits } from '../schema';
 
 /**
  * `POST /api/feedback` (docs/feedback-plan.md, sections 3, 5, 6 and 9, level 1): a player's report
- * becomes an issue in `ianwijma/soaptank-feedback`. No login. In this order:
+ * becomes an issue in the feedback repository, which the deployment names (decision 119). No login.
+ * In this order:
  *
  *   1. the `Origin` is the game's or a preview's (no login is needed, previews have none, so the
  *      login guard is not used): CORS for that origin alone, never cached;
- *   2. the three secrets are set (decision 87), else 503;
+ *   2. the three secrets and the repository are set (decisions 87 and 119), else 503;
  *   3. the body is within the limit, has one boundary and at most `MAX_FEEDBACK_PARTS` parts and
  *      is well formed,
  *      the details are bounded (bytes, depth, number of values), the optional files (level 2:
@@ -82,12 +83,13 @@ export const GAME_ORIGINS: readonly string[] = ['https://soaptank.wijma.cloud'];
 /** A preview's game: `soaptank-pr-<n>.wijma.cloud`, n digits. */
 const PREVIEW_ORIGIN = /^https:\/\/soaptank-pr-[1-9]\d{0,8}\.wijma\.cloud$/;
 
-export const FEEDBACK_REPOSITORY = 'ianwijma/soaptank-feedback';
 const TURNSTILE_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
-const GITHUB_ISSUES_URL = `https://api.github.com/repos/${FEEDBACK_REPOSITORY}/issues`;
+/** The issues of the feedback repository (`owner/name`, from the deployment, decision 119). */
+const issuesUrl = (repository: string) => `https://api.github.com/repos/${repository}/issues`;
 const GAME_PULL_URL = 'https://github.com/ianwijma/soaptank/pull/';
 /** A file on the `attachments` branch, by the branch's name, so links outlive a rewrite of it. */
-const ATTACHMENT_URL = `https://github.com/${FEEDBACK_REPOSITORY}/blob/${ATTACHMENT_BRANCH}/`;
+const attachmentUrl = (repository: string) =>
+  `https://github.com/${repository}/blob/${ATTACHMENT_BRANCH}/`;
 
 export const MAX_MESSAGE_CHARACTERS = 2000;
 const TITLE_PREFIX = 'From the game';
@@ -216,7 +218,7 @@ function issueLabels(
 export type IssueAttachments =
   | { names: readonly string[]; state: 'pending' }
   | { names: readonly string[]; state: 'failed' }
-  | { names: readonly string[]; state: 'stored'; folder: string };
+  | { names: readonly string[]; state: 'stored'; folder: string; repository: string };
 
 /**
  * The attachments part of the body (docs/feedback-plan.md, section 4): a link to each file on the
@@ -236,8 +238,8 @@ function attachmentsPart(attachments: IssueAttachments): string {
   } else if (attachments.state === 'failed') {
     lines.push(`The files could not be stored: ${names.join(', ')}.`);
   } else {
-    const { folder } = attachments;
-    const link = (name: string) => `${ATTACHMENT_URL}${folder}/${name}`;
+    const { folder, repository } = attachments;
+    const link = (name: string) => `${attachmentUrl(repository)}${folder}/${name}`;
     const picture = names.find((name) => name.startsWith('screenshot.'));
     if (picture !== undefined) lines.push(`![Screenshot](${link(picture)}?raw=true)`, '');
     for (const name of names) lines.push(`- [${name}](${link(name)})`);
@@ -409,7 +411,12 @@ export function feedbackRoutes(connection: Connection, options: FeedbackRoutesOp
       ...[
         render({ names, state: 'pending' }),
         render({ names, state: 'failed' }),
-        render({ names, state: 'stored', folder: issueFolder(Number.MAX_SAFE_INTEGER) }),
+        render({
+          names,
+          state: 'stored',
+          folder: issueFolder(Number.MAX_SAFE_INTEGER),
+          repository: feedback.repository,
+        }),
       ].map((issue) => issue.body.length),
     );
     if (longest > GITHUB_BODY_LIMIT) return c.json({ error: 'details_too_large' }, 413);
@@ -487,7 +494,7 @@ export function feedbackRoutes(connection: Connection, options: FeedbackRoutesOp
     };
     let answer: Response;
     try {
-      answer = await fetcher(GITHUB_ISSUES_URL, {
+      answer = await fetcher(issuesUrl(feedback.repository), {
         method: 'POST',
         headers,
         body: JSON.stringify(render({ names, state: 'pending' })),
@@ -524,7 +531,7 @@ export function feedbackRoutes(connection: Connection, options: FeedbackRoutesOp
     try {
       stored = await commitAttachments(
         fetcher,
-        FEEDBACK_REPOSITORY,
+        feedback.repository,
         feedback.githubToken,
         folder,
         files,
@@ -533,12 +540,15 @@ export function feedbackRoutes(connection: Connection, options: FeedbackRoutesOp
       stored = false;
     }
     try {
-      await fetcher(`${GITHUB_ISSUES_URL}/${number}`, {
+      await fetcher(`${issuesUrl(feedback.repository)}/${number}`, {
         method: 'PATCH',
         headers,
         body: JSON.stringify({
-          body: render(stored ? { names, state: 'stored', folder } : { names, state: 'failed' })
-            .body,
+          body: render(
+            stored
+              ? { names, state: 'stored', folder, repository: feedback.repository }
+              : { names, state: 'failed' },
+          ).body,
         }),
       });
     } catch {
