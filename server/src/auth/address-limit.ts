@@ -6,6 +6,11 @@ import type { Context } from 'hono';
  * error report, and gone on a restart (Cloudflare's rule at the edge, the per-account and
  * per-device limits and the body caps do not depend on them). The memory holds the counters and
  * nothing else about the person; an address is only ever a key of a counter here.
+ *
+ * These are the counters of the login and use-report limits only. The feedback route is the one
+ * exception to "in memory only": its limit is kept in the database as a keyed hash of the address
+ * (`feedback_hits`, decision 86), and the address is also passed to Cloudflare Turnstile as
+ * `remoteip` (`routes/feedback.ts`). Neither puts an address in a log, a file or an error report.
  */
 
 /**
