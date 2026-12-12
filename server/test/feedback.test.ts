@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { createApp } from '../src/app';
 import { readConfig, type FeedbackConfig } from '../src/config';
+import {
+  MAX_REF_ATTEMPTS,
+  MAX_SAVE_BYTES,
+  MAX_SAVE_UNZIPPED_BYTES,
+  MAX_SCREENSHOT_BYTES,
+} from '../src/feedback-attachments';
 import { setMonitoringForTests } from '../src/monitoring';
 import { MAX_FEEDBACK_DETAILS_BYTES, MAX_FEEDBACK_DETAILS_DEPTH } from '../src/limits';
 import {
@@ -53,6 +59,12 @@ function world(
     github?: 'ok' | 'refuse' | 'error' | 'throw' | 'timeout' | 'truncated';
     /** The backend's own version. Left out: `1.2.3`, the version the default report sends. */
     version?: string;
+    /**
+     * The Git Data API. `missing`: no `attachments` branch yet. `conflicts`: how many times the
+     * branch moved before the ref update. `refuse`: blobs are refused (403). `throw`: the
+     * connection drops on the first blob.
+     */
+    git?: { missing?: boolean; conflicts?: number; refuse?: boolean; throw?: boolean };
   } = {},
 ) {
   const connection = throwawayDatabase();
@@ -70,6 +82,34 @@ function world(
         success: options.turnstile ?? true,
         ...(hostname === null ? {} : { hostname }),
       });
+    }
+    if (url.includes('/git/')) {
+      const git = options.git ?? {};
+      const sha = (n: number) => n.toString(16).padStart(40, '0');
+      const method = init.method ?? 'GET';
+      if (url.endsWith('/git/blobs')) {
+        if (git.throw) throw new Error('network down');
+        if (git.refuse) return Response.json({ message: 'Forbidden' }, { status: 403 });
+        return Response.json({ sha: sha(calls.length) }, { status: 201 });
+      }
+      if (url.includes('/git/ref/heads/attachments'))
+        return git.missing
+          ? Response.json({ message: 'Not Found' }, { status: 404 })
+          : Response.json({ object: { sha: sha(0xc0) } });
+      if (url.includes('/git/commits/')) return Response.json({ tree: { sha: sha(0x70) } });
+      if (url.endsWith('/git/trees') || url.endsWith('/git/commits'))
+        return Response.json({ sha: sha(calls.length) }, { status: 201 });
+      if (method === 'PATCH' || url.endsWith('/git/refs')) {
+        if ((git.conflicts ?? 0) > 0) {
+          git.conflicts!--;
+          return Response.json({ message: 'Update is not a fast forward' }, { status: 422 });
+        }
+        return Response.json(
+          { object: { sha: sha(1) } },
+          { status: method === 'PATCH' ? 200 : 201 },
+        );
+      }
+      return Response.json({ message: 'Not Found' }, { status: 404 });
     }
     if (options.github === 'throw') throw new Error('network down');
     if (options.github === 'timeout')
@@ -91,6 +131,7 @@ function world(
     fields: Record<string, string> = {},
     headers: Record<string, string> = {},
     ip = '203.0.113.7',
+    files: [string, Blob][] = [],
   ) => {
     const form = new FormData();
     const all: Record<string, string> = {
@@ -100,6 +141,7 @@ function world(
       ...fields,
     };
     for (const [name, value] of Object.entries(all)) form.set(name, value);
+    for (const [name, blob] of files) form.append(name, blob, `${name}.bin`);
     lastOrigin = headers.Origin || GAME;
     return app.request('/api/feedback', {
       method: 'POST',
@@ -116,7 +158,15 @@ function world(
     github: () => calls.filter((call) => call.url.includes('api.github.com')),
     turnstile: () => calls.filter((call) => call.url.includes('challenges.cloudflare.com')),
     /** The issue that was created, as GitHub was asked for it. */
-    issue: () => JSON.parse(String(calls.find((c) => c.url.includes('api.github.com'))!.init.body)),
+    issue: () => JSON.parse(String(calls.find((c) => c.url.endsWith('/issues'))!.init.body)),
+    /** The calls to the Git Data API, as `METHOD path`. */
+    git: () =>
+      calls
+        .filter((call) => call.url.includes('/git/'))
+        .map((call) => `${call.init.method ?? 'GET'} ${call.url.split('/git/')[1]}`),
+    /** Sends a report with these files, e.g. `[['screenshot', webp()]]`. */
+    sendFiles: (files: [string, Blob][], fields: Record<string, string> = {}) =>
+      send(fields, {}, '203.0.113.7', files),
   };
 }
 
@@ -956,6 +1006,234 @@ describe('the issue', () => {
   test('GitHub not answering is 502 too', async () => {
     const w = world({ github: 'throw' });
     expect((await w.send()).status).toBe(502);
+  });
+});
+
+/** A WebP picture's first bytes (`RIFF`, size, `WEBP`), padded to `size` bytes. */
+function webp(size = 64): Blob {
+  const bytes = new Uint8Array(size);
+  bytes.set([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50]);
+  return new Blob([bytes]);
+}
+function jpeg(): Blob {
+  const bytes = new Uint8Array(64);
+  bytes.set([0xff, 0xd8, 0xff, 0xe0]);
+  return new Blob([bytes]);
+}
+function gzipped(data: Uint8Array<ArrayBuffer> | string): Blob {
+  return new Blob([Bun.gzipSync(typeof data === 'string' ? new TextEncoder().encode(data) : data)]);
+}
+const PROFILE = () => gzipped(JSON.stringify({ slot: 1, tanks: ['a'] }));
+const RUN = () => gzipped(JSON.stringify({ level: 3 }));
+const MONTH = `${new Date(NOW).getUTCFullYear()}/${String(new Date(NOW).getUTCMonth() + 1).padStart(2, '0')}`;
+const FOLDER = new RegExp(`attachments/${MONTH}/[0-9a-f-]{36}/`);
+
+describe('attachments (level 2, decisions 4, 6 and 22)', () => {
+  test('a screenshot, a profile and a run are committed in one commit and shown in the issue', async () => {
+    const w = world();
+    const screenshot = webp();
+    const response = await w.sendFiles([
+      ['screenshot', screenshot],
+      ['profile', PROFILE()],
+      ['run', RUN()],
+    ]);
+    expect(response.status).toBe(201);
+    expect(await response.json()).toEqual({ issue: 42 });
+    expect(w.git()).toEqual([
+      'POST blobs',
+      'POST blobs',
+      'POST blobs',
+      'GET ref/heads/attachments',
+      `GET commits/${(0xc0).toString(16).padStart(40, '0')}`,
+      'POST trees',
+      'POST commits',
+      'PATCH refs/heads/attachments',
+    ]);
+    const blob = w.calls.find((call) => call.url.endsWith('/git/blobs'))!;
+    expect(JSON.parse(String(blob.init.body))).toEqual({
+      content: Buffer.from(await screenshot.arrayBuffer()).toString('base64'),
+      encoding: 'base64',
+    });
+    const tree = JSON.parse(String(w.calls.find((c) => c.url.endsWith('/git/trees'))!.init.body));
+    expect(tree.base_tree).toBe((0x70).toString(16).padStart(40, '0'));
+    const paths: string[] = tree.tree.map((entry: { path: string }) => entry.path);
+    expect(paths.map((path) => path.split('/').pop())).toEqual([
+      'screenshot.webp',
+      'profile.json.gz',
+      'run.json.gz',
+    ]);
+    for (const path of paths) expect(path).toMatch(FOLDER);
+    expect(new Set(paths.map((path) => path.split('/').slice(0, -1).join('/'))).size).toBe(1);
+    const patch = w.calls.find((call) => call.init.method === 'PATCH')!;
+    expect(JSON.parse(String(patch.init.body)).force).toBe(false);
+
+    const { body } = w.issue();
+    const base = `https://github.com/${FEEDBACK_REPOSITORY}/blob/attachments/`;
+    expect(body).toContain(`![Screenshot](${base}${paths[0]}?raw=true)`);
+    for (const path of paths) expect(body).toContain(`(${base}${path})`);
+    expect(body).not.toContain('Not sent');
+    expect(body).not.toContain('could not be stored');
+    // The message comes first, the files before the details.
+    expect(body.indexOf('**Attachments**')).toBeGreaterThan(body.indexOf('pause button'));
+    expect(body.indexOf('**Attachments**')).toBeLessThan(body.indexOf('```json'));
+    expect(w.connection.db.select().from(feedbackHits).all()).toHaveLength(1);
+  });
+
+  test('each kind alone is accepted; a JPEG screenshot is named .jpg; the rest are "not sent"', async () => {
+    for (const [field, blob, name] of [
+      ['screenshot', jpeg(), 'screenshot.jpg'],
+      ['screenshot', webp(), 'screenshot.webp'],
+      ['profile', PROFILE(), 'profile.json.gz'],
+      ['run', RUN(), 'run.json.gz'],
+    ] as const) {
+      const w = world();
+      expect((await w.sendFiles([[field, blob]])).status).toBe(201);
+      const tree = JSON.parse(String(w.calls.find((c) => c.url.endsWith('/git/trees'))!.init.body));
+      expect(tree.tree).toHaveLength(1);
+      expect(tree.tree[0].path).toEndWith(`/${name}`);
+      const { body } = w.issue();
+      expect(body).toContain(`/${name})`);
+      expect(body.includes('![Screenshot]')).toBe(field === 'screenshot');
+      const missing = ['screenshot', 'profile', 'run'].filter((kind) => kind !== field);
+      expect(body).toContain(`Not sent: ${missing.join(', ')}.`);
+    }
+  });
+
+  test('the client type and file name are ignored: the bytes decide', async () => {
+    const w = world();
+    const claimed = new Blob([await PROFILE().arrayBuffer()], { type: 'image/webp' });
+    expect((await w.sendFiles([['screenshot', claimed]])).status).toBe(400);
+    const pictureAsSave = new Blob([await webp().arrayBuffer()], { type: 'application/gzip' });
+    expect((await w.sendFiles([['profile', pictureAsSave]])).status).toBe(400);
+    expect(w.calls).toEqual([]);
+  });
+
+  test('a wrong kind, an oversize file, a zip bomb or too many files is refused before anything counts', async () => {
+    const png = new Blob([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0])]);
+    const cases: [number, [string, Blob][], Record<string, string>?][] = [
+      [400, [['screenshot', png]]],
+      [400, [['screenshot', new Blob([])]]],
+      [400, [['profile', new Blob(['{"plain": "json, not gzipped"}'])]]],
+      [400, [['run', gzipped('not json')]]],
+      [400, [['run', new Blob([new Uint8Array([0x1f, 0x8b, 0x08, 0, 1, 2, 3])])]]],
+      [413, [['screenshot', webp(MAX_SCREENSHOT_BYTES + 1)]]],
+      [413, [['profile', new Blob([new Uint8Array(MAX_SAVE_BYTES + 1)])]]],
+      // Tiny when zipped, past ten times the cap when unzipped.
+      [413, [['run', gzipped(new Uint8Array(MAX_SAVE_UNZIPPED_BYTES + 1))]]],
+      [
+        400,
+        [
+          ['screenshot', webp()],
+          ['screenshot', webp()],
+        ],
+      ],
+      [400, [['recording', RUN()]]],
+      [400, [], { screenshot: 'not a file' }],
+    ];
+    for (const [status, files, fields] of cases) {
+      const w = world();
+      const response = await w.sendFiles(files, fields);
+      expect(response.status).toBe(status);
+      if (status === 413) expect((await response.json()).error).toBe('attachment_too_large');
+      expect(w.calls).toEqual([]);
+      expect(w.connection.db.select().from(feedbackHits).all()).toHaveLength(0);
+    }
+  });
+
+  test('a save of exactly ten times the cap unzipped is accepted', async () => {
+    const w = world();
+    const json = `"${'a'.repeat(MAX_SAVE_UNZIPPED_BYTES - 2)}"`;
+    expect((await w.sendFiles([['profile', gzipped(json)]])).status).toBe(201);
+  });
+
+  test('a missing branch is created with the report as its first commit', async () => {
+    const w = world({ git: { missing: true } });
+    expect((await w.sendFiles([['run', RUN()]])).status).toBe(201);
+    expect(w.git()).toEqual([
+      'POST blobs',
+      'GET ref/heads/attachments',
+      'POST trees',
+      'POST commits',
+      'POST refs',
+    ]);
+    const tree = JSON.parse(String(w.calls.find((c) => c.url.endsWith('/git/trees'))!.init.body));
+    expect(tree.base_tree).toBeUndefined();
+    const commit = JSON.parse(
+      String(w.calls.find((c) => c.url.endsWith('/git/commits'))!.init.body),
+    );
+    expect(commit.parents).toEqual([]);
+    const ref = JSON.parse(String(w.calls.find((c) => c.url.endsWith('/git/refs'))!.init.body));
+    expect(ref.ref).toBe('refs/heads/attachments');
+  });
+
+  test('a ref conflict is retried from the new head, without uploading the blobs again', async () => {
+    const w = world({ git: { conflicts: 1 } });
+    expect((await w.sendFiles([['run', RUN()]])).status).toBe(201);
+    const git = w.git();
+    expect(git.filter((call) => call === 'POST blobs')).toHaveLength(1);
+    expect(git.filter((call) => call === 'GET ref/heads/attachments')).toHaveLength(2);
+    expect(git.filter((call) => call.startsWith('PATCH'))).toHaveLength(2);
+    expect(w.issue().body).not.toContain('could not be stored');
+  });
+
+  test('when the files cannot be stored, the issue is still made, says so, and the hit stays', async () => {
+    for (const git of [{ conflicts: MAX_REF_ATTEMPTS }, { refuse: true }, { throw: true }]) {
+      const w = world({ git });
+      const response = await w.sendFiles([
+        ['screenshot', webp()],
+        ['profile', PROFILE()],
+      ]);
+      expect(response.status).toBe(201);
+      const { body } = w.issue();
+      expect(body).toContain('The files could not be stored: screenshot.webp, profile.json.gz.');
+      expect(body).not.toContain('![Screenshot]');
+      expect(body).not.toContain('/blob/attachments/');
+      expect(w.connection.db.select().from(feedbackHits).all()).toHaveLength(1);
+    }
+  });
+
+  test('stored files and then a refused issue: 502 and the hit is given back; a lost answer keeps it', async () => {
+    const refused = world({ github: 'refuse' });
+    expect((await refused.sendFiles([['run', RUN()]])).status).toBe(502);
+    expect(refused.git()).toContain('PATCH refs/heads/attachments');
+    expect(refused.connection.db.select().from(feedbackHits).all()).toHaveLength(0);
+
+    const lost = world({ github: 'timeout' });
+    expect((await lost.sendFiles([['run', RUN()]])).status).toBe(502);
+    expect(lost.connection.db.select().from(feedbackHits).all()).toHaveLength(1);
+  });
+
+  test('a report without files (level 1) makes no Git call and no attachments part', async () => {
+    const w = world();
+    expect((await w.send()).status).toBe(201);
+    expect(w.git()).toEqual([]);
+    expect(w.github()).toHaveLength(1);
+    expect(w.issue().body).not.toContain('Attachments');
+  });
+
+  test('Turnstile and the rate limit still come before any upload', async () => {
+    const bot = world({ turnstile: false });
+    expect((await bot.sendFiles([['run', RUN()]])).status).toBe(403);
+    expect(bot.git()).toEqual([]);
+    const busy = world();
+    for (let i = 0; i < FEEDBACK_PER_ADDRESS_PER_HOUR; i++)
+      expect((await busy.send()).status).toBe(201);
+    expect((await busy.sendFiles([['run', RUN()]])).status).toBe(429);
+    expect(busy.git()).toEqual([]);
+  });
+
+  test('the attachments part is small and changes no label', () => {
+    const plain = feedbackIssue('hi', {}, GAME);
+    for (const stored of [true, false]) {
+      const issue = feedbackIssue('hi', {}, GAME, null, SERVER_VERSION, {
+        folder: `attachments/2026/12/${'f'.repeat(36)}`,
+        names: ['screenshot.webp', 'profile.json.gz', 'run.json.gz'],
+        stored,
+      });
+      // Bounded: every name and path is the route's own.
+      expect(issue.body.length - plain.body.length).toBeLessThan(1000);
+      expect(issue.labels).toEqual(plain.labels);
+    }
   });
 });
 

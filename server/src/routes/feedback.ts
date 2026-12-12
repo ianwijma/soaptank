@@ -1,4 +1,4 @@
-import { createHmac } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import { and, eq, gt, lt, sql, type SQL } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { createMiddleware } from 'hono/factory';
@@ -6,6 +6,13 @@ import packageJson from '../../../package.json';
 import { addressKey, addressOf } from '../auth/address-limit';
 import type { AuthConfig, FeedbackConfig } from '../config';
 import { writeTransaction, type Connection } from '../db';
+import {
+  ATTACHMENT_BRANCH,
+  ATTACHMENT_FIELDS,
+  commitAttachments,
+  readAttachments,
+  reportFolder,
+} from '../feedback-attachments';
 import {
   MAX_FEEDBACK_DETAILS_BYTES,
   MAX_FEEDBACK_DETAILS_DEPTH,
@@ -23,12 +30,15 @@ import { feedbackHits } from '../schema';
  *      login guard is not used): CORS for that origin alone, never cached;
  *   2. the three secrets are set (decision 87), else 503;
  *   3. the body is within the limit and well formed, the details are bounded (bytes, depth,
- *      number of values) and the rendered issue is within GitHub's body limit (400, 413): all
- *      before anything counts;
+ *      number of values), the optional files (level 2: screenshot, profile, run) are of the kind
+ *      their bytes show and within their caps (`feedback-attachments.ts`), and the rendered issue
+ *      is within GitHub's body limit (400, 413): all before anything counts;
  *   4. Cloudflare Turnstile accepts the token, for the page's own host name (403);
  *   5. the rate limit (decisions 86, 111 and 112), 429: per address (an IPv6 address by its /64)
  *      behind Cloudflare, else one shared counter for all players;
- *   6. the issue is created (201 with its number, 502 when GitHub refuses; a refused issue gives
+ *   6. the files, if any, are committed to the `attachments` branch (decision 4); when that fails
+ *      the issue still goes out and says so;
+ *   7. the issue is created (201 with its number, 502 when GitHub refuses; a refused issue gives
  *      its hit back), labelled `from-game`, `release` or `preview`, the version and the optional
  *      category (decision 113).
  *
@@ -71,6 +81,8 @@ export const FEEDBACK_REPOSITORY = 'ianwijma/soaptank-feedback';
 const TURNSTILE_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
 const GITHUB_ISSUES_URL = `https://api.github.com/repos/${FEEDBACK_REPOSITORY}/issues`;
 const GAME_PULL_URL = 'https://github.com/ianwijma/soaptank/pull/';
+/** A file on the `attachments` branch, by the branch's name, so links outlive a rewrite of it. */
+const ATTACHMENT_URL = `https://github.com/${FEEDBACK_REPOSITORY}/blob/${ATTACHMENT_BRANCH}/`;
 
 export const MAX_MESSAGE_CHARACTERS = 2000;
 const TITLE_PREFIX = 'From the game';
@@ -191,12 +203,43 @@ function issueLabels(
   ];
 }
 
+/** A report's files as the issue names them: where they are, which, and whether they were stored. */
+export interface IssueAttachments {
+  folder: string;
+  names: readonly string[];
+  stored: boolean;
+}
+
+/**
+ * The attachments part of the body (docs/feedback-plan.md, section 4): a link to each file on the
+ * `attachments` branch, the screenshot shown inline, and the files that were not sent (the client
+ * leaves out a file over its cap, section 6). When the commit failed the issue says so instead.
+ * Every name and path is the route's own, never text from the client.
+ */
+function attachmentsPart({ folder, names, stored }: IssueAttachments): string {
+  const lines = ['**Attachments**', ''];
+  if (!stored) {
+    lines.push(`The files could not be stored: ${names.join(', ')}.`);
+  } else {
+    const link = (name: string) => `${ATTACHMENT_URL}${folder}/${name}`;
+    const picture = names.find((name) => name.startsWith('screenshot.'));
+    if (picture !== undefined) lines.push(`![Screenshot](${link(picture)}?raw=true)`, '');
+    for (const name of names) lines.push(`- [${name}](${link(name)})`);
+  }
+  const missing = ATTACHMENT_FIELDS.filter(
+    (field) => !names.some((name) => name.startsWith(`${field}.`)),
+  );
+  if (missing.length > 0) lines.push('', `Not sent: ${missing.join(', ')}.`);
+  return lines.join('\n');
+}
+
 export function feedbackIssue(
   message: string,
   details: Record<string, unknown>,
   origin: string,
   category: FeedbackCategory | null = null,
   serverVersion: string = SERVER_VERSION,
+  attachments: IssueAttachments | null = null,
 ) {
   const clean = sanitiseMessage(message);
   const firstLine = (clean.split(/\r\n|\r|\n/)[0] ?? '').trim();
@@ -206,6 +249,8 @@ export function feedbackIssue(
   const pull = previewPull(origin);
   const parts = [quote(clean)];
   if (pull !== null) parts.push(`Preview: ${GAME_PULL_URL}${pull}`);
+  if (attachments !== null && attachments.names.length > 0)
+    parts.push(attachmentsPart(attachments));
   parts.push(fencedJson(details));
   return {
     title,
@@ -302,18 +347,32 @@ export function feedbackRoutes(connection: Connection, options: FeedbackRoutesOp
     if (typeof details !== 'object' || details === null || Array.isArray(details))
       return bad('"details" is a JSON object.');
     if (!withinBounds(details)) return c.json({ error: 'details_too_large' }, 413);
+    // The files (level 2), checked by their bytes, caps and count before anything counts. A
+    // text-only report has none.
+    const files = await readAttachments(form);
+    if (!Array.isArray(files))
+      return files.status === 413
+        ? c.json({ error: files.error, field: files.field }, 413)
+        : bad(files.message);
     const requestOrigin = c.req.header('Origin') ?? '';
+    // Where the files go: a fresh id, not a counter, since every instance (the release and each
+    // preview) commits to the same branch with its own database.
+    const folder = reportFolder(randomUUID(), now());
+    const render = (stored: boolean) =>
+      feedbackIssue(
+        message,
+        details as Record<string, unknown>,
+        requestOrigin,
+        category,
+        options.feedbackVersion ?? SERVER_VERSION,
+        { folder, names: files.map((file) => file.name), stored },
+      );
     // Rendered before anything is counted, and refused when GitHub would refuse it: the escaping,
     // the quote and the pretty print can grow a report that is within the bounds past GitHub's
-    // body limit. `length` counts UTF-16 units, never fewer than GitHub's characters.
-    const issue = feedbackIssue(
-      message,
-      details as Record<string, unknown>,
-      requestOrigin,
-      category,
-      options.feedbackVersion ?? SERVER_VERSION,
-    );
-    if (issue.body.length > GITHUB_BODY_LIMIT) return c.json({ error: 'details_too_large' }, 413);
+    // body limit. `length` counts UTF-16 units, never fewer than GitHub's characters. Both forms
+    // of the attachments part are checked, as which one is sent is known only later.
+    if (Math.max(render(true).body.length, render(false).body.length) > GITHUB_BODY_LIMIT)
+      return c.json({ error: 'details_too_large' }, 413);
 
     const fetcher = options.feedbackFetch ?? fetch;
     // `CF-Connecting-IP` is Cloudflare's only when every request comes through the tunnel, which
@@ -375,6 +434,26 @@ export function feedbackRoutes(connection: Connection, options: FeedbackRoutesOp
       );
     });
     if (hit === null) return c.json({ error: 'rate_limited' }, 429);
+
+    // The files first, so the issue can link them (docs/feedback-plan.md, section 3). The report's
+    // text matters most: when the files cannot be stored the issue is still made and says so, and
+    // the hit stays, as it counts the issue. Files stored for an issue that then fails stay on the
+    // branch, as nothing there is removed automatically (decision 19).
+    let stored = true;
+    if (files.length > 0) {
+      try {
+        stored = await commitAttachments(
+          fetcher,
+          FEEDBACK_REPOSITORY,
+          feedback.githubToken,
+          folder,
+          files,
+        );
+      } catch {
+        stored = false;
+      }
+    }
+    const issue = render(stored);
 
     // Only a complete answer with a refusing status gives the hit back: then GitHub surely made no
     // issue. A timeout, a dropped connection or an unreadable answer keeps it, since the issue may
