@@ -254,8 +254,17 @@
   .feedback-item {
     font-size: 14px;
   }
+  /* Decision 128: the picture is a small thumbnail beside the "Screenshot" title, not under it. */
+  .feedback-item[data-feedback-item='screenshot'] .feedback-item-body {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+  }
   .feedback-picture {
-    max-height: 100px;
+    width: auto;
+    max-width: 72px;
+    height: 40px;
+    margin-top: 0;
   }
   .dialog.feedback-dialog .feedback-consent {
     font-size: 13px;

@@ -308,6 +308,66 @@ test('a browser without WebP sends a JPEG; one that cannot zip sends no save', a
   expect(picture.width).toBeGreaterThanOrEqual(600);
 });
 
+test.describe('on an upright phone', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  /** The Send button and the part of the dialog that shows without scrolling. */
+  async function sendAndView(page: Page) {
+    return page.evaluate(() => {
+      const dialog = document.querySelector<HTMLElement>('.dialog.feedback-dialog')!;
+      const send = [...dialog.querySelectorAll('button')].find((b) => b.textContent === 'SEND')!;
+      const box = dialog.getBoundingClientRect();
+      const top = box.top + dialog.clientTop;
+      return {
+        send: send.getBoundingClientRect().toJSON() as DOMRect,
+        view: { top, bottom: top + dialog.clientHeight },
+        scrollTop: dialog.scrollTop,
+      };
+    });
+  }
+
+  test('the picture is a small thumbnail beside the "Screenshot" title (decision 128)', async ({
+    page,
+  }) => {
+    await withSiteKey(page);
+    const dialog = await openFromMenu(page);
+    const row = dialog.locator('[data-feedback-item="screenshot"]');
+    const title = row.locator('b');
+    const picture = dialog.getByTestId('feedback-picture');
+    await expect(picture).toBeVisible();
+    const [titleBox, pictureBox, rowBox] = [
+      (await title.boundingBox())!,
+      (await picture.boundingBox())!,
+      (await row.boundingBox())!,
+    ];
+    // Beside the title, on its line, not under it; the row is no taller than the picture.
+    expect(pictureBox.x).toBeGreaterThan(titleBox.x + titleBox.width);
+    expect(pictureBox.y).toBeLessThan(titleBox.y + titleBox.height);
+    expect(pictureBox.y + pictureBox.height).toBeGreaterThan(titleBox.y);
+    expect(pictureBox.height).toBeLessThanOrEqual(40);
+    expect(rowBox.height).toBeLessThanOrEqual(40);
+    // The picture is whole: its width follows the stage's shape (upright here), not cut.
+    expect(pictureBox.width).toBeLessThan(pictureBox.height);
+    const { scrollTop } = await sendAndView(page);
+    expect(scrollTop).toBe(0);
+  });
+
+  test('Send is in view without scrolling (decision 128)', async ({ page }) => {
+    // OPEN (maintainer): with the 40 px thumbnail the dialog still needs 28 px of scroll at
+    // 390x844, so the bottom of Send is cut. The thumbnail alone cannot free enough room; even a
+    // row as low as its tick (26 px) leaves no slack. Marked as failing until it is decided how.
+    test.fail();
+    await withSiteKey(page);
+    const dialog = await openFromMenu(page);
+    await expect(dialog.getByTestId('feedback-picture')).toBeVisible();
+    const { send, view, scrollTop } = await sendAndView(page);
+    expect(scrollTop).toBe(0);
+    expect(send.top).toBeGreaterThanOrEqual(view.top);
+    expect(send.bottom).toBeLessThanOrEqual(view.bottom);
+    expect(send.bottom).toBeLessThanOrEqual(844);
+  });
+});
+
 test('unavailable: no site key set, or the backend without its secrets (503)', async ({ page }) => {
   // No answer is faked for the site key: the game's own server has none set.
   const dialog = await openFromMenu(page);
