@@ -25,8 +25,18 @@ export const FEEDBACK_CONFIG_PATH = '/feedback-config';
 export const FEEDBACK_PATH = '/api/feedback';
 export const TURNSTILE_SCRIPT =
   'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
-/** How long a send, and the Turnstile check before it, may take. */
+/** How long a text-only send, and the Turnstile check before it, may take (decision 134). */
 export const FEEDBACK_TIMEOUT_MS = 20000;
+/**
+ * How long a send that carries at least one file may take (decision 134): the upload, then the
+ * backend's GitHub calls in a row before it answers.
+ */
+export const FEEDBACK_FILES_TIMEOUT_MS = 60000;
+
+/** How long a send waits for the answer: longer when it carries files (decision 134). */
+export function sendTimeoutMs(filesSent: number): number {
+  return filesSent > 0 ? FEEDBACK_FILES_TIMEOUT_MS : FEEDBACK_TIMEOUT_MS;
+}
 /** How long the site key may take: past it, feedback cannot be sent (Unavailable). */
 export const FEEDBACK_CONFIG_TIMEOUT_MS = 8000;
 
@@ -188,8 +198,9 @@ export function browserFeedbackClient({
           const file = left[field]!;
           form.set(field, file, FEEDBACK_FILE_NAMES[field](file));
         }
+        // Each send waits as long as what it carries needs: a resend without files is text only.
         const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), FEEDBACK_TIMEOUT_MS);
+        const timer = setTimeout(() => controller.abort(), sendTimeoutMs(sent.length));
         let status: number;
         let body: unknown = null;
         try {

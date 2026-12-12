@@ -1,5 +1,11 @@
 import { afterEach, expect, test } from 'bun:test';
-import { browserFeedbackClient, withTimeout } from '../src/game/services/feedback-client';
+import {
+  browserFeedbackClient,
+  FEEDBACK_FILES_TIMEOUT_MS,
+  FEEDBACK_TIMEOUT_MS,
+  sendTimeoutMs,
+  withTimeout,
+} from '../src/game/services/feedback-client';
 
 const realFetch = globalThis.fetch;
 afterEach(() => {
@@ -147,6 +153,55 @@ test('a 400 about the files sends the text alone; a second 400 is the error', as
     kind: 'error',
   });
   expect(again).toHaveLength(2);
+});
+
+/** The delays of the send timers, in the order the sends set them. */
+function watchTimers() {
+  const realSetTimeout = globalThis.setTimeout;
+  const delays: number[] = [];
+  globalThis.setTimeout = ((handler: () => void, ms?: number) => {
+    delays.push(ms ?? 0);
+    return realSetTimeout(handler, ms);
+  }) as typeof setTimeout;
+  return { delays, restore: () => (globalThis.setTimeout = realSetTimeout) };
+}
+
+test('a send with files waits 60 s, a text-only send 20 s (decision 134)', async () => {
+  expect(FEEDBACK_FILES_TIMEOUT_MS).toBe(60_000);
+  expect(FEEDBACK_TIMEOUT_MS).toBe(20_000);
+  expect(sendTimeoutMs(3)).toBe(60_000);
+  expect(sendTimeoutMs(1)).toBe(60_000);
+  expect(sendTimeoutMs(0)).toBe(20_000);
+  const timers = watchTimers();
+  try {
+    backend([{ status: 201, body: { issue: 5 } }]);
+    await browserFeedbackClient().send({ ...REPORT, files: FILES });
+    backend([{ status: 201, body: { issue: 6 } }]);
+    await browserFeedbackClient().send(REPORT);
+  } finally {
+    timers.restore();
+  }
+  expect(timers.delays).toEqual([60_000, 20_000]);
+});
+
+test('a resend waits as long as what it sends needs (decision 134)', async () => {
+  const timers = watchTimers();
+  try {
+    // A refused file: the resend still carries the others, so it waits 60 s.
+    backend([
+      { status: 413, body: { error: 'attachment_too_large', field: 'run' } },
+      // Then the files are refused: the text goes alone, with 20 s.
+      { status: 400, body: { error: 'bad_body' } },
+      { status: 201, body: { issue: 9 } },
+    ]);
+    expect(await browserFeedbackClient().send({ ...REPORT, files: FILES })).toEqual({
+      kind: 'sent',
+      issue: 9,
+    });
+  } finally {
+    timers.restore();
+  }
+  expect(timers.delays).toEqual([60_000, 60_000, 20_000]);
 });
 
 test('other answers are not sent again, whatever files the report carries', async () => {
