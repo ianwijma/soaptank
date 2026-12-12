@@ -9,6 +9,7 @@ import { PART_BY_ID, STARTER } from '../data/catalog';
 import { initialEditorSnapshots } from '../simulation/editor-history';
 import type { EditorSnapshots } from '../simulation/editor-history';
 import { validateDesign } from './profile-validation';
+import { remixDraftKey, stripBadRemixMark } from './remix-mark';
 import type { TankDesign, TankPart } from './types';
 
 /**
@@ -36,6 +37,9 @@ export type EditorDrafts = Readonly<Record<string, EditorDraft>>;
  * same one), and a draft made from another build is not this tank's, so the build is part of it.
  */
 export function editorDraftKey(tank: TankDesign): string {
+  // A remix of a built-in has one draft per built-in; reopening resumes it, Save ends it.
+  const remix = remixDraftKey(tank);
+  if (remix !== null) return remix;
   return JSON.stringify([
     tank.id,
     tank.name,
@@ -166,6 +170,13 @@ function withRedo(draft: unknown, version: unknown): unknown {
   return version === 1 && draft && typeof draft === 'object' ? { ...draft, redo: [] } : draft;
 }
 
+/** A stored draft whose designs lost a remix mark that is not valid (the draft stays). */
+function withoutBadMarks(draft: unknown): unknown {
+  if (!draft || typeof draft !== 'object') return draft;
+  const { design, base } = draft as { design?: unknown; base?: unknown };
+  return { ...draft, design: stripBadRemixMark(design), base: stripBadRemixMark(base) };
+}
+
 /**
  * The drafts a stored text holds for this profile. Text that is missing, damaged, of another
  * version or another profile gives none; a draft that is not valid is left out, the others stay.
@@ -181,7 +192,7 @@ export function decodeEditorDrafts(text: string | null, profileId: string): Edit
     if (!stored.drafts || typeof stored.drafts !== 'object') return {};
     return Object.fromEntries(
       Object.entries(stored.drafts)
-        .map(([key, draft]) => [key, withRedo(draft, stored.version)] as const)
+        .map(([key, draft]) => [key, withoutBadMarks(withRedo(draft, stored.version))] as const)
         .filter(([, draft]) => readableDraft(draft)),
     ) as EditorDrafts;
   } catch {

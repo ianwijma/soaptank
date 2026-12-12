@@ -12,6 +12,7 @@ import {
   validateDesign,
   validateSettings,
 } from '../core/profile-validation';
+import { withoutRemixMark } from '../core/remix-mark';
 import type { Profile, TankDesign } from '../core/types';
 import { viewerTankExists } from '../core/viewer-storage';
 import { difficulty } from '../data/catalog';
@@ -80,7 +81,8 @@ export function submitCreatedTank(profile: Profile, design: TankDesign, now?: nu
  */
 export function importTank(profile: Profile, arriving: TankDesign, now: number): Profile {
   // It joins under its trimmed name (decision 224), and is looked for under that name too.
-  const tank = { ...arriving, name: savedTankName(arriving.name) };
+  // An arriving remix mark is dropped (decision 75): a tank file or code never brings one.
+  const tank = { ...withoutRemixMark(arriving), name: savedTankName(arriving.name) };
   if (viewerTankExists(profile.tanks, tank)) return profile;
   const taken = takeLibraryId(profile);
   return stampLibrary(
@@ -196,7 +198,7 @@ export function saveProfile(profile: Profile): boolean {
 }
 export function exportDesign(design: TankDesign) {
   const url = URL.createObjectURL(
-    new Blob([JSON.stringify(design, null, 2)], { type: 'application/json' }),
+    new Blob([JSON.stringify(withoutRemixMark(design), null, 2)], { type: 'application/json' }),
   );
   const a = document.createElement('a');
   a.href = url;
