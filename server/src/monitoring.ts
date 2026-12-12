@@ -5,8 +5,9 @@
  * Three small parts, none of which chooses a service or needs an account:
  *
  * 1. **Structured logs.** One JSON object per line on the standard output (`info`, `warn`) or error
- *    output (`error`): `{ "time", "level", "event", ...fields }`. The cluster's own log collector
- *    reads the container's output; nothing here talks to one. A log line holds a fixed event name,
+ *    output (`error`): `{ "time", "level", "event", ...fields }`. Nothing here talks to a log
+ *    collector: the lines live only in the container's own rotating log and are kept nowhere else
+ *    (decision 103; the homelab sets no rotation limit, so Kubernetes' default applies). A log line holds a fixed event name,
  *    the method and path of a request (never the query, the headers, the body, a cookie or an
  *    address) and, for a failure, the error's name, message and stack.
  * 2. **An error-report hook.** `ErrorReporter` is the interface the program knows, like `CachePurge`.
