@@ -89,3 +89,19 @@ Append only. Feedback items refer to `docs/feedback-plan.md` section 12.
 | 83  | Every way of copying a Workshop tank records "Remix of": Copy to library, Open in editor plus Save, and a pasted Workshop link. Replaces "no link back" for copies. | docs/v2-plan.md                        |
 | 84  | A player cannot remove the remix mark from their own tank.                                                                                       | docs/v2-plan.md                        |
 | 85  | Built-in tier 7 and 8 tanks can be remixed before the boss win; the editor's tier limit is lifted for that draft.                                | docs/v2-plan.md                        |
+| 86  | The feedback rate limit counts in a new table `feedback_hits`: `id` INTEGER primary key autoincrement; `address_hash` TEXT NOT NULL, the HMAC-SHA256 of `CF-Connecting-IP` with a server secret; `created_at` INTEGER NOT NULL, unix ms. Indexes on (`address_hash`, `created_at`) and (`created_at`). Rows older than 24 hours are dropped on each insert. No address is stored (user, 2026-12-12). | docs/feedback-plan.md |
+| 87  | The backend still starts when the feedback secrets (GitHub token, Turnstile secret) are missing; feedback can then not be submitted to GitHub (user, 2026-12-12). | docs/feedback-plan.md |
+| 88  | The Feedback dialog is a new screen and gets two mockups before it is built (user, 2026-12-12). | docs/feedback-plan.md |
+| 89  | The consent wording proposed in `docs/feedback-plan.md` is used as is, with a link to the privacy page (user, 2026-12-12). | docs/feedback-plan.md |
+| 90  | The privacy page names a GitHub or Discord channel for contact and deletion requests, not an email address (user, 2026-12-12). Which channel is still open. | docs/v2-plan.md |
+| 91  | Claude drafts the privacy and terms text from the recorded facts, marked as having had no legal review; the user approves it before it merges (user, 2026-12-12). | docs/v2-plan.md |
+| 92  | The retention periods in the privacy text (request log, backups, Cloudflare logs) are read from the homelab config and confirmed by the user (user, 2026-12-12). | docs/v2-plan.md |
+| 93  | The privacy page names GitHub, Discord and Cloudflare as services that handle personal data (user, 2026-12-12). | docs/v2-plan.md |
+| 94  | The publishing terms stay minimal: published tanks can be hidden or removed, and no warranty. A content licence for published tanks is a separate, later decision (user, 2026-12-12). | docs/v2-plan.md |
+| 95  | The terms version a publisher saw is stored: a `terms_version` TEXT column on the publish or version row (user, 2026-12-12). | docs/v2-plan.md |
+| 96  | The public launch keeps the stand-in art. The artwork overhaul is still wanted and moves to a separate thread the user starts; it does not hold up the launch (user, 2026-12-12). | docs/v2-plan.md |
+| 97  | When the artwork is made, Claude proposes shape and color data per part family, in batches, each with before and after images for approval (user, 2026-12-12). | docs/v2-plan.md |
+| 98  | The public launch ships with the placeholder tones; own music comes later (user, 2026-12-12). | docs/v2-plan.md |
+| 99  | The synthesized sound effects do not count as own sound. Own sound moves to a separate thread the user starts; it does not hold up the launch (user, 2026-12-12). | docs/v2-plan.md |
+| 100 | Launch gate for the stable release on `soaptank.wijma.cloud`: the privacy text, the publishing terms and feedback L1 and L2. Art and music follow after launch (user, 2026-12-12). | docs/v2-plan.md |
+| 101 | Original-game content still in the game (part names, texts, built-in tanks) stays at launch (user, 2026-12-12). | docs/v2-plan.md |

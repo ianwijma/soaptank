@@ -1,6 +1,6 @@
 # Feedback from the game: plan
 
-Status: decisions confirmed (2026-12-06). They are listed in `docs/decisions.md` (#1 to #23) and written into this plan.
+Status: decisions confirmed (2026-12-06). They are listed in `docs/decisions.md` (#1 to #23, and #86 to #89 of 2026-12-12) and written into this plan.
 
 ## 1. Goal
 
@@ -41,7 +41,7 @@ flowchart LR
 
 ### Credential
 
-Decided (#2): a fine-grained personal access token, limited to the repository `soaptank-feedback` and to the rights Issues and Contents (read and write). The token covers that one repository only; previews use the same repository (#17). It is a secret of the backend. Issues appear as the token's owner. The token has no expiry (#23); revoke it at once if it leaks. A GitHub App was considered and not chosen.
+Decided (#2): a fine-grained personal access token, limited to the repository `soaptank-feedback` and to the rights Issues and Contents (read and write). The token covers that one repository only; previews use the same repository (#17). It is a secret of the backend. Issues appear as the token's owner. The token has no expiry (#23); revoke it at once if it leaks. A GitHub App was considered and not chosen. Decided (#87): the backend still starts when the feedback secrets (GitHub token, Turnstile secret) are missing; feedback can then not be submitted to GitHub.
 
 ### Abuse protection
 
@@ -49,7 +49,7 @@ Decided (#10): Turnstile plus a rate limit.
 
 - **Cloudflare Turnstile** on the dialog (Cloudflare is already in front). Invisible mode for most players. The server checks the token before anything else.
 - **Origin of requests.** The backend (a container in the homelab, decided on 2026-12-06; the rented VPS was dropped) accepts connections from Cloudflare IP ranges only (or through a Cloudflare tunnel), so `CF-Connecting-IP` can be trusted.
-- **Rate limit** (#21): 2 reports per hour per address (`CF-Connecting-IP`) and 20 per day in total. A Cloudflare rate-limit rule on `/api/feedback` works across instances, but the free plan counts only over short periods. If the plan cannot do an hour, the limit is kept app-side in the backend's own store (its database), never in process memory (`docs/v2-plan.md`, backend section). Only a hash of the address is stored, with a time, and old rows are dropped.
+- **Rate limit** (#21): 2 reports per hour per address (`CF-Connecting-IP`) and 20 per day in total. A Cloudflare rate-limit rule on `/api/feedback` works across instances, but the free plan counts only over short periods. If the plan cannot do an hour, the limit is kept app-side in the backend's own store (its database), never in process memory (`docs/v2-plan.md`, backend section). Decided (#86): it counts in a new table `feedback_hits`: `id` INTEGER primary key autoincrement; `address_hash` TEXT NOT NULL, the HMAC-SHA256 of `CF-Connecting-IP` with a server secret; `created_at` INTEGER NOT NULL, unix ms. Indexes on (`address_hash`, `created_at`) and (`created_at`). Rows older than 24 hours are dropped on each insert. No address is stored.
 - **Origin and CORS allow-list.** The route accepts browser requests only from the game domains (`soaptank.net`, `soaptank.wijma.cloud`) and the preview domains (`soaptank-pr-<n>.wijma.cloud`); other origins get no CORS headers and are refused. The Turnstile hostname list must cover the preview hosts too.
 - **Previews (#17).** A report from a preview goes to the same repository with the label `preview` and a link to the preview's PR. The backend gets the PR number from the build values in the request or from the `Origin` (`soaptank-pr-<n>`).
 - **Size limits** on the server: message length, each attachment, and the whole request (section 6).
@@ -89,7 +89,7 @@ All from what the code has today, unless marked "to add".
 
 **Not collected:** names, email, account ids (we do not ask for them; the message text, tank names and the profile could still hold some, which the consent text warns about), exact location, the full IP address in the issue (the server uses it only for rate limiting and does not store it), other tabs or pages.
 
-**Consent text (proposal for the wording):** "Sends your message, a picture of the game, your save and details about the game and your device (browser, screen, settings) to a private GitHub repository, so the maintainer can fix things. GitHub stores it for us. We do not ask for your name or email. Do not write personal details in the message. After sending, you see a report number; quote it to ask us to delete your report." The attachments are always sent, with no tick boxes (#6), so the text must say so plainly. Link to `/privacy` once it exists (planned in section 4 of `docs/v2-plan.md`).
+**Consent text (decided #89: used as is, with a link to the privacy page):** "Sends your message, a picture of the game, your save and details about the game and your device (browser, screen, settings) to a private GitHub repository, so the maintainer can fix things. GitHub stores it for us. We do not ask for your name or email. Do not write personal details in the message. After sending, you see a report number; quote it to ask us to delete your report." The attachments are always sent, with no tick boxes (#6), so the text must say so plainly. Link to `/privacy` once it exists (planned in section 4 of `docs/v2-plan.md`).
 
 **Privacy rules for the privacy text:**
 
@@ -137,7 +137,7 @@ All from what the code has today, unless marked "to add".
 
 ## 9. Phases
 
-1. **L1. Text reports.** Starts after the backend (built in step 9). Build values in the image (version, commit). `POST /api/feedback` in the backend with a fine-grained token, Turnstile, rate and size limits, origin allow-list, sanitising. Preview deploys send to the same repository with the label `preview` and a link to the preview's PR (#17). Feedback button only in the menus and the pause panel, never over the game; the game is paused there, the screenshot is the frame kept at the moment of pausing, and it stays paused after sending (#12). After sending, the dialog shows the issue number. Game details from section 5, no files. Offline: the dialog says it cannot send and offers to copy the text. Rule tests for the payload builder; one browser test with the route mocked.
+1. **L1. Text reports.** Starts after the backend (built in step 9). Build values in the image (version, commit). `POST /api/feedback` in the backend with a fine-grained token, Turnstile, rate and size limits, origin allow-list, sanitising. Preview deploys send to the same repository with the label `preview` and a link to the preview's PR (#17). The Feedback dialog is a new screen and gets two mockups before it is built (#88). Feedback button only in the menus and the pause panel, never over the game; the game is paused there, the screenshot is the frame kept at the moment of pausing, and it stays paused after sending (#12). After sending, the dialog shows the issue number. Game details from section 5, no files. Offline: the dialog says it cannot send and offers to copy the text. Rule tests for the payload builder; one browser test with the route mocked.
 2. **L2. Attachments.** Screenshot (section 7), gzipped profile and run checkpoint, always sent, caps, the `attachments` branch with single-commit upload (Git Data API, retry on ref conflict), the inline-image spike for the private repository, the unzipped-size check, error capture.
 3. **L3. Triage agent.** Labels created in both repositories (including `triaged`), the agent's instructions for a run by hand, the solved Action in `soaptank`.
 4. **L4. Recording (later, after L3).** An in-browser input recorder from the last checkpoint, so a report can be replayed with the recorded-runs tools (#13).
@@ -181,4 +181,4 @@ In section 6, a new workstream **L. Feedback from the game** points to `docs/fee
 
 ## 12. Decisions
 
-The maintainer's choices are recorded in `docs/decisions.md`, #1 to #23. This plan follows them. New choices are appended there.
+The maintainer's choices are recorded in `docs/decisions.md`, #1 to #23 and #86 to #89. This plan follows them. New choices are appended there.
