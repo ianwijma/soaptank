@@ -1200,6 +1200,56 @@ describe('attachments (level 2, decisions 4, 6 and 22)', () => {
     }
   });
 
+  test('the game details list the files left out and why; the "Not sent" line points there, not naming them twice (decision 130)', async () => {
+    const details = (leftOut: unknown) =>
+      JSON.stringify({ build: { version: '1.2.3' }, files: { leftOut } });
+    // The list names exactly the files the backend did not get: the line points to it.
+    let w = world();
+    const listed = [
+      { file: 'profile', reason: 'too-large' },
+      { file: 'run', reason: 'none' },
+    ];
+    expect((await w.sendFiles([['screenshot', webp()]], { details: details(listed) })).status).toBe(
+      201,
+    );
+    for (const body of [w.issue().body as string, w.edit()!.body as string]) {
+      expect(body).toContain(
+        'Not sent: see `files.leftOut` in the game details for which files and why.',
+      );
+      expect(body).not.toContain('Not sent: profile');
+      // The details themselves carry the list, reasons and all.
+      expect(body).toContain('"reason": "too-large"');
+    }
+    // A list that does not match what came, or none at all: the backend names what it did not get.
+    for (const leftOut of [[{ file: 'run', reason: 'none' }], undefined, 'x']) {
+      w = world();
+      expect(
+        (
+          await w.sendFiles([['screenshot', webp()]], {
+            details:
+              leftOut === undefined
+                ? JSON.stringify({ build: { version: '1.2.3' } })
+                : details(leftOut),
+          })
+        ).status,
+      ).toBe(201);
+      expect(w.edit()!.body).toContain('Not sent: profile, run.');
+      expect(w.edit()!.body).not.toContain('files.leftOut');
+    }
+    // No file sent at all: no attachments part, and the details still list them.
+    w = world();
+    const none = [
+      { file: 'screenshot', reason: 'cannot-encode' },
+      { file: 'profile', reason: 'cannot-zip' },
+      { file: 'run', reason: 'none' },
+    ];
+    expect((await w.send({ details: details(none) })).status).toBe(201);
+    const body = w.issue().body as string;
+    expect(body).not.toContain('**Attachments**');
+    expect(body).not.toContain('Not sent');
+    expect(body).toContain('"reason": "cannot-zip"');
+  });
+
   test('a screenshot has no side limit in pixels: a valid picture over 4,096 px is accepted (decision 124)', async () => {
     const wide = 5000;
     for (const [bytes, name] of [

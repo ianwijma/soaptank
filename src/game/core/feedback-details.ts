@@ -4,8 +4,15 @@
  * browser, the World and the Settings and hands plain values in; nothing here touches `window`,
  * `navigator`, Pixi or storage, and no rule runs. Only the fields the plan lists are kept, so a
  * name, an email, an account id or an address can never ride along. A field the caller leaves out
- * is left out of the result.
+ * is left out of the result. The Files group lists the files left out of the report and why
+ * (decision 130); the Errors group the last console errors and unhandled errors.
  */
+import { reportableErrors, type FeedbackError } from './feedback-errors';
+import {
+  FEEDBACK_FILE_FIELDS,
+  FEEDBACK_LEFT_OUT_REASONS,
+  type FeedbackLeftOut,
+} from './feedback-form';
 
 export type FeedbackArea = 'menu' | 'game' | 'creator' | 'library' | 'viewer' | 'arena';
 export type FeedbackInputDevice = 'keyboard-mouse' | 'touch' | 'gamepad';
@@ -91,6 +98,10 @@ export interface FeedbackProfile {
   slot?: number;
   formatVersion?: number;
 }
+/** Plan section 5, Files: the files left out of the report and why (decision 130). */
+export interface FeedbackFilesGroup {
+  leftOut: FeedbackLeftOut[];
+}
 
 export interface FeedbackDetailsInput {
   build: FeedbackBuild;
@@ -103,6 +114,13 @@ export interface FeedbackDetailsInput {
   tank?: FeedbackTank;
   run?: FeedbackRun;
   profile?: FeedbackProfile;
+  files?: FeedbackFilesGroup;
+  /**
+   * Plan section 5, Errors: the last 20 console errors and unhandled errors, oldest first, each
+   * message cut at 500 characters (decision 132) and not scrubbed: unlike the page address, a
+   * message goes as it is (decision 133).
+   */
+  errors?: FeedbackError[];
 }
 
 /** The report's details: the input's groups, each cut down to the listed fields. */
@@ -217,5 +235,19 @@ export function buildFeedbackDetails(input: FeedbackDetailsInput): FeedbackDetai
     details.run = run;
   }
   if (input.profile) details.profile = pick(input.profile, PROFILE_KEYS);
+  if (input.files) details.files = { leftOut: leftOutOf(input.files.leftOut) };
+  if (input.errors) details.errors = reportableErrors(input.errors);
   return details;
+}
+
+/** Only a known file with a known reason, and only those two fields. */
+function leftOutOf(list: unknown): FeedbackLeftOut[] {
+  if (!Array.isArray(list)) return [];
+  const out: FeedbackLeftOut[] = [];
+  for (const entry of list as Partial<Record<keyof FeedbackLeftOut, unknown>>[]) {
+    const file = FEEDBACK_FILE_FIELDS.find((name) => name === entry?.file);
+    const reason = FEEDBACK_LEFT_OUT_REASONS.find((name) => name === entry?.reason);
+    if (file !== undefined && reason !== undefined) out.push({ file, reason });
+  }
+  return out;
 }

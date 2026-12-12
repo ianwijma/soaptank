@@ -1,9 +1,12 @@
+import { gunzipSync } from 'node:zlib';
 import { expect, test, type Page, type Request } from '@playwright/test';
+import { readAttachments } from '../server/src/feedback-attachments';
 import { waitForMainMenu } from './helpers/main-menu';
 
-// The Feedback dialog, level 1 (docs/feedback-plan.md, section 9): text reports. The game's own
-// site key answer, Cloudflare Turnstile and the backend's `POST /api/feedback` are all answered
-// here, at the network, so nothing leaves the test.
+// The Feedback dialog, levels 1 and 2 (docs/feedback-plan.md, section 9): text reports with the
+// picture of the game, the save and the run. The game's own site key answer, Cloudflare Turnstile
+// and the backend's `POST /api/feedback` are all answered here, at the network, so nothing leaves
+// the test. The files are checked with the backend's own checks (`readAttachments`).
 
 const FEEDBACK_API = /^https:\/\/api-soaptank\.wijma\.cloud\/api\/feedback$/;
 const TURNSTILE = /^https:\/\/challenges\.cloudflare\.com\/turnstile\//;
@@ -48,6 +51,57 @@ function field(request: Request, name: string): string | null {
   return match ? match[1] : null;
 }
 
+/**
+ * More colours than the background alone has in a picture's middle. Measured locally on
+ * 2026-12-12: the menu's picture (background only) has 5 to 8, a paused run's (the tank) 94.
+ */
+const MIDDLE_COLOURS_OF_A_TANK = 30;
+
+/** The multipart body as the backend parses it. */
+function formOf(request: Request): Promise<FormData> {
+  return new Response(new Uint8Array(request.postDataBuffer() ?? []), {
+    headers: { 'Content-Type': request.headers()['content-type'] ?? '' },
+  }).formData();
+}
+
+/**
+ * The files of a send, checked by the backend's own checks (kind by bytes, caps, unzipped size):
+ * the game never sends what the backend would refuse. By the name the backend gives each.
+ */
+async function filesOf(request: Request): Promise<Map<string, Uint8Array>> {
+  const checked = await readAttachments(await formOf(request));
+  if (!Array.isArray(checked)) throw new Error(`refused: ${JSON.stringify(checked)}`);
+  return new Map(checked.map((file) => [file.name, file.bytes]));
+}
+
+/**
+ * The picture's size and how many colours its middle holds (the player's tank in a run), decoded
+ * by the browser.
+ */
+async function pictureOf(page: Page, bytes: Uint8Array, type: string) {
+  return page.evaluate(
+    async ({ data, type }) => {
+      const blob = new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], { type });
+      const bitmap = await createImageBitmap(blob);
+      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+      const context = canvas.getContext('2d')!;
+      context.drawImage(bitmap, 0, 0);
+      const side = Math.round(Math.min(bitmap.width, bitmap.height) / 8);
+      const middle = context.getImageData(
+        Math.round(bitmap.width / 2 - side / 2),
+        Math.round(bitmap.height / 2 - side / 2),
+        side,
+        side,
+      ).data;
+      const colours = new Set<number>();
+      for (let i = 0; i < middle.length; i += 4)
+        colours.add((middle[i] >> 4) * 256 + (middle[i + 1] >> 4) * 16 + (middle[i + 2] >> 4));
+      return { width: bitmap.width, height: bitmap.height, middleColours: colours.size };
+    },
+    { data: Buffer.from(bytes).toString('base64'), type },
+  );
+}
+
 async function toMenu(page: Page) {
   await page.goto('/');
   await page.getByRole('button', { name: 'Play' }).click();
@@ -86,10 +140,13 @@ test('from the menu: two panes, optional category, consent, and a sent report', 
   const sentWith = dialog.getByRole('list', { name: 'Sent with your message' });
   const [left, right] = [await message.boundingBox(), await sentWith.boundingBox()];
   expect(right!.x).toBeGreaterThan(left!.x + left!.width);
-  // Level 1 sends the game details only; the list names nothing it does not send.
-  await expect(sentWith.getByRole('listitem')).toHaveCount(1);
-  await expect(sentWith).toContainText('Game details');
-  await expect(sentWith).not.toContainText('Screenshot');
+  // Level 2: the picture, the save and the game details, in mockup B's order. On the menu there
+  // is no run yet, so the save is the profile alone; the list names nothing it does not send.
+  await expect(sentWith.getByRole('listitem')).toHaveCount(3);
+  await expect(sentWith.getByRole('listitem').nth(0)).toContainText('Screenshot');
+  await expect(sentWith.getByRole('listitem').nth(1)).toHaveText(/^✓\s*SaveProfile$/);
+  await expect(sentWith.getByRole('listitem').nth(2)).toContainText('Game details');
+  await expect(dialog.getByTestId('feedback-picture')).toBeVisible();
   await expect(dialog.getByText(CONSENT)).toBeVisible();
   await expect(dialog.getByRole('link', { name: 'Privacy' })).toHaveAttribute('href', '/privacy');
   await expect(dialog.getByText('0 / 2,000')).toBeVisible();
@@ -131,6 +188,17 @@ test('from the menu: two panes, optional category, consent, and a sent report', 
   expect(details.page).toEqual({ address: 'http://localhost:3101/', area: 'menu' });
   expect(details.settings.bindings.h5).toBeTruthy();
   expect(details.run).toBeUndefined();
+  // The files left out, and why (decision 130): on the menu no run is saved.
+  expect(details.files).toEqual({ leftOut: [{ file: 'run', reason: 'none' }] });
+  // The files, as the backend checks them: a WebP of the menu's canvas and the gzipped profile,
+  // which is the save file itself. No run is saved yet.
+  const files = await filesOf(seen[0]!);
+  expect([...files.keys()]).toEqual(['screenshot.webp', 'profile.json.gz']);
+  const save = JSON.parse(gunzipSync(files.get('profile.json.gz')!).toString('utf8'));
+  expect(save.version).toBe(details.profile.formatVersion);
+  const picture = await pictureOf(page, files.get('screenshot.webp')!, 'image/webp');
+  expect(picture.width).toBeGreaterThanOrEqual(600);
+  expect(picture.height).toBeGreaterThanOrEqual(500);
   await dialog.getByRole('button', { name: 'CLOSE', exact: true }).click();
   await expect(dialog).toHaveCount(0);
 });
@@ -149,6 +217,10 @@ test('from the pause panel: an error keeps the message, try again sends, the run
   await expect(dialog).toBeVisible();
   // The pause menu waits under it, and does not close.
   await expect(page.locator('.pause-button-layer')).toHaveAttribute('data-pause-phase', 'menu');
+  // In a run the save holds the run as well.
+  await expect(
+    dialog.getByRole('list', { name: 'Sent with your message' }).getByRole('listitem').nth(1),
+  ).toHaveText(/^✓\s*SaveProfile, run$/);
   await dialog.getByRole('textbox', { name: 'Your message' }).fill('Stuck on the wall.');
   await dialog.getByRole('button', { name: 'SEND', exact: true }).click();
 
@@ -172,13 +244,254 @@ test('from the pause panel: an error keeps the message, try again sends, the run
   expect(details.run.health).toBeGreaterThan(0);
   expect(details.run.mapPosition).toEqual({ x: expect.any(Number), y: expect.any(Number) });
   expect(details.run.frames).toBeGreaterThan(0);
+  // Every file goes: the list of files left out is there, and empty (decision 130).
+  expect(details.files).toEqual({ leftOut: [] });
   expect(field(seen[1]!, 'category')).toBeNull();
+  // The run in progress goes too: the checkpoint the pause wrote, with the profile it belongs to.
+  // Both sends carry the same files.
+  for (const request of seen) {
+    const files = await filesOf(request);
+    expect([...files.keys()]).toEqual(['screenshot.webp', 'profile.json.gz', 'run.json.gz']);
+    const run = JSON.parse(gunzipSync(files.get('run.json.gz')!).toString('utf8'));
+    const profile = JSON.parse(gunzipSync(files.get('profile.json.gz')!).toString('utf8'));
+    expect(run.profileId).toBe(profile.id);
+    expect(run.checkpoint).toBeTruthy();
+    // The picture is the game's, held at the moment of pausing: the WebGL canvas is in it (its
+    // tank in the middle), not an empty frame over the background.
+    const picture = await pictureOf(page, files.get('screenshot.webp')!, 'image/webp');
+    expect(picture.middleColours).toBeGreaterThan(MIDDLE_COLOURS_OF_A_TANK);
+  }
 
   await dialog.getByRole('button', { name: 'CLOSE', exact: true }).click();
   await expect(dialog).toHaveCount(0);
   // Still paused after sending (decision 12).
   await expect(paused).toBeVisible();
   await expect(page.locator('.pause-button-layer')).toHaveAttribute('data-pause-phase', 'menu');
+});
+
+test('a file the backend refuses is left out and the report goes again with the same token', async ({
+  page,
+}) => {
+  await withSiteKey(page);
+  const seen = await backend(page, [
+    { status: 413, body: { error: 'attachment_too_large', field: 'profile' } },
+    { status: 201, body: { issue: 88 } },
+  ]);
+  const dialog = await openFromMenu(page);
+  await dialog.getByRole('textbox', { name: 'Your message' }).fill('Big save.');
+  await dialog.getByRole('button', { name: 'SEND', exact: true }).click();
+  await expect(dialog.getByTestId('feedback-report-number')).toHaveText('Report #88');
+  expect(seen).toHaveLength(2);
+  expect([...(await filesOf(seen[1]!)).keys()]).toEqual(['screenshot.webp']);
+  expect(field(seen[1]!, 'turnstileToken')).toBe('test-token');
+  expect(field(seen[1]!, 'message')).toBe('Big save.');
+  // The resend's details add the refused save to the files left out (decision 130).
+  expect(JSON.parse(field(seen[0]!, 'details')!).files.leftOut).toEqual([
+    { file: 'run', reason: 'none' },
+  ]);
+  expect(JSON.parse(field(seen[1]!, 'details')!).files.leftOut).toEqual([
+    { file: 'run', reason: 'none' },
+    { file: 'profile', reason: 'refused-too-large' },
+  ]);
+});
+
+test('a browser without WebP sends a JPEG; one that cannot zip sends no save', async ({ page }) => {
+  // As iOS Safari does: a WebP request gives a PNG. And no `CompressionStream`.
+  await page.addInitScript(() => {
+    const toBlob = HTMLCanvasElement.prototype.toBlob;
+    HTMLCanvasElement.prototype.toBlob = function (callback, type, quality) {
+      return toBlob.call(this, callback, type === 'image/webp' ? 'image/png' : type, quality);
+    };
+    delete (window as { CompressionStream?: unknown }).CompressionStream;
+  });
+  await withSiteKey(page);
+  const seen = await backend(page, [{ status: 201, body: { issue: 9 } }]);
+  const dialog = await openFromMenu(page);
+  const sentWith = dialog.getByRole('list', { name: 'Sent with your message' });
+  await expect(dialog.getByTestId('feedback-picture')).toBeVisible();
+  await expect(sentWith.getByRole('listitem')).toHaveCount(2);
+  await expect(sentWith).not.toContainText('Save');
+  await dialog.getByRole('textbox', { name: 'Your message' }).fill('On my phone.');
+  await dialog.getByRole('button', { name: 'SEND', exact: true }).click();
+  await expect(dialog.getByTestId('feedback-report-number')).toHaveText('Report #9');
+  const files = await filesOf(seen[0]!);
+  expect([...files.keys()]).toEqual(['screenshot.jpg']);
+  const picture = await pictureOf(page, files.get('screenshot.jpg')!, 'image/jpeg');
+  expect(picture.width).toBeGreaterThanOrEqual(600);
+  expect(JSON.parse(field(seen[0]!, 'details')!).files.leftOut).toEqual([
+    { file: 'profile', reason: 'cannot-zip' },
+    { file: 'run', reason: 'none' },
+  ]);
+});
+
+test('no file can be made: the report goes as text and the details still list every file and why', async ({
+  page,
+}) => {
+  // No picture and no zip in this browser (decision 130: listed also when no file is sent).
+  await page.addInitScript(() => {
+    HTMLCanvasElement.prototype.toBlob = function (callback) {
+      setTimeout(() => callback(null), 0);
+    };
+    delete (window as { CompressionStream?: unknown }).CompressionStream;
+  });
+  await withSiteKey(page);
+  const seen = await backend(page, [{ status: 201, body: { issue: 10 } }]);
+  const dialog = await openFromMenu(page);
+  await dialog.getByRole('textbox', { name: 'Your message' }).fill('Nothing attached.');
+  await dialog.getByRole('button', { name: 'SEND', exact: true }).click();
+  await expect(dialog.getByTestId('feedback-report-number')).toHaveText('Report #10');
+  expect(await filesOf(seen[0]!)).toEqual(new Map());
+  expect(JSON.parse(field(seen[0]!, 'details')!).files.leftOut).toEqual([
+    { file: 'screenshot', reason: 'cannot-encode' },
+    { file: 'profile', reason: 'cannot-zip' },
+    { file: 'run', reason: 'none' },
+  ]);
+});
+
+test('a lost graphics context: no picture is sent, and the details say it failed', async ({
+  page,
+}) => {
+  await withSiteKey(page);
+  const seen = await backend(page, [{ status: 201, body: { issue: 13 } }]);
+  const paused = await pauseRun(page);
+  // As a phone does to a tab in the background: the game's canvas is blank until it is back.
+  await page.evaluate(() => {
+    const canvas = document.querySelector<HTMLCanvasElement>('.game-canvas canvas')!;
+    // Asking again for the context a canvas already has returns that same context.
+    canvas.getContext('webgl2')!.getExtension('WEBGL_lose_context')!.loseContext();
+  });
+  await paused.getByRole('button', { name: 'Feedback', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Feedback', exact: true });
+  const sentWith = dialog.getByRole('list', { name: 'Sent with your message' });
+  await expect(sentWith.getByRole('listitem').nth(0)).toHaveText(/^✓\s*SaveProfile, run$/);
+  await expect(sentWith).not.toContainText('Screenshot');
+  await dialog.getByRole('textbox', { name: 'Your message' }).fill('Went blank.');
+  await dialog.getByRole('button', { name: 'SEND', exact: true }).click();
+  await expect(dialog.getByTestId('feedback-report-number')).toHaveText('Report #13');
+  expect([...(await filesOf(seen[0]!)).keys()]).toEqual(['profile.json.gz', 'run.json.gz']);
+  expect(JSON.parse(field(seen[0]!, 'details')!).files.leftOut).toEqual([
+    { file: 'screenshot', reason: 'failed' },
+  ]);
+});
+
+test('the report carries the last console errors and unhandled errors, with their time', async ({
+  page,
+}) => {
+  await withSiteKey(page);
+  const seen = await backend(page, [{ status: 201, body: { issue: 11 } }]);
+  await toMenu(page);
+  const before = Date.now();
+  await page.evaluate(() => {
+    console.error('Profile upgrade failed.', new RangeError('bad version'));
+    setTimeout(() => {
+      throw new TypeError('a is undefined');
+    }, 0);
+    void Promise.reject(new Error('lost promise'));
+  });
+  await page.waitForTimeout(200);
+  await page.getByRole('button', { name: 'Feedback', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Feedback', exact: true });
+  await dialog.getByRole('textbox', { name: 'Your message' }).fill('Errors?');
+  await dialog.getByRole('button', { name: 'SEND', exact: true }).click();
+  await expect(dialog.getByTestId('feedback-report-number')).toHaveText('Report #11');
+  const errors = JSON.parse(field(seen[0]!, 'details')!).errors as {
+    time: string;
+    kind: string;
+    message: string;
+  }[];
+  // Others the page logged may be there too; these three are, the console error first.
+  expect(errors.length).toBeLessThanOrEqual(20);
+  const ours = errors.filter((entry) =>
+    /bad version|a is undefined|lost promise/.test(entry.message),
+  );
+  expect(ours).toHaveLength(3);
+  expect(ours[0]).toMatchObject({
+    kind: 'console',
+    message: 'Profile upgrade failed. RangeError: bad version',
+  });
+  expect(ours.map(({ kind, message }) => [kind, message])).toEqual(
+    expect.arrayContaining([
+      ['rejection', 'Error: lost promise'],
+      ['error', 'TypeError: a is undefined'],
+    ]),
+  );
+  for (const { time } of ours) expect(Date.parse(time)).toBeGreaterThanOrEqual(before - 1000);
+});
+
+test.describe('on an upright phone', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  /** The Send button and the part of the dialog that shows without scrolling. */
+  async function sendAndView(page: Page) {
+    return page.evaluate(() => {
+      const dialog = document.querySelector<HTMLElement>('.dialog.feedback-dialog')!;
+      const send = [...dialog.querySelectorAll('button')].find((b) => b.textContent === 'SEND')!;
+      const box = dialog.getBoundingClientRect();
+      const top = box.top + dialog.clientTop;
+      return {
+        send: send.getBoundingClientRect().toJSON() as DOMRect,
+        view: { top, bottom: top + dialog.clientHeight },
+        scrollTop: dialog.scrollTop,
+      };
+    });
+  }
+
+  test('the picture is a small thumbnail beside the "Screenshot" title (decision 128)', async ({
+    page,
+  }) => {
+    await withSiteKey(page);
+    const dialog = await openFromMenu(page);
+    const row = dialog.locator('[data-feedback-item="screenshot"]');
+    const title = row.locator('b');
+    const picture = dialog.getByTestId('feedback-picture');
+    await expect(picture).toBeVisible();
+    const [titleBox, pictureBox, rowBox] = [
+      (await title.boundingBox())!,
+      (await picture.boundingBox())!,
+      (await row.boundingBox())!,
+    ];
+    // Beside the title, on its line, not under it; the row is no taller than the picture.
+    expect(pictureBox.x).toBeGreaterThan(titleBox.x + titleBox.width);
+    expect(pictureBox.y).toBeLessThan(titleBox.y + titleBox.height);
+    expect(pictureBox.y + pictureBox.height).toBeGreaterThan(titleBox.y);
+    expect(pictureBox.height).toBeLessThanOrEqual(40);
+    expect(rowBox.height).toBeLessThanOrEqual(40);
+    // The picture is whole: its width follows the stage's shape (upright here), not cut.
+    expect(pictureBox.width).toBeLessThan(pictureBox.height);
+    const { scrollTop } = await sendAndView(page);
+    expect(scrollTop).toBe(0);
+  });
+
+  test('the thumbnail stays and Send is reached by a small scroll (decision 131)', async ({
+    page,
+  }) => {
+    await withSiteKey(page);
+    const seen = await backend(page, [{ status: 201, body: { issue: 12 } }]);
+    const dialog = await openFromMenu(page);
+    // The phone layout: the 40 px thumbnail beside the "Screenshot" title.
+    const row = dialog.locator('[data-feedback-item="screenshot"]');
+    const picture = dialog.getByTestId('feedback-picture');
+    await expect(picture).toBeVisible();
+    const [titleBox, pictureBox] = [
+      (await row.locator('b').boundingBox())!,
+      (await picture.boundingBox())!,
+    ];
+    expect(pictureBox.x).toBeGreaterThan(titleBox.x + titleBox.width);
+    expect(pictureBox.height).toBeLessThanOrEqual(40);
+    await dialog.getByRole('textbox', { name: 'Your message' }).fill('From my phone.');
+    // Send can be reached by scrolling the dialog, then is whole in view and works.
+    const send = dialog.getByRole('button', { name: 'SEND', exact: true });
+    await send.scrollIntoViewIfNeeded();
+    const reached = await sendAndView(page);
+    // Decision 131 accepts only a small scroll (about 28 px at 390 x 844).
+    expect(reached.scrollTop).toBeLessThanOrEqual(40);
+    expect(reached.send.top).toBeGreaterThanOrEqual(reached.view.top);
+    expect(reached.send.bottom).toBeLessThanOrEqual(reached.view.bottom);
+    expect(reached.send.bottom).toBeLessThanOrEqual(844);
+    await send.click();
+    await expect(dialog.getByTestId('feedback-report-number')).toHaveText('Report #12');
+    expect(seen).toHaveLength(1);
+  });
 });
 
 test('unavailable: no site key set, or the backend without its secrets (503)', async ({ page }) => {

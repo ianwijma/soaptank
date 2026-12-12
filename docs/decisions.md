@@ -128,3 +128,12 @@ Append only. Feedback items refer to `docs/feedback-plan.md` section 12.
 | 122 | Attachment files of a report live in a folder named after its GitHub issue number on the `attachments` branch (user, 2026-12-12). | docs/feedback-plan.md |
 | 123 | The backend tries a write to the `attachments` branch at most 3 times when GitHub refuses it because of a concurrent write (user, 2026-12-12). | docs/feedback-plan.md |
 | 124 | A feedback screenshot has no side limit in pixels; only the file size limit applies (user, 2026-12-12). | docs/feedback-plan.md, docs/deployment.md |
+| 126 | The Feedback dialog's new rows keep the wording as built: "Screenshot" with the picture under it, and "Save" with "Profile" or "Profile, run" (user, 2026-12-12). | docs/feedback-plan.md |
+| 127 | When a report is sent but its files could not be stored, the player is not told: the dialog shows the normal Sent screen; the issue itself says the files could not be stored (user, 2026-12-12). | docs/feedback-plan.md |
+| 128 | On phones (upright, narrow) the screenshot shows as a small thumbnail beside the row title, so Send stays in view without scrolling (user, 2026-12-12). | docs/feedback-plan.md |
+| 129 | On the menu the screenshot stays as decision 5 says: whatever canvas is on screen (the particle background) (user, 2026-12-12). | docs/feedback-plan.md |
+| 130 | The game details always list which files were left out of a report and why, also when no file is sent at all (user, 2026-12-12). | docs/feedback-plan.md |
+| 131 | On phones the 40 px screenshot thumbnail stays; the small scroll needed to reach Send on short phones (about 28 px at 390 x 844) is accepted (user, 2026-12-12). | docs/feedback-plan.md |
+| 132 | Each captured error message is cut at 500 characters; the oldest errors are still dropped while the game details are over the backend's limit (user, 2026-12-12). | docs/feedback-plan.md |
+| 133 | Captured error messages are not scrubbed: they go as they are (user, 2026-12-12). | docs/feedback-plan.md |
+| 134 | A report with files waits up to 60 seconds for the answer; a text-only report stays at 20 seconds (user, 2026-12-12). | docs/feedback-plan.md |

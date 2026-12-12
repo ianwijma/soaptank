@@ -60,8 +60,150 @@ export function feedbackOutcome(status: number, body: unknown): FeedbackOutcome 
 }
 
 /**
- * One row of the "Sent with your message" column. Level 1 sends text reports only, so the game
- * details are the one row; level 2 adds the screenshot and the save as rows of their own.
+ * The files a report may carry (docs/feedback-plan.md, sections 4 and 6, level 2), each under the
+ * backend's own field: the picture of the game, the save (the profile) and the run checkpoint.
+ */
+export const FEEDBACK_FILE_FIELDS = ['screenshot', 'profile', 'run'] as const;
+export type FeedbackFileField = (typeof FEEDBACK_FILE_FIELDS)[number];
+
+/**
+ * Decision 22, as the backend checks them (`server/src/feedback-attachments.ts`): the game keeps
+ * to them, so it never sends a file the backend would refuse. A file over its cap is left out.
+ */
+export const FEEDBACK_SCREENSHOT_MAX_BYTES = 250 * 1024;
+export const FEEDBACK_SAVE_MAX_BYTES = 500 * 1024;
+/** A save's unzipped size may be 10 times its zipped cap. */
+export const FEEDBACK_SAVE_MAX_UNZIPPED_BYTES = 10 * FEEDBACK_SAVE_MAX_BYTES;
+
+/**
+ * Why a file was left out of a report (decision 130), as the game details list it:
+ *
+ * - `none`: there is nothing to send (no picture on screen, no run saved for the slot);
+ * - `unreadable`: the run store holds something for the slot, but no checkpoint that can be read;
+ * - `failed`: the browser failed to read or make it (the storage, the canvas or the zip threw; the
+ *   picture may not be read, a tainted canvas; the game's graphics context is lost, so its canvas
+ *   is blank);
+ * - `cannot-encode`: the browser makes neither a WebP nor a JPEG picture;
+ * - `cannot-zip`: the browser cannot zip (no `CompressionStream`);
+ * - `too-large`: over its cap (section 6): a save zipped or unzipped, the picture at every size;
+ * - `refused-too-large`: the backend answered that it is over its cap (413); the report was sent
+ *   again without it;
+ * - `refused`: the backend refused the report's files (400); it was sent again as text alone.
+ */
+export const FEEDBACK_LEFT_OUT_REASONS = [
+  'none',
+  'unreadable',
+  'failed',
+  'cannot-encode',
+  'cannot-zip',
+  'too-large',
+  'refused-too-large',
+  'refused',
+] as const;
+export type FeedbackLeftOutReason = (typeof FEEDBACK_LEFT_OUT_REASONS)[number];
+
+/** One file left out of a report, and why (decision 130). */
+export interface FeedbackLeftOut {
+  file: FeedbackFileField;
+  reason: FeedbackLeftOutReason;
+}
+
+/**
+ * The files the backend refused in its answer, to be left out of the same report sent again: the
+ * files are checked before the Turnstile token is (step 3 of the route), so the token still holds.
+ * A 413 `attachment_too_large` names its file; any other 400 of a report that carried files is
+ * taken to be about them, so the report goes again as text alone (level 1). Null: the answer is
+ * the outcome. Every resend carries fewer files, so this ends.
+ */
+export function refusedFiles(
+  status: number,
+  body: unknown,
+  sent: readonly FeedbackFileField[],
+): FeedbackLeftOut[] | null {
+  if (sent.length === 0) return null;
+  const answer = typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {};
+  if (status === 413 && answer.error === 'attachment_too_large') {
+    const field = sent.find((name) => name === answer.field);
+    return (field === undefined ? sent : [field]).map((file) => ({
+      file,
+      reason: 'refused-too-large',
+    }));
+  }
+  if (status === 400) return sent.map((file) => ({ file, reason: 'refused' }));
+  return null;
+}
+
+/**
+ * The most the details may weigh as JSON, as the backend checks them
+ * (`MAX_FEEDBACK_DETAILS_BYTES`): over it the whole report is refused (413 `details_too_large`).
+ */
+export const FEEDBACK_DETAILS_MAX_BYTES = 32 * 1024;
+
+/**
+ * The details as the report sends them: JSON within the backend's limit. The errors are the part
+ * that grows with what the page logs, so while the JSON is over the limit the oldest error goes
+ * first (decision 132). Each message is cut at 500 characters (`clipErrorMessage`), so one error
+ * weighs at most about 3 KB and the newest alone cannot push out all the others.
+ */
+export function detailsJson(details: FeedbackDetails, max = FEEDBACK_DETAILS_MAX_BYTES): string {
+  const bytes = (text: string) => new TextEncoder().encode(text).length;
+  let fitted = details;
+  let json = JSON.stringify(fitted);
+  while (bytes(json) > max && fitted.errors && fitted.errors.length > 0) {
+    fitted = { ...fitted, errors: fitted.errors.slice(1) };
+    json = JSON.stringify(fitted);
+  }
+  return json;
+}
+
+/**
+ * The details with these files added to the list of files left out (decision 130). The list is
+ * always there once a report is sent, empty when every file goes.
+ */
+export function addLeftOut(
+  details: FeedbackDetails,
+  leftOut: readonly FeedbackLeftOut[],
+): FeedbackDetails {
+  return { ...details, files: { leftOut: [...(details.files?.leftOut ?? []), ...leftOut] } };
+}
+
+/** Which files a report sends: what the "Sent with your message" column lists. */
+export type FeedbackFilesSent = Partial<Record<FeedbackFileField, boolean>>;
+
+/**
+ * The sizes and qualities a screenshot is encoded at, in turn, until one fits its cap: the whole
+ * picture first, then smaller (section 6: scaled down first), each size at a high and a lower
+ * quality. There is no side limit in pixels (decision 124); the smallest try is still a picture.
+ */
+export const SCREENSHOT_SCALES = [1, 0.7, 0.5, 0.35, 0.25, 0.18, 0.12, 0.08, 0.05];
+export const SCREENSHOT_QUALITIES = [0.82, 0.6];
+
+export interface ScreenshotTry {
+  width: number;
+  height: number;
+  quality: number;
+}
+
+export function screenshotTries(width: number, height: number): ScreenshotTry[] {
+  const tries: ScreenshotTry[] = [];
+  let last = '';
+  for (const scale of SCREENSHOT_SCALES) {
+    const size = {
+      width: Math.max(1, Math.round(width * scale)),
+      height: Math.max(1, Math.round(height * scale)),
+    };
+    const key = `${size.width}x${size.height}`;
+    if (key === last) continue;
+    last = key;
+    for (const quality of SCREENSHOT_QUALITIES) tries.push({ ...size, quality });
+  }
+  return tries;
+}
+
+/**
+ * One row of the "Sent with your message" column (mockup B, decision 106: screenshot, save, game
+ * details). Only what is really sent is listed: a file that could not be made, or is over its
+ * cap, has no row.
  */
 export interface FeedbackSentItem {
   id: string;
@@ -82,17 +224,26 @@ const GROUP_WORDS: [keyof FeedbackDetails, string][] = [
   ['profile', 'profile'],
 ];
 
-/** The rows for the details that are really sent: only the groups they hold are named. */
-export function feedbackSentItems(details: FeedbackDetails): FeedbackSentItem[] {
-  const words = GROUP_WORDS.filter(([group]) => details[group] !== undefined).map(([, w]) => w);
+const capitalised = (words: string[]) => {
   const text = words.join(', ');
-  return [
-    {
-      id: 'details',
-      title: 'Game details',
-      text: text ? text[0].toUpperCase() + text.slice(1) : '',
-    },
-  ];
+  return text ? text[0].toUpperCase() + text.slice(1) : '';
+};
+
+/**
+ * The rows for what is really sent, in mockup B's order: the screenshot, the save (the profile and
+ * the run, whichever are sent) and the game details, of which only the groups they hold are named.
+ */
+export function feedbackSentItems(
+  details: FeedbackDetails,
+  files: FeedbackFilesSent = {},
+): FeedbackSentItem[] {
+  const items: FeedbackSentItem[] = [];
+  if (files.screenshot) items.push({ id: 'screenshot', title: 'Screenshot', text: '' });
+  const save = [...(files.profile ? ['profile'] : []), ...(files.run ? ['run'] : [])];
+  if (save.length > 0) items.push({ id: 'save', title: 'Save', text: capitalised(save) });
+  const words = GROUP_WORDS.filter(([group]) => details[group] !== undefined).map(([, w]) => w);
+  items.push({ id: 'details', title: 'Game details', text: capitalised(words) });
+  return items;
 }
 
 /** The settings as a report carries them: the values and the bindings, nothing else. */
