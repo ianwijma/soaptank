@@ -106,3 +106,6 @@ Append only. Feedback items refer to `docs/feedback-plan.md` section 12.
 | 100 | Launch gate for the stable release on `soaptank.wijma.cloud`: the privacy text, the publishing terms and feedback L1 and L2. Art and music follow after launch (user, 2026-12-12). | docs/v2-plan.md |
 | 101 | Original-game content still in the game (part names, texts, built-in tanks) stays at launch (user, 2026-12-12). | docs/v2-plan.md |
 | 102 | The channel of decision 90 is the Discord server already used for ban appeals, `https://discord.gg/TVqJdFJNE9`; the privacy page names it for contact and deletion requests (user, 2026-12-12). | docs/v2-plan.md |
+| 103 | The homelab config sets no retention for the backend request log. The privacy text says the request log is not kept centrally: it lives only in the container's own rotating log on the server and is stored nowhere else; the exact rotation limit is looked up and shown to the user before the text merges (user, 2026-12-12). | docs/v2-plan.md |
+| 104 | The privacy text says backups are kept for about 14 days: a nightly backup, 14 kept, nothing off-site (user, 2026-12-12). | docs/v2-plan.md |
+| 105 | The privacy text says Cloudflare handles requests under its own privacy policy and retention; we keep no Cloudflare logs ourselves (user, 2026-12-12). | docs/v2-plan.md |
