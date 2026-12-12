@@ -35,6 +35,8 @@ interface Call {
 function world(
   options: {
     feedback?: FeedbackConfig | null;
+    /** False: no login is configured, as in a preview. */
+    login?: boolean;
     turnstile?: boolean;
     github?: 'ok' | 'refuse' | 'throw';
   } = {},
@@ -55,7 +57,7 @@ function world(
   };
   const app = createApp(connection, {
     now: () => now,
-    auth: AUTH,
+    auth: options.login === false ? null : AUTH,
     feedback: options.feedback === undefined ? SECRETS : options.feedback,
     feedbackFetch,
   });
@@ -123,7 +125,16 @@ describe('POST /api/feedback is off without its secrets (decision 87)', () => {
 describe('the origin', () => {
   test('another origin, or none, is refused with no CORS headers and nothing is called', async () => {
     const w = world();
-    for (const origin of ['https://evil.example', 'https://soaptank-pr-9.wijma.cloud', undefined]) {
+    for (const origin of [
+      'https://evil.example',
+      // Not owned (docs/v2-plan.md), so not allowed.
+      'https://soaptank.net',
+      'http://soaptank.wijma.cloud',
+      'https://soaptank-pr-x.wijma.cloud',
+      'https://soaptank-pr-9.wijma.cloud.evil.example',
+      'https://soaptank-pr-9.wijma.cloud:8443',
+      undefined,
+    ]) {
       const response = await w.send({}, origin === undefined ? { Origin: '' } : { Origin: origin });
       expect(response.status).toBe(403);
       expect(response.headers.get('access-control-allow-origin')).toBeNull();
@@ -139,6 +150,61 @@ describe('the origin', () => {
     expect(response.headers.get('access-control-allow-origin')).toBe(GAME);
     expect(response.headers.get('cache-control')).toBe('no-store');
     expect(response.headers.get('vary')).toBe('Origin');
+  });
+
+  test('a preview origin is accepted and echoed alone, with or without a login', async () => {
+    for (const login of [true, false]) {
+      const w = world({ login });
+      const response = await w.send({}, { Origin: 'https://soaptank-pr-12.wijma.cloud' });
+      expect(response.status).toBe(201);
+      expect(response.headers.get('access-control-allow-origin')).toBe(
+        'https://soaptank-pr-12.wijma.cloud',
+      );
+    }
+  });
+
+  test('without a login the game origin works, and the address header is trusted', async () => {
+    const w = world({ login: false });
+    expect((await w.send()).status).toBe(201);
+    expect((await w.send()).status).toBe(201);
+    expect((await w.send()).status).toBe(429);
+    expect((await w.send({}, {}, '198.51.100.9')).status).toBe(201);
+  });
+
+  test('without a login and without the secrets the answer is 503', async () => {
+    const w = world({ login: false, feedback: null });
+    expect((await w.send()).status).toBe(503);
+  });
+
+  test('allowed origins can be injected through the route options', async () => {
+    const { feedbackRoutes } = await import('../src/routes/feedback');
+    const { Hono } = await import('hono');
+    const connection = throwawayDatabase();
+    cleanups.push(() => connection.close());
+    const app = new Hono().route(
+      '/',
+      feedbackRoutes(connection, {
+        feedback: SECRETS,
+        allowedOrigins: ['http://localhost:3000'],
+        feedbackFetch: async (input) =>
+          String(input).includes('cloudflare')
+            ? Response.json({ success: true })
+            : Response.json({ number: 3 }, { status: 201 }),
+      }),
+    );
+    const send = (origin: string) => {
+      const form = new FormData();
+      form.set('message', 'hello');
+      form.set('details', '{}');
+      form.set('turnstileToken', 't');
+      return app.request('/api/feedback', {
+        method: 'POST',
+        body: form,
+        headers: { Origin: origin },
+      });
+    };
+    expect((await send('http://localhost:3000')).status).toBe(201);
+    expect((await send(GAME)).status).toBe(403);
   });
 
   test('the preflight is answered for the game origin and refused for others', async () => {
@@ -362,32 +428,16 @@ describe('the issue', () => {
   });
 
   test('a preview is labelled and linked, from the origin host', async () => {
-    const connection = throwawayDatabase();
-    cleanups.push(() => connection.close());
-    const calls: Call[] = [];
+    // A preview has no login: the app is built without one.
+    const w = world({ login: false });
     const previewOrigin = 'https://soaptank-pr-77.wijma.cloud';
-    const app = createApp(connection, {
-      now: () => NOW,
-      auth: { ...AUTH, gameOrigin: previewOrigin },
-      feedback: SECRETS,
-      feedbackFetch: async (input, init = {}) => {
-        calls.push({ url: String(input), init });
-        return String(input).includes('cloudflare')
-          ? Response.json({ success: true })
-          : Response.json({ number: 5 }, { status: 201 });
-      },
-    });
-    const form = new FormData();
-    form.set('message', 'From a preview');
-    form.set('details', JSON.stringify({ build: { previewPr: 'nope' } }));
-    form.set('turnstileToken', 't');
-    const response = await app.request('/api/feedback', {
-      method: 'POST',
-      body: form,
-      headers: { Origin: previewOrigin, 'CF-Connecting-IP': '203.0.113.9' },
-    });
+    const response = await w.send(
+      { details: JSON.stringify({ build: { previewPr: 'nope' } }) },
+      { Origin: previewOrigin },
+    );
     expect(response.status).toBe(201);
-    const issue = JSON.parse(String(calls.find((c) => c.url.includes('github'))!.init.body));
+    expect(response.headers.get('access-control-allow-origin')).toBe(previewOrigin);
+    const issue = w.issue();
     expect(issue.labels).toEqual(['from-game', 'preview']);
     expect(issue.body).toContain('https://github.com/ianwijma/soaptank/pull/77');
   });

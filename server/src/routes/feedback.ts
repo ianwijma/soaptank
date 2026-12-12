@@ -12,8 +12,8 @@ import { feedbackHits } from '../schema';
  * `POST /api/feedback` (docs/feedback-plan.md, sections 3, 5, 6 and 9, level 1): a player's report
  * becomes an issue in `ianwijma/soaptank-feedback`. No login. In this order:
  *
- *   1. the `Origin` is the game's origin (no login is needed, so the login guard is not used, but
- *      the same configured origin is: CORS for that one origin, never cached);
+ *   1. the `Origin` is the game's or a preview's (no login is needed, previews have none, so the
+ *      login guard is not used): CORS for that origin alone, never cached;
  *   2. the three secrets are set (decision 87), else 503;
  *   3. the body is within the limit and well formed (400, 413);
  *   4. Cloudflare Turnstile accepts the token (403);
@@ -29,9 +29,19 @@ export interface FeedbackRoutesOptions {
   now?: () => number;
   auth?: AuthConfig | null;
   feedback?: FeedbackConfig | null;
+  /** The exact origins allowed besides the preview pattern. Left out: `GAME_ORIGINS`. */
+  allowedOrigins?: readonly string[];
   /** How the route calls Turnstile and GitHub: a test hands in a fake, the program uses `fetch`. */
   feedbackFetch?: (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
 }
+
+/**
+ * The game's own origin. `https://soaptank.net` is left out on purpose: the domain is not owned
+ * (docs/v2-plan.md, section 4), so it must not be allowed to post here.
+ */
+export const GAME_ORIGINS: readonly string[] = ['https://soaptank.wijma.cloud'];
+/** A preview's game: `soaptank-pr-<n>.wijma.cloud`, n digits. */
+const PREVIEW_ORIGIN = /^https:\/\/soaptank-pr-[1-9]\d{0,8}\.wijma\.cloud$/;
 
 export const FEEDBACK_REPOSITORY = 'ianwijma/soaptank-feedback';
 const TURNSTILE_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
@@ -117,15 +127,20 @@ export function feedbackRoutes(connection: Connection, options: FeedbackRoutesOp
   const auth = options.auth ?? null;
   const feedback = options.feedback ?? null;
 
-  // The one origin of this deploy's game. Without a login configuration there is none: refused.
+  const allowed = options.allowedOrigins ?? GAME_ORIGINS;
+
+  // The game's origins (docs/feedback-plan.md, "Origin and CORS allow-list"). No login is needed,
+  // and previews run without one, so this does not depend on `auth`.
   const origin = createMiddleware(async (c, next) => {
-    const fromGame = auth !== null && c.req.header('Origin') === auth.gameOrigin;
+    const requestOrigin = c.req.header('Origin') ?? '';
+    const fromGame = allowed.includes(requestOrigin) || PREVIEW_ORIGIN.test(requestOrigin);
     const headers: [string, string][] = [
       ['Cache-Control', 'no-store'],
       ['X-Content-Type-Options', 'nosniff'],
       ['Vary', 'Origin'],
     ];
-    if (fromGame) headers.push(['Access-Control-Allow-Origin', auth.gameOrigin]);
+    // Only the matched origin is echoed, never `*`.
+    if (fromGame) headers.push(['Access-Control-Allow-Origin', requestOrigin]);
     for (const [name, value] of headers) c.header(name, value);
     if (!fromGame) return c.json({ error: 'origin_not_allowed' }, 403);
     if (c.req.method === 'OPTIONS') {
@@ -147,7 +162,7 @@ export function feedbackRoutes(connection: Connection, options: FeedbackRoutesOp
   });
 
   routes.post(FEEDBACK_PATH, enabled, tankBodyLimit(MAX_FEEDBACK_REQUEST_BYTES), async (c) => {
-    if (feedback === null || auth === null) return c.json({ error: 'feedback_unavailable' }, 503);
+    if (feedback === null) return c.json({ error: 'feedback_unavailable' }, 503);
 
     const bad = (message: string) => c.json({ error: 'bad_body', message }, 400);
     let form: FormData;
@@ -174,7 +189,10 @@ export function feedbackRoutes(connection: Connection, options: FeedbackRoutesOp
       return bad('"details" is a JSON object.');
 
     const fetcher = options.feedbackFetch ?? fetch;
-    const address = addressOf(c, auth.behindCloudflare);
+    // The backend sits behind Cloudflare (docs/feedback-plan.md, "Origin of requests"), so
+    // `CF-Connecting-IP` is trusted. With a login configured its setting decides; a preview has no
+    // login, so there the header is trusted when present, else the connection's address is used.
+    const address = addressOf(c, auth?.behindCloudflare ?? true);
 
     // Turnstile first of the remaining work: a bot costs no row and no GitHub call.
     const token = typeof rawToken === 'string' ? rawToken : '';
@@ -215,7 +233,11 @@ export function feedbackRoutes(connection: Connection, options: FeedbackRoutesOp
     });
     if (limited) return c.json({ error: 'rate_limited' }, 429);
 
-    const issue = feedbackIssue(message, details as Record<string, unknown>, auth.gameOrigin);
+    const issue = feedbackIssue(
+      message,
+      details as Record<string, unknown>,
+      c.req.header('Origin') ?? '',
+    );
     try {
       const answer = await fetcher(GITHUB_ISSUES_URL, {
         method: 'POST',
