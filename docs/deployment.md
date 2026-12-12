@@ -286,7 +286,7 @@ Two more build values are inlined for the feedback report (`src/components/build
 | Value | Source |
 | --- | --- |
 | `NEXT_PUBLIC_BUILD_TIME` | The time `next build` ran, ISO 8601 UTC, set in `next.config.ts` |
-| `NEXT_PUBLIC_BUILD_PREVIEW_PR` | The preview's pull request number: the `BUILD_PREVIEW_PR` Docker build arg, which `.github/actions/build-image` sets from its `preview-pr` input and both image builds in `preview.yml` fill with the PR number. Empty for every other build (production) |
+| `NEXT_PUBLIC_BUILD_PREVIEW_PR` | The preview's pull request number: the `BUILD_PREVIEW_PR` Docker build arg, which `.github/actions/build-image` sets from its `preview-pr` input and the game's image build in `preview.yml` fills with the PR number. Empty for every other build (production) |
 
 ## Preview deployments
 

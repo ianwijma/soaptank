@@ -136,7 +136,6 @@ jobs:
         with:
           sha: ${{ env.HEAD_SHA }}
           tags: pr-${{ env.PR }}-${{ env.HEAD_SHA }}
-          preview-pr: ${{ env.PR }}
           image: ${{ env.SERVER_IMAGE }}
           file: server/Dockerfile
           # Its own cache, so the game and the backend do not overwrite each other's.
