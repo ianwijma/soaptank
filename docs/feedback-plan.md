@@ -86,8 +86,10 @@ All from what the code has today, unless marked "to add".
 | Tank     | Current tank code, its tier, health, speed, reward from the stats function                                                             | Profile and the stats function (workstream K)                                                                 |
 | Run      | Mode, level, growth, health, current field, map position, fields cleared, kills, frame count (`stats.frames`), RNG seed, paused or not | `World` (`src/game/simulation/world.ts`)                                                                      |
 | Profile  | Slot number, profile format version                                                                                                    | `src/game/services/profile-slots.ts`                                                                          |
-| Errors   | Last 20 console errors and unhandled errors with time                                                                                  | To add: a small capture of `error` and `unhandledrejection` (none exists today)                               |
+| Errors   | Last 20 console errors and unhandled errors with time                                                                                  | `src/game/services/error-capture.ts`: wraps `console.error` and listens to `error` and `unhandledrejection`; the game details' `errors`, oldest first, each `time`, `kind` and `message` (no stack) |
 | Files    | Screenshot, profile file, run checkpoint (always sent, #6; section 6)                                                                  | Canvas, localStorage, IndexedDB                                                                               |
+
+**Errors, UNCONFIRMED readings:** the 20 are one list of both kinds together. The plan sets no size for an error and no scrubbing of its text: each message is sent whole, and when the details would pass the backend's limit (32 KB) the oldest errors are dropped until they fit.
 
 **No contact field (#120):** the optional contact field of decision 11 is dropped (as #18 already said); the dialog asks for the message and the optional category only.
 

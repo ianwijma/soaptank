@@ -5,8 +5,9 @@
  * `navigator`, Pixi or storage, and no rule runs. Only the fields the plan lists are kept, so a
  * name, an email, an account id or an address can never ride along. A field the caller leaves out
  * is left out of the result. The Files group lists the files left out of the report and why
- * (decision 130).
+ * (decision 130); the Errors group the last console errors and unhandled errors.
  */
+import { reportableErrors, type FeedbackError } from './feedback-errors';
 import {
   FEEDBACK_FILE_FIELDS,
   FEEDBACK_LEFT_OUT_REASONS,
@@ -114,6 +115,8 @@ export interface FeedbackDetailsInput {
   run?: FeedbackRun;
   profile?: FeedbackProfile;
   files?: FeedbackFilesGroup;
+  /** Plan section 5, Errors: the last 20 console errors and unhandled errors, oldest first. */
+  errors?: FeedbackError[];
 }
 
 /** The report's details: the input's groups, each cut down to the listed fields. */
@@ -229,6 +232,7 @@ export function buildFeedbackDetails(input: FeedbackDetailsInput): FeedbackDetai
   }
   if (input.profile) details.profile = pick(input.profile, PROFILE_KEYS);
   if (input.files) details.files = { leftOut: leftOutOf(input.files.leftOut) };
+  if (input.errors) details.errors = reportableErrors(input.errors);
   return details;
 }
 

@@ -10,6 +10,7 @@ import { isPhone } from '../core/draw-size';
 import type { FeedbackDetails, FeedbackDetailsInput } from '../core/feedback-details';
 import {
   addLeftOut,
+  detailsJson,
   FEEDBACK_FILE_FIELDS,
   feedbackOutcome,
   refusedFiles,
@@ -179,7 +180,7 @@ export function browserFeedbackClient({
       for (;;) {
         const form = new FormData();
         form.set('message', message);
-        form.set('details', JSON.stringify(told));
+        form.set('details', detailsJson(told));
         form.set('turnstileToken', token);
         if (category) form.set('category', category);
         const sent = FEEDBACK_FILE_FIELDS.filter((field) => left[field] !== undefined);

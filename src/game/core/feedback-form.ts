@@ -132,6 +132,28 @@ export function refusedFiles(
 }
 
 /**
+ * The most the details may weigh as JSON, as the backend checks them
+ * (`MAX_FEEDBACK_DETAILS_BYTES`): over it the whole report is refused (413 `details_too_large`).
+ */
+export const FEEDBACK_DETAILS_MAX_BYTES = 32 * 1024;
+
+/**
+ * The details as the report sends them: JSON within the backend's limit. The errors are the only
+ * part that can grow without bound, so while the JSON is over the limit the oldest error goes
+ * first (UNCONFIRMED: the plan sets no size for an error; see docs/feedback-plan.md, section 5).
+ */
+export function detailsJson(details: FeedbackDetails, max = FEEDBACK_DETAILS_MAX_BYTES): string {
+  const bytes = (text: string) => new TextEncoder().encode(text).length;
+  let fitted = details;
+  let json = JSON.stringify(fitted);
+  while (bytes(json) > max && fitted.errors && fitted.errors.length > 0) {
+    fitted = { ...fitted, errors: fitted.errors.slice(1) };
+    json = JSON.stringify(fitted);
+  }
+  return json;
+}
+
+/**
  * The details with these files added to the list of files left out (decision 130). The list is
  * always there once a report is sent, empty when every file goes.
  */

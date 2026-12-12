@@ -144,6 +144,7 @@ import type { FeedbackDetailsInput } from '@/game/core/feedback-details';
 import { feedbackSettings } from '@/game/core/feedback-form';
 import { profileToFile } from '@/game/core/profile-file';
 import { browserFeedbackDetails } from '@/game/services/feedback-client';
+import { capturedErrors, installErrorCapture } from '@/game/services/error-capture';
 import {
   captureStage,
   collectFeedbackFiles,
@@ -363,6 +364,10 @@ export default function GameShell() {
     details: FeedbackDetailsInput;
     files: Promise<FeedbackFileSet>;
   } | null>(null);
+  // The errors a report carries are caught from the start, once per page (plan, section 5).
+  useEffect(() => {
+    installErrorCapture();
+  }, []);
   const account = useMemo(() => accountSession(), []);
   const accountView = useAccountState(account);
   // The tanks of this device offered to a brand-new account (decision 14), once, right after the
@@ -452,6 +457,8 @@ export default function GameShell() {
           }
         : undefined,
       profile: { slot: slot ?? undefined, formatVersion: profile.version },
+      // The last console errors and unhandled errors, as they are now (plan, section 5).
+      errors: capturedErrors(),
     };
     setFeedback({ details, files });
   };

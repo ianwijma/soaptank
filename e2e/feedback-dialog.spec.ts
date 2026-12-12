@@ -348,6 +348,50 @@ test('no file can be made: the report goes as text and the details still list ev
   ]);
 });
 
+test('the report carries the last console errors and unhandled errors, with their time', async ({
+  page,
+}) => {
+  await withSiteKey(page);
+  const seen = await backend(page, [{ status: 201, body: { issue: 11 } }]);
+  await toMenu(page);
+  const before = Date.now();
+  await page.evaluate(() => {
+    console.error('Profile upgrade failed.', new RangeError('bad version'));
+    setTimeout(() => {
+      throw new TypeError('a is undefined');
+    }, 0);
+    void Promise.reject(new Error('lost promise'));
+  });
+  await page.waitForTimeout(200);
+  await page.getByRole('button', { name: 'Feedback', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Feedback', exact: true });
+  await dialog.getByRole('textbox', { name: 'Your message' }).fill('Errors?');
+  await dialog.getByRole('button', { name: 'SEND', exact: true }).click();
+  await expect(dialog.getByTestId('feedback-report-number')).toHaveText('Report #11');
+  const errors = JSON.parse(field(seen[0]!, 'details')!).errors as {
+    time: string;
+    kind: string;
+    message: string;
+  }[];
+  // Others the page logged may be there too; these three are, the console error first.
+  expect(errors.length).toBeLessThanOrEqual(20);
+  const ours = errors.filter((entry) =>
+    /bad version|a is undefined|lost promise/.test(entry.message),
+  );
+  expect(ours).toHaveLength(3);
+  expect(ours[0]).toMatchObject({
+    kind: 'console',
+    message: 'Profile upgrade failed. RangeError: bad version',
+  });
+  expect(ours.map(({ kind, message }) => [kind, message])).toEqual(
+    expect.arrayContaining([
+      ['rejection', 'Error: lost promise'],
+      ['error', 'TypeError: a is undefined'],
+    ]),
+  );
+  for (const { time } of ours) expect(Date.parse(time)).toBeGreaterThanOrEqual(before - 1000);
+});
+
 test.describe('on an upright phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
