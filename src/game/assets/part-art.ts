@@ -56,7 +56,7 @@ function paintWeapon(ctx: CanvasRenderingContext2D, layout: PartLayout) {
   }
 }
 
-/** Procedural fallback only. */
+/** The artwork every player sees for each weapon and non-body part (drawn by `drawStandInArt`). */
 export function partArt(id: number): Raster {
   const body = id < 2000;
   const layout = body ? undefined : (partLayout(id) ?? partLayout(2001));
