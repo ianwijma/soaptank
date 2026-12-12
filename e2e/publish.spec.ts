@@ -82,7 +82,7 @@ test('a first publish: handle, details with the card, confirm, then the tank pag
 
   // Confirm: the terms statement, no "I understand" tick.
   await expect(dialog(page).getByTestId('publish-terms')).toContainText(
-    'You can hide a published tank at any time',
+    'You can hide a published tank, unless you are banned.',
   );
   await expect(dialog(page).getByTestId('publish-terms')).not.toContainText('Placeholder');
   await expect(dialog(page).getByRole('checkbox')).toHaveCount(0);
