@@ -31,6 +31,12 @@ inputs:
       the commit hash. Leave it off for any build that is not that commit.
     required: false
     default: "false"
+  preview-pr:
+    description: >-
+      The pull request number of a preview build, baked into the build as
+      NEXT_PUBLIC_BUILD_PREVIEW_PR. Empty for every other build. Only the root Dockerfile reads it.
+    required: false
+    default: ""
   workshop-api-url:
     description: >-
       The game's API origin, baked into the build as NEXT_PUBLIC_WORKSHOP_API_URL. Empty keeps the
@@ -135,6 +141,7 @@ runs:
         build-args: |
           BUILD_COMMIT=${{ inputs.sha }}
           BUILD_RELEASE=${{ inputs.release == 'true' && '1' || '' }}
+          BUILD_PREVIEW_PR=${{ inputs.preview-pr }}
           ${{ inputs.workshop-api-url != '' && format('NEXT_PUBLIC_WORKSHOP_API_URL={0}', inputs.workshop-api-url) || '' }}
         push: ${{ inputs.push == 'true' }}
         provenance: ${{ inputs.provenance }}

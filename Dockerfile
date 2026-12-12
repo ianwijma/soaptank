@@ -18,7 +18,8 @@ ENV NEXT_TELEMETRY_DISABLED=1
 # The menu's version label (docs/deployment.md, "Version label"): the commit, and "1" for a release.
 ARG BUILD_COMMIT=
 ARG BUILD_RELEASE=
-ENV BUILD_COMMIT=$BUILD_COMMIT BUILD_RELEASE=$BUILD_RELEASE
+ARG BUILD_PREVIEW_PR=
+ENV BUILD_COMMIT=$BUILD_COMMIT BUILD_RELEASE=$BUILD_RELEASE BUILD_PREVIEW_PR=$BUILD_PREVIEW_PR
 # The game's API address (docs/deployment.md, "The game's API address"). Not passed or empty: the
 # built-in default. A preview passes its own API.
 ARG NEXT_PUBLIC_WORKSHOP_API_URL=

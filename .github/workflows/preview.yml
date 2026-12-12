@@ -87,6 +87,7 @@ jobs:
         with:
           sha: ${{ env.HEAD_SHA }}
           tags: pr-${{ env.PR }}-${{ env.HEAD_SHA }}
+          preview-pr: ${{ env.PR }}
           # The game talks to the preview's own API, not the production one.
           workshop-api-url: ${{ env.API }}
           # The label makes a preview's digest differ from any develop image built from the same
