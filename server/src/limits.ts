@@ -23,6 +23,13 @@ export function tankBodyLimit(maxSize = MAX_TANK_REQUEST_BYTES) {
   });
 }
 
+/**
+ * The most a feedback report may weigh (decision 22): the screenshot (250 KB), two saves (500 KB
+ * each, zipped) and the text (2,000 characters), plus 64 KB for the multipart framing and the
+ * details. Used for the route and, when feedback is on, for the program's own ceiling.
+ */
+export const MAX_FEEDBACK_REQUEST_BYTES = 250 * 1024 + 2 * 500 * 1024 + 2000 + 64 * 1024;
+
 /** The most a small request (a report, a reason) may weigh: 4 KB (docs/backend-security.md, section 5). UNCONFIRMED. */
 export const MAX_SMALL_BODY_BYTES = 4096;
 

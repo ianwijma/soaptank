@@ -5,7 +5,7 @@ import { readConfig } from './config';
 import { openDatabase } from './db';
 import { JOBS, isJobName } from './jobs';
 import { recordingPurge } from './jobs/purge-retry';
-import { MAX_TANK_REQUEST_BYTES } from './limits';
+import { MAX_FEEDBACK_REQUEST_BYTES, MAX_TANK_REQUEST_BYTES } from './limits';
 import { migrateDatabase } from './migrate';
 import { recalculateWithRetry } from './stats-recalculation';
 import {
@@ -117,9 +117,13 @@ const server = Bun.serve({
   // No route takes more than a tank and the few fields around it, so a body that declares more
   // is not read at all. A chunked body declares nothing: a route that takes a tank counts it with
   // `tankBodyLimit` (the plan's input limits: size limits on every route that accepts a tank).
-  maxRequestBodySize: MAX_TANK_REQUEST_BYTES,
+  // With the feedback secrets set, a report (a screenshot and two saves) is the largest request.
+  maxRequestBodySize: config.feedback
+    ? Math.max(MAX_TANK_REQUEST_BYTES, MAX_FEEDBACK_REQUEST_BYTES)
+    : MAX_TANK_REQUEST_BYTES,
   fetch: createApp(connection, {
     auth: config.auth,
+    feedback: config.feedback ?? null,
     // Without the two Cloudflare variables nothing is purged (the default). A purge that fails is
     // written to the data file for the `purge-retry` job (`jobs/purge-retry.ts`).
     ...(cloudflare ? { purge: recordingPurge(connection, cloudflare) } : {}),

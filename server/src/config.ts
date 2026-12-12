@@ -34,6 +34,40 @@ export interface Config {
    * and `SOAPTANK_CLOUDFLARE_PURGE_TOKEN`.
    */
   cachePurge?: { zoneId: string; token: string };
+  /**
+   * The feedback route's secrets (`routes/feedback.ts`), left out unless all three variables are set
+   * (decision 87): the server then still starts and `POST /api/feedback` answers 503. All three are
+   * secrets. UNCONFIRMED: the variable names `SOAPTANK_FEEDBACK_GITHUB_TOKEN`,
+   * `SOAPTANK_TURNSTILE_SECRET` and `SOAPTANK_FEEDBACK_HASH_SECRET`.
+   */
+  feedback?: FeedbackConfig;
+}
+
+/** The three secrets of the feedback route. */
+export interface FeedbackConfig {
+  /** A fine-grained GitHub token that may create issues in `soaptank-feedback` (decision 2). */
+  githubToken: string;
+  /** Cloudflare Turnstile's secret key. */
+  turnstileSecret: string;
+  /** The key of the HMAC that turns an address into the hash the rate limit counts (decision 86). */
+  hashSecret: string;
+}
+
+/** The optional variables of the feedback route. */
+export const FEEDBACK_VARIABLES = {
+  githubToken: 'SOAPTANK_FEEDBACK_GITHUB_TOKEN',
+  turnstileSecret: 'SOAPTANK_TURNSTILE_SECRET',
+  hashSecret: 'SOAPTANK_FEEDBACK_HASH_SECRET',
+} as const;
+
+/** All three secrets, or `undefined` when any is missing. Never an error: the server starts anyway. */
+function readFeedback(env: Env): FeedbackConfig | undefined {
+  const githubToken = read(env, FEEDBACK_VARIABLES.githubToken);
+  const turnstileSecret = read(env, FEEDBACK_VARIABLES.turnstileSecret);
+  const hashSecret = read(env, FEEDBACK_VARIABLES.hashSecret);
+  if (githubToken === undefined || turnstileSecret === undefined || hashSecret === undefined)
+    return undefined;
+  return { githubToken, turnstileSecret, hashSecret };
 }
 
 /** The optional variables of the Cloudflare purge. */
@@ -217,6 +251,7 @@ export function readConfig(env: Env = process.env, options: { serving?: boolean 
     );
   if (auth !== null && noLogin === 'true')
     throw new Error(`${NO_LOGIN_VARIABLE}=true contradicts the login's variables being set.`);
+  const feedback = readFeedback(env);
   const zoneId = read(env, CLOUDFLARE_ZONE_VARIABLE);
   const purgeToken = read(env, CLOUDFLARE_TOKEN_VARIABLE);
   if ((zoneId === undefined) !== (purgeToken === undefined))
@@ -238,6 +273,7 @@ export function readConfig(env: Env = process.env, options: { serving?: boolean 
     host: read(env, 'HOST') ?? DEFAULT_HOST,
     databasePath: read(env, 'DATABASE_PATH') ?? DEFAULT_DATABASE_PATH,
     auth,
+    ...(feedback === undefined ? {} : { feedback }),
     ...(zoneId === undefined ? {} : { cachePurge: { zoneId, token: purgeToken! } }),
     ...(reportUrl === undefined
       ? {}
