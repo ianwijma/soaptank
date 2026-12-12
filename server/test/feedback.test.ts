@@ -23,7 +23,6 @@ import {
   feedbackIssue,
   hashAddress,
   sanitiseMessage,
-  FEEDBACK_REPOSITORY,
 } from '../src/routes/feedback';
 import { feedbackHits } from '../src/schema';
 import { NOW, TEST_AUTH, throwawayDatabase } from './helpers';
@@ -31,6 +30,8 @@ import { NOW, TEST_AUTH, throwawayDatabase } from './helpers';
 const AUTH = { ...TEST_AUTH, behindCloudflare: true };
 const GAME = AUTH.gameOrigin;
 const SECRETS: FeedbackConfig = {
+  // A made-up repository: the code names none, the deployment does (decision 119).
+  repository: 'example-owner/example-feedback',
   githubToken: 'ghp_fake_token_for_tests',
   turnstileSecret: 'fake-turnstile-secret',
   hashSecret: 'fake-hash-secret',
@@ -190,7 +191,7 @@ function world(
         .filter((call) => call.url.includes('api.github.com'))
         .map(
           (call) =>
-            `${call.init.method ?? 'GET'} ${call.url.split(`/repos/${FEEDBACK_REPOSITORY}/`)[1]}`,
+            `${call.init.method ?? 'GET'} ${call.url.split(`/repos/${SECRETS.repository}/`)[1]}`,
         ),
     /** Sends a report with these files, e.g. `[['screenshot', webp()]]`. */
     sendFiles: (files: [string, Blob][], fields: Record<string, string> = {}) =>
@@ -207,16 +208,18 @@ describe('POST /api/feedback is off without its secrets (decision 87)', () => {
     expect(w.calls).toEqual([]);
   });
 
-  test('the configuration holds the secrets only when all three are set, and never fails', () => {
+  test('the configuration holds the feedback settings only when all four are set, and a missing one never fails', () => {
     const all = {
       SOAPTANK_FEEDBACK_GITHUB_TOKEN: 'a',
       SOAPTANK_TURNSTILE_SECRET: 'b',
       SOAPTANK_FEEDBACK_HASH_SECRET: 'c',
+      SOAPTANK_FEEDBACK_REPOSITORY: 'example-owner/example-feedback',
     };
     expect(readConfig({ NODE_ENV: 'development', ...all }).feedback).toEqual({
       githubToken: 'a',
       turnstileSecret: 'b',
       hashSecret: 'c',
+      repository: 'example-owner/example-feedback',
     });
     for (const missing of Object.keys(all)) {
       const env: Record<string, string> = { NODE_ENV: 'development', ...all };
@@ -224,6 +227,33 @@ describe('POST /api/feedback is off without its secrets (decision 87)', () => {
       expect(readConfig(env).feedback).toBeUndefined();
     }
     expect(readConfig({ NODE_ENV: 'development' }).feedback).toBeUndefined();
+  });
+
+  test('the repository must be owner/name; a wrong value stops the start and names the variable (decision 119)', () => {
+    const env = (value: string) => ({
+      NODE_ENV: 'development',
+      SOAPTANK_FEEDBACK_REPOSITORY: value,
+    });
+    for (const good of ['a/b', 'Example-Owner/example.feedback_2', 'x'.repeat(39) + '/y'])
+      expect(() => readConfig(env(good))).not.toThrow();
+    for (const bad of [
+      'example-feedback',
+      '/example-feedback',
+      'owner/',
+      'owner/name/extra',
+      'owner name/repo',
+      '-owner/repo',
+      'owner/..',
+      'owner/re po',
+      'https://github.com/owner/repo',
+      'owner/repo.git/',
+      'x'.repeat(40) + '/y',
+    ])
+      expect(() => readConfig(env(bad))).toThrow(
+        /SOAPTANK_FEEDBACK_REPOSITORY must be a GitHub repository as owner\/name/,
+      );
+    // Unset or empty is the same as missing: feedback is off, the start goes on.
+    expect(readConfig(env('  ')).feedback).toBeUndefined();
   });
 });
 
@@ -741,7 +771,7 @@ describe('the issue', () => {
     expect(response.status).toBe(201);
     expect(await response.json()).toEqual({ issue: 42 });
     const call = w.github()[0]!;
-    expect(call.url).toBe(`https://api.github.com/repos/${FEEDBACK_REPOSITORY}/issues`);
+    expect(call.url).toBe(`https://api.github.com/repos/${SECRETS.repository}/issues`);
     expect((call.init.headers as Record<string, string>).Authorization).toBe(
       `Bearer ${SECRETS.githubToken}`,
     );
@@ -1133,10 +1163,10 @@ describe('attachments (level 2, decisions 4, 6 and 22)', () => {
     expect(first).not.toContain('/blob/attachments/');
     // Changed on purpose: the links are in the edit, not in the first body.
     const edit = w.edit()!;
-    expect(edit.url).toBe(`https://api.github.com/repos/${FEEDBACK_REPOSITORY}/issues/42`);
+    expect(edit.url).toBe(`https://api.github.com/repos/${SECRETS.repository}/issues/42`);
     expect(Object.keys(edit)).toEqual(['url', 'body']);
     const body = edit.body as string;
-    const base = `https://github.com/${FEEDBACK_REPOSITORY}/blob/attachments/`;
+    const base = `https://github.com/${SECRETS.repository}/blob/attachments/`;
     expect(body).toContain(`![Screenshot](${base}${paths[0]}?raw=true)`);
     for (const path of paths) expect(body).toContain(`(${base}${path})`);
     expect(body).not.toContain('Not sent');
@@ -1542,7 +1572,12 @@ describe('attachments (level 2, decisions 4, 6 and 22)', () => {
     for (const attachments of [
       { names, state: 'pending' as const },
       { names, state: 'failed' as const },
-      { names, state: 'stored' as const, folder: `attachments/${Number.MAX_SAFE_INTEGER}` },
+      {
+        names,
+        state: 'stored' as const,
+        folder: `attachments/${Number.MAX_SAFE_INTEGER}`,
+        repository: SECRETS.repository,
+      },
     ]) {
       const issue = feedbackIssue('hi', {}, GAME, null, SERVER_VERSION, attachments);
       // Bounded: every name and path is the route's own.

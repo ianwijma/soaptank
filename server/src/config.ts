@@ -35,16 +35,22 @@ export interface Config {
    */
   cachePurge?: { zoneId: string; token: string };
   /**
-   * The feedback route's secrets (`routes/feedback.ts`), left out unless all three variables are set
-   * (decision 87): the server then still starts and `POST /api/feedback` answers 503. All three are
-   * secrets. UNCONFIRMED: the variable names `SOAPTANK_FEEDBACK_GITHUB_TOKEN`,
-   * `SOAPTANK_TURNSTILE_SECRET` and `SOAPTANK_FEEDBACK_HASH_SECRET`.
+   * The feedback route's settings (`routes/feedback.ts`), left out unless all four variables are set
+   * (decisions 87 and 119): the server then still starts and `POST /api/feedback` answers 503. Three
+   * are secrets, the fourth is the repository the reports go to. UNCONFIRMED: the variable names
+   * `SOAPTANK_FEEDBACK_GITHUB_TOKEN`, `SOAPTANK_TURNSTILE_SECRET`, `SOAPTANK_FEEDBACK_HASH_SECRET`
+   * and `SOAPTANK_FEEDBACK_REPOSITORY`.
    */
   feedback?: FeedbackConfig;
 }
 
-/** The three secrets of the feedback route. */
+/** The three secrets and the repository of the feedback route. */
 export interface FeedbackConfig {
+  /**
+   * The GitHub repository the issues are filed in and the attachments are committed to, as
+   * `owner/name` (decision 119). Not a secret.
+   */
+  repository: string;
   /** A fine-grained GitHub token that may create issues in `soaptank-feedback` (decision 2). */
   githubToken: string;
   /** Cloudflare Turnstile's secret key. */
@@ -58,16 +64,37 @@ export const FEEDBACK_VARIABLES = {
   githubToken: 'SOAPTANK_FEEDBACK_GITHUB_TOKEN',
   turnstileSecret: 'SOAPTANK_TURNSTILE_SECRET',
   hashSecret: 'SOAPTANK_FEEDBACK_HASH_SECRET',
+  repository: 'SOAPTANK_FEEDBACK_REPOSITORY',
 } as const;
 
-/** All three secrets, or `undefined` when any is missing. Never an error: the server starts anyway. */
+/** GitHub's own form: an owner of letters, digits and hyphens, a name of those, dots and underscores. */
+const REPOSITORY_FORM = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9._-]{1,100}$/;
+
+/**
+ * All three secrets and the repository, or `undefined` when any is missing. A missing one is never
+ * an error: the server starts anyway. A repository that is set but is not `owner/name` stops the
+ * start, as every other wrong value does, and names the variable.
+ */
 function readFeedback(env: Env): FeedbackConfig | undefined {
   const githubToken = read(env, FEEDBACK_VARIABLES.githubToken);
   const turnstileSecret = read(env, FEEDBACK_VARIABLES.turnstileSecret);
   const hashSecret = read(env, FEEDBACK_VARIABLES.hashSecret);
-  if (githubToken === undefined || turnstileSecret === undefined || hashSecret === undefined)
+  const repository = read(env, FEEDBACK_VARIABLES.repository);
+  if (
+    repository !== undefined &&
+    (!REPOSITORY_FORM.test(repository) || /^\.{1,2}$/.test(repository.split('/')[1]!))
+  )
+    throw new Error(
+      `${FEEDBACK_VARIABLES.repository} must be a GitHub repository as owner/name, got "${repository}".`,
+    );
+  if (
+    githubToken === undefined ||
+    turnstileSecret === undefined ||
+    hashSecret === undefined ||
+    repository === undefined
+  )
     return undefined;
-  return { githubToken, turnstileSecret, hashSecret };
+  return { repository, githubToken, turnstileSecret, hashSecret };
 }
 
 /** The optional variables of the Cloudflare purge. */
