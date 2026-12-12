@@ -82,8 +82,9 @@ test('a first publish: handle, details with the card, confirm, then the tank pag
 
   // Confirm: the terms statement, no "I understand" tick.
   await expect(dialog(page).getByTestId('publish-terms')).toContainText(
-    'A published tank stays published',
+    'You can hide a published tank at any time',
   );
+  await expect(dialog(page).getByTestId('publish-terms')).not.toContainText('Placeholder');
   await expect(dialog(page).getByRole('checkbox')).toHaveCount(0);
   await dialog(page).getByRole('button', { name: 'Publish', exact: true }).click();
 
@@ -94,6 +95,7 @@ test('a first publish: handle, details with the card, confirm, then the tank pag
     name: 'Foam Fortress',
     changeNote: 'The first one',
     handle: 'foam wright',
+    termsVersion: '1',
   });
   expect(marksOfCode(sent[0]!.code)).toEqual({ enemy: true, player: true });
   // The library tank that was published is linked to the workshop's.
@@ -374,7 +376,7 @@ test('a new version of an own published tank: no handle, no name, the next numbe
   await expect(page).toHaveURL(/\/workshop\/tank\/pub-1/);
   const sent = (api.bodies['POST /me/tanks/pub-1/versions'] ?? []) as Record<string, string>[];
   expect(sent).toHaveLength(1);
-  expect(sent[0]).toMatchObject({ changeNote: 'Stronger shell' });
+  expect(sent[0]).toMatchObject({ changeNote: 'Stronger shell', termsVersion: '1' });
   expect(sent[0]).not.toHaveProperty('name');
   expect(sent[0]).not.toHaveProperty('handle');
   const profile = await storedProfile(page);

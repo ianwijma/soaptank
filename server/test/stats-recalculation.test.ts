@@ -605,7 +605,10 @@ describe('migration 0013 (the index on stats_version)', () => {
 
     migrateDatabase(connection);
 
-    expect(sqlite.query('select * from tank_versions').all()).toEqual(before);
+    // Later migrations add `terms_version` (0019, null for old rows); nothing else changes.
+    expect(sqlite.query('select * from tank_versions').all()).toEqual(
+      before.map((row) => ({ ...(row as object), terms_version: null })),
+    );
     expect(
       sqlite
         .query("select name from pragma_index_list('tank_versions') where name like '%stats%'")

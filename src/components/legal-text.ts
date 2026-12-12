@@ -1,13 +1,21 @@
 // The words of the terms and privacy pages and of the publisher statement. Pure data, no markup.
 //
-// PLACEHOLDER (decision 13 of step 9, docs/v2-plan.md "Moderation and removal"): publishing opens
-// with placeholder terms. Everything here only restates what the plan already fixes, including the
-// security decisions of 2026-12-07 (docs/v2-plan.md, section 2, "Decided on 2026-12-07, for step 9
-// (security)"): account deletion, erasure, IP addresses and bans. Nothing here
-// is a legal promise, and no contact, company or date appears: those are not decided. The real
-// terms replace this file before the public launch (docs/v2-plan.md, section 8, step 11).
+// TERMS: real text, drafted by Claude from the recorded facts and approved by the maintainer. It has
+// had no legal review (decision 91), and says so on the page. The terms stay minimal (decision 94):
+// a content licence for published tanks is a separate, later decision. Each published version
+// stores the terms version its publisher saw (`TERMS_VERSION`, decision 95): change the version
+// whenever the terms change in a way a publisher must see again.
+//
+// PRIVACY: still a placeholder until step 11's privacy PR (docs/v2-plan.md, section 8, step 11).
+// It only restates what the plan already fixes, including the security decisions of 2026-12-07
+// (docs/v2-plan.md, section 2, "Decided on 2026-12-07, for step 9 (security)"): account deletion,
+// erasure, IP addresses and bans. Nothing there is a legal promise, and no contact, company or date
+// appears: those are not decided.
 
-/** The mark shown on every page and on the statement, as long as the text is a placeholder. */
+/** The version of the terms text. Sent with every publish and stored with the version (decision 95). */
+export const TERMS_VERSION = '1';
+
+/** The mark shown on a page, as long as its text is a placeholder (the privacy page). */
 export const PLACEHOLDER_MARK = 'Placeholder, not final';
 
 /** One short paragraph, or a list of short points. */
@@ -16,20 +24,23 @@ export type LegalBlock = { text: string } | { points: readonly string[] };
 export type LegalSection = { heading: string; blocks: readonly LegalBlock[] };
 
 /**
- * What a publisher agrees to, shown at publish and again on the terms page. The first point is the
- * one the plan names (a published tank can be hidden, so publishing is not permanent: decision 124,
- * docs/v2-plan.md, "Publishing and versions").
+ * What a publisher agrees to, shown at publish and again on the terms page, word for word. It names
+ * what the plan fixes: a published tank can be hidden, so publishing is not permanent (decision
+ * 124, docs/v2-plan.md, "Publishing and versions").
  */
 export const PUBLISHER_STATEMENT: LegalSection = {
-  heading: 'What publishing means',
+  heading: 'What you agree to when you publish',
   blocks: [
     {
       points: [
-        'Nothing reaches the workshop until you press Publish. A published tank can be hidden, so publishing is not permanent.',
+        'Nothing reaches the workshop until you press Publish.',
+        'You can hide a published tank at any time. It is then reached only by its link, and people who subscribed keep it. Publishing is not permanent.',
         'A published version never changes. Older versions stay listed on the tank page.',
-        'A tank a moderator has removed is hidden, not erased: it stays on the server, and copies already on devices are dropped the next time the game is online.',
+        'A moderator can remove a tank after a report. A removed tank is hidden, not erased: it stays on the server, and copies already on devices are dropped the next time the game is online. You can ask to have it restored.',
+        'Others can copy a published tank, change it and publish it as a remix that shows "Remix of" your tank.',
         'Deleting your account is a soft delete: your username is freed and your published tanks are shown under "deleted user". You can return to the account later. Your published tanks stay, even after full erasure.',
         'A ban stops publishing and reporting. It does not stop playing or browsing. It survives deleting your account and full erasure. Appeals go through the Soap Tank Discord server.',
+        'Soap Tank, the workshop and everything published in it are provided as they are, without any warranty. They can change, be hidden or stop at any time.',
       ],
     },
   ],
@@ -131,8 +142,26 @@ export const PRIVACY: readonly LegalSection[] = [
   },
 ];
 
-/** The two pages: what the address, the heading and the sections are. */
+/**
+ * The two pages: the address, the heading and the sections, whether the text is still a
+ * placeholder (shows `PLACEHOLDER_MARK`), and for the terms the version line and the note that the
+ * text has had no legal review.
+ */
 export const LEGAL_PAGES = {
-  terms: { path: '/terms', title: 'Terms', sections: TERMS },
-  privacy: { path: '/privacy', title: 'Privacy', sections: PRIVACY },
+  terms: {
+    path: '/terms',
+    title: 'Terms',
+    sections: TERMS,
+    placeholder: false,
+    versionLine: `version ${TERMS_VERSION}`,
+    note: 'This text has had no legal review.',
+  },
+  privacy: {
+    path: '/privacy',
+    title: 'Privacy',
+    sections: PRIVACY,
+    placeholder: true,
+    versionLine: null,
+    note: null,
+  },
 } as const;

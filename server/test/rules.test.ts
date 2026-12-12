@@ -225,10 +225,18 @@ describe('tanks and versions', () => {
       /tier_known/,
     );
     expect(
-      refused(c, "insert into tank_versions values (?, 0, 'c', 1, 0, null, 1, 1, '{}', 1)", id),
+      refused(
+        c,
+        "insert into tank_versions values (?, 0, 'c', 1, 0, null, 1, 1, '{}', 1, null)",
+        id,
+      ),
     ).toMatch(/from_one/);
     expect(
-      refused(c, "insert into tank_versions values (?, 5, 'c', 2, 0, null, 1, 1, '{}', 1)", id),
+      refused(
+        c,
+        "insert into tank_versions values (?, 5, 'c', 2, 0, null, 1, 1, '{}', 1, null)",
+        id,
+      ),
     ).toMatch(/marks_are_flags/);
   });
 

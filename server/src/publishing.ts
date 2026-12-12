@@ -58,6 +58,8 @@ export interface PublishInput {
   ownerId: string;
   tank: CheckedTank;
   changeNote: string | null;
+  /** The terms version the publisher saw (decision 95); null when the game sent none. */
+  termsVersion: string | null;
   now: number;
   /** The cap now in force (the `publishes-per-day` setting). */
   perDay: number;
@@ -84,7 +86,7 @@ export function publishNewTank(
   connection: Pick<Connection, 'db'>,
   input: PublishInput & { name: string; handle: string | undefined; remixOf?: RemixMark },
 ): PublishFailure | Published {
-  const { ownerId, tank, changeNote, now, perDay, name, handle, remixOf } = input;
+  const { ownerId, tank, changeNote, termsVersion, now, perDay, name, handle, remixOf } = input;
   try {
     return writeTransaction(connection, (tx): PublishFailure | Published => {
       const owner = tx.select().from(users).where(eq(users.id, ownerId)).get();
@@ -135,7 +137,14 @@ export function publishNewTank(
         })
         .run();
       tx.insert(tankVersions)
-        .values({ tankId: id, version: 1, changeNote, publishedAt: now, ...versionFieldsOf(tank) })
+        .values({
+          tankId: id,
+          version: 1,
+          changeNote,
+          termsVersion,
+          publishedAt: now,
+          ...versionFieldsOf(tank),
+        })
         .run();
       return {
         ok: true,
@@ -159,7 +168,7 @@ export function publishNewVersion(
   connection: Pick<Connection, 'db'>,
   input: PublishInput & { tankId: string },
 ): PublishFailure | Published {
-  const { ownerId, tank, changeNote, now, perDay, tankId } = input;
+  const { ownerId, tank, changeNote, termsVersion, now, perDay, tankId } = input;
   return writeTransaction(connection, (tx): PublishFailure | Published => {
     const row = tx
       .select({ tank: tanks, handle: users.handle })
@@ -180,7 +189,14 @@ export function publishNewVersion(
 
     const version = row.tank.latestVersion + 1;
     tx.insert(tankVersions)
-      .values({ tankId, version, changeNote, publishedAt: now, ...versionFieldsOf(tank) })
+      .values({
+        tankId,
+        version,
+        changeNote,
+        termsVersion,
+        publishedAt: now,
+        ...versionFieldsOf(tank),
+      })
       .run();
     tx.update(tanks)
       .set({ latestVersion: version, updatedAt: now })
