@@ -4,7 +4,7 @@ Status: decisions confirmed (2026-12-06). They are listed in `docs/decisions.md`
 
 ## 1. Goal
 
-A Feedback button in the menus and the pause panel. The player writes a message. The game sends it, with a screenshot, the save and game details, to the backend, and the backend opens an issue in the private repository `ianwijma/soaptank-feedback`. Later, a triage agent, run by hand, groups new reports into issues in the main `soaptank` repository and links both ways.
+A Feedback button in the menus and the pause panel. The player writes a message. The game sends it, with a screenshot, the save and game details, to the backend, and the backend opens an issue in the private feedback repository (today `ianwijma/soaptank-feedback`, set by an environment variable of the backend, #119). Later, a triage agent, run by hand, groups new reports into issues in the main `soaptank` repository and links both ways.
 
 ## 2. Verdict per item
 
@@ -41,7 +41,7 @@ flowchart LR
 
 ### Credential
 
-Decided (#119): the feedback repository is an environment variable of the backend, like the secrets (today `ianwijma/soaptank-feedback`). Decided (#2): a fine-grained personal access token, limited to the repository `soaptank-feedback` and to the rights Issues and Contents (read and write). The token covers that one repository only; previews use the same repository (#17) and get the same token (#110). It is a secret of the backend. Issues appear as the token's owner. The token has no expiry (#23); revoke it at once if it leaks. A GitHub App was considered and not chosen. Decided (#87): the backend still starts when the feedback secrets (GitHub token, Turnstile secret) are missing; feedback can then not be submitted to GitHub.
+Decided (#119): the feedback repository is an environment variable of the backend, like the secrets (today `ianwijma/soaptank-feedback`). The variable is `SOAPTANK_FEEDBACK_REPOSITORY` (name UNCONFIRMED), strictly `owner/name`, read when the backend starts and used for the issues, the `attachments` branch and the links in the issue body; a value that is set but malformed stops the start, and a missing one counts like a missing secret (#87), so feedback is off. No default value is recorded. The game never names the repository. Decided (#2): a fine-grained personal access token, limited to the repository `soaptank-feedback` and to the rights Issues and Contents (read and write). The token covers that one repository only; previews use the same repository (#17) and get the same token (#110). It is a secret of the backend. Issues appear as the token's owner. The token has no expiry (#23); revoke it at once if it leaks. A GitHub App was considered and not chosen. Decided (#87): the backend still starts when the feedback settings (GitHub token, Turnstile secret, hash secret, and with #119 the repository) are missing; feedback can then not be submitted to GitHub.
 
 ### Abuse protection
 
