@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { eq } from 'drizzle-orm';
 import { BUILTIN_TANK_IDS } from '../../src/game/core/profile-validation';
 import { encodeBuildCode } from '../../src/game/core/tank-code-v2';
-import { cleanRemixMark } from '../src/library';
+import { cleanRemixMark, type RemixMark } from '../src/library';
 import { tanks } from '../src/schema';
 import { NOW, addTank, addUser } from './helpers';
 import { GAME, closeWorldsAfterEach, moderationWorld, type Who } from './moderation-world';
@@ -18,8 +18,8 @@ const part = (type: number, x = 0) => ({ type, x, y: 0, rotation: 0, scale: 1000
 const code = () =>
   encodeBuildCode({ enemy: true, player: true, parts: [part(1003), part(2001, 500)] });
 const BUILTIN = [...BUILTIN_TANK_IDS][0]!;
-const builtin = { kind: 'builtin', id: BUILTIN };
-const workshop = (id: string, version = 1, name = 'Original') => ({
+const builtin: RemixMark = { kind: 'builtin', id: BUILTIN };
+const workshop = (id: string, version = 1, name = 'Original'): RemixMark => ({
   kind: 'workshop',
   id,
   version,

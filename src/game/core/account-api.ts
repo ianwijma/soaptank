@@ -1,5 +1,6 @@
 import { MAX_CODE_LENGTH } from './tank-code-v2';
-import type { KeptMark } from './types';
+import { isRemixMark } from './remix-mark';
+import type { KeptMark, RemixMark } from './types';
 
 /**
  * What the account side of the API says and how the game reads it (plan, workstream G, "Library",
@@ -42,6 +43,8 @@ export interface LibraryTank {
   code: string;
   createdAt: number;
   kept?: KeptMark;
+  /** The remix mark (decisions 62 to 78): the direct parent the tank was remixed from. */
+  remixOf?: RemixMark;
 }
 
 /** A build identity: 128 bits in hex. */
@@ -138,12 +141,15 @@ function libraryTank(value: unknown): LibraryTank {
   if (typeof code !== 'string' || code.length > MAX_CODE_LENGTH)
     throw new AccountAnswerError('bad tank code');
   const kept = readKeptMark(tank.kept);
+  // Like the kept mark: a mark this game cannot read is taken as none (the tank is not in doubt).
+  const remixOf = isRemixMark(tank.remixOf) ? tank.remixOf : undefined;
   return {
     id,
     name,
     code,
     createdAt: time(tank.createdAt, 'createdAt'),
     ...(kept ? { kept } : {}),
+    ...(remixOf ? { remixOf } : {}),
   };
 }
 

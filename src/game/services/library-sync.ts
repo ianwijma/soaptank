@@ -94,10 +94,15 @@ const remoteOf = (held: LibraryTank): RemoteTank => ({
   code: held.code,
   changedAt: held.createdAt,
   ...(held.kept ? { kept: held.kept } : {}),
+  ...(held.remixOf ? { remixOf: held.remixOf } : {}),
 });
 
 /** The mark a tank sends with its name and code (decisions 208, 210); nothing for any other tank. */
-const keptOf = (tank: TankDesign) => (tank.keptFrom ? { kept: tank.keptFrom } : {});
+const keptOf = (tank: TankDesign) => ({
+  ...(tank.keptFrom ? { kept: tank.keptFrom } : {}),
+  // The remix mark goes only when the tank has one (the server keeps the stored one otherwise).
+  ...(tank.remixOf ? { remixOf: tank.remixOf } : {}),
+});
 
 /** The tanks of the profile the sync takes in (built-in tanks are not the player's own). */
 function ownTanks(profile: Profile): TankDesign[] {
@@ -259,6 +264,8 @@ async function pass(options: SyncOptions): Promise<SyncOutcome> {
         // The maker of a tank kept from a removed workshop tank stays its author (decision 208).
         author: design.keptFrom ? design.author : old.author,
         ...(design.keptFrom || old.keptFrom ? { keptFrom: design.keptFrom ?? old.keptFrom } : {}),
+        // The player cannot remove the mark (decision 77): the account's wins, else the tank's own.
+        ...(design.remixOf || old.remixOf ? { remixOf: design.remixOf ?? old.remixOf } : {}),
         name: cutName(remote.name),
         difficulty: difficulty(design),
       };

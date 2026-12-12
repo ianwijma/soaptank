@@ -13,6 +13,7 @@ import {
   type Subscription,
 } from '../core/subscriptions';
 import { installPack, leavePack, type PackInstalled, type PackLeft } from '../core/pack-install';
+import { workshopRemixMark } from '../core/remix-mark';
 import { decodeBuildCode } from '../core/tank-code-v2';
 import type { Profile, TankDesign } from '../core/types';
 import { isWorkshopId, type WorkshopPack, type WorkshopTank } from '../core/workshop-api';
@@ -76,6 +77,8 @@ export function subscriptionDraft(subscription: Subscription): TankDesign | null
     // An own tank's name is kept to 100 characters (`validateDesign`), or it would vanish on reload.
     name: design.name.slice(0, OWN_NAME_MAX),
     difficulty: difficulty(design),
+    // Saving it adds a remix of the exact version the page shows (decisions 64, 76).
+    remixOf: workshopRemixMark(subscription.id, subscription.version, subscription.name),
   };
 }
 
@@ -301,6 +304,8 @@ export function copySubscription(
     name: cutName(design.name),
     id: taken.id,
     difficulty: difficulty(design),
+    // The direct parent: the exact version copied, named as it is now (decisions 64, 72, 76).
+    remixOf: workshopRemixMark(subscription.id, subscription.version, subscription.name),
   };
   return {
     status: 'copied',

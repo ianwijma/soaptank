@@ -2,7 +2,7 @@ import { buildOfDesign } from './tank-code-build';
 import { encodeBuildCode } from '../core/tank-code-v2';
 import { isWorkshopId } from '../core/workshop-api';
 import { tidy, type PublishRoles } from '../core/publish';
-import type { TankDesign } from '../core/types';
+import type { RemixMark, TankDesign } from '../core/types';
 import { AccountError, type AccountClient } from './account-client';
 
 /**
@@ -59,6 +59,8 @@ export interface NewTank {
   note: string;
   /** Only the first time an account publishes. */
   handle?: string;
+  /** The tank's remix mark; sent only when it has one, set once at the first publish (decision 64). */
+  remixOf?: RemixMark;
 }
 
 /** `note` is left out when empty: the server keeps none. */
@@ -73,6 +75,7 @@ export async function publishNewTank(
       code: tank.code,
       ...(note ? { changeNote: note } : {}),
       ...(tank.handle !== undefined ? { handle: tidy(tank.handle, 'NFKC') } : {}),
+      ...(tank.remixOf ? { remixOf: tank.remixOf } : {}),
     }),
   );
 }
