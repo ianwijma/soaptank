@@ -108,4 +108,6 @@ For checking it or redoing it.
 5. **The homelab's production kustomization** has an `images` entry with a `newTag` for `ghcr.io/ianwijma/soaptank` and one for `ghcr.io/ianwijma/soaptank-server`; the Deploy job changes both. A missing game entry fails the job; a missing server entry is a warning and the server is pinned by hand.
 6. **Optional, allow other people to release:** a repository variable `RELEASE_ACTORS` with a list of GitHub logins. They also need write access to the repository.
 
+**Before the first public release,** the maintainer's steps for feedback (the private repository, its labels, the token, the Turnstile widget, the hash secret and the manual check of inline images) are in [deployment.md](deployment.md), "Before the first public release: feedback". Feedback is part of the launch gate (decision 100).
+
 If you later protect `develop` with a rule that blocks direct pushes, add **GitHub Actions** to its bypass list. Otherwise the workflow can't push the release commit.

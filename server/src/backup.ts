@@ -13,8 +13,10 @@ import type { Connection } from './db';
 import { knownMigrationCount } from './migrate';
 
 /**
- * Backups of the one SQLite file (plan BE7; decision 12: the target is a folder in the homelab, and
- * the maintainer's own system copies it off the machine, so nothing here copies anywhere else).
+ * Backups of the one SQLite file (plan BE7: the target is a folder in the homelab, so nothing here
+ * copies anywhere else). The plan's earlier idea that the maintainer's own system copies that
+ * folder off the machine is superseded by decision 104 (docs/decisions.md): nightly, 14 kept,
+ * nothing off-site.
  *
  * `backupDatabase` makes a consistent copy while the server runs: SQLite's `VACUUM INTO` reads one
  * snapshot of the data file and writes it as a new, compact database, and writers go on meanwhile
