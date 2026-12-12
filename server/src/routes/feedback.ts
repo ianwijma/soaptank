@@ -30,7 +30,8 @@ import { feedbackHits } from '../schema';
  *   1. the `Origin` is the game's or a preview's (no login is needed, previews have none, so the
  *      login guard is not used): CORS for that origin alone, never cached;
  *   2. the three secrets are set (decision 87), else 503;
- *   3. the body is within the limit, has at most `MAX_FEEDBACK_PARTS` parts and is well formed,
+ *   3. the body is within the limit, has one boundary and at most `MAX_FEEDBACK_PARTS` parts and
+ *      is well formed,
  *      the details are bounded (bytes, depth, number of values), the optional files (level 2:
  *      screenshot, profile, run) are of the kind their bytes show and within their caps
  *      (`feedback-attachments.ts`), and the rendered issue is within GitHub's body limit (400,
@@ -38,9 +39,10 @@ import { feedbackHits } from '../schema';
  *   4. Cloudflare Turnstile accepts the token, for the page's own host name (403);
  *   5. the rate limit (decisions 86, 111 and 112), 429: per address (an IPv6 address by its /64)
  *      behind Cloudflare, else one shared counter for all players;
- *   6. the issue is created (201 with its number, 502 when GitHub refuses; a refused issue gives
- *      its hit back, as nothing has been written yet), labelled `from-game`, `release` or
- *      `preview`, the version and the optional category (decision 113);
+ *   6. the issue is created (201 with its number, else 502; only a clear refusal, a 4xx, gives
+ *      its hit back, as nothing has been written yet; a 5xx or a lost answer keeps it, as the
+ *      issue may exist), labelled `from-game`, `release` or `preview`, the version and the
+ *      optional category (decision 113);
  *   7. the files, if any, are committed to the `attachments` branch in the folder named after the
  *      issue's number (decisions 4 and 122), and the issue is edited to link them, or to say they
  *      could not be stored (decision 121). The report is sent either way: still 201.
@@ -323,9 +325,14 @@ export function feedbackRoutes(connection: Connection, options: FeedbackRoutesOp
 
     const bad = (message: string) => c.json({ error: 'bad_body', message }, 400);
     const contentType = c.req.header('Content-Type') ?? '';
+    // Exactly one boundary parameter: with two, the parser and the count below could each take
+    // another one (Bun takes the first), and the count would see no parts at all.
+    if ((contentType.match(/boundary\s*=/gi) ?? []).length !== 1)
+      return bad('The body is multipart/form-data.');
     const boundary =
       /^multipart\/form-data\s*;.*\bboundary=(?:"([^"]{1,70})"|([^\s;"]{1,70}))/i.exec(contentType);
     if (boundary === null) return bad('The body is multipart/form-data.');
+    const tooMany = () => bad(`At most ${MAX_FEEDBACK_PARTS} parts.`);
     let form: FormData;
     try {
       // The parts are counted in the raw body before it is parsed. Every part, and the closing
@@ -334,12 +341,14 @@ export function feedbackRoutes(connection: Connection, options: FeedbackRoutesOp
       const delimiter = Buffer.from(`--${boundary[1] ?? boundary[2]}`);
       let delimiters = 0;
       for (let at = raw.indexOf(delimiter); at !== -1; at = raw.indexOf(delimiter, at + 1))
-        if (++delimiters > MAX_FEEDBACK_PARTS + 1)
-          return bad(`At most ${MAX_FEEDBACK_PARTS} parts.`);
+        if (++delimiters > MAX_FEEDBACK_PARTS + 1) return tooMany();
       form = await new Response(raw, { headers: { 'Content-Type': contentType } }).formData();
     } catch {
       return bad('The body is multipart/form-data.');
     }
+    // And again on what the parser made of it, so the limit holds whatever the raw count missed.
+    let parts = 0;
+    for (const _ of form.keys()) if (++parts > MAX_FEEDBACK_PARTS) return tooMany();
     const rawMessage = form.get('message');
     const rawDetails = form.get('details');
     const rawToken = form.get('turnstileToken');
@@ -486,14 +495,16 @@ export function feedbackRoutes(connection: Connection, options: FeedbackRoutesOp
     } catch {
       return failed();
     }
-    // Only a complete answer with a refusing status gives the hit back: then GitHub surely made no
-    // issue, and no file was written. A timeout, a dropped connection or an unreadable answer
-    // keeps it, since the issue may exist, and a retry must not make a second one uncounted. No
-    // later step gives the hit back: from here on the issue exists.
+    // Only a clear refusal gives the hit back: a complete 4xx answer, so GitHub surely made no
+    // issue, and no file was written. A 5xx (GitHub's own error, or a gateway's 502 or 504 after
+    // GitHub may have made it), a timeout, a dropped connection or an unreadable answer keeps it,
+    // since the issue may exist, and a retry must not make a second one uncounted. No later step
+    // gives the hit back: from here on the issue may exist.
     if (!answer.ok) {
-      writeTransaction(connection, (tx) => {
-        tx.delete(feedbackHits).where(eq(feedbackHits.id, hit)).run();
-      });
+      if (answer.status >= 400 && answer.status < 500)
+        writeTransaction(connection, (tx) => {
+          tx.delete(feedbackHits).where(eq(feedbackHits.id, hit)).run();
+        });
       return failed();
     }
     let number: number | null;

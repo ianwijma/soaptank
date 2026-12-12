@@ -59,10 +59,11 @@ function world(
     /** The host name Turnstile reports. Left out: the host of the request's `Origin`. */
     hostname?: string | null;
     /**
-     * `refuse` and `error`: a complete 401 or 500. `throw`: the connection drops. `timeout`: the
-     * request times out. `truncated`: a 201 whose body breaks off.
+     * `refuse`: a complete 401. `error` and `gateway`: a complete 500, or a gateway's 502 (GitHub
+     * may have made the issue). `throw`: the connection drops. `timeout`: the request times out.
+     * `truncated`: a 201 whose body breaks off.
      */
-    github?: 'ok' | 'refuse' | 'error' | 'throw' | 'timeout' | 'truncated';
+    github?: 'ok' | 'refuse' | 'error' | 'gateway' | 'throw' | 'timeout' | 'truncated';
     /** The backend's own version. Left out: `1.2.3`, the version the default report sends. */
     version?: string;
     /**
@@ -131,6 +132,7 @@ function world(
     if (options.github === 'refuse')
       return Response.json({ message: 'Bad credentials' }, { status: 401 });
     if (options.github === 'error') return new Response('Server Error', { status: 500 });
+    if (options.github === 'gateway') return new Response('Bad Gateway', { status: 502 });
     if (options.github === 'truncated') return new Response('{"number": 4', { status: 201 });
     return Response.json({ number: 42 }, { status: 201 });
   };
@@ -669,9 +671,10 @@ describe('the rate limit (decisions 86, 111 and 112)', () => {
 
   // Changed on purpose (review of #406): a report GitHub refuses used to keep its hit (length 1);
   // now it gives the hit back, since no issue was made. Changed again (fourth review of #406):
-  // 'throw' moved from this loop to the next test, which keeps the hit.
-  test('a report that GitHub refuses gives its hit back', async () => {
-    for (const github of ['refuse', 'error'] as const) {
+  // 'throw' moved from this loop to the next test, which keeps the hit. Changed again (third review
+  // of #409): 'error', a 500, moved there too; only a clear refusal, a 4xx, gives the hit back.
+  test('a report that GitHub clearly refuses (4xx) gives its hit back', async () => {
+    for (const github of ['refuse'] as const) {
       const w = world({ github });
       expect((await w.send()).status).toBe(502);
       expect(w.connection.db.select().from(feedbackHits).all()).toHaveLength(0);
@@ -682,8 +685,8 @@ describe('the rate limit (decisions 86, 111 and 112)', () => {
     }
   });
 
-  test('a report whose GitHub answer is lost keeps its hit, as the issue may exist', async () => {
-    for (const github of ['throw', 'timeout', 'truncated'] as const) {
+  test('a report whose GitHub answer is lost or a 5xx keeps its hit, as the issue may exist', async () => {
+    for (const github of ['throw', 'timeout', 'truncated', 'error', 'gateway'] as const) {
       const w = world({ github });
       const response = await w.send();
       expect(response.status).toBe(502);
@@ -1190,6 +1193,37 @@ describe('attachments (level 2, decisions 4, 6 and 22)', () => {
     const fakeJpeg = new Uint8Array(64);
     fakeJpeg.set([0xff, 0xd8, 0xff, 0xe0]);
     const tooWide = MAX_SCREENSHOT_SIDE + 1;
+    // A 30-byte WebP whose `VP8 ` chunk is a 10-byte frame header naming 48 by 32 and nothing
+    // else (third review of #409): the frame tag says a shown key frame with a first partition
+    // of `partition` bytes, which the chunk does not hold.
+    const headerOnlyWebp = (partition: number) => {
+      const tag = 0x10 | (partition << 5);
+      return new Uint8Array([
+        ...[0x52, 0x49, 0x46, 0x46, 22, 0, 0, 0, 0x57, 0x45, 0x42, 0x50],
+        ...[0x56, 0x50, 0x38, 0x20, 10, 0, 0, 0],
+        ...[tag & 0xff, (tag >>> 8) & 0xff, tag >>> 16, 0x9d, 0x01, 0x2a, 48, 0, 32, 0],
+      ]);
+    };
+    expect(headerOnlyWebp(0)).toHaveLength(30);
+    // The real lossy WebP with its first partition claimed as the whole chunk: no coefficient
+    // data would be left.
+    const vp8 = WEBP_LOSSY.findIndex(
+      (_, i) => String.fromCharCode(...WEBP_LOSSY.slice(i, i + 4)) === 'VP8 ',
+    );
+    const chunkSize = WEBP_LOSSY[vp8 + 4]! | (WEBP_LOSSY[vp8 + 5]! << 8);
+    const wholeChunk = 0x10 | ((chunkSize - 10) << 5);
+    // A JPEG of headers alone: a frame of 8 by 8, a scan of its one component, one byte, the end.
+    // No quantisation or Huffman table, so no picture.
+    const headerOnlyJpeg = new Uint8Array([
+      ...[0xff, 0xd8],
+      ...[0xff, 0xc0, 0, 11, 8, 0, 8, 0, 8, 1, 1, 0x11, 0],
+      ...[0xff, 0xda, 0, 8, 1, 1, 0, 0, 63, 0],
+      ...[0x00],
+      ...[0xff, 0xd9],
+    ]);
+    // The real JPEG with its scan header claiming more components than the frame has.
+    const scan = JPEG_BYTES.findIndex((byte, i) => byte === 0xff && JPEG_BYTES[i + 1] === 0xda);
+    expect(scan).toBeGreaterThan(0);
     const cases: [string, Uint8Array<ArrayBuffer>][] = [
       ['WebP signature only', new Uint8Array(await fakeWebp().arrayBuffer())],
       ['JPEG signature only', fakeJpeg],
@@ -1200,6 +1234,18 @@ describe('attachments (level 2, decisions 4, 6 and 22)', () => {
       ['JPEG of width 0', patched(JPEG_BYTES, frame + 7, [0, 0])],
       ['JPEG too wide', toBytes(await picture(tooWide, 8).jpeg().toBuffer())],
       ['WebP too wide', toBytes(await picture(tooWide, 8).webp().toBuffer())],
+      ['WebP of 30 bytes, a frame header and no frame data', headerOnlyWebp(0)],
+      ['WebP of 30 bytes whose first partition is missing', headerOnlyWebp(15)],
+      [
+        'VP8 whose first partition fills the chunk',
+        patched(WEBP_LOSSY, vp8 + 8, [
+          wholeChunk & 0xff,
+          (wholeChunk >>> 8) & 0xff,
+          wholeChunk >>> 16,
+        ]),
+      ],
+      ['JPEG of headers alone', headerOnlyJpeg],
+      ['JPEG whose scan names more components than its frame', patched(JPEG_BYTES, scan + 4, [4])],
     ];
     for (const [, bytes] of cases) {
       const w = world();
@@ -1209,9 +1255,15 @@ describe('attachments (level 2, decisions 4, 6 and 22)', () => {
       expect(w.calls).toEqual([]);
       expect(w.connection.db.select().from(feedbackHits).all()).toHaveLength(0);
     }
-    // The fixtures that pass are real pictures: sharp decodes them.
-    for (const bytes of [WEBP_LOSSY, WEBP_LOSSLESS, WEBP_ALPHA, JPEG_BYTES])
-      expect((await sharp(bytes).metadata()).width).toBe(48);
+    // The fixtures that pass are real pictures: sharp decodes every pixel of them.
+    for (const bytes of [WEBP_LOSSY, WEBP_LOSSLESS, WEBP_ALPHA, JPEG_BYTES]) {
+      const { data, info } = await sharp(bytes).raw().toBuffer({ resolveWithObject: true });
+      expect([info.width, info.height]).toEqual([48, 32]);
+      expect(data.length).toBe(48 * 32 * info.channels);
+    }
+    // The refused WebP and JPEG of headers alone cannot be decoded either.
+    for (const bytes of [headerOnlyWebp(0), headerOnlyJpeg])
+      await expect(sharp(bytes).raw().toBuffer()).rejects.toThrow();
   });
 
   test('a body with more parts than the route knows is refused before it is parsed or counted', async () => {
@@ -1237,6 +1289,61 @@ describe('attachments (level 2, decisions 4, 6 and 22)', () => {
       expect(refused.calls).toEqual([]);
       expect(refused.connection.db.select().from(feedbackHits).all()).toHaveLength(0);
     }
+  });
+
+  test('a Content-Type with two boundary parameters is refused, so the part count cannot be dodged', async () => {
+    // Third review of #409: the parser takes the first boundary and the raw count took the last,
+    // so eight parts under the first counted as none. One part more than the limit is sent.
+    const fields: [string, string][] = [
+      ['message', 'The pause button is hidden.'],
+      ['details', JSON.stringify({ build: { version: '1.2.3' } })],
+      ['turnstileToken', 'token-ok'],
+      ...Array.from({ length: MAX_FEEDBACK_PARTS + 1 - 3 }, (_, i): [string, string] => [
+        `f${i}`,
+        'x',
+      ]),
+    ];
+    const body =
+      fields
+        .map(
+          ([name, value]) =>
+            `--REAL\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`,
+        )
+        .join('') + '--REAL--\r\n';
+    for (const type of [
+      'multipart/form-data; boundary=REAL; boundary=FAKE',
+      'multipart/form-data; boundary=REAL; boundary="FAKE"',
+      'multipart/form-data; boundary=REAL; x-boundary=FAKE',
+      'multipart/form-data; boundary=REAL; boundary=REAL',
+    ]) {
+      const w = world();
+      const response = await w.app.request('/api/feedback', {
+        method: 'POST',
+        body,
+        headers: { Origin: GAME, 'CF-Connecting-IP': '203.0.113.7', 'Content-Type': type },
+      });
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({
+        error: 'bad_body',
+        message: 'The body is multipart/form-data.',
+      });
+      expect(w.calls).toEqual([]);
+      expect(w.connection.db.select().from(feedbackHits).all()).toHaveLength(0);
+    }
+    // The same body under one boundary is counted and refused for its parts.
+    const w = world();
+    const response = await w.app.request('/api/feedback', {
+      method: 'POST',
+      body,
+      headers: {
+        Origin: GAME,
+        'CF-Connecting-IP': '203.0.113.7',
+        'Content-Type': 'multipart/form-data; boundary=REAL',
+      },
+    });
+    expect(response.status).toBe(400);
+    expect((await response.json()).message).toBe(`At most ${MAX_FEEDBACK_PARTS} parts.`);
+    expect(w.calls).toEqual([]);
   });
 
   test('a body that is not multipart is refused', async () => {
@@ -1365,16 +1472,15 @@ describe('attachments (level 2, decisions 4, 6 and 22)', () => {
     }
   });
 
-  test('a refused issue writes no file and gives the hit back; a lost or unreadable answer keeps it and writes nothing', async () => {
+  test('a refused issue writes no file and gives the hit back; a 5xx, lost or unreadable answer keeps it and writes nothing', async () => {
     // Changed on purpose: the files were committed before the issue; now nothing is written when
-    // the issue is refused, so the refund never follows a write.
-    for (const github of ['refuse', 'error'] as const) {
-      const refused = world({ github });
-      expect((await refused.sendFiles([['run', RUN()]])).status).toBe(502);
-      expect(refused.order()).toEqual(['POST issues']);
-      expect(refused.connection.db.select().from(feedbackHits).all()).toHaveLength(0);
-    }
-    for (const github of ['timeout', 'throw', 'truncated'] as const) {
+    // the issue is refused, so the refund never follows a write. Changed again (third review of
+    // #409): a 500 or a gateway's 502 keeps the hit, as GitHub may have made the issue.
+    const refused = world({ github: 'refuse' });
+    expect((await refused.sendFiles([['run', RUN()]])).status).toBe(502);
+    expect(refused.order()).toEqual(['POST issues']);
+    expect(refused.connection.db.select().from(feedbackHits).all()).toHaveLength(0);
+    for (const github of ['timeout', 'throw', 'truncated', 'error', 'gateway'] as const) {
       const lost = world({ github });
       expect((await lost.sendFiles([['run', RUN()]])).status).toBe(502);
       expect(lost.order()).toEqual(['POST issues']);

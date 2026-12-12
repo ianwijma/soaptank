@@ -60,19 +60,34 @@ const plausible = (width: number, height: number) =>
   width >= 1 && height >= 1 && width <= MAX_SCREENSHOT_SIDE && height <= MAX_SCREENSHOT_SIDE;
 
 /**
+ * The fewest bytes a `VP8L` bitstream can have after its 5-byte header: even a one-colour picture
+ * spends 3 bits on its flags and 4 bits on each of its five prefix codes, 23 bits in all.
+ */
+const MIN_VP8L_DATA = 3;
+
+/**
  * Whether a WebP image chunk (`VP8 ` lossy or `VP8L` lossless) at `at`, `size` bytes long, starts
- * as a picture does and names a plausible size.
+ * as a picture does, names a plausible size and carries picture data behind its header: a file
+ * that is only a header is refused.
  */
 function webpPicture(bytes: Uint8Array, kind: string, at: number, size: number): boolean {
   if (kind === 'VP8 ') {
-    // A key frame (the lowest bit of its tag is 0), the start code 9d 01 2a, then two 14-bit sizes.
-    if (size < 10 || (bytes[at]! & 1) !== 0 || !startsWith(bytes, [0x9d, 0x01, 0x2a], at + 3))
-      return false;
+    // The 3-byte frame tag: a key frame (bit 0 is 0), a version of 0 to 3, shown (bit 4), and the
+    // size of the first partition (bits 5 to 23). Then the start code 9d 01 2a and two 14-bit
+    // sizes. The first partition follows those 10 bytes, and at least one byte of coefficient
+    // data follows it, all inside the chunk.
+    if (size < 10) return false;
+    const tag = u24le(bytes, at);
+    const firstPartition = tag >>> 5;
+    if ((tag & 1) !== 0 || ((tag >>> 1) & 7) > 3 || ((tag >>> 4) & 1) !== 1) return false;
+    if (firstPartition < 1 || 10 + firstPartition >= size) return false;
+    if (!startsWith(bytes, [0x9d, 0x01, 0x2a], at + 3)) return false;
     return plausible(u16le(bytes, at + 6) & 0x3fff, u16le(bytes, at + 8) & 0x3fff);
   }
   if (kind === 'VP8L') {
-    // The signature 2f, then width - 1 and height - 1 in 14 bits each, then a version of 0.
-    if (size < 5 || bytes[at] !== 0x2f) return false;
+    // The signature 2f, then width - 1 and height - 1 in 14 bits each, then a version of 0, then
+    // the bitstream.
+    if (size < 5 + MIN_VP8L_DATA || bytes[at] !== 0x2f) return false;
     const bits = u32le(bytes, at + 1);
     if (bits >>> 29 !== 0) return false;
     return plausible((bits & 0x3fff) + 1, ((bits >>> 14) & 0x3fff) + 1);
@@ -108,8 +123,10 @@ function isWebp(bytes: Uint8Array): boolean {
 
 /**
  * Whether the bytes are a whole JPEG picture: every segment before the scan has a length that
- * fits, exactly one frame header names a plausible size and well-formed components, the scan
- * follows it, and the file ends with the end-of-image marker.
+ * fits, exactly one frame header names a plausible size and well-formed components, the tables a
+ * picture needs come before the scan (quantisation, and Huffman unless the frame is arithmetic
+ * coded), the scan header names 1 to that many components, coded data follows it, and the file
+ * ends with the end-of-image marker. A file of headers alone is refused.
  */
 function isJpeg(bytes: Uint8Array): boolean {
   const end = bytes.length;
@@ -117,6 +134,10 @@ function isJpeg(bytes: Uint8Array): boolean {
   if (bytes[end - 2] !== 0xff || bytes[end - 1] !== 0xd9) return false;
   let at = 2;
   let frame = false;
+  let components = 0;
+  let arithmetic = false;
+  let quantisation = false;
+  let huffman = false;
   while (at + 4 <= end) {
     if (bytes[at] !== 0xff) return false;
     // Any number of fill bytes may come before a marker.
@@ -130,13 +151,29 @@ function isJpeg(bytes: Uint8Array): boolean {
     if (length < 2 || at + length > end) return false;
     // A frame header: every SOFn, which leaves out DHT (c4), JPG (c8) and DAC (cc).
     if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
-      const components = bytes[at + 7] ?? 0;
+      components = bytes[at + 7] ?? 0;
       if (frame || components < 1 || components > 4 || length !== 8 + 3 * components) return false;
       if (!plausible(u16be(bytes, at + 5), u16be(bytes, at + 3))) return false;
       frame = true;
+      // SOF9 to SOF11 and SOF13 to SOF15 are arithmetic coded: they need no Huffman tables.
+      arithmetic = marker >= 0xc9;
     }
-    // The scan: its data runs to the end-of-image marker checked above.
-    if (marker === 0xda) return frame && at + length < end - 2;
+    if (marker === 0xdb) quantisation = true;
+    if (marker === 0xc4) huffman = true;
+    // The scan: its header names 1 to `components` components, two bytes each, and its coded
+    // data runs from there to the end-of-image marker checked above.
+    if (marker === 0xda) {
+      const scanned = bytes[at + 2] ?? 0;
+      return (
+        frame &&
+        quantisation &&
+        (huffman || arithmetic) &&
+        scanned >= 1 &&
+        scanned <= components &&
+        length === 6 + 2 * scanned &&
+        at + length < end - 2
+      );
+    }
     at += length;
   }
   return false;
