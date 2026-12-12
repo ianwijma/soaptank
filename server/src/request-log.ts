@@ -15,7 +15,8 @@ import type { SessionVariables } from './routes/session';
  * (decision 76). The log is never the place an address goes. Elsewhere the program touches an
  * address in three ways: the in-memory counters of `auth/address-limit.ts`; since the feedback
  * route, a keyed hash of it in the `feedback_hits` table (decision 86); and the address itself,
- * sent to Cloudflare Turnstile as `remoteip` (`routes/feedback.ts`). `accountId` is the account's internal id, and only on a request that is
+ * sent to Cloudflare Turnstile as `remoteip` when `SOAPTANK_BEHIND_CLOUDFLARE` is true
+ * (`routes/feedback.ts`). `accountId` is the account's internal id, and only on a request that is
  * logged in: it comes from the session the routes behind a login have already read
  * (`routes/session.ts`), so a public route never reads a session for the log's sake. A request with
  * no session, or one that ran out, has no `accountId` at all.
