@@ -125,6 +125,11 @@ test('the privacy text states the request log and backups as recorded (decisions
   expect(text).toContain('This log is not kept centrally.');
   expect(text).toContain("server container's own rotating log and is stored nowhere else");
   expect(text).toContain('No IP address, browser details or Discord id.');
+  // Decision 198: the tank id of a subscribe or unsubscribe, and that erasure does not reach it.
+  expect(text).toContain(
+    "When you subscribe to or unsubscribe from a tank, that address holds the tank's id.",
+  );
+  expect(text).toContain('Erasure does not reach this log: its lines go only as the log rotates.');
   expect(text).toContain('The database is backed up once a night. 14 backups are kept');
   expect(text).toContain('Nothing is copied off-site.');
   // No size or period is configured for the request log's rotation: none may be named.
@@ -143,7 +148,21 @@ test('the privacy text says what feedback sends and keeps (decisions 86, 89, 108
     'We do not ask for your name or email, and there is no field for contact details.',
   );
   expect(text).toContain('the game version and the category');
-  expect(text).toContain('for at most 24 hours. It never stores the address itself.');
+  // Decision 125: no fixed deletion time, the old codes go when a later report comes in.
+  expect(text).toContain(
+    'Codes older than 24 hours are deleted when a later report gets through this limit. It never stores the address itself.',
+  );
+  expect(text).toContain('the server passes the address on to Cloudflare Turnstile');
+  expect(text).not.toMatch(/at most 24 hours|dropped after a day|invisible check/);
+  expect(text).toContain('a check that usually stays invisible');
+});
+
+test('the privacy text says what use counting keeps and for how long (decision 125)', () => {
+  const text = wordsOf(LEGAL_PAGES.privacy.sections);
+  expect(text).toContain(
+    'For up to 8 days it also keeps the run id with the tank, its version and whether it came in a pack',
+  );
+  expect(text).toContain('counts older than a day are deleted when the next use report arrives');
 });
 
 test('the privacy text names the cookies and what the login stores', () => {
@@ -154,7 +173,9 @@ test('the privacy text names the cookies and what the login stores', () => {
   expect(text).toContain(
     'Soap Tank asks Discord only who you are: no email address and no servers.',
   );
-  expect(text).toContain('The server does not store it.');
+  expect(text).toContain(
+    'The server does not store it, except in those tank names if you keep them.',
+  );
 });
 
 test('the terms name one daily limit per account, no limit per tank (decisions 174, 225)', () => {

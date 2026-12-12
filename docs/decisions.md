@@ -124,3 +124,4 @@ Append only. Feedback items refer to `docs/feedback-plan.md` section 12.
 | 118 | The Turnstile site key is an environment variable set on the deployment, read at run time, not baked into the image at build time. With no key set the Feedback dialog shows its Unavailable state (user, 2026-12-12). | docs/feedback-plan.md |
 | 119 | The feedback repository is an environment variable too (user, 2026-12-12). | docs/feedback-plan.md |
 | 120 | The optional contact field of decision 11 is dropped: the Feedback dialog has no contact field (user, 2026-12-12). | docs/feedback-plan.md |
+| 125 | The privacy text does not promise a fixed deletion time for the feedback address codes or the hourly device counts; it says they are removed when the next report arrives. No code change (user, 2026-12-12). | src/components/legal-text.ts |

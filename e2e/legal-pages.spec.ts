@@ -50,7 +50,9 @@ test('the privacy page states the deletion, erasure and IP address facts', async
   await expect(page.getByText('does not keep IP addresses', { exact: false })).toBeVisible();
   await expect(page.getByText('lost when the server restarts', { exact: false })).toBeVisible();
   await expect(
-    page.getByText('Erasure removes your Discord id and your private library.'),
+    page.getByText(
+      'Erasure removes your Discord id, your kept old username and your private library.',
+    ),
   ).toBeVisible();
   await expect(page.getByText('you get the account back', { exact: false })).toBeVisible();
 });
@@ -67,6 +69,10 @@ test('the privacy page names the Discord server as its contact and the services 
       },
     ),
   ).toBeVisible();
+  await expect(page.getByRole('link', { name: 'https://discord.gg/TVqJdFJNE9' })).toHaveAttribute(
+    'href',
+    'https://discord.gg/TVqJdFJNE9',
+  );
   await expect(page.getByRole('heading', { name: 'Feedback' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Services that handle your data' })).toBeVisible();
   await expect(

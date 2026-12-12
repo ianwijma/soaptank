@@ -106,7 +106,7 @@ export const PRIVACY: readonly LegalSection[] = [
         points: [
           'You log in with Discord. Soap Tank asks Discord only who you are: no email address and no servers.',
           'Soap Tank stores your Discord id and the username you choose. Discord also tells whether two-step login is on for your account; this is stored with your login.',
-          'Discord also gives your display name. The server does not store it. The game uses it once, to name tanks it offers to bring in from this device.',
+          'Discord also gives your display name. The game uses it once, to name tanks it offers to bring in from this device. The server does not store it, except in those tank names if you keep them.',
           'A login lasts 30 days after you last used it. The server keeps only a scrambled form (a hash) of each login, never the login itself.',
         ],
       },
@@ -150,7 +150,7 @@ export const PRIVACY: readonly LegalSection[] = [
       },
       {
         points: [
-          'Erasure removes your Discord id and your private library. The one exception is a banned account, below.',
+          'Erasure removes your Discord id, your kept old username and your private library. The one exception is a banned account, below.',
           'Your published tanks stay, shown under "deleted user". The reports you filed stay, without a name.',
           'A ban survives erasure. If your account has a ban on it when it is erased, your Discord id is kept as it is, so that the ban still holds when you log in again and a new account with that Discord id starts banned. No other erased account keeps its Discord id.',
         ],
@@ -164,7 +164,7 @@ export const PRIVACY: readonly LegalSection[] = [
         text: "Soap Tank's own server does not keep IP addresses: not in logs and not in the database. To slow down abuse, it counts requests per address in its memory only. These counts are never written anywhere and are lost when the server restarts.",
       },
       {
-        text: 'Feedback has one exception. To limit how many reports one address can send, the server stores a code made from the address with a secret key, and the time, for at most 24 hours. It never stores the address itself.',
+        text: 'Feedback has one exception. To limit how many reports one address can send, the server stores a code made from the address with a secret key, and the time. Codes older than 24 hours are deleted when a later report gets through this limit. It never stores the address itself. To check that a person sent the report, the server passes the address on to Cloudflare Turnstile.',
       },
     ],
   },
@@ -180,7 +180,7 @@ export const PRIVACY: readonly LegalSection[] = [
           'We do not ask for your name or email, and there is no field for contact details. Do not write personal details in the message.',
           'The report is labelled with where it came from (the release or a test build), the game version and the category.',
           'Reports have no set end date. After sending you see a report number: quote it in the Discord server to have your report and its files deleted.',
-          'Before a report is sent, Cloudflare Turnstile, an invisible check, makes sure a person sent it and not a bot.',
+          'Before a report is sent, Cloudflare Turnstile, a check that usually stays invisible, makes sure a person sent it and not a bot.',
         ],
       },
     ],
@@ -189,7 +189,7 @@ export const PRIVACY: readonly LegalSection[] = [
     heading: 'Counting uses',
     blocks: [
       {
-        text: 'When you play with a workshop tank, the game tells the server, so tanks can be ranked. It sends the tank, a random id for the run and a random id for your device. The server keeps the counts per tank and day. Of the device id it keeps only a hash, with hourly counts that are dropped after a day.',
+        text: 'When you play with a workshop tank, the game tells the server, so tanks can be ranked. It sends the tank and its version, whether it came in a pack, when the run started, a random id for the run and a random id for your device. The server keeps the counts per tank and day. For up to 8 days it also keeps the run id with the tank, its version and whether it came in a pack, so a run is not counted twice; after that only the counts remain. Of the device id it keeps only a hash, with hourly counts; counts older than a day are deleted when the next use report arrives.',
       },
     ],
   },
@@ -209,8 +209,8 @@ export const PRIVACY: readonly LegalSection[] = [
     blocks: [
       {
         points: [
-          'For each request the server logs the method, the address within Soap Tank, the result, how long it took and, when you are logged in, your internal account number. No IP address, browser details or Discord id.',
-          "This log is not kept centrally. It lives only in the server container's own rotating log and is stored nowhere else.",
+          "For each request the server logs the method, the address within Soap Tank, the result, how long it took and, when you are logged in, your internal account number. When you subscribe to or unsubscribe from a tank, that address holds the tank's id. No IP address, browser details or Discord id.",
+          "This log is not kept centrally. It lives only in the server container's own rotating log and is stored nowhere else. Erasure does not reach this log: its lines go only as the log rotates.",
           'The database is backed up once a night. 14 backups are kept, so the oldest is about 14 days old. Nothing is copied off-site. A backup holds the whole database, so a deletion or erasure stays in older backups until they are replaced.',
         ],
       },
@@ -223,7 +223,7 @@ export const PRIVACY: readonly LegalSection[] = [
         points: [
           'GitHub stores feedback reports in a private repository.',
           'Discord handles the login.',
-          'Cloudflare delivers the site, runs the invisible bot check (Turnstile) and carries traffic to the server through a tunnel. Cloudflare handles requests under its own privacy policy and retention. We keep no Cloudflare logs ourselves.',
+          'Cloudflare delivers the site, runs the bot check (Turnstile), which usually stays invisible, and carries traffic to the server through a tunnel. Cloudflare handles requests under its own privacy policy and retention. We keep no Cloudflare logs ourselves.',
         ],
       },
     ],
