@@ -4,7 +4,9 @@ import { readConfig, type FeedbackConfig } from '../src/config';
 import { setMonitoringForTests } from '../src/monitoring';
 import { MAX_FEEDBACK_DETAILS_BYTES, MAX_FEEDBACK_DETAILS_DEPTH } from '../src/limits';
 import {
+  FEEDBACK_PER_ADDRESS_PER_HOUR,
   FEEDBACK_PER_DAY,
+  FEEDBACK_SHARED_KEY,
   feedbackIssue,
   hashAddress,
   sanitiseMessage,
@@ -175,17 +177,19 @@ describe('the origin', () => {
     }
   });
 
-  test('without a login the game origin works, and the address header is not trusted', async () => {
+  test('without a login the game origin works, the address header is not trusted and all share one counter (decision 112)', async () => {
     const w = world({ login: false });
-    expect((await w.send()).status).toBe(201);
-    expect((await w.send()).status).toBe(201);
+    // Changed from the earlier "2 then 429": the limit is now 10 an hour (decision 111).
+    for (let i = 0; i < FEEDBACK_PER_ADDRESS_PER_HOUR; i++)
+      expect((await w.send({}, {}, `192.0.2.${i + 1}`)).status).toBe(201);
+    // Another header value does not make another player: with no trustworthy address the hourly
+    // counter is one shared key.
     expect((await w.send()).status).toBe(429);
-    // Another header value does not make another address: without the login's tunnel setting the
-    // connection's own address is the key, and a test request has none ("unknown").
     expect((await w.send({}, {}, '198.51.100.9')).status).toBe(429);
     const rows = w.connection.db.select().from(feedbackHits).all();
+    expect(rows).toHaveLength(FEEDBACK_PER_ADDRESS_PER_HOUR);
     expect(rows.map((row) => row.addressHash)).toEqual(
-      rows.map(() => hashAddress(SECRETS.hashSecret, 'unknown')),
+      rows.map(() => hashAddress(SECRETS.hashSecret, FEEDBACK_SHARED_KEY)),
     );
     // The header is not sent on to Turnstile as the person's address either.
     for (const call of w.turnstile())
@@ -220,16 +224,17 @@ describe('the origin', () => {
         headers: { Origin: GAME, 'CF-Connecting-IP': ip },
       });
     };
+    // Changed numbers only: 10 an hour per address instead of 2 (decision 111).
     const behind = world2(true);
-    expect((await post(behind.app, '192.0.2.1')).status).toBe(201);
-    expect((await post(behind.app, '192.0.2.1')).status).toBe(201);
+    for (let i = 0; i < FEEDBACK_PER_ADDRESS_PER_HOUR; i++)
+      expect((await post(behind.app, '192.0.2.1')).status).toBe(201);
     expect((await post(behind.app, '192.0.2.1')).status).toBe(429);
     expect((await post(behind.app, '192.0.2.2')).status).toBe(201);
+    // Not behind the tunnel: the header values are one shared counter (decision 112).
     const direct = world2(false);
-    for (const ip of ['192.0.2.1', '192.0.2.2'])
-      expect((await post(direct.app, ip)).status).toBe(201);
-    // Not behind the tunnel: the two header values are one address.
-    expect((await post(direct.app, '192.0.2.3')).status).toBe(429);
+    for (let i = 0; i < FEEDBACK_PER_ADDRESS_PER_HOUR; i++)
+      expect((await post(direct.app, `192.0.2.${i + 1}`)).status).toBe(201);
+    expect((await post(direct.app, '192.0.2.200')).status).toBe(429);
   });
 
   test('without a login and without the secrets the answer is 503', async () => {
@@ -457,28 +462,64 @@ describe('Turnstile', () => {
   });
 });
 
-describe('the rate limit (decisions 21 and 86)', () => {
-  test('the third report from one address in an hour is 429', async () => {
+describe('the rate limit (decisions 86, 111 and 112)', () => {
+  test('the limits are 10 an hour per address and 50 a day (decision 111)', () => {
+    expect(FEEDBACK_PER_ADDRESS_PER_HOUR).toBe(10);
+    expect(FEEDBACK_PER_DAY).toBe(50);
+  });
+
+  test('the 11th report from one address in an hour is 429; the 10th passes', async () => {
     const w = world();
-    expect((await w.send()).status).toBe(201);
-    expect((await w.send()).status).toBe(201);
-    const third = await w.send();
-    expect(third.status).toBe(429);
-    expect(w.github()).toHaveLength(2);
+    for (let i = 0; i < FEEDBACK_PER_ADDRESS_PER_HOUR; i++)
+      expect((await w.send()).status).toBe(201);
+    const next = await w.send();
+    expect(next.status).toBe(429);
+    expect(w.github()).toHaveLength(FEEDBACK_PER_ADDRESS_PER_HOUR);
     // Another address is not held back by it.
     expect((await w.send({}, {}, '198.51.100.1')).status).toBe(201);
   });
 
   test('after the hour the same address may report again', async () => {
     const w = world();
-    await w.send();
-    await w.send();
+    for (let i = 0; i < FEEDBACK_PER_ADDRESS_PER_HOUR; i++) await w.send();
     expect((await w.send()).status).toBe(429);
     w.advance(HOUR + 1);
     expect((await w.send()).status).toBe(201);
   });
 
-  test('the 21st report of a day is 429, whoever sends it', async () => {
+  test('a preview (no login) shares one counter across all players, with the same numbers', async () => {
+    const w = world({ login: false });
+    const preview = { Origin: 'https://soaptank-pr-12.wijma.cloud' };
+    for (let i = 0; i < FEEDBACK_PER_ADDRESS_PER_HOUR; i++)
+      expect((await w.send({}, preview, `192.0.2.${i + 1}`)).status).toBe(201);
+    // Player 11, from a new address: held back by the shared hourly counter.
+    expect((await w.send({}, preview, '198.51.100.77')).status).toBe(429);
+    w.advance(HOUR + 1);
+    expect((await w.send({}, preview, '198.51.100.77')).status).toBe(201);
+  });
+
+  test('the shared hourly counter does not lift the daily total of 50', async () => {
+    const w = world({ login: false });
+    for (let hour = 0; hour < FEEDBACK_PER_DAY / FEEDBACK_PER_ADDRESS_PER_HOUR; hour++) {
+      for (let i = 0; i < FEEDBACK_PER_ADDRESS_PER_HOUR; i++)
+        expect((await w.send()).status).toBe(201);
+      w.advance(HOUR + 1);
+    }
+    // 50 reports in under a day, a new hour: the daily total says no.
+    expect((await w.send()).status).toBe(429);
+    w.advance(DAY);
+    expect((await w.send()).status).toBe(201);
+  });
+
+  test('behind Cloudflare each address counts on its own, and the shared key is not used', async () => {
+    const w = world();
+    await w.send({}, {}, '192.0.2.1');
+    const [row] = w.connection.db.select().from(feedbackHits).all();
+    expect(row!.addressHash).toBe(hashAddress(SECRETS.hashSecret, '192.0.2.1'));
+    expect(row!.addressHash).not.toBe(hashAddress(SECRETS.hashSecret, FEEDBACK_SHARED_KEY));
+  });
+
+  test('the 51st report of a day is 429, whoever sends it; the 50th passes', async () => {
     const w = world();
     for (let i = 0; i < FEEDBACK_PER_DAY; i++)
       expect((await w.send({}, {}, `192.0.2.${i + 1}`)).status).toBe(201);
@@ -532,7 +573,8 @@ describe('the issue', () => {
     );
     const issue = w.issue();
     expect(issue.title).toBe('From the game: The pause button is hidden.');
-    expect(issue.labels).toEqual(['from-game']);
+    // Changed: every issue now carries its kind and version too (decision 113).
+    expect(issue.labels).toEqual(['from-game', 'release', 'v1.2.3']);
     expect(issue.body).toContain('> The pause button is hidden.');
     expect(issue.body).toContain('```json\n{\n  "build": {\n    "version": "1.2.3"\n  }\n}\n```');
     expect(issue.body).not.toContain('github.com/ianwijma/soaptank/pull');
@@ -627,7 +669,7 @@ describe('the issue', () => {
     const w = world();
     await w.send({ details: JSON.stringify({ build: { previewPr: 123 } }) });
     const issue = w.issue();
-    expect(issue.labels).toEqual(['from-game', 'preview']);
+    expect(issue.labels).toEqual(['from-game', 'preview', 'pr-123']);
     expect(issue.body).toContain('https://github.com/ianwijma/soaptank/pull/123');
   });
 
@@ -642,16 +684,112 @@ describe('the issue', () => {
     expect(response.status).toBe(201);
     expect(response.headers.get('access-control-allow-origin')).toBe(previewOrigin);
     const issue = w.issue();
-    expect(issue.labels).toEqual(['from-game', 'preview']);
+    expect(issue.labels).toEqual(['from-game', 'preview', 'pr-77']);
     expect(issue.body).toContain('https://github.com/ianwijma/soaptank/pull/77');
   });
 
   test('a previewPr that is not a positive whole number is ignored', async () => {
     const w = world();
     await w.send({ details: JSON.stringify({ build: { previewPr: -3 } }) });
-    expect(w.issue().labels).toEqual(['from-game']);
+    expect(w.issue().labels).toEqual(['from-game', 'release']);
     await w.send({ details: JSON.stringify({ build: { previewPr: 1.5 } }) }, {}, '198.51.100.2');
-    expect(JSON.parse(String(w.github()[1]!.init.body)).labels).toEqual(['from-game']);
+    expect(JSON.parse(String(w.github()[1]!.init.body)).labels).toEqual(['from-game', 'release']);
+  });
+
+  test('a release is labelled from-game, release and its version, and has no PR link', async () => {
+    const w = world();
+    await w.send({ details: JSON.stringify({ build: { version: '2.0.1', release: true } }) });
+    expect(w.issue().labels).toEqual(['from-game', 'release', 'v2.0.1']);
+    expect(w.issue().body).not.toContain('/pull/');
+  });
+
+  test('the version label takes a "v" once, and keeps a pre-release tail', async () => {
+    for (const [version, label] of [
+      ['v2.0.1', 'v2.0.1'],
+      ['0.1.1', 'v0.1.1'],
+      ['3.4.5-rc.1', 'v3.4.5-rc.1'],
+    ] as const) {
+      const w = world();
+      await w.send({ details: JSON.stringify({ build: { version } }) });
+      expect(w.issue().labels).toEqual(['from-game', 'release', label]);
+    }
+  });
+
+  test('a version that is not a plain version gets no version label, and no free text becomes a label', async () => {
+    for (const version of [
+      'bug, urgent',
+      'v1.2',
+      'latest',
+      'v1.2.3\nsecurity',
+      '1.2.3-' + 'x'.repeat(40),
+      '',
+      42,
+      null,
+    ]) {
+      const w = world();
+      await w.send({ details: JSON.stringify({ build: { version }, labels: ['admin'] }) });
+      expect(w.issue().labels).toEqual(['from-game', 'release']);
+    }
+    // No build note at all: the same.
+    const w = world();
+    await w.send({ details: '{}' });
+    expect(w.issue().labels).toEqual(['from-game', 'release']);
+  });
+
+  test('a preview takes pr-<n> and not the build version', async () => {
+    const w = world({ login: false });
+    await w.send(
+      { details: JSON.stringify({ build: { version: '2.0.1', previewPr: 5 } }) },
+      { Origin: 'https://soaptank-pr-5.wijma.cloud' },
+    );
+    expect(w.issue().labels).toEqual(['from-game', 'preview', 'pr-5']);
+  });
+
+  test('the category label is bug, idea or other, after the version', async () => {
+    for (const category of ['bug', 'idea', 'other']) {
+      const w = world();
+      expect((await w.send({ category })).status).toBe(201);
+      expect(w.issue().labels).toEqual(['from-game', 'release', 'v1.2.3', category]);
+    }
+    const w = world({ login: false });
+    await w.send({ category: 'idea' }, { Origin: 'https://soaptank-pr-8.wijma.cloud' });
+    expect(w.issue().labels).toEqual(['from-game', 'preview', 'pr-8', 'idea']);
+  });
+
+  test('without a category there is no category label', async () => {
+    const w = world();
+    expect((await w.send()).status).toBe(201);
+    expect(w.issue().labels).toEqual(['from-game', 'release', 'v1.2.3']);
+  });
+
+  test('a category that is not bug, idea or other is 400, counts nothing and calls nothing', async () => {
+    const w = world();
+    for (const category of ['Bug', 'BUG', 'bug ', 'feature', '', 'bug,idea', 'security', '{}']) {
+      const response = await w.send({ category });
+      expect(response.status).toBe(400);
+      expect((await response.json()).error).toBe('bad_body');
+    }
+    expect(w.calls).toEqual([]);
+    expect(w.connection.db.select().from(feedbackHits).all()).toHaveLength(0);
+  });
+
+  test('every label is at most 50 characters and holds no comma or line break', () => {
+    const issue = feedbackIssue(
+      'x',
+      { build: { version: '1.2.3-' + 'a'.repeat(20) } },
+      'https://soaptank.wijma.cloud',
+      'bug',
+    );
+    for (const label of issue.labels) {
+      expect(Array.from(label).length).toBeLessThanOrEqual(50);
+      expect(label).not.toMatch(/[,\r\n]/);
+    }
+    const huge = feedbackIssue(
+      'x',
+      { build: { previewPr: Number.MAX_SAFE_INTEGER } },
+      'https://soaptank.wijma.cloud',
+    );
+    expect(huge.labels).toEqual(['from-game', 'preview', `pr-${Number.MAX_SAFE_INTEGER}`]);
   });
 
   test('GitHub refusing the issue is 502 and nothing about the token is answered', async () => {

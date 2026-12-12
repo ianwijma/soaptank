@@ -25,8 +25,10 @@ import { feedbackHits } from '../schema';
  *      number of values, which keeps the issue under GitHub's limit) (400, 413): all before
  *      anything counts;
  *   4. Cloudflare Turnstile accepts the token, for the page's own host name (403);
- *   5. the rate limit (decisions 21 and 86), 429;
- *   6. the issue is created (201 with its number, 502 when GitHub refuses).
+ *   5. the rate limit (decisions 86, 111 and 112), 429: per address behind Cloudflare, else one
+ *      shared counter for all players;
+ *   6. the issue is created (201 with its number, 502 when GitHub refuses), labelled `from-game`,
+ *      `release` or `preview`, the version and the optional category (decision 113).
  *
  * Nothing is logged here: no message, no details, no address, no secret. The request log holds the
  * method, path and status only (`request-log.ts`), and the address is only ever kept as a hash.
@@ -62,9 +64,19 @@ const TITLE_LINE_CHARACTERS = 60;
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
-/** Decision 21: 2 reports per hour per address, 20 per day in total. */
-export const FEEDBACK_PER_ADDRESS_PER_HOUR = 2;
-export const FEEDBACK_PER_DAY = 20;
+/** Decision 111: 10 reports per hour per address, 50 per day in total. */
+export const FEEDBACK_PER_ADDRESS_PER_HOUR = 10;
+export const FEEDBACK_PER_DAY = 50;
+/**
+ * Decision 112: without a trustworthy client address (the instance is not behind Cloudflare, the
+ * `SOAPTANK_BEHIND_CLOUDFLARE` setting, as in a preview) every player shares one hourly counter,
+ * kept under this fixed key. It is not an address, so no address can collide with it.
+ */
+export const FEEDBACK_SHARED_KEY = 'shared-counter';
+
+/** The categories a player may pick (decision 113). The category is optional. */
+export const FEEDBACK_CATEGORIES = ['bug', 'idea', 'other'] as const;
+export type FeedbackCategory = (typeof FEEDBACK_CATEGORIES)[number];
 
 /** Zero-width space: breaks a mention or a reference without showing. */
 const ZWSP = '​';
@@ -129,7 +141,52 @@ function previewPull(details: Record<string, unknown>, origin: string): number |
   return match ? Number(match[1]) : null;
 }
 
-export function feedbackIssue(message: string, details: Record<string, unknown>, origin: string) {
+/** GitHub refuses a label name over 50 characters. */
+const MAX_LABEL_CHARACTERS = 50;
+const VERSION = /^v?(\d{1,6}\.\d{1,6}\.\d{1,6}(?:-[0-9A-Za-z][0-9A-Za-z.-]{0,20})?)$/;
+
+/** A label name GitHub accepts: no commas or line breaks, trimmed, at most 50 characters. */
+function labelName(text: string): string {
+  return Array.from(text.replace(/[,\r\n]/g, ' ').trim())
+    .slice(0, MAX_LABEL_CHARACTERS)
+    .join('')
+    .trim();
+}
+
+/** The release's version as a label (`v2.0.1`), or null when the build's own note is not one. */
+function releaseVersion(details: Record<string, unknown>): string | null {
+  const build = details.build;
+  if (typeof build !== 'object' || build === null) return null;
+  const version = (build as Record<string, unknown>).version;
+  const match = typeof version === 'string' ? VERSION.exec(version.trim()) : null;
+  return match ? labelName(`v${match[1]}`) : null;
+}
+
+/**
+ * The labels of an issue (decision 113): `from-game`, the kind (`preview` or `release`), the
+ * version (`pr-<n>` or the build version) and the category when one was picked. Every label comes
+ * from a value the route checked itself, never from a label text the client sent.
+ */
+function issueLabels(
+  pull: number | null,
+  details: Record<string, unknown>,
+  category: FeedbackCategory | null,
+): string[] {
+  const version = pull !== null ? `pr-${pull}` : releaseVersion(details);
+  return [
+    'from-game',
+    pull !== null ? 'preview' : 'release',
+    ...(version === null ? [] : [labelName(version)]),
+    ...(category === null ? [] : [category]),
+  ];
+}
+
+export function feedbackIssue(
+  message: string,
+  details: Record<string, unknown>,
+  origin: string,
+  category: FeedbackCategory | null = null,
+) {
   const clean = sanitiseMessage(message);
   const firstLine = (clean.split(/\r\n|\r|\n/)[0] ?? '').trim();
   const title = firstLine
@@ -142,7 +199,7 @@ export function feedbackIssue(message: string, details: Record<string, unknown>,
   return {
     title,
     body: parts.join('\n\n'),
-    labels: pull === null ? ['from-game'] : ['from-game', 'preview'],
+    labels: issueLabels(pull, details, category),
   };
 }
 
@@ -204,7 +261,16 @@ export function feedbackRoutes(connection: Connection, options: FeedbackRoutesOp
     const rawMessage = form.get('message');
     const rawDetails = form.get('details');
     const rawToken = form.get('turnstileToken');
+    const rawCategory = form.get('category');
     if (typeof rawMessage !== 'string') return bad('"message" is text.');
+    // Optional. Absent is no category; anything but exactly these three is refused, before
+    // anything counts.
+    let category: FeedbackCategory | null = null;
+    if (rawCategory !== null) {
+      const picked = FEEDBACK_CATEGORIES.find((name) => name === rawCategory);
+      if (picked === undefined) return bad('"category" is bug, idea or other, or left out.');
+      category = picked;
+    }
     const message = rawMessage.trim();
     const length = Array.from(message).length;
     if (length < 1 || length > MAX_MESSAGE_CHARACTERS)
@@ -228,14 +294,21 @@ export function feedbackRoutes(connection: Connection, options: FeedbackRoutesOp
     const requestOrigin = c.req.header('Origin') ?? '';
     // Rendered before anything is counted. The bounds keep it well under GitHub's 65,536
     // characters (a test builds the worst case), so no check of its length is needed.
-    const issue = feedbackIssue(message, details as Record<string, unknown>, requestOrigin);
+    const issue = feedbackIssue(
+      message,
+      details as Record<string, unknown>,
+      requestOrigin,
+      category,
+    );
 
     const fetcher = options.feedbackFetch ?? fetch;
     // `CF-Connecting-IP` is Cloudflare's only when every request comes through the tunnel, which
     // the login's `SOAPTANK_BEHIND_CLOUDFLARE` says (docs/backend-security.md, section 8), the one
-    // setting the whole backend uses. Without a login there is no such setting, so the header is
-    // not trusted and the connection's own address is the key.
-    const address = addressOf(c, auth?.behindCloudflare ?? false);
+    // setting the whole backend uses. Without it (no login, as in a preview, or not behind the
+    // tunnel) there is no trustworthy client address: the header is ignored, the hourly limit is
+    // one counter for all players (decision 112), and no address goes on to Turnstile.
+    const trusted = auth?.behindCloudflare === true;
+    const address = trusted ? addressOf(c, true) : 'unknown';
 
     // Turnstile first of the remaining work: a bot costs no row and no GitHub call.
     const token = typeof rawToken === 'string' ? rawToken : '';
@@ -259,7 +332,7 @@ export function feedbackRoutes(connection: Connection, options: FeedbackRoutesOp
 
     // The rate limit, and the hit itself, in one step.
     const time = now();
-    const hash = hashAddress(feedback.hashSecret, address);
+    const hash = hashAddress(feedback.hashSecret, trusted ? address : FEEDBACK_SHARED_KEY);
     const limited = writeTransaction(connection, (tx) => {
       const count = (where: SQL | undefined) =>
         tx
