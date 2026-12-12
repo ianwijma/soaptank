@@ -24,6 +24,10 @@ const config: NextConfig = {
     NEXT_PUBLIC_BUILD_COMMIT: commit,
     // Only release.yml's image build sets BUILD_RELEASE=1 (the commit tagged vX.Y.Z).
     NEXT_PUBLIC_BUILD_RELEASE: process.env.BUILD_RELEASE === '1' ? '1' : '',
+    // When this build ran (ISO 8601, UTC), for feedback reports (docs/feedback-plan.md, section 5).
+    NEXT_PUBLIC_BUILD_TIME: new Date().toISOString(),
+    // A preview image's pull request number (`BUILD_PREVIEW_PR`); empty for every other build.
+    NEXT_PUBLIC_BUILD_PREVIEW_PR: process.env.BUILD_PREVIEW_PR ?? '',
   },
   // No browser or CDN may keep the service worker: a held copy would hide every new build.
   headers: async () => [

@@ -1,0 +1,221 @@
+/**
+ * The "game details" part of a feedback report (docs/feedback-plan.md, section 5): Build, Page,
+ * Device, Screen, Graphics, Input, Settings, Tank, Run and Profile. Pure: the caller reads the
+ * browser, the World and the Settings and hands plain values in; nothing here touches `window`,
+ * `navigator`, Pixi or storage, and no rule runs. Only the fields the plan lists are kept, so a
+ * name, an email, an account id or an address can never ride along. A field the caller leaves out
+ * is left out of the result.
+ */
+
+export type FeedbackArea = 'menu' | 'game' | 'creator' | 'library' | 'viewer' | 'arena';
+export type FeedbackInputDevice = 'keyboard-mouse' | 'touch' | 'gamepad';
+
+export interface FeedbackBuild {
+  version: string;
+  commit?: string;
+  /** ISO 8601, UTC. */
+  buildTime?: string;
+  /** Whether the build is a release image. */
+  release?: boolean;
+  /** The pull request number of a preview build; absent for production. */
+  previewPr?: number;
+}
+export interface FeedbackPage {
+  address?: string;
+  area?: FeedbackArea;
+}
+export interface FeedbackDevice {
+  browser?: string;
+  browserVersion?: string;
+  platform?: string;
+  touch?: boolean;
+  /** Installed app (standalone display mode) or a browser tab. */
+  installed?: boolean;
+  language?: string;
+}
+export interface FeedbackScreen {
+  windowWidth?: number;
+  windowHeight?: number;
+  screenWidth?: number;
+  screenHeight?: number;
+  pixelRatio?: number;
+  orientation?: 'portrait' | 'landscape';
+  /** The game's own phone rule. */
+  phone?: boolean;
+  drawSize?: number;
+}
+export interface FeedbackGraphics {
+  /** The WebGL renderer string. */
+  renderer?: string;
+  contextLostCount?: number;
+}
+export interface FeedbackInput {
+  /** The most recently used device. */
+  device?: FeedbackInputDevice;
+  gamepadName?: string;
+}
+export interface FeedbackSettings {
+  /** The chosen draw size, or null when not chosen. */
+  drawSize?: number | null;
+  soundVolume?: number;
+  musicVolume?: number;
+  shake?: boolean;
+  efficient?: boolean;
+  swapSticks?: boolean;
+  aimAssist?: boolean;
+  /** Keys `h1`..`h9` (keyboard and mouse) and `g1`..`g9` (gamepad), as in `Settings`. */
+  bindings?: Record<string, string>;
+}
+export interface FeedbackTank {
+  code?: string;
+  /** From the stats function; the builder runs no rules. */
+  tier?: number;
+  health?: number;
+  speed?: number;
+  reward?: number;
+}
+export interface FeedbackRun {
+  mode?: string;
+  level?: number;
+  growth?: number;
+  health?: number;
+  field?: number;
+  mapPosition?: { x: number; y: number };
+  fieldsCleared?: number;
+  kills?: number;
+  frames?: number;
+  seed?: number;
+  paused?: boolean;
+}
+export interface FeedbackProfile {
+  slot?: number;
+  formatVersion?: number;
+}
+
+export interface FeedbackDetailsInput {
+  build: FeedbackBuild;
+  page?: FeedbackPage;
+  device?: FeedbackDevice;
+  screen?: FeedbackScreen;
+  graphics?: FeedbackGraphics;
+  input?: FeedbackInput;
+  settings?: FeedbackSettings;
+  tank?: FeedbackTank;
+  run?: FeedbackRun;
+  profile?: FeedbackProfile;
+}
+
+/** The report's details: the input's groups, each cut down to the listed fields. */
+export type FeedbackDetails = FeedbackDetailsInput;
+
+const BUILD_KEYS = ['version', 'commit', 'buildTime', 'release', 'previewPr'] as const;
+const PAGE_KEYS = ['address', 'area'] as const;
+const DEVICE_KEYS = [
+  'browser',
+  'browserVersion',
+  'platform',
+  'touch',
+  'installed',
+  'language',
+] as const;
+const SCREEN_KEYS = [
+  'windowWidth',
+  'windowHeight',
+  'screenWidth',
+  'screenHeight',
+  'pixelRatio',
+  'orientation',
+  'phone',
+  'drawSize',
+] as const;
+const GRAPHICS_KEYS = ['renderer', 'contextLostCount'] as const;
+const INPUT_KEYS = ['device', 'gamepadName'] as const;
+const SETTINGS_KEYS = [
+  'drawSize',
+  'soundVolume',
+  'musicVolume',
+  'shake',
+  'efficient',
+  'swapSticks',
+  'aimAssist',
+] as const;
+const TANK_KEYS = ['code', 'tier', 'health', 'speed', 'reward'] as const;
+const RUN_KEYS = [
+  'mode',
+  'level',
+  'growth',
+  'health',
+  'field',
+  'fieldsCleared',
+  'kills',
+  'frames',
+  'seed',
+  'paused',
+] as const;
+const PROFILE_KEYS = ['slot', 'formatVersion'] as const;
+const BINDING_KEY = /^[hg][1-9]$/;
+
+/** The listed keys of `source` that hold a value; `undefined` values are left out. */
+function pick<T extends object>(source: T, keys: readonly (keyof T)[]): Partial<T> {
+  const out: Partial<T> = {};
+  for (const key of keys) {
+    if (source[key] !== undefined) out[key] = source[key];
+  }
+  return out;
+}
+
+/**
+ * The page address without anything personal: no query string, no fragment and no login part
+ * (`user:password@`). An address that does not parse as an absolute URL is cut down to its plain
+ * path (`/play`, without query or fragment); when it has no such path, nothing is sent. That also
+ * drops scheme-relative addresses (`//user:password@host/play`), which carry a login part too.
+ */
+function reportableAddress(address: string): string {
+  try {
+    const url = new URL(address);
+    // Other schemes (`ian:secret@host`) parse too, but their remainder is opaque: treat as unparsed.
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error('not http(s)');
+    url.search = '';
+    url.hash = '';
+    url.username = '';
+    url.password = '';
+    return url.href;
+  } catch {
+    return /^\/(?![/\\])[^?#]*/.exec(address)?.[0] ?? '';
+  }
+}
+
+function bindingsOf(source: Record<string, string>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const key of Object.keys(source)) {
+    if (BINDING_KEY.test(key) && typeof source[key] === 'string') out[key] = source[key];
+  }
+  return out;
+}
+
+export function buildFeedbackDetails(input: FeedbackDetailsInput): FeedbackDetails {
+  const details: FeedbackDetails = { build: pick(input.build, BUILD_KEYS) as FeedbackBuild };
+  if (input.page) {
+    const page = pick(input.page, PAGE_KEYS);
+    if (page.address !== undefined) page.address = reportableAddress(page.address);
+    details.page = page;
+  }
+  if (input.device) details.device = pick(input.device, DEVICE_KEYS);
+  if (input.screen) details.screen = pick(input.screen, SCREEN_KEYS);
+  if (input.graphics) details.graphics = pick(input.graphics, GRAPHICS_KEYS);
+  if (input.input) details.input = pick(input.input, INPUT_KEYS);
+  if (input.settings) {
+    const settings = pick(input.settings, SETTINGS_KEYS);
+    if (input.settings.bindings) settings.bindings = bindingsOf(input.settings.bindings);
+    details.settings = settings;
+  }
+  if (input.tank) details.tank = pick(input.tank, TANK_KEYS);
+  if (input.run) {
+    const run = pick(input.run, RUN_KEYS);
+    const at = input.run.mapPosition;
+    if (at) run.mapPosition = { x: at.x, y: at.y };
+    details.run = run;
+  }
+  if (input.profile) details.profile = pick(input.profile, PROFILE_KEYS);
+  return details;
+}
