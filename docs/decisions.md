@@ -105,3 +105,4 @@ Append only. Feedback items refer to `docs/feedback-plan.md` section 12.
 | 99  | The synthesized sound effects do not count as own sound. Own sound moves to a separate thread the user starts; it does not hold up the launch (user, 2026-12-12). | docs/v2-plan.md |
 | 100 | Launch gate for the stable release on `soaptank.wijma.cloud`: the privacy text, the publishing terms and feedback L1 and L2. Art and music follow after launch (user, 2026-12-12). | docs/v2-plan.md |
 | 101 | Original-game content still in the game (part names, texts, built-in tanks) stays at launch (user, 2026-12-12). | docs/v2-plan.md |
+| 102 | The channel of decision 90 is the Discord server already used for ban appeals, `https://discord.gg/TVqJdFJNE9`; the privacy page names it for contact and deletion requests (user, 2026-12-12). | docs/v2-plan.md |
