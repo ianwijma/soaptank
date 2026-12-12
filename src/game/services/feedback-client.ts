@@ -25,8 +25,9 @@ export const FEEDBACK_TIMEOUT_MS = 20000;
 export const FEEDBACK_CONFIG_TIMEOUT_MS = 8000;
 
 /**
- * A Turnstile check's end: a token, `unavailable` when Turnstile could not be loaded (offline, say:
- * decision 108's Unavailable with Copy text), or `failed` when it loaded but the check did not pass.
+ * A Turnstile check's end: a token, `unavailable` when Turnstile cannot be reached (not loaded,
+ * offline before or during the check, or no answer in time: decision 108's Unavailable with Copy
+ * text), or `failed` when it answered but the check did not pass (Error with Try again).
  */
 export type FeedbackToken = { token: string } | { failure: 'unavailable' | 'failed' };
 
@@ -127,11 +128,14 @@ export function browserFeedbackClient({
       if (navigator.onLine === false) return { failure: 'unavailable' };
       const api = await withTimeout(turnstile(), null);
       if (!api) return { failure: 'unavailable' };
-      const check = new Promise<string | null>((resolve) => {
+      const check = new Promise<FeedbackToken>((resolve) => {
         container.replaceChildren();
         let widget = '';
         const done = (token: string | null) => {
-          resolve(token);
+          // A check that fails while the network is gone could not reach Turnstile: Unavailable.
+          // Online, the check itself did not pass: Error with Try again.
+          if (token !== null) resolve({ token });
+          else resolve({ failure: navigator.onLine === false ? 'unavailable' : 'failed' });
           // A token is for one send: the widget goes, the next send renders a new one.
           queueMicrotask(() => {
             try {
@@ -153,8 +157,8 @@ export function browserFeedbackClient({
           done(null);
         }
       });
-      const token = await withTimeout(check, null);
-      return token === null ? { failure: 'failed' } : { token };
+      // No answer in time: Turnstile cannot be reached, like a send that times out.
+      return withTimeout(check, { failure: 'unavailable' });
     },
     async send({ message, category, details, token }) {
       const base = workshopBaseUrl();

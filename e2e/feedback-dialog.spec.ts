@@ -115,6 +115,7 @@ test('from the menu: two panes, optional category, consent, and a sent report', 
 
   await expect(dialog.getByText('Thank you. Your report was sent.')).toBeVisible();
   await expect(dialog.getByTestId('feedback-report-number')).toHaveText('Report #1234');
+  await expect(dialog.getByRole('button', { name: 'CLOSE', exact: true })).toBeFocused();
   await expect(
     dialog.getByText('Quote this number to ask us to delete your report.'),
   ).toBeVisible();
@@ -159,6 +160,7 @@ test('from the pause panel: an error keeps the message, try again sends, the run
     'Stuck on the wall.',
   );
   await expect(dialog.getByRole('button', { name: 'Cancel', exact: true })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'TRY AGAIN', exact: true })).toBeFocused();
   await dialog.getByRole('button', { name: 'TRY AGAIN', exact: true }).click();
   await expect(dialog.getByTestId('feedback-report-number')).toHaveText('Report #77');
   expect(seen).toHaveLength(2);
@@ -267,6 +269,43 @@ test('Turnstile cannot be loaded, or the player is offline: Unavailable with Cop
   await page.context().setOffline(true);
   await dialog.getByRole('button', { name: 'SEND', exact: true }).click();
   await expectUnavailable(page, 'Offline.');
+  await page.context().setOffline(false);
+  expect(seen).toHaveLength(0);
+});
+
+test('the connection drops while Turnstile checks: Unavailable with Copy text, not Try again', async ({
+  page,
+}) => {
+  await page.route('**/feedback-config', (route) =>
+    route.fulfill({ json: { turnstileSiteKey: 'test-site-key' } }),
+  );
+  // This Turnstile loads and starts its check, but never answers by itself.
+  await page.route(TURNSTILE, (route) =>
+    route.fulfill({
+      contentType: 'application/javascript',
+      body: `window.turnstile = {
+        render(container, options) { window.__turnstile = options; return 'w1'; },
+        execute() { window.__turnstileStarted = true; },
+        reset() {}, remove() {},
+      };`,
+    }),
+  );
+  const seen = await backend(page, [{ status: 201, body: { issue: 1 } }]);
+  const dialog = await openFromMenu(page);
+  await dialog.getByRole('textbox', { name: 'Your message' }).fill('Dropped.');
+  await dialog.getByRole('button', { name: 'SEND', exact: true }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => (window as { __turnstileStarted?: boolean }).__turnstileStarted),
+    )
+    .toBe(true);
+  await page.context().setOffline(true);
+  await page.evaluate(() =>
+    (window as unknown as { __turnstile: { 'error-callback': () => void } }).__turnstile[
+      'error-callback'
+    ](),
+  );
+  await expectUnavailable(page, 'Dropped.');
   await page.context().setOffline(false);
   expect(seen).toHaveLength(0);
 });
