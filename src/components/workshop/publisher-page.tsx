@@ -172,6 +172,7 @@ export function PublisherPage({
         card={item}
         hidden={ownPage.hidden.has(item.id)}
         onOpen={open}
+        onRemixOpen={(link) => onPlace({ page: 'tank', id: link.id, version: link.version })}
         corner={
           canEdit ? (
             <EyeButton card={item} hidden={ownPage.hidden.has(item.id)} onPress={toggle} />

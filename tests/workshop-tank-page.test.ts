@@ -3,13 +3,37 @@ import {
   dateText,
   olderVersionText,
   PLAY_REPLACE,
+  remixLineOfOwn,
+  remixLineOfWorkshop,
   tankActions,
   tankLink,
   versionRows,
 } from '../src/game/core/workshop-tank-page';
+import { AVATARS } from '../src/game/data/catalog';
 import { reportOutcome, reportOutcomeText, reportTank } from '../src/game/services/workshop-report';
 
 // What a workshop tank's page decides in words, and the one call that needs a login.
+
+test('the remix line of a Workshop card or page: built-in plain, Workshop linked unless removed', () => {
+  const builtin = { kind: 'builtin', id: AVATARS[0].id } as const;
+  expect(remixLineOfWorkshop(builtin)).toEqual({ text: `Remix of ${AVATARS[0].name}`, link: null });
+  expect(remixLineOfWorkshop({ kind: 'workshop', id: 'abc', version: 3, name: 'Duck' })).toEqual({
+    text: 'Remix of Duck',
+    link: { id: 'abc', version: 3 },
+  });
+  expect(
+    remixLineOfWorkshop({ kind: 'workshop', id: 'abc', version: 3, name: 'Duck', removed: true }),
+  ).toEqual({ text: 'Remix of Duck', link: null });
+  expect(remixLineOfWorkshop(undefined)).toBeNull();
+});
+
+test('the remix line of an own card links only once the original is reachable', () => {
+  const mark = { kind: 'workshop', id: 'abc', version: 2, name: 'Duck' } as const;
+  expect(remixLineOfOwn(mark, false)).toEqual({ text: 'Remix of Duck', link: null });
+  expect(remixLineOfOwn(mark, true)?.link).toEqual({ id: 'abc', version: 2 });
+  expect(remixLineOfOwn({ kind: 'builtin', id: AVATARS[0].id }, true)?.link).toBeNull();
+  expect(remixLineOfOwn(undefined, true)).toBeNull();
+});
 
 const ids = (marks: { usableByPlayer: boolean; usableAsEnemy: boolean }, subscribed = false) =>
   tankActions(marks, subscribed).map((action) => action.id);

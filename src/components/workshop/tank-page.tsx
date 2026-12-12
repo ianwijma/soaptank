@@ -9,6 +9,7 @@ import { tankPageFacts } from '@/game/core/workshop-tank';
 import {
   dateText,
   olderVersionText,
+  remixLineOfWorkshop,
   tankActions,
   tankLink,
   versionRows,
@@ -16,6 +17,7 @@ import {
   type TankActionId,
 } from '@/game/core/workshop-tank-page';
 import { TankPreview } from '../tank-preview';
+import { Icon } from '../ui';
 import { usePhoneUpright } from '../editor/use-phone-upright';
 import { PlayNowDialog, ReportDialog, UnsubscribeDialog } from './tank-dialogs';
 import { ShareLinkPanel } from '../share-panel';
@@ -126,6 +128,8 @@ function TankDocks({
   const actions = tankActions(tank.version, subscribed);
   const publisher = tank.publisher.handle ?? DELETED_USER;
   const older = olderVersionText(shownVersion, tank.latestVersion);
+  // The Workshop's own mark: a link to the exact version unless the original was removed.
+  const remix = remixLineOfWorkshop(tank.remixOf);
   const goVersion = (n: number) =>
     onPlace({
       page: 'tank',
@@ -167,6 +171,28 @@ function TankDocks({
           v{shownVersion}
           {shownVersion === tank.latestVersion ? ' · latest' : ''}
         </span>
+        {remix ? (
+          <span className="wk-tank-remix" data-testid="tank-remix">
+            <Icon name="remix" size={13} />
+            {remix.link ? (
+              <>
+                {'Remix of '}
+                <button
+                  type="button"
+                  className="wk-card-publisher"
+                  onClick={() =>
+                    remix.link &&
+                    onPlace({ page: 'tank', id: remix.link.id, version: remix.link.version })
+                  }
+                >
+                  {remix.text.slice('Remix of '.length)}
+                </button>
+              </>
+            ) : (
+              remix.text
+            )}
+          </span>
+        ) : null}
         <span className="wk-tank-by">
           by{' '}
           {tank.publisher.id ? (
