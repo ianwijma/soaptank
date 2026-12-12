@@ -1,6 +1,6 @@
 # Feedback from the game: plan
 
-Status: decisions confirmed (2026-12-06). They are listed in `docs/decisions.md` (#1 to #23, and #86 to #89 of 2026-12-12) and written into this plan.
+Status: decisions confirmed (2026-12-06). They are listed in `docs/decisions.md` (#1 to #23, and #86 to #89 and #106 to #108 of 2026-12-12) and written into this plan.
 
 ## 1. Goal
 
@@ -137,7 +137,7 @@ All from what the code has today, unless marked "to add".
 
 ## 9. Phases
 
-1. **L1. Text reports.** Starts after the backend (built in step 9). Build values in the image (version, commit). `POST /api/feedback` in the backend with a fine-grained token, Turnstile, rate and size limits, origin allow-list, sanitising. Preview deploys send to the same repository with the label `preview` and a link to the preview's PR (#17). The Feedback dialog is a new screen and gets two mockups before it is built (#88). Feedback button only in the menus and the pause panel, never over the game; the game is paused there, the screenshot is the frame kept at the moment of pausing, and it stays paused after sending (#12). After sending, the dialog shows the issue number. Game details from section 5, no files. Offline: the dialog says it cannot send and offers to copy the text. Rule tests for the payload builder; one browser test with the route mocked.
+1. **L1. Text reports.** Starts after the backend (built in step 9). Build values in the image (version, commit). `POST /api/feedback` in the backend with a fine-grained token, Turnstile, rate and size limits, origin allow-list, sanitising. Preview deploys send to the same repository with the label `preview` and a link to the preview's PR (#17). The Feedback dialog is a new screen and gets two mockups before it is built (#88). It is built from mockup B (#106): a wide panel in two columns, the message on the left and a larger preview with the list of what is sent (screenshot, save, game details) on the right. The optional categories are Bug, Idea and Other; none has to be picked (#107). End states (#108): Sent shows "Thank you. Your report was sent.", the report number, "Quote this number to ask us to delete your report." and Close. Error shows "Your report was not sent. Something went wrong. Your message is still here. You can try again." with Cancel and Try again. Unavailable shows "Feedback cannot be sent right now. The game cannot reach the feedback service. You can copy your message and send it later." with Close and Copy text. Feedback button only in the menus and the pause panel, never over the game; the game is paused there, the screenshot is the frame kept at the moment of pausing, and it stays paused after sending (#12). After sending, the dialog shows the issue number. Game details from section 5, no files. Offline: the dialog says it cannot send and offers to copy the text. Rule tests for the payload builder; one browser test with the route mocked.
 2. **L2. Attachments.** Screenshot (section 7), gzipped profile and run checkpoint, always sent, caps, the `attachments` branch with single-commit upload (Git Data API, retry on ref conflict), the inline-image spike for the private repository, the unzipped-size check, error capture.
 3. **L3. Triage agent.** Labels created in both repositories (including `triaged`), the agent's instructions for a run by hand, the solved Action in `soaptank`.
 4. **L4. Recording (later, after L3).** An in-browser input recorder from the last checkpoint, so a report can be replayed with the recorded-runs tools (#13).
@@ -181,4 +181,4 @@ In section 6, a new workstream **L. Feedback from the game** points to `docs/fee
 
 ## 12. Decisions
 
-The maintainer's choices are recorded in `docs/decisions.md`, #1 to #23 and #86 to #89. This plan follows them. New choices are appended there.
+The maintainer's choices are recorded in `docs/decisions.md`, #1 to #23, #86 to #89 and #106 to #108. This plan follows them. New choices are appended there.
