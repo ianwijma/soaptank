@@ -31,6 +31,13 @@ export function tankBodyLimit(maxSize = MAX_TANK_REQUEST_BYTES) {
 export const MAX_FEEDBACK_REQUEST_BYTES = 250 * 1024 + 2 * 500 * 1024 + 2000 + 64 * 1024;
 
 /**
+ * The most parts a feedback report's multipart body may have: the seven fields the route knows
+ * (`message`, `details`, `turnstileToken`, `category`, `screenshot`, `profile`, `run`). Counted
+ * in the raw body before it is parsed, so many tiny parts cannot make the parser do much work.
+ */
+export const MAX_FEEDBACK_PARTS = 7;
+
+/**
  * What a report's `details` may be (the 64 KB of the line above is shared with the framing, so the
  * details get half of it). All UNCONFIRMED starting values, checked before the rate limit counts
  * a hit: the text in bytes, how deeply it nests and how many values it holds in all. Together

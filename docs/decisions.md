@@ -124,3 +124,7 @@ Append only. Feedback items refer to `docs/feedback-plan.md` section 12.
 | 118 | The Turnstile site key is an environment variable set on the deployment, read at run time, not baked into the image at build time. With no key set the Feedback dialog shows its Unavailable state (user, 2026-12-12). | docs/feedback-plan.md |
 | 119 | The feedback repository is an environment variable too (user, 2026-12-12). | docs/feedback-plan.md |
 | 120 | The optional contact field of decision 11 is dropped: the Feedback dialog has no contact field (user, 2026-12-12). | docs/feedback-plan.md |
+| 121 | If storing the attachment files fails but the text report can be sent, the report is still sent: the issue says the files could not be stored (user, 2026-12-12). | docs/feedback-plan.md |
+| 122 | Attachment files of a report live in a folder named after its GitHub issue number on the `attachments` branch (user, 2026-12-12). | docs/feedback-plan.md |
+| 123 | The backend tries a write to the `attachments` branch at most 3 times when GitHub refuses it because of a concurrent write (user, 2026-12-12). | docs/feedback-plan.md |
+| 124 | A feedback screenshot has no side limit in pixels; only the file size limit applies (user, 2026-12-12). | docs/feedback-plan.md, docs/deployment.md |
