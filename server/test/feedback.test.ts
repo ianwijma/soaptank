@@ -46,7 +46,11 @@ function world(
     turnstile?: boolean;
     /** The host name Turnstile reports. Left out: the host of the request's `Origin`. */
     hostname?: string | null;
-    github?: 'ok' | 'refuse' | 'throw';
+    /**
+     * `refuse` and `error`: a complete 401 or 500. `throw`: the connection drops. `timeout`: the
+     * request times out. `truncated`: a 201 whose body breaks off.
+     */
+    github?: 'ok' | 'refuse' | 'error' | 'throw' | 'timeout' | 'truncated';
     /** The backend's own version. Left out: `1.2.3`, the version the default report sends. */
     version?: string;
   } = {},
@@ -68,8 +72,12 @@ function world(
       });
     }
     if (options.github === 'throw') throw new Error('network down');
+    if (options.github === 'timeout')
+      throw new DOMException('The operation timed out.', 'TimeoutError');
     if (options.github === 'refuse')
       return Response.json({ message: 'Bad credentials' }, { status: 401 });
+    if (options.github === 'error') return new Response('Server Error', { status: 500 });
+    if (options.github === 'truncated') return new Response('{"number": 4', { status: 201 });
     return Response.json({ number: 42 }, { status: 201 });
   };
   const app = createApp(connection, {
@@ -583,9 +591,10 @@ describe('the rate limit (decisions 86, 111 and 112)', () => {
   });
 
   // Changed on purpose (review of #406): a report GitHub refuses used to keep its hit (length 1);
-  // now it gives the hit back, since no issue was made.
-  test('a report that GitHub refuses or does not answer gives its hit back', async () => {
-    for (const github of ['refuse', 'throw'] as const) {
+  // now it gives the hit back, since no issue was made. Changed again (fourth review of #406):
+  // 'throw' moved from this loop to the next test, which keeps the hit.
+  test('a report that GitHub refuses gives its hit back', async () => {
+    for (const github of ['refuse', 'error'] as const) {
       const w = world({ github });
       expect((await w.send()).status).toBe(502);
       expect(w.connection.db.select().from(feedbackHits).all()).toHaveLength(0);
@@ -593,6 +602,21 @@ describe('the rate limit (decisions 86, 111 and 112)', () => {
       for (let i = 0; i < FEEDBACK_PER_ADDRESS_PER_HOUR; i++)
         expect((await w.send()).status).toBe(502);
       expect(w.github()).toHaveLength(FEEDBACK_PER_ADDRESS_PER_HOUR + 1);
+    }
+  });
+
+  test('a report whose GitHub answer is lost keeps its hit, as the issue may exist', async () => {
+    for (const github of ['throw', 'timeout', 'truncated'] as const) {
+      const w = world({ github });
+      const response = await w.send();
+      expect(response.status).toBe(502);
+      expect(await response.json()).toEqual({ error: 'github_failed' });
+      expect(w.connection.db.select().from(feedbackHits).all()).toHaveLength(1);
+      // Retries count, so they stop at the hourly limit.
+      for (let i = 1; i < FEEDBACK_PER_ADDRESS_PER_HOUR; i++)
+        expect((await w.send()).status).toBe(502);
+      expect((await w.send()).status).toBe(429);
+      expect(w.github()).toHaveLength(FEEDBACK_PER_ADDRESS_PER_HOUR);
     }
   });
 

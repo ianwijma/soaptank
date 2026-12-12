@@ -376,15 +376,13 @@ export function feedbackRoutes(connection: Connection, options: FeedbackRoutesOp
     });
     if (hit === null) return c.json({ error: 'rate_limited' }, 429);
 
-    // A report GitHub does not take gives its hit back: no issue was made, so no quota is used.
-    const failed = () => {
-      writeTransaction(connection, (tx) => {
-        tx.delete(feedbackHits).where(eq(feedbackHits.id, hit)).run();
-      });
-      return c.json({ error: 'github_failed' }, 502);
-    };
+    // Only a complete answer with a refusing status gives the hit back: then GitHub surely made no
+    // issue. A timeout, a dropped connection or an unreadable answer keeps it, since the issue may
+    // exist, and a retry must not make a second one uncounted.
+    const failed = () => c.json({ error: 'github_failed' }, 502);
+    let answer: Response;
     try {
-      const answer = await fetcher(GITHUB_ISSUES_URL, {
+      answer = await fetcher(GITHUB_ISSUES_URL, {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${feedback.githubToken}`,
@@ -395,10 +393,19 @@ export function feedbackRoutes(connection: Connection, options: FeedbackRoutesOp
         },
         body: JSON.stringify(issue),
       });
-      const created = answer.ok ? ((await answer.json()) as { number?: unknown } | null) : null;
+    } catch {
+      return failed();
+    }
+    if (!answer.ok) {
+      writeTransaction(connection, (tx) => {
+        tx.delete(feedbackHits).where(eq(feedbackHits.id, hit)).run();
+      });
+      return failed();
+    }
+    try {
+      const created = (await answer.json()) as { number?: unknown } | null;
       const number = wholeNumber(created?.number);
-      if (number === null) return failed();
-      return c.json({ issue: number }, 201);
+      return number === null ? failed() : c.json({ issue: number }, 201);
     } catch {
       return failed();
     }
