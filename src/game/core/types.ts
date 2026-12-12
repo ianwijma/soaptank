@@ -68,8 +68,7 @@ export interface KeptMark {
  * server's `RemixMark` (`server/src/library.ts`).
  */
 export type RemixMark =
-  | { kind: 'builtin'; id: string }
-  | { kind: 'workshop'; id: string; version: number; name: string };
+  { kind: 'builtin'; id: string } | { kind: 'workshop'; id: string; version: number; name: string };
 
 export interface TankDesign {
   /** Encoded identity, retained for wave-roster lookups. */

@@ -56,7 +56,9 @@ const sub = (version = 4): Subscription => ({
 describe('the account library carries the mark', () => {
   test('an answer with a good mark keeps it, a bad or odd one is taken as none', () => {
     const read = (remixOf: unknown) =>
-      readLibrary({ tanks: [{ id: 'abc_1', name: 'Pops', code: CODE, createdAt: 1, remixOf }] })[0]!;
+      readLibrary({
+        tanks: [{ id: 'abc_1', name: 'Pops', code: CODE, createdAt: 1, remixOf }],
+      })[0]!;
     expect(read(builtin).remixOf).toEqual(builtin);
     expect(read(workshop).remixOf).toEqual(workshop);
     expect('remixOf' in read(undefined)).toBe(false);

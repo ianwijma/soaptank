@@ -4,7 +4,6 @@
  * Workshop copies take. The shape is the server's `RemixMark` (`server/src/library.ts`).
  */
 import { AVATARS, BOSSES, ENEMIES } from '../data/catalog';
-import { EDITOR_NAME_MAX, savedTankName } from '../simulation/editor-save';
 import type { RemixMark, TankDesign } from './types';
 
 /** The longest Workshop name a mark keeps (a tank's stored name length). */
@@ -13,6 +12,11 @@ const MARK_NAME_MAX = 100;
 const WORKSHOP_ID = /^[A-Za-z0-9_-]{1,64}$/;
 /** The ending of a remix's name. */
 const REMIX_SUFFIX = ' Remix';
+/**
+ * The editor's name limit: a copy of `EDITOR_NAME_MAX` (`simulation/editor-save.ts`), which this
+ * module cannot import because the shapes compile without the simulation. A test holds them equal.
+ */
+const NAME_MAX = 25;
 
 const BUILTIN_IDS: ReadonlySet<string> = new Set(
   [...AVATARS, ...ENEMIES, ...BOSSES].map((tank) => tank.id),
@@ -66,10 +70,16 @@ export function withoutRemixMark(design: TankDesign): TankDesign {
  * ending kept), the mark, and its class, avatar flag and parts as they are.
  */
 export function builtInRemixDraft(design: TankDesign): TankDesign {
-  const base = savedTankName(
-    [...design.name].slice(0, EDITOR_NAME_MAX - REMIX_SUFFIX.length).join(''),
-  );
-  const { sourceCode: _code, keptFrom: _kept, ...rest } = structuredClone(design);
+  const base = [...design.name]
+    .slice(0, NAME_MAX - REMIX_SUFFIX.length)
+    .join('')
+    .trim();
+  // A design is plain JSON; `structuredClone` is not in the DOM-free library the shapes compile with.
+  const {
+    sourceCode: _code,
+    keptFrom: _kept,
+    ...rest
+  } = JSON.parse(JSON.stringify(design)) as TankDesign;
   return {
     ...rest,
     id: 'new',

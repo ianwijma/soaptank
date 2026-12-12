@@ -5,7 +5,7 @@ import type { SyncRecord } from '../src/game/core/library-sync';
 import { defaultProfile } from '../src/game/core/profile-validation';
 import type { Subscription } from '../src/game/core/subscriptions';
 import { encodeBuildCode } from '../src/game/core/tank-code-v2';
-import type { Profile } from '../src/game/core/types';
+import type { Profile, RemixMark } from '../src/game/core/types';
 import { syncLibrary, type SyncHost, type SyncStore } from '../src/game/services/library-sync';
 import { uploadTanks } from '../src/game/services/account-library';
 import { keepRemovedProfile } from '../src/game/services/workshop-removed';
@@ -34,17 +34,20 @@ class Account {
   clock = T0;
   private next = 1;
   /** The bodies the game sent, in order. */
-  sent: { name: string; code: string; kept?: KeptMark }[] = [];
+  sent: { name: string; code: string; kept?: KeptMark; remixOf?: RemixMark }[] = [];
   /** Like the server: a mark that comes is stored; a request without one leaves the stored one. */
   library = {
     list: async () => [...this.tanks],
-    add: async (tank: { name: string; code: string; kept?: KeptMark }) => {
+    add: async (tank: { name: string; code: string; kept?: KeptMark; remixOf?: RemixMark }) => {
       this.sent.push(tank);
       const made = { id: `r${this.next++}`, ...tank, createdAt: this.clock };
       this.tanks.unshift(made);
       return made;
     },
-    replace: async (id: string, tank: { name: string; code: string; kept?: KeptMark }) => {
+    replace: async (
+      id: string,
+      tank: { name: string; code: string; kept?: KeptMark; remixOf?: RemixMark },
+    ) => {
       this.sent.push(tank);
       const at = this.tanks.findIndex((held) => held.id === id);
       const kept = tank.kept ?? this.tanks[at]!.kept;
@@ -102,7 +105,13 @@ describe('the kept mark and the account', () => {
     first.convert();
     await first.sync();
     expect(account.sent).toEqual([
-      { name: 'Pops', code: expect.any(String), kept: first.profile.tanks[0]!.keptFrom },
+      {
+        name: 'Pops',
+        code: expect.any(String),
+        kept: first.profile.tanks[0]!.keptFrom,
+        // The copy of a Workshop tank records what it was copied from (decision 73).
+        remixOf: first.profile.tanks[0]!.remixOf,
+      },
     ]);
     expect(account.tanks[0]!.kept).toEqual({ maker: 'bubblesmith', build: expect.any(String) });
 
