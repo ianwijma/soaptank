@@ -462,3 +462,21 @@ export const moderationLog = sqliteTable(
     index('moderation_log_target_idx').on(t.targetType, t.targetId),
   ],
 );
+
+/**
+ * The feedback rate limit (decisions 21 and 86): one row per report that was about to become an
+ * issue. `addressHash` is the HMAC-SHA256 of the sender's address with a server secret (hex), never
+ * the address. Rows older than 24 hours are dropped on each insert.
+ */
+export const feedbackHits = sqliteTable(
+  'feedback_hits',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    addressHash: text('address_hash').notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [
+    index('feedback_hits_address_idx').on(t.addressHash, t.createdAt),
+    index('feedback_hits_created_idx').on(t.createdAt),
+  ],
+);

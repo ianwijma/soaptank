@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { AddressCounters } from './auth/address-limit';
-import type { AuthConfig } from './config';
+import type { AuthConfig, FeedbackConfig } from './config';
 import type { Connection } from './db';
 import { healthWatcher } from './health';
 import { reportError } from './monitoring';
@@ -8,6 +8,7 @@ import { accountRoutes } from './routes/account';
 import { authRoutes } from './routes/auth';
 import { discordRoutes, type DiscordRoutesOptions } from './routes/discord';
 import { existsRoutes } from './routes/exists';
+import { feedbackRoutes, type FeedbackRoutesOptions } from './routes/feedback';
 import { libraryRoutes } from './routes/library';
 import { subscriptionRoutes } from './routes/subscriptions';
 import { meRoutes } from './routes/me';
@@ -36,6 +37,12 @@ export interface AppOptions extends TankRoutesOptions {
   discordFetch?: DiscordRoutesOptions['discordFetch'];
   /** How cached addresses are forgotten after a removal. Left out: nothing is purged. */
   purge?: CachePurge;
+  /** The feedback route's secrets; left out or `null`: `POST /api/feedback` answers 503. */
+  feedback?: FeedbackConfig | null;
+  /** How the feedback route calls Turnstile and GitHub: a test hands in a fake. */
+  feedbackFetch?: FeedbackRoutesOptions['feedbackFetch'];
+  /** The backend's own version for the feedback labels: a test hands in another. */
+  feedbackVersion?: string;
 }
 
 /**
@@ -85,6 +92,9 @@ export function createApp(connection: Connection, options: AppOptions = {}) {
   app.route('/', libraryRoutes(connection, options));
   app.route('/', subscriptionRoutes(connection, options));
   app.route('/', packRoutes(connection));
+
+  // The feedback report: no login, the game's origin alone, never cached (`routes/feedback.ts`).
+  app.route('/', feedbackRoutes(connection, options));
 
   // The public reads: open to any site, no login, cacheable (`routes/public.ts`).
   app.route('/', tankRoutes(connection, options));
