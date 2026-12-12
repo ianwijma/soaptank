@@ -121,3 +121,6 @@ Append only. Feedback items refer to `docs/feedback-plan.md` section 12.
 | 115 | Preview outbound access (decision 114) is done with a small egress proxy in the cluster that lets through only GitHub's API and Cloudflare Turnstile; preview API pods may reach only DNS and that proxy. The cluster's network rules match IP ranges only, so they cannot name hosts (user, 2026-12-12). | docs/deployment.md |
 | 116 | The public launch goes first: the release ships with working feedback, and previews show "Feedback cannot be sent right now" until the egress proxy is in. Preview outbound access follows after the launch and does not hold it up (user, 2026-12-12). | docs/feedback-plan.md, docs/deployment.md |
 | 117 | Previews use the same feedback secrets as the release (GitHub token, Turnstile secret, hash secret) (user, 2026-12-12). | docs/deployment.md |
+| 118 | The Turnstile site key is an environment variable set on the deployment, read at run time, not baked into the image at build time. With no key set the Feedback dialog shows its Unavailable state (user, 2026-12-12). | docs/feedback-plan.md |
+| 119 | The feedback repository is an environment variable too (user, 2026-12-12). | docs/feedback-plan.md |
+| 120 | The optional contact field of decision 11 is dropped: the Feedback dialog has no contact field (user, 2026-12-12). | docs/feedback-plan.md |
