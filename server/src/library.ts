@@ -1,5 +1,9 @@
 import { and, count, desc, eq } from 'drizzle-orm';
-import { OWN_NAME_MAX, OWN_TANKS_MAX } from '../../src/game/core/profile-validation';
+import {
+  BUILTIN_TANK_IDS,
+  OWN_NAME_MAX,
+  OWN_TANKS_MAX,
+} from '../../src/game/core/profile-validation';
 import { MAX_CODE_LENGTH, decodeBuildCode } from '../../src/game/core/tank-code-v2';
 import { writeTransaction, type Connection } from './db';
 import { newId } from './ids';
@@ -41,6 +45,8 @@ export interface LibraryTank {
   createdAt: number;
   /** Absent for a tank that was not kept this way. */
   kept?: KeptMark;
+  /** Absent for a tank that is no remix. */
+  remixOf?: RemixMark;
 }
 
 /** A build identity as the game writes it: 128 bits in hex. */
@@ -61,6 +67,44 @@ export function cleanKeptMark(raw: unknown): KeptMark | null {
   return { maker: name, build };
 }
 
+/**
+ * The remix mark (decisions 62 to 78): the direct parent a tank was remixed from. A built-in is
+ * named by its id alone (its name comes from the game's catalog); a workshop tank by its id, the
+ * exact version remixed and its name at that time (names never change, decision 109).
+ */
+export type RemixMark =
+  { kind: 'builtin'; id: string } | { kind: 'workshop'; id: string; version: number; name: string };
+
+/** A workshop tank id, in the shape the routes read (`ids.ts`). */
+const WORKSHOP_ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+/**
+ * The remix mark of a request, checked. Null for anything else: a mark of another shape (extra or
+ * missing keys, a wrong type, a built-in id the game does not have, a version that is not a whole
+ * number from 1) is refused, not repaired. The name of a workshop tank is cleaned and cut to the
+ * length of a tank name, as a tank's name is.
+ */
+export function cleanRemixMark(raw: unknown): RemixMark | null {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
+  const keys = Object.keys(raw);
+  const { kind, id } = raw as Record<string, unknown>;
+  if (typeof id !== 'string') return null;
+  if (kind === 'builtin') {
+    if (keys.length !== 2 || !keys.includes('kind') || !keys.includes('id')) return null;
+    return BUILTIN_TANK_IDS.has(id) ? { kind, id } : null;
+  }
+  if (kind === 'workshop') {
+    const { version, name } = raw as Record<string, unknown>;
+    const exact = ['kind', 'id', 'version', 'name'];
+    if (keys.length !== exact.length || !exact.every((key) => keys.includes(key))) return null;
+    if (!WORKSHOP_ID.test(id)) return null;
+    if (typeof version !== 'number' || !Number.isSafeInteger(version) || version < 1) return null;
+    const cleaned = cleanLibraryName(name);
+    return cleaned === null ? null : { kind, id, version, name: cleaned };
+  }
+  return null;
+}
+
 interface Row {
   id: string;
   name: string;
@@ -68,14 +112,38 @@ interface Row {
   createdAt: number;
   keptMaker: string | null;
   keptBuild: string | null;
+  remixKind: 'builtin' | 'workshop' | null;
+  remixOf: string | null;
+  remixVersion: number | null;
+  remixName: string | null;
 }
 
-/** The row as the API gives it: the mark is there when both its parts are. */
+/** The stored parts of a mark as columns; all null for no mark. */
+function remixColumns(mark: RemixMark | undefined) {
+  return {
+    remixKind: mark?.kind ?? null,
+    remixOf: mark?.id ?? null,
+    remixVersion: mark?.kind === 'workshop' ? mark.version : null,
+    remixName: mark?.kind === 'workshop' ? mark.name : null,
+  };
+}
+
+/** The row as the API gives it: each mark is there when all its parts are. */
 function tankOf(row: Row): LibraryTank {
-  const { keptMaker, keptBuild, ...tank } = row;
-  return keptMaker !== null && keptBuild !== null
-    ? { ...tank, kept: { maker: keptMaker, build: keptBuild } }
-    : tank;
+  const { keptMaker, keptBuild, remixKind, remixOf, remixVersion, remixName, ...tank } = row;
+  const result: LibraryTank = { ...tank };
+  if (keptMaker !== null && keptBuild !== null)
+    result.kept = { maker: keptMaker, build: keptBuild };
+  if (remixKind === 'builtin' && remixOf !== null)
+    result.remixOf = { kind: 'builtin', id: remixOf };
+  else if (
+    remixKind === 'workshop' &&
+    remixOf !== null &&
+    remixVersion !== null &&
+    remixName !== null
+  )
+    result.remixOf = { kind: 'workshop', id: remixOf, version: remixVersion, name: remixName };
+  return result;
 }
 
 const COLUMNS = {
@@ -85,6 +153,10 @@ const COLUMNS = {
   createdAt: libraryTanks.createdAt,
   keptMaker: libraryTanks.keptMaker,
   keptBuild: libraryTanks.keptBuild,
+  remixKind: libraryTanks.remixKind,
+  remixOf: libraryTanks.remixOf,
+  remixVersion: libraryTanks.remixVersion,
+  remixName: libraryTanks.remixName,
 };
 
 /** The name as it is kept, or null when nothing is left of it. */
@@ -130,7 +202,7 @@ export function listLibrary(connection: Pick<Connection, 'db'>, userId: string):
 export function addToLibrary(
   connection: Pick<Connection, 'db'>,
   userId: string,
-  input: { name: string; code: string; kept?: KeptMark },
+  input: { name: string; code: string; kept?: KeptMark; remixOf?: RemixMark },
   now: number,
 ): { ok: true; tank: LibraryTank } | { ok: false; error: 'library_full' } {
   return writeTransaction(connection, (tx) => {
@@ -146,6 +218,7 @@ export function addToLibrary(
       code: input.code,
       createdAt: now,
       ...(input.kept ? { kept: input.kept } : {}),
+      ...(input.remixOf ? { remixOf: input.remixOf } : {}),
     };
     tx.insert(libraryTanks)
       .values({
@@ -156,6 +229,7 @@ export function addToLibrary(
         userId,
         keptMaker: input.kept?.maker ?? null,
         keptBuild: input.kept?.build ?? null,
+        ...remixColumns(input.remixOf),
       })
       .run();
     return { ok: true, tank } as const;
@@ -167,14 +241,14 @@ export function addToLibrary(
  * a tank changed on a device is changed here, keeping its id so the other devices still know it).
  * `createdAt` becomes the time of the change, so it is "added or last changed" and the list stays
  * newest-first by it; the game's sync reads it as the time of the tank's last change. Null: it is
- * not one of theirs (or not there). A kept mark that comes with it is stored; a request without
- * one leaves the mark as it is, so a device that does not know the mark never takes it away.
+ * not one of theirs (or not there). A kept or remix mark that comes with it is stored; a request
+ * without one leaves the mark as it is, so a device that does not know the mark never takes it away.
  */
 export function replaceInLibrary(
   connection: Pick<Connection, 'db'>,
   userId: string,
   id: string,
-  input: { name: string; code: string; kept?: KeptMark },
+  input: { name: string; code: string; kept?: KeptMark; remixOf?: RemixMark },
   now: number,
 ): LibraryTank | null {
   const [row] = connection.db
@@ -184,6 +258,7 @@ export function replaceInLibrary(
       code: input.code,
       createdAt: now,
       ...(input.kept ? { keptMaker: input.kept.maker, keptBuild: input.kept.build } : {}),
+      ...(input.remixOf ? remixColumns(input.remixOf) : {}),
     })
     .where(and(eq(libraryTanks.id, id), eq(libraryTanks.userId, userId)))
     .returning(COLUMNS)

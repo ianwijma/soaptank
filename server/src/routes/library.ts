@@ -7,7 +7,9 @@ import {
   addToLibrary,
   cleanKeptMark,
   cleanLibraryName,
+  cleanRemixMark,
   type KeptMark,
+  type RemixMark,
   libraryCodeProblem,
   listLibrary,
   removeFromLibrary,
@@ -30,6 +32,11 @@ import { readSession, requireSession } from './session';
  * and 210), the maker's name as plain text and the identity (32 hex characters) of the build it was
  * kept with. It is only carried: listed with the tank, stored when sent, and a `PUT` without it
  * leaves the stored mark as it is. A mark in any other shape is `400 bad_kept`.
+ *
+ * `remixOf` is the remix mark (decisions 62 to 78): `{ kind: 'builtin', id }` for a built-in tank
+ * (the id must be a real built-in id), or `{ kind: 'workshop', id, version, name }` for a workshop
+ * tank (the exact version remixed and its name then). Handled like `kept`: listed with the tank,
+ * stored when sent, kept by a `PUT` without it. Any other shape is `400 bad_remix`.
  *
  * One tank to a request, so a request weighs what any request that carries a tank weighs
  * (`tankBodyLimit`); the game sends its tanks one after the other. The account is the one in the
@@ -60,7 +67,7 @@ export function libraryRoutes(connection: Connection, options: LibraryRoutesOpti
 
   /** The name and the code of a request, checked; or the answer that refuses it. */
   async function readTank(c: Context<ActorEnv>) {
-    const read = await readJsonObject(c, ['name', 'code', 'kept']);
+    const read = await readJsonObject(c, ['name', 'code', 'kept', 'remixOf']);
     if (!read.ok) return { response: read.response };
     const name = cleanLibraryName(read.body.name);
     if (name === null)
@@ -93,7 +100,32 @@ export function libraryRoutes(connection: Connection, options: LibraryRoutesOpti
         };
       kept = mark;
     }
-    return { tank: { name, code: read.body.code as string, ...(kept ? { kept } : {}) } };
+    // The remix mark (decisions 62 to 78): optional, and refused when it is not what the game writes.
+    let remixOf: RemixMark | undefined;
+    if (read.body.remixOf !== undefined) {
+      const mark = cleanRemixMark(read.body.remixOf);
+      if (mark === null)
+        return {
+          response: c.json(
+            {
+              error: 'bad_remix',
+              field: 'remixOf',
+              message:
+                'The remix mark needs a built-in id, or a workshop tank id, version and name.',
+            },
+            400,
+          ),
+        };
+      remixOf = mark;
+    }
+    return {
+      tank: {
+        name,
+        code: read.body.code as string,
+        ...(kept ? { kept } : {}),
+        ...(remixOf ? { remixOf } : {}),
+      },
+    };
   }
 
   routes.post('/me/library', mayUse, tankBodyLimit(), async (c) => {

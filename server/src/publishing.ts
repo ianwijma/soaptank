@@ -2,6 +2,7 @@ import { and, eq, gte, inArray, isNull, sql } from 'drizzle-orm';
 import { writeTransaction, type Connection, type Db } from './db';
 import { foldHandle, holderOfHandle } from './handle-key';
 import { newId } from './ids';
+import type { RemixMark } from './library';
 import { packEntries, tanks, tankVersions, users } from './schema';
 import { versionFieldsOf, type CheckedTank } from './tank-submission';
 
@@ -38,6 +39,8 @@ export type PublishFailure =
   /** The cap is used up; `retryAfterSeconds` runs to the next UTC midnight. */
   | { ok: false; error: 'daily_cap'; retryAfterSeconds: number }
   | { ok: false; error: 'handle_required' | 'handle_already_set' | 'handle_taken' }
+  /** The workshop tank (and version) a remix names is not there. */
+  | { ok: false; error: 'bad_remix' }
   | { ok: false; error: 'not_found' | 'not_yours' | 'removed' };
 
 export interface Published {
@@ -79,13 +82,25 @@ const isUniqueViolation = (error: unknown) =>
  */
 export function publishNewTank(
   connection: Pick<Connection, 'db'>,
-  input: PublishInput & { name: string; handle: string | undefined },
+  input: PublishInput & { name: string; handle: string | undefined; remixOf?: RemixMark },
 ): PublishFailure | Published {
-  const { ownerId, tank, changeNote, now, perDay, name, handle } = input;
+  const { ownerId, tank, changeNote, now, perDay, name, handle, remixOf } = input;
   try {
     return writeTransaction(connection, (tx): PublishFailure | Published => {
       const owner = tx.select().from(users).where(eq(users.id, ownerId)).get();
       if (!owner || owner.deletedAt !== null) return { ok: false, error: 'not_found' };
+      // A workshop original has to be there, with that version; a removed one still is (its row stays).
+      if (
+        remixOf?.kind === 'workshop' &&
+        !tx
+          .select({ n: sql<number>`1` })
+          .from(tankVersions)
+          .where(
+            and(eq(tankVersions.tankId, remixOf.id), eq(tankVersions.version, remixOf.version)),
+          )
+          .get()
+      )
+        return { ok: false, error: 'bad_remix' };
       const used = publishesToday(tx, ownerId, now);
       const capped = capRefusal(now, perDay, used);
       if (capped) return capped;
@@ -107,7 +122,17 @@ export function publishNewTank(
       const id = newId();
       // The tank's pointer to its latest version is checked at the commit, so the order is free.
       tx.insert(tanks)
-        .values({ id, ownerId, name, latestVersion: 1, createdAt: now, updatedAt: now })
+        .values({
+          id,
+          ownerId,
+          name,
+          latestVersion: 1,
+          createdAt: now,
+          updatedAt: now,
+          remixOfTankId: remixOf?.kind === 'workshop' ? remixOf.id : null,
+          remixOfVersion: remixOf?.kind === 'workshop' ? remixOf.version : null,
+          remixOfBuiltin: remixOf?.kind === 'builtin' ? remixOf.id : null,
+        })
         .run();
       tx.insert(tankVersions)
         .values({ tankId: id, version: 1, changeNote, publishedAt: now, ...versionFieldsOf(tank) })
