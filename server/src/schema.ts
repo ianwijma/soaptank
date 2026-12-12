@@ -237,6 +237,8 @@ export const tankVersions = sqliteTable(
     tier: integer('tier').notNull(),
     stats: text('stats').notNull(),
     statsVersion: integer('stats_version').notNull(),
+    /** The terms version the publisher saw (decision 95). Null before it was stored. Never public. */
+    termsVersion: text('terms_version'),
   },
   (t) => [
     primaryKey({ columns: [t.tankId, t.version] }),

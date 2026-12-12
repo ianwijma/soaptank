@@ -25,8 +25,12 @@ import { readSession, requireSession } from './session';
  *
  * | Address | Body | Does |
  * | --- | --- | --- |
- * | `POST /me/tanks` | `{ name, code, changeNote?, handle?, remixOf? }` | Publishes a new tank, version 1 |
- * | `POST /me/tanks/<id>/versions` | `{ code, changeNote? }` | Adds a version to a tank of the account |
+ * | `POST /me/tanks` | `{ name, code, changeNote?, handle?, remixOf?, termsVersion? }` | Publishes a new tank, version 1 |
+ * | `POST /me/tanks/<id>/versions` | `{ code, changeNote?, termsVersion? }` | Adds a version to a tank of the account |
+ *
+ * `termsVersion` (decision 95) is the terms version the publisher saw: 1 to 32 of `[0-9A-Za-z.-]`,
+ * stored on the version row, never in public reads. Absent (an older game) is stored as null; any
+ * other value is `400 bad_terms_version`.
  *
  * - **Who.** A logged-in account that is not banned (`publish_own_tank`). The owner of a tank is
  *   the account in the session, never a field of the request, and a request with a field the route
@@ -67,6 +71,19 @@ export function publishRoutes(connection: Connection, options: PublishRoutesOpti
   for (const path of ['/me/tanks', '/me/tanks/*'])
     routes.use(path, readSession(connection, now, auth.gameOrigin), requireSession);
   const mayPublish = requireAction('publish_own_tank', auth.ownerDiscordId, now);
+
+  /** The terms version the game says the publisher saw (decision 95): absent is null (an older game). */
+  const checkTermsVersion = (
+    raw: unknown,
+  ): { ok: true; value: string | null } | { ok: false; message: string } =>
+    raw === undefined
+      ? { ok: true, value: null }
+      : typeof raw === 'string' && /^[0-9A-Za-z.-]{1,32}$/.test(raw)
+        ? { ok: true, value: raw }
+        : {
+            ok: false,
+            message: 'The terms version is 1 to 32 letters, digits, dots or dashes.',
+          };
 
   /** The cap now in force, and today's publishes: refused at once when used up. */
   const capFor = (accountId: string) => {
@@ -150,9 +167,18 @@ export function publishRoutes(connection: Connection, options: PublishRoutesOpti
     const accountId = c.get('actor').accountId;
     const early = capped(c, accountId);
     if (early) return early;
-    const read = await readJsonObject(c, ['name', 'code', 'changeNote', 'handle', 'remixOf']);
+    const read = await readJsonObject(c, [
+      'name',
+      'code',
+      'changeNote',
+      'handle',
+      'remixOf',
+      'termsVersion',
+    ]);
     if (!read.ok) return read.response;
     const { body } = read;
+    const terms = checkTermsVersion(body.termsVersion);
+    if (!terms.ok) return refuse(c, 400, 'bad_terms_version', terms.message, 'termsVersion');
 
     // The remix mark (decisions 71, 79, 83): set once, here, at the first publish.
     let remixOf: RemixMark | undefined;
@@ -192,6 +218,7 @@ export function publishRoutes(connection: Connection, options: PublishRoutesOpti
         ownerId: accountId,
         tank: tank.tank,
         changeNote: note.value,
+        termsVersion: terms.value,
         now: now(),
         perDay,
         name: name.value,
@@ -209,9 +236,11 @@ export function publishRoutes(connection: Connection, options: PublishRoutesOpti
     const early = capped(c, accountId);
     if (early) return early;
     // `name` is not here: the name of a published tank is permanent (decision 109).
-    const read = await readJsonObject(c, ['code', 'changeNote']);
+    const read = await readJsonObject(c, ['code', 'changeNote', 'termsVersion']);
     if (!read.ok) return read.response;
     const { body } = read;
+    const terms = checkTermsVersion(body.termsVersion);
+    if (!terms.ok) return refuse(c, 400, 'bad_terms_version', terms.message, 'termsVersion');
 
     const note = checkChangeNote(body.changeNote);
     if (!note.ok) return refuse(c, 400, note.error, note.message, note.field);
@@ -225,6 +254,7 @@ export function publishRoutes(connection: Connection, options: PublishRoutesOpti
         ownerId: accountId,
         tank: tank.tank,
         changeNote: note.value,
+        termsVersion: terms.value,
         now: now(),
         perDay,
         tankId: id,

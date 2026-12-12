@@ -1,18 +1,26 @@
 import { expect, test } from '@playwright/test';
 
-// `/terms` and `/privacy` are plain document pages outside the game frame. Their text is a
-// placeholder until the real terms exist, and each says so.
+// `/terms` and `/privacy` are plain document pages outside the game frame. The terms are real text
+// with no legal review (decision 91); the privacy text is still a placeholder and says so.
 test.describe.configure({ mode: 'parallel' });
 
-for (const [path, title, other] of [
-  ['/terms', 'Terms', 'Privacy'],
-  ['/privacy', 'Privacy', 'Terms'],
+for (const [path, title, other, placeholder] of [
+  ['/terms', 'Terms', 'Privacy', false],
+  ['/privacy', 'Privacy', 'Terms', true],
 ] as const) {
-  test(`${path} loads and shows the placeholder mark`, async ({ page }) => {
+  test(`${path} loads${placeholder ? ' and shows the placeholder mark' : ' with no placeholder mark, its version and the no-review note'}`, async ({
+    page,
+  }) => {
     const response = await page.goto(path);
     expect(response?.status()).toBe(200);
     await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
-    await expect(page.getByTestId('placeholder-mark')).toHaveText('Placeholder, not final');
+    if (placeholder) {
+      await expect(page.getByTestId('placeholder-mark')).toHaveText('Placeholder, not final');
+    } else {
+      await expect(page.getByTestId('placeholder-mark')).toHaveCount(0);
+      await expect(page.getByTestId('terms-version')).toHaveText('(version 1)');
+      await expect(page.getByTestId('legal-note')).toHaveText('This text has had no legal review.');
+    }
     // A document page: the game frame is not mounted.
     await expect(page.locator('.site-shell')).toHaveCount(0);
     await page.getByRole('link', { name: other, exact: true }).click();
@@ -22,10 +30,9 @@ for (const [path, title, other] of [
 
 test('the terms page says that publishing is not permanent', async ({ page }) => {
   await page.goto('/terms');
+  await expect(page.getByText('Publishing is not permanent.', { exact: false })).toBeVisible();
   await expect(
-    page.getByText('A published tank can be hidden, so publishing is not permanent.', {
-      exact: false,
-    }),
+    page.getByRole('heading', { name: 'What you agree to when you publish' }),
   ).toBeVisible();
 });
 

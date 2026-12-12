@@ -133,13 +133,18 @@ describe('publishing sends the mark only when there is one', () => {
   test('with a mark', async () => {
     const { client, calls } = fake();
     await publishNewTank(client, { name: 'Pops', code: CODE, note: '', remixOf: workshop });
-    expect(calls[0]!.body).toEqual({ name: 'Pops', code: CODE, remixOf: workshop });
+    expect(calls[0]!.body).toEqual({
+      name: 'Pops',
+      code: CODE,
+      termsVersion: '1',
+      remixOf: workshop,
+    });
   });
 
   test('without one the field is not in the request', async () => {
     const { client, calls } = fake();
     await publishNewTank(client, { name: 'Pops', code: CODE, note: '' });
-    expect(calls[0]!.body).toEqual({ name: 'Pops', code: CODE });
+    expect(calls[0]!.body).toEqual({ name: 'Pops', code: CODE, termsVersion: '1' });
   });
 });
 

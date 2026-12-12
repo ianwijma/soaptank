@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { LEGAL_PAGES, PLACEHOLDER_MARK, type LegalSection } from './legal-text';
 
-/** The mark that says the text is not final. Shown on each page and on the publisher statement. */
+/** The mark that says the text is not final. Shown on a page whose text is a placeholder. */
 export function PlaceholderMark() {
   return (
     <p className="legal-mark" data-testid="placeholder-mark">
@@ -37,7 +37,6 @@ export function LegalSectionView({ section }: { section: LegalSection }) {
 export function PublisherStatement({ section }: { section: LegalSection }) {
   return (
     <div className="legal-statement" data-testid="publisher-statement">
-      <PlaceholderMark />
       <LegalSectionView section={section} />
     </div>
   );
@@ -48,14 +47,20 @@ export function PublisherStatement({ section }: { section: LegalSection }) {
  * in the game's look. The links lead back to the game and across to the other page.
  */
 export function LegalPage({ page }: { page: keyof typeof LEGAL_PAGES }) {
-  const { title, sections } = LEGAL_PAGES[page];
+  const { title, sections, placeholder, versionLine, note } = LEGAL_PAGES[page];
   const other = LEGAL_PAGES[page === 'terms' ? 'privacy' : 'terms'];
   return (
     <main className="legal-page">
       <div className="legal-panel">
         <div className="eyebrow">SOAP TANK</div>
         <h1 className="bubble-lettering">{title}</h1>
-        <PlaceholderMark />
+        {versionLine ? <p data-testid="terms-version">({versionLine})</p> : null}
+        {note ? (
+          <p>
+            <em data-testid="legal-note">{note}</em>
+          </p>
+        ) : null}
+        {placeholder ? <PlaceholderMark /> : null}
         {sections.map((section) => (
           <LegalSectionView key={section.heading} section={section} />
         ))}

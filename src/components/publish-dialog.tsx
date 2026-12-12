@@ -27,6 +27,7 @@ import {
   type Published,
 } from '@/game/services/account-publish';
 import { useAccountState } from './account-layer';
+import { PUBLISHER_STATEMENT } from './legal-text';
 import { Dialog } from './ui';
 import { WorkshopTankCard } from './workshop/tank-card';
 import './editor/editor.css';
@@ -455,20 +456,18 @@ function Steps({
       {step === 'confirm' ? (
         <>
           <div className="publish-terms" data-testid="publish-terms">
-            <strong>What you agree to</strong>
-            <span className="publish-placeholder">Placeholder terms</span>
-            <ul>
-              <li>
-                A published tank stays published. You can hide it: it is then reached only by its
-                link, and people who subscribed keep it.
-              </li>
-              <li>Others may copy your tank, change it and publish it as their own.</li>
-              <li>
-                A moderator can remove a tank after a report. Nothing is erased: you can ask to have
-                it restored.
-              </li>
-              <li>The final terms come with the public launch.</li>
-            </ul>
+            <strong>{PUBLISHER_STATEMENT.heading}</strong>
+            {PUBLISHER_STATEMENT.blocks.map((block, index) =>
+              'points' in block ? (
+                <ul key={index}>
+                  {block.points.map((point) => (
+                    <li key={point}>{point}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p key={index}>{block.text}</p>
+              ),
+            )}
           </div>
           <p className="publish-version">
             {version ? (

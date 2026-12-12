@@ -218,6 +218,67 @@ describe('publishing a new tank', () => {
   });
 });
 
+describe('the terms version (decision 95)', () => {
+  test('is stored on the new version row, for a new tank and for a new version', async () => {
+    const { login, publish, addVersion, versionRows } = world();
+    const ann = login();
+    const first = await json(
+      await publish(ann, { name: 'Pops', code: code(), handle: 'ann', termsVersion: '1' }),
+    );
+    const second = await addVersion(ann, first.id as string, {
+      code: code(),
+      termsVersion: '2.0-b',
+    });
+    expect(second.status).toBe(201);
+    expect(versionRows().map((row) => [row.version, row.termsVersion])).toEqual([
+      [1, '1'],
+      [2, '2.0-b'],
+    ]);
+  });
+
+  test('absent is stored as null (an older game)', async () => {
+    const { login, publish, addVersion, versionRows } = world();
+    const ann = login();
+    const first = await json(await publish(ann, { name: 'Pops', code: code(), handle: 'ann' }));
+    await addVersion(ann, first.id as string, { code: code() });
+    expect(versionRows().map((row) => row.termsVersion)).toEqual([null, null]);
+  });
+
+  test('a bad value is 400 and stores nothing', async () => {
+    const { login, publish, addVersion, tankRows, versionRows } = world();
+    const ann = login();
+    const bad = ['', 'x'.repeat(33), 'one two', 'v1/2', 1, null, ['1']];
+    for (const termsVersion of bad) {
+      const response = await publish(ann, {
+        name: 'A',
+        code: code(),
+        handle: 'ann',
+        termsVersion,
+      });
+      expect(response.status).toBe(400);
+      expect(await json(response)).toMatchObject({
+        error: 'bad_terms_version',
+        field: 'termsVersion',
+      });
+    }
+    expect(tankRows()).toEqual([]);
+    const first = await json(await publish(ann, { name: 'Pops', code: code(), handle: 'ann' }));
+    const response = await addVersion(ann, first.id as string, { code: code(), termsVersion: '!' });
+    expect(response.status).toBe(400);
+    expect(versionRows()).toHaveLength(1);
+  });
+
+  test('is not in the public reads', async () => {
+    const { login, publish, app } = world();
+    const ann = login();
+    const made = await json(
+      await publish(ann, { name: 'Pops', code: code(), handle: 'ann', termsVersion: '1' }),
+    );
+    const read = await app.request(`/tanks/${made.id}`);
+    expect(JSON.stringify(await json(read))).not.toMatch(/terms/i);
+  });
+});
+
 describe('the handle (decision 121)', () => {
   test('the first publish needs one; it may hold spaces and be 32 characters', async () => {
     const { login, publish } = world();
