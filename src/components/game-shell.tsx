@@ -138,6 +138,11 @@ import {
 import type { UsableTank } from '@/game/simulation/usable-tanks';
 import { heardVolumes, unsetKeysNotice } from '@/game/core/settings-screen';
 import { AssetGate } from './asset-gate';
+import { FeedbackDialog, FeedbackPill } from './feedback-dialog';
+import { buildInfo } from './build-info';
+import type { FeedbackDetailsInput } from '@/game/core/feedback-details';
+import { feedbackSettings } from '@/game/core/feedback-form';
+import { browserFeedbackDetails } from '@/game/services/feedback-client';
 import { GameViewport, shownHudLayout } from './game-viewport';
 import { MainStage } from './main-stage';
 import { MainMenu } from './main-menu';
@@ -345,6 +350,8 @@ export default function GameShell() {
   // The account dialog (login, log out). The session asks the API who is logged in only for a
   // player who logged in on this device, so a game that never logs in makes no call.
   const [accountOpen, setAccountOpen] = useState(false);
+  // The Feedback dialog, with the game details as they were when it opened (docs/feedback-plan.md).
+  const [feedback, setFeedback] = useState<FeedbackDetailsInput | null>(null);
   const account = useMemo(() => accountSession(), []);
   const accountView = useAccountState(account);
   // The tanks of this device offered to a brand-new account (decision 14), once, right after the
@@ -393,6 +400,32 @@ export default function GameShell() {
   const arenaSwitches = useRef<{ invulnerable: boolean; enemyFire: boolean } | null>(null);
   // A run and the test arena are both a world on the stage, at the draw size.
   const inPlay = screen === 'game' || screen === 'arena';
+  /** Opens the Feedback dialog from the menu or the pause panel; a run stays paused under it. */
+  const openFeedback = () => {
+    if (!profile) return;
+    const browser = browserFeedbackDetails();
+    const running = inPlay ? world : null;
+    setFeedback({
+      build: buildInfo(),
+      page: {
+        address: browser.address,
+        area: running ? (running.arena ? 'arena' : 'game') : 'menu',
+      },
+      device: browser.device,
+      screen: browser.screen,
+      settings: feedbackSettings(profile.settings),
+      run: running
+        ? {
+            mode: running.mode,
+            growth: running.growth,
+            frames: running.stats.frames,
+            kills: running.stats.kills,
+            paused: running.mode === 'paused',
+          }
+        : undefined,
+      profile: { slot: getSelectedSlot() ?? undefined, formatVersion: profile.version },
+    });
+  };
   const [upgrade, setUpgrade] = useState<UpgradeContext | null>(null);
   const upgradeRef = useRef<UpgradeContext | null>(null);
   const pauseControls = useRef<PauseControls>(null);
@@ -2347,7 +2380,11 @@ export default function GameShell() {
                 stage={stage}
                 motion={menuMotion}
                 covered={
-                  overlay !== null || updateDialogShown || accountOpen || importItems !== null
+                  overlay !== null ||
+                  updateDialogShown ||
+                  accountOpen ||
+                  importItems !== null ||
+                  feedback !== null
                 }
                 main={savedRun === 'unknown' ? 'loading' : continues ? 'continue' : 'play'}
                 replaceable={savedRun === 'unusable' || savedRun === 'newer'}
@@ -2524,6 +2561,8 @@ export default function GameShell() {
                     onSettingsClose={closeOverlay}
                     onMenu={menu}
                     renderScale={renderScale}
+                    onFeedback={openFeedback}
+                    away={feedback !== null}
                   />
                 ) : null}
                 {upgrade ? (
@@ -2646,6 +2685,13 @@ export default function GameShell() {
       {/* The account pill sits in the window's corner on the menu; its dialog spans the window. */}
       {pack && profile && screen === 'menu' && overlay === null ? (
         <AccountPill session={account} onOpen={() => setAccountOpen(true)} covered={accountOpen} />
+      ) : null}
+      {/* The menu's Feedback button (decision 3): never over the game. */}
+      {pack && profile && screen === 'menu' && overlay === null ? (
+        <FeedbackPill onOpen={openFeedback} covered={feedback !== null || accountOpen} />
+      ) : null}
+      {pack && profile && feedback ? (
+        <FeedbackDialog details={feedback} onClose={() => setFeedback(null)} />
       ) : null}
       {pack && profile && accountOpen ? (
         <AccountDialog

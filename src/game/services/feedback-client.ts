@@ -1,0 +1,206 @@
+/**
+ * The browser side of a feedback report (docs/feedback-plan.md, section 9, level 1): the dialog's
+ * public settings from the game's own server, the invisible Cloudflare Turnstile check, the reads of
+ * the browser for the game details, and the send to the backend's `POST /api/feedback`. The rules
+ * (cap, outcome, the details' fields) are pure, in `core/feedback-form.ts` and
+ * `core/feedback-details.ts`.
+ */
+import { isPhone } from '../core/draw-size';
+import type { FeedbackDetailsInput } from '../core/feedback-details';
+import {
+  feedbackOutcome,
+  type FeedbackCategory,
+  type FeedbackOutcome,
+} from '../core/feedback-form';
+import { workshopBaseUrl } from './workshop-client';
+
+/** Where the game's server answers the site key (`src/app/feedback-config/route.ts`). */
+export const FEEDBACK_CONFIG_PATH = '/feedback-config';
+export const FEEDBACK_PATH = '/api/feedback';
+export const TURNSTILE_SCRIPT =
+  'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+/** How long a send, and the Turnstile check before it, may take. */
+export const FEEDBACK_TIMEOUT_MS = 20000;
+
+interface TurnstileApi {
+  render(
+    container: HTMLElement,
+    options: {
+      sitekey: string;
+      execution: 'execute';
+      appearance: 'interaction-only';
+      callback: (token: string) => void;
+      'error-callback': () => void;
+      'expired-callback': () => void;
+    },
+  ): string;
+  execute(widget: string): void;
+  reset(widget: string): void;
+  remove(widget: string): void;
+}
+
+export interface FeedbackClient {
+  /** The Turnstile site key the deployment set, or null: feedback cannot be sent. */
+  siteKey(): Promise<string | null>;
+  /** A fresh Turnstile token for one send, or null when the check could not run. */
+  token(siteKey: string, container: HTMLElement): Promise<string | null>;
+  send(report: {
+    message: string;
+    category: FeedbackCategory | null;
+    details: unknown;
+    token: string;
+  }): Promise<FeedbackOutcome>;
+  copy(text: string): Promise<boolean>;
+}
+
+let script: Promise<TurnstileApi | null> | null = null;
+function turnstile(): Promise<TurnstileApi | null> {
+  const loaded = (window as { turnstile?: TurnstileApi }).turnstile;
+  if (loaded) return Promise.resolve(loaded);
+  script ??= new Promise<TurnstileApi | null>((resolve) => {
+    const tag = document.createElement('script');
+    tag.src = TURNSTILE_SCRIPT;
+    tag.async = true;
+    tag.onload = () => resolve((window as { turnstile?: TurnstileApi }).turnstile ?? null);
+    tag.onerror = () => {
+      tag.remove();
+      script = null;
+      resolve(null);
+    };
+    document.head.append(tag);
+  });
+  return script;
+}
+
+function withTimeout<T>(work: Promise<T>, fallback: T): Promise<T> {
+  return new Promise<T>((resolve) => {
+    const timer = setTimeout(() => resolve(fallback), FEEDBACK_TIMEOUT_MS);
+    void work.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      () => {
+        clearTimeout(timer);
+        resolve(fallback);
+      },
+    );
+  });
+}
+
+export function browserFeedbackClient(): FeedbackClient {
+  return {
+    async siteKey() {
+      try {
+        const answer = await fetch(FEEDBACK_CONFIG_PATH, { cache: 'no-store' });
+        if (!answer.ok) return null;
+        const body = (await answer.json()) as { turnstileSiteKey?: unknown } | null;
+        const key = body?.turnstileSiteKey;
+        return typeof key === 'string' && key.trim() ? key.trim() : null;
+      } catch {
+        return null;
+      }
+    },
+    token(siteKey, container) {
+      const check = turnstile().then(
+        (api) =>
+          new Promise<string | null>((resolve) => {
+            if (!api) return resolve(null);
+            container.replaceChildren();
+            let widget = '';
+            const done = (token: string | null) => {
+              resolve(token);
+              // A token is for one send: the widget goes, the next send renders a new one.
+              queueMicrotask(() => {
+                try {
+                  api.remove(widget);
+                } catch {}
+              });
+            };
+            try {
+              widget = api.render(container, {
+                sitekey: siteKey,
+                execution: 'execute',
+                appearance: 'interaction-only',
+                callback: (token) => done(token),
+                'error-callback': () => done(null),
+                'expired-callback': () => done(null),
+              });
+              api.execute(widget);
+            } catch {
+              done(null);
+            }
+          }),
+      );
+      return withTimeout(check, null);
+    },
+    async send({ message, category, details, token }) {
+      const base = workshopBaseUrl();
+      if (!base) return { kind: 'unavailable' };
+      const form = new FormData();
+      form.set('message', message);
+      form.set('details', JSON.stringify(details));
+      form.set('turnstileToken', token);
+      if (category) form.set('category', category);
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), FEEDBACK_TIMEOUT_MS);
+      try {
+        const answer = await fetch(`${base}${FEEDBACK_PATH}`, {
+          method: 'POST',
+          body: form,
+          signal: controller.signal,
+        });
+        let body: unknown = null;
+        try {
+          body = await answer.json();
+        } catch {}
+        return feedbackOutcome(answer.status, body);
+      } catch {
+        // No answer at all: offline, refused, or too slow. The service cannot be reached.
+        return { kind: 'unavailable' };
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+    async copy(text) {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+  };
+}
+
+/** The browser's part of the game details (plan, section 5: Page, Device and Screen). */
+export function browserFeedbackDetails(): Pick<FeedbackDetailsInput, 'device' | 'screen'> & {
+  address: string;
+} {
+  const agent = navigator as Navigator & {
+    userAgentData?: { brands?: { brand: string; version: string }[]; platform?: string };
+  };
+  const brand = agent.userAgentData?.brands?.find((b) => !/not.?a.?brand|chromium/i.test(b.brand));
+  const coarse = matchMedia('(pointer: coarse)').matches;
+  const shortSide = Math.min(screen.width, screen.height);
+  return {
+    address: location.href,
+    device: {
+      browser: brand?.brand ?? navigator.userAgent,
+      browserVersion: brand?.version,
+      platform: agent.userAgentData?.platform ?? navigator.platform,
+      touch: navigator.maxTouchPoints > 0,
+      installed: matchMedia('(display-mode: standalone)').matches,
+      language: navigator.language,
+    },
+    screen: {
+      windowWidth: innerWidth,
+      windowHeight: innerHeight,
+      screenWidth: screen.width,
+      screenHeight: screen.height,
+      pixelRatio: devicePixelRatio,
+      orientation: innerHeight > innerWidth ? 'portrait' : 'landscape',
+      phone: isPhone({ coarsePointer: coarse, shortSide }),
+    },
+  };
+}

@@ -43,7 +43,8 @@ export function Icon({
     | 'workshop'
     | 'remix'
     | 'lock'
-    | 'sliders';
+    | 'sliders'
+    | 'feedback';
   size?: number;
 }) {
   const paths = {
@@ -130,6 +131,8 @@ export function Icon({
         <path d="M8 11V8a4 4 0 0 1 8 0v3" />
       </>
     ),
+    // A speech bubble: the stand-in glyph of the Feedback button.
+    feedback: <path d="M4 5h16v11H10l-5 4v-4H4Z" />,
     // A shop front with an awning: the stand-in glyph of the menu's Workshop button.
     workshop: (
       <>
@@ -195,7 +198,10 @@ export function Dialog({
   scrimClassName = '',
   behind,
   busy = false,
+  closeButton = true,
 }: {
+  /** The heading's × button. Without it, Escape still closes when `onClose` is given. */
+  closeButton?: boolean;
   title: string;
   children: React.ReactNode;
   onClose?: () => void;
@@ -279,7 +285,7 @@ export function Dialog({
       >
         <div className="dialog-heading">
           <h2>{title}</h2>
-          {onClose && !className.split(' ').includes('stage-dialog') ? (
+          {onClose && closeButton && !className.split(' ').includes('stage-dialog') ? (
             <button className="icon-button" aria-label="Close" onClick={onClose}>
               <Icon name="close" size={17} />
             </button>

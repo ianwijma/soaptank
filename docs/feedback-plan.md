@@ -1,6 +1,6 @@
 # Feedback from the game: plan
 
-Status: decisions confirmed (2026-12-06). They are listed in `docs/decisions.md` (#1 to #23, and #86 to #89 and #106 to #117 of 2026-12-12) and written into this plan.
+Status: decisions confirmed (2026-12-06). They are listed in `docs/decisions.md` (#1 to #23, and #86 to #89 and #106 to #120 of 2026-12-12) and written into this plan.
 
 ## 1. Goal
 
@@ -41,13 +41,13 @@ flowchart LR
 
 ### Credential
 
-Decided (#2): a fine-grained personal access token, limited to the repository `soaptank-feedback` and to the rights Issues and Contents (read and write). The token covers that one repository only; previews use the same repository (#17) and get the same token (#110). It is a secret of the backend. Issues appear as the token's owner. The token has no expiry (#23); revoke it at once if it leaks. A GitHub App was considered and not chosen. Decided (#87): the backend still starts when the feedback secrets (GitHub token, Turnstile secret) are missing; feedback can then not be submitted to GitHub.
+Decided (#119): the feedback repository is an environment variable of the backend, like the secrets (today `ianwijma/soaptank-feedback`). Decided (#2): a fine-grained personal access token, limited to the repository `soaptank-feedback` and to the rights Issues and Contents (read and write). The token covers that one repository only; previews use the same repository (#17) and get the same token (#110). It is a secret of the backend. Issues appear as the token's owner. The token has no expiry (#23); revoke it at once if it leaks. A GitHub App was considered and not chosen. Decided (#87): the backend still starts when the feedback secrets (GitHub token, Turnstile secret) are missing; feedback can then not be submitted to GitHub.
 
 ### Abuse protection
 
 Decided (#10): Turnstile plus a rate limit.
 
-- **Cloudflare Turnstile** on the dialog (Cloudflare is already in front). Invisible mode for most players. The server checks the token before anything else.
+- **Cloudflare Turnstile** on the dialog (Cloudflare is already in front). Invisible mode for most players. The server checks the token before anything else. Decided (#118): the site key is an environment variable set on the deployment and read at run time, never baked into the image. The game's Next server reads it on each request at `GET /feedback-config` (`src/app/feedback-config/route.ts`, variable `SOAPTANK_TURNSTILE_SITE_KEY`, name UNCONFIRMED) and hands it to the dialog. No key set: the dialog shows its Unavailable state (#108).
 - **Origin of requests.** The backend (a container in the homelab, decided on 2026-12-06; the rented VPS was dropped) accepts connections from Cloudflare IP ranges only (or through a Cloudflare tunnel), so `CF-Connecting-IP` can be trusted.
 - **Rate limit** (#111, replaces #21): 10 reports per hour per address (`CF-Connecting-IP`) and 50 per day in total. Decided (#112): each instance counts on its own; the release and every preview have their own counter. In a preview all players share one counter, with the same numbers as the release. The limit is kept in the backend's own store (its database), never in process memory (`docs/v2-plan.md`, backend section). Decided (#86): the backend counts it in a new table `feedback_hits`: `id` INTEGER primary key autoincrement; `address_hash` TEXT NOT NULL, the HMAC-SHA256 of `CF-Connecting-IP` with a server secret; `created_at` INTEGER NOT NULL, unix ms. Indexes on (`address_hash`, `created_at`) and (`created_at`). Rows older than 24 hours are dropped on each insert. No address is stored.
 - **Origin and CORS allow-list.** The route accepts browser requests only from the game domains (`soaptank.net`, `soaptank.wijma.cloud`) and the preview domains (`soaptank-pr-<n>.wijma.cloud`); other origins get no CORS headers and are refused. The Turnstile hostname list must cover the preview hosts too.
@@ -86,6 +86,8 @@ All from what the code has today, unless marked "to add".
 | Profile  | Slot number, profile format version                                                                                                    | `src/game/services/profile-slots.ts`                                                                          |
 | Errors   | Last 20 console errors and unhandled errors with time                                                                                  | To add: a small capture of `error` and `unhandledrejection` (none exists today)                               |
 | Files    | Screenshot, profile file, run checkpoint (always sent, #6; section 6)                                                                  | Canvas, localStorage, IndexedDB                                                                               |
+
+**No contact field (#120):** the optional contact field of decision 11 is dropped (as #18 already said); the dialog asks for the message and the optional category only.
 
 **Not collected:** names, email, account ids (we do not ask for them; the message text, tank names and the profile could still hold some, which the consent text warns about), exact location, the full IP address in the issue (the server uses it only for rate limiting and does not store it), other tabs or pages.
 
@@ -181,4 +183,4 @@ In section 6, a new workstream **L. Feedback from the game** points to `docs/fee
 
 ## 12. Decisions
 
-The maintainer's choices are recorded in `docs/decisions.md`, #1 to #23, #86 to #89 and #106 to #117. This plan follows them. New choices are appended there.
+The maintainer's choices are recorded in `docs/decisions.md`, #1 to #23, #86 to #89 and #106 to #120. This plan follows them. New choices are appended there.
