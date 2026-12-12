@@ -63,9 +63,13 @@ export function consoleText(
   max = FEEDBACK_ERROR_MAX_CHARACTERS,
 ): string {
   let text = '';
+  let characters = 0;
   for (const [n, value] of values.entries()) {
-    if (text.length >= max) break;
-    text += (n > 0 ? ' ' : '') + errorText(value);
+    // Count characters, not UTF-16 units, as the final cut does.
+    if (characters >= max) break;
+    const piece = (n > 0 ? ' ' : '') + errorText(value);
+    for (const _ of piece) characters++;
+    text += piece;
   }
   return clipErrorMessage(text, max);
 }

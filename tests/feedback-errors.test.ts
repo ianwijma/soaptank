@@ -95,6 +95,8 @@ test('each message is cut at 500 characters, never inside a character (decision 
   expect(consoleText(['z'.repeat(600), late])).toBe('z'.repeat(500));
   expect(read).toBe(false);
   expect(consoleText(['a', 'b'], 3)).toBe('a b');
+  // The stop counts characters too: 300 emoji are 600 units but 300 characters, so TAIL is read.
+  expect(consoleText(['😀'.repeat(300), 'TAIL'])).toBe(`${'😀'.repeat(300)} TAIL`);
 });
 
 test('the newest error alone can no longer push out all the others (decision 132)', () => {
