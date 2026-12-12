@@ -38,6 +38,11 @@ describe('migration 0016 (library_tanks kept mark)', () => {
         created_at: 1,
         kept_maker: null,
         kept_build: null,
+        // Added by migration 0017, which runs after this one.
+        remix_kind: null,
+        remix_of: null,
+        remix_version: null,
+        remix_name: null,
       },
     ]);
     const add = (build: string) =>

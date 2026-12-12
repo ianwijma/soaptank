@@ -28,7 +28,7 @@ export interface TankCardFacts {
   /** "from level 4", or null for a tank only enemies use. */
   fromLevel: string | null;
   /** "Player", "Enemy": the marks the tank carries, in that order. */
-  roles: ('Player' | 'Enemy')[];
+  roles: ('Player' | 'Enemy' | 'Boss')[];
   /** "v3". */
   version: string;
   usesTotal: string;

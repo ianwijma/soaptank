@@ -173,6 +173,8 @@
     "playthrough-pilot.test.ts": "engine",
     "pose-reads.test.ts": "engine",
     "press-hold.test.ts": "presentation",
+    "remix-mark.test.ts": "engine",
+    "remix-sync.test.ts": "engine",
     "profile-class.test.ts": "engine",
     "profile-file.test.ts": "engine",
     "profile-slots.test.ts": "engine",
@@ -363,6 +365,7 @@
     "editor-version-label.spec.ts": "presentation",
     "editor-test-arena.spec.ts": "presentation",
     "effect-ownership.spec.ts": "presentation",
+    "remix-builtin.spec.ts": "presentation",
     "enter-tank-code.spec.ts": "presentation",
     "enter-tank-id.spec.ts": "presentation",
     "enter-tank-reference.spec.ts": "presentation",
@@ -476,6 +479,7 @@
     "workshop-packs.spec.ts": "presentation",
     "workshop-play-now.spec.ts": "engine",
     "workshop-publisher.spec.ts": "presentation",
+    "workshop-remix-line.spec.ts": "presentation",
     "workshop-removed.spec.ts": "engine",
     "workshop-tank.spec.ts": "presentation"
   }

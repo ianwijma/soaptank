@@ -8,7 +8,9 @@ import {
 } from '@/game/core/workshop-card';
 import type { WorkshopCard } from '@/game/core/workshop-api';
 import type { TankDesign } from '@/game/core/types';
+import { remixLineOfWorkshop, type RemixLine } from '@/game/core/workshop-tank-page';
 import { TankPreview } from '../tank-preview';
+import { Icon } from '../ui';
 import { useCardDesign } from './use-card-design';
 import './workshop.css';
 
@@ -34,6 +36,8 @@ export function WorkshopTankCard({
   tank,
   facts: given,
   mark,
+  remix,
+  onRemixOpen,
   className,
   children,
 }: {
@@ -53,6 +57,13 @@ export function WorkshopTankCard({
   facts?: TankCardFacts;
   /** A mark under the publisher's name, such as "Subscribed"; `''` keeps the room of a mark. */
   mark?: string;
+  /**
+   * The "Remix of" line when the caller works it out (the library, whose links wait for the
+   * original to be found); `null` for none. Left out, the card's own Workshop mark is read.
+   */
+  remix?: RemixLine | null;
+  /** The link of the remix line was pressed: open that exact version of the original. */
+  onRemixOpen?: (link: { id: string; version: number }) => void;
   /** An extra class, for the library's own handles on a card. */
   className?: string;
   /** The action strip under the card (the library's own links, or the version button). */
@@ -63,6 +74,9 @@ export function WorkshopTankCard({
     design = tank === undefined ? read : tank,
     // A card with its own facts (the library's) links the name only when it knows the publisher's
     // page: a tank of the player's own, or an old subscription, has none to open.
+    // The line "Remix of ..." under the author: the caller's (the library resolves its links), else
+    // the Workshop's own mark on the card.
+    line = remix === undefined ? remixLineOfWorkshop(card.remixOf) : remix,
     linked = !!facts.publisher && !!onPublisher && (!given || card.publisher.id !== null);
   return (
     <article
@@ -107,6 +121,28 @@ export function WorkshopTankCard({
               <span className="wk-card-publisher">{facts.publisher ?? DELETED_USER}</span>
             )}
           </small>
+          {line ? (
+            <small className="wk-card-remix" data-testid="card-remix">
+              <Icon name="remix" size={11} />
+              {line.link ? (
+                <>
+                  {'Remix of '}
+                  <button
+                    type="button"
+                    className="wk-card-publisher"
+                    onClick={(e: MouseEvent) => {
+                      e.stopPropagation();
+                      if (line.link) onRemixOpen?.(line.link);
+                    }}
+                  >
+                    {line.text.slice('Remix of '.length)}
+                  </button>
+                </>
+              ) : (
+                line.text
+              )}
+            </small>
+          ) : null}
           {mark === undefined ? null : mark === '' ? (
             // The room of a mark, left empty: a row of cards then starts its pictures level. The
             // child is a no-break space (U+00A0), which keeps the pill as tall as one with a word.
@@ -137,7 +173,10 @@ export function WorkshopTankCard({
         )}
         <span className="wk-card-roles">
           {facts.roles.map((role) => (
-            <span key={role} className={`wk-pill${role === 'Enemy' ? ' wk-pill-enemy' : ''}`}>
+            <span
+              key={role}
+              className={`wk-pill${role === 'Enemy' || role === 'Boss' ? ' wk-pill-enemy' : ''}`}
+            >
               {role}
             </span>
           ))}

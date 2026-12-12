@@ -13,6 +13,7 @@ import { firePanelHeight } from '@/game/core/hud';
 import type { AssetPack } from '@/game/assets/asset-pack';
 import type { Profile, Settings, TankDesign } from '@/game/core/types';
 import { ENEMIES, STARTER } from '@/game/data/catalog';
+import { builtInRemixDraft } from '@/game/core/remix-mark';
 import { newEnemyTank } from '@/game/simulation/new-tank';
 import { World } from '@/game/simulation/world';
 import {
@@ -2794,6 +2795,9 @@ export default function GameShell() {
           onWorkshop={() => openWorkshopFrom('library')}
           onEdit={(t) => edit(t, false, undefined, { ownTank: t.id })}
           onEditCode={editAsDraft}
+          // "Remix a built-in" (decisions 69, 70): an unsaved copy in the editor, kept as the draft
+          // `remix:<built-in id>`; it joins My tanks only when saved.
+          onRemix={(design) => edit(builtInRemixDraft(design, profile?.name), false, false)}
           onTry={tryInArena}
           onTryCode={tryCodeInArena}
           onReference={openReferencePage}

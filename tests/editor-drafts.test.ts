@@ -11,7 +11,8 @@ import {
 } from '../src/game/core/editor-session';
 import { defaultProfile } from '../src/game/core/profile-validation';
 import type { TankDesign, TankPart } from '../src/game/core/types';
-import { STARTER } from '../src/game/data/catalog';
+import { builtInRemixDraft } from '../src/game/core/remix-mark';
+import { ENEMIES, STARTER } from '../src/game/data/catalog';
 import { appendEditorSnapshot, undoEditorStep } from '../src/game/simulation/editor-history';
 import {
   changeStoredDraft,
@@ -214,6 +215,32 @@ function withStorage(run: (items: Map<string, string>) => void, limit = Infinity
 /** Keeps each of `kept` among the stored drafts of the profile, one change at a time. */
 const keepStored = (slot: number, profileId: string, kept: EditorDrafts) =>
   Object.entries(kept).every(([key, draft]) => changeStoredDraft(slot, profileId, key, draft));
+
+describe('the draft of a built-in remix', () => {
+  const remix = builtInRemixDraft(ENEMIES[0]);
+
+  test('is found again by its remix key and comes back from text with its mark', () => {
+    const kept = drafts([remix, 2]);
+    expect(Object.keys(kept)).toEqual([`remix:${ENEMIES[0].id}`]);
+    const back = decodeEditorDrafts(encodeEditorDrafts('p1', kept), 'p1');
+    expect(back).toEqual(kept);
+    expect(back[`remix:${ENEMIES[0].id}`].design.remixOf).toEqual({
+      kind: 'builtin',
+      id: ENEMIES[0].id,
+    });
+  });
+
+  test('a stored draft with a bad mark keeps its work and loses the mark', () => {
+    const kept = drafts([remix, 1]);
+    const key = `remix:${ENEMIES[0].id}`;
+    const record = JSON.parse(encodeEditorDrafts('p1', kept));
+    record.drafts[key].design.remixOf = { kind: 'builtin', id: 'nope' };
+    const back = decodeEditorDrafts(JSON.stringify(record), 'p1')[key];
+    expect(back.design.remixOf).toBeUndefined();
+    expect(back.design.parts).toEqual(kept[key].design.parts);
+    expect(back.base.remixOf).toEqual(remix.remixOf);
+  });
+});
 
 describe('drafts on the device', () => {
   test('each slot keeps its own, and a profile that replaced the slot reads none', () => {

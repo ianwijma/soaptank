@@ -1,3 +1,4 @@
+import { isRemixMark } from './remix-mark';
 import { MAX_CODE_LENGTH } from './tank-code-v2';
 import { TIER_COUNT } from './tiers';
 
@@ -46,6 +47,15 @@ export interface WorkshopUses {
   recent: number;
 }
 
+/**
+ * The tank a Workshop tank was remixed from, as the server shows it (decisions 71, 80, 81, 83): a
+ * built-in by its id (the name is the game's catalog), a Workshop tank with the exact version and its
+ * name (names never change), `removed` when the original has been taken down (no link then).
+ */
+export type WorkshopRemixOf =
+  | { kind: 'builtin'; id: string }
+  | { kind: 'workshop'; id: string; version: number; name: string; removed?: true };
+
 /** One card of a list: the latest version of a tank. */
 export interface WorkshopCard {
   id: string;
@@ -62,6 +72,8 @@ export interface WorkshopCard {
   uses: WorkshopUses;
   createdAt: number;
   updatedAt: number;
+  /** Absent for a tank that is no remix (or a mark this game cannot read). */
+  remixOf?: WorkshopRemixOf;
 }
 
 export interface WorkshopPage {
@@ -101,6 +113,8 @@ export interface WorkshopTank {
   updatedAt: number;
   version: WorkshopVersion;
   versions: WorkshopVersionSummary[];
+  /** Absent for a tank that is no remix (or a mark this game cannot read). */
+  remixOf?: WorkshopRemixOf;
 }
 
 /** A weekly pack in the list of packs: no tanks, only what is needed to find it (`GET /packs`). */
@@ -382,8 +396,22 @@ const readTier = (value: unknown): number => {
   return value;
 };
 
+/**
+ * The remix mark of a tank. Like the kept mark, a mark this game cannot read is taken as none: the
+ * tank itself is not in doubt, so one odd field never makes a page unusable.
+ */
+export function readWorkshopRemixOf(value: unknown): WorkshopRemixOf | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined;
+  const { removed, ...mark } = value as Record<string, unknown>;
+  if (!isRemixMark(mark)) return undefined;
+  if (mark.kind === 'builtin') return removed === undefined ? mark : undefined;
+  if (removed === undefined) return mark;
+  return removed === true ? { ...mark, removed: true } : undefined;
+}
+
 function readCard(value: unknown): WorkshopCard {
   const o = record(value, 'a card');
+  const remixOf = readWorkshopRemixOf(o.remixOf);
   return {
     id: readId(o.id),
     name: text(o.name, 'a name'),
@@ -397,6 +425,7 @@ function readCard(value: unknown): WorkshopCard {
     uses: readUses(o.uses),
     createdAt: count(o.createdAt, 'a time'),
     updatedAt: count(o.updatedAt, 'a time'),
+    ...(remixOf ? { remixOf } : {}),
   };
 }
 
@@ -451,6 +480,7 @@ export function readWorkshopTank(value: unknown): WorkshopTank {
   const version = record(o.version, 'the version');
   if (!Array.isArray(o.versions) || o.versions.length > MAX_VERSIONS)
     throw new WorkshopAnswerError('the versions are not a list of a usable length');
+  const remixOf = readWorkshopRemixOf(o.remixOf);
   return {
     id: readId(o.id),
     name: text(o.name, 'a name'),
@@ -467,6 +497,7 @@ export function readWorkshopTank(value: unknown): WorkshopTank {
       statsVersion: count(version.statsVersion, 'the stats version'),
     },
     versions: o.versions.map(readSummary),
+    ...(remixOf ? { remixOf } : {}),
   };
 }
 

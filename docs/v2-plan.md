@@ -707,6 +707,46 @@ Decisions 150 to 239 of the step 9 list. Decisions 150 to 171 were made on 2026-
   - Left as it is (#386, not fixed): in `copyToLibrary` a moved draft and the renamed arena tank keep the padded name until the next Save; the name is only shown.
   - Left as it is (#387, not fixed): if the install in a run fails after a good write, the tank is stored on the device although the run never got it.
 
+### Decided on 2026-12-12: Remix
+
+Decisions 69 to 85 of `docs/decisions.md`. Built in one go: remixing built-in tanks and "Remix of" lineage for Workshop tanks (decision 76).
+
+**Picker and remix (decisions 69, 70, 73, 74, 75, 77)**
+
+- My tanks gets a "Remix a built-in" button before "Browse workshop". It opens a picker with all built-in tanks (player, enemy, boss) in a grid, filtered by group (Player, Enemy, Boss) and tier.
+- The picker uses the same tank card as My tanks, with all its information. The author reads "by Soap Tank". Each card has one full-width Remix button and no Try button.
+- Boss cards are shown, but Remix is disabled with "Bosses cannot be edited yet." Remix is also disabled when the library is full, with the same text the other add paths use.
+- Remix opens the editor on an unsaved draft, a clone of the built-in with no saved id. The name is prefilled as "<Name> Remix" and can be changed. The tank joins My tanks only on Save, through the normal new-tank path (a fresh `L<n>` id, the player as author). The built-in never changes. Cancel leaves no tank.
+- The draft key is `remix:<built-in id>`, so reopening resumes; Save ends it. A banner under the top bar says it is a remix and that the built-in stays as it is.
+
+**Tier 7 and 8 (decision 85)**
+
+- No new rule. The editor's tier limit is the tank's own tier, so a draft of a tier 7 or 8 built-in can be opened and saved before the boss win. The saved tank follows the rule for a kept tier 7 or 8 tank: it may be edited up to its own tier, not above it. Its "from level" gates play as for any tank.
+
+**Lineage (decisions 71, 78, 79, 83, 84)**
+
+- An own tank may carry an optional remix mark: `remixOf`, either a built-in (its id) or a Workshop tank (id, the exact version remixed, and the name at remix time). Workshop names never change, so the stored name is the name shown, also after the original is removed.
+- The mark records the direct parent only (79). Remixing a tank that has a mark gives the new tank a mark pointing at that tank.
+- Set by: Remix of a built-in, Copy to library, Open in editor plus Save, and a pasted Workshop link (83). A kept tank (`keptFrom`) gets no mark. Publishing an own tank with a mark sends it.
+- The player cannot remove the mark; editing and saving an own tank keeps it (84).
+- Profile: no version bump (v12). Old tanks have no mark and are not backfilled. On load a bad mark is stripped and never drops the tank.
+- Account library (`library_tanks`): migration `0017_library_remix_of.sql`, four nullable columns (`remix_kind`, `remix_of`, `remix_version`, `remix_name`) with one cross-column CHECK. A replace request without the mark keeps the stored mark.
+- Workshop (`tanks`): migration `0018_tank_remix_of.sql`, three nullable columns (`remix_of_tank_id`, `remix_of_version`, `remix_of_builtin`). Set once at first publish, the Workshop original must exist (a removed one is allowed); a new version never changes it. Workshop reads return `remixOf`, with the original's name and `removed: true` when it is removed.
+
+**Cards and links (decisions 72, 80, 81)**
+
+- Own cards, Workshop cards and the Workshop tank page show a line under the author: "Remix of <name>". A built-in original is plain text, the name from the catalog.
+- A Workshop original links to the exact version remixed (`/workshop/tank/<id>/version/<n>`).
+- When the original is removed the line is plain text without a link. Workshop cards and pages use the server's `removed`; own cards check each distinct original once per session with the public version read. A 404, offline, or not yet confirmed gives plain text.
+
+**Export and import (decision 82)**
+
+- The tank code (`ST2.`) never carries the mark. Tank JSON export strips it, and import drops any arriving mark. The whole-profile backup file is a backup, not a tank export, so it keeps the mark.
+
+**Deploy order**
+
+- The server (migrations 0017 and 0018, allow-lists) deploys before the game build that sends `remixOf`. The client sends the field only when a mark exists.
+
 ### Workshop
 
 | Topic                  | Decision                                                                                                                                                                                                                                                                                                                     | State   |
@@ -727,7 +767,7 @@ Decisions 150 to 239 of the step 9 list. Decisions 150 to 171 were made on 2026-
 | Removal                | Only by a moderator, after confirming a report. Nothing is ever erased: a removed tank is hidden from everyone and the owner can restore it. A removed tank also leaves every pack.                                                                                                                                          | Decided |
 | Moderators             | One owner account, the maintainer's, appoints and removes moderators and can undo anything a moderator did.                                                                                                                                                                                                                  | Decided |
 | Account deletion       | Supported, always as a soft delete: the account is kept, its username is released at once, and its tanks stay, shown under "deleted user". Real erasure only on request. Changed on 2026-12-07, see "Decided on 2026-12-07, for step 9 (security)".                                                                          | Decided |
-| Library                | Two kinds of entry. A subscribed workshop tank is read-only and does not update by itself: a new version shows as available and the player decides (changed on 2026-12-07, see "Decided on 2026-12-07, for step 9 (workshop)"). A copy is the player's own tank, editable, with no link back to the tank it was copied from. | Decided |
+| Library                | Two kinds of entry. A subscribed workshop tank is read-only and does not update by itself: a new version shows as available and the player decides (changed on 2026-12-07, see "Decided on 2026-12-07, for step 9 (workshop)"). A copy is the player's own tank, editable. A copy records "Remix of" the exact Workshop tank version it was copied from (changed on 2026-12-12, decision 76, see "Decided on 2026-12-12: Remix"). | Decided |
 | Copies                 | Copying someone's tank, changing it and publishing it as your own is allowed. Exact copies are not refused.                                                                                                                                                                                                                  | Decided |
 | Tanks during a run     | A run keeps the versions it started with. Nothing changes mid-run.                                                                                                                                                                                                                                                           | Decided |
 | Tank code              | Deterministic: the same build always produces the same code. Two kinds: a full code holding the whole tank, and a workshop reference pointing to a published tank. A full code is text to copy and paste, never part of a link.                                                                                              | Decided |

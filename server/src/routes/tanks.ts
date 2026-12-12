@@ -1,4 +1,5 @@
 import { and, asc, desc, eq, isNotNull, isNull, or, sql, type SQL } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/sqlite-core';
 import { Hono } from 'hono';
 import { designPartsFromBuild } from '../../../src/game/core/tank-build';
 import { decodeBuildCode } from '../../../src/game/core/tank-code-v2';
@@ -172,6 +173,43 @@ function useFigures(now: number) {
 const publisherOf = (id: string, handle: string | null) =>
   handle === null ? { id: null, handle: null } : { id, handle };
 
+/** The tank a remix was made from, as its row has it joined to the original's row (`original`). */
+const original = alias(tanks, 'original');
+const remixColumns = {
+  remixTankId: tanks.remixOfTankId,
+  remixVersion: tanks.remixOfVersion,
+  remixBuiltin: tanks.remixOfBuiltin,
+  remixName: original.name,
+  remixRemovedAt: original.removedAt,
+};
+const withOriginal = eq(original.id, tanks.remixOfTankId);
+
+/**
+ * The remix mark as the public sees it (decisions 71, 80, 81, 83): a built-in by its id (its name is
+ * the game's catalog's); a workshop tank by its id, the exact version, and its name (names never
+ * change, decision 109, and the row stays when the tank is removed) with `removed: true` once it is.
+ * Absent for a tank that is no remix.
+ */
+function remixOfOf(row: {
+  remixTankId: string | null;
+  remixVersion: number | null;
+  remixBuiltin: string | null;
+  remixName: string | null;
+  remixRemovedAt: number | null;
+}) {
+  if (row.remixBuiltin !== null) return { remixOf: { kind: 'builtin', id: row.remixBuiltin } };
+  if (row.remixTankId === null || row.remixVersion === null || row.remixName === null) return {};
+  return {
+    remixOf: {
+      kind: 'workshop',
+      id: row.remixTankId,
+      version: row.remixVersion,
+      name: row.remixName,
+      ...(row.remixRemovedAt !== null ? { removed: true } : {}),
+    },
+  };
+}
+
 export interface TankRoutesOptions {
   /** The clock, in milliseconds. A test hands in a fixed one. */
   now?: () => number;
@@ -259,6 +297,7 @@ export function tankRoutes(connection: Connection, options: TankRoutesOptions = 
         updatedAt: tanks.updatedAt,
         usesTotal: uses.total,
         usesRecent: uses.recent,
+        ...remixColumns,
       })
       .from(tanks)
       .innerJoin(
@@ -266,6 +305,7 @@ export function tankRoutes(connection: Connection, options: TankRoutesOptions = 
         and(eq(tankVersions.tankId, tanks.id), eq(tankVersions.version, tanks.latestVersion)),
       )
       .innerJoin(users, eq(users.id, tanks.ownerId))
+      .leftJoin(original, withOriginal)
       .where(where)
       // Equal figures keep one order: the newest first, then the id.
       .orderBy(...order, desc(tanks.createdAt), asc(tanks.id))
@@ -292,6 +332,7 @@ export function tankRoutes(connection: Connection, options: TankRoutesOptions = 
         uses: { total: row.usesTotal, recent: row.usesRecent },
         createdAt: row.createdAt,
         updatedAt: row.updatedAt,
+        ...remixOfOf(row),
       })),
     });
   });
@@ -311,9 +352,11 @@ export function tankRoutes(connection: Connection, options: TankRoutesOptions = 
         updatedAt: tanks.updatedAt,
         usesTotal: uses.total,
         usesRecent: uses.recent,
+        ...remixColumns,
       })
       .from(tanks)
       .innerJoin(users, eq(users.id, tanks.ownerId))
+      .leftJoin(original, withOriginal)
       .where(and(eq(tanks.id, id), isNull(tanks.removedAt)))
       .get();
     if (!tank) return null;
@@ -333,6 +376,7 @@ export function tankRoutes(connection: Connection, options: TankRoutesOptions = 
       uses: { total: tank.usesTotal, recent: tank.usesRecent },
       createdAt: tank.createdAt,
       updatedAt: tank.updatedAt,
+      ...remixOfOf(tank),
       version: {
         version: shown.version,
         code: shown.code,

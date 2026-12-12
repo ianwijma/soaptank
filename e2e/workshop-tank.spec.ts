@@ -241,3 +241,55 @@ test('on a phone held upright the page scrolls, nothing runs off the side, the a
   await action(page, 'share').scrollIntoViewIfNeeded();
   await expect(action(page, 'share')).toBeVisible();
 });
+
+// Remix lineage (decisions 71, 80, 81): the server's `remixOf` on the page and on the browse card.
+const LINEAGE = CARDS.map((card) =>
+  card.id === playerOnly.id
+    ? {
+        ...card,
+        remixOf: { kind: 'workshop' as const, id: 'tank-002', version: 2, name: 'Origin Tank' },
+      }
+    : card.id === enemyOnly.id
+      ? {
+          ...card,
+          remixOf: {
+            kind: 'workshop' as const,
+            id: 'tank-003',
+            version: 1,
+            name: 'Gone Tank',
+            removed: true as const,
+          },
+        }
+      : card,
+);
+
+test('a remix says "Remix of" with a link to the exact version of the original', async ({
+  page,
+}) => {
+  await fakeWorkshop(page, LINEAGE, 40);
+  await openTank(page, `/workshop/tank/${playerOnly.id}`);
+  const line = page.getByTestId('tank-remix');
+  await expect(line).toContainText('Remix of Origin Tank');
+  await line.getByRole('button', { name: 'Origin Tank' }).click();
+  await expect.poll(() => path(page)).toBe('/workshop/tank/tank-002/version/2');
+  // The card in Browse says the same and leads to the same version.
+  await openTank(page, '/workshop');
+  const card = page.locator(`[data-testid="workshop-card"][data-tank-id="${playerOnly.id}"]`);
+  await expect(card.getByTestId('card-remix')).toContainText('Remix of Origin Tank');
+  await card.getByTestId('card-remix').getByRole('button', { name: 'Origin Tank' }).click();
+  await expect.poll(() => path(page)).toBe('/workshop/tank/tank-002/version/2');
+});
+
+test('a remix of a removed original is plain text, on the page and on the card', async ({
+  page,
+}) => {
+  await fakeWorkshop(page, LINEAGE, 40);
+  await openTank(page, `/workshop/tank/${enemyOnly.id}`);
+  const line = page.getByTestId('tank-remix');
+  await expect(line).toContainText('Remix of Gone Tank');
+  await expect(line.getByRole('button')).toHaveCount(0);
+  await openTank(page, '/workshop');
+  const card = page.locator(`[data-testid="workshop-card"][data-tank-id="${enemyOnly.id}"]`);
+  await expect(card.getByTestId('card-remix')).toContainText('Remix of Gone Tank');
+  await expect(card.getByTestId('card-remix').getByRole('button')).toHaveCount(0);
+});

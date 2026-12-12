@@ -61,9 +61,20 @@ export interface KeptMark {
   build: string;
 }
 
+/**
+ * The mark of a remix (decisions 69 to 85): the direct parent a tank was remixed from. A built-in
+ * is named by its id alone (its name comes from the catalog); a Workshop tank by its id, the exact
+ * version remixed and its name at that time (names never change, decision 109). Same shape as the
+ * server's `RemixMark` (`server/src/library.ts`).
+ */
+export type RemixMark =
+  { kind: 'builtin'; id: string } | { kind: 'workshop'; id: string; version: number; name: string };
+
 export interface TankDesign {
   /** Encoded identity, retained for wave-roster lookups. */
   sourceCode?: string;
+  /** Absent for a tank that is no remix. The player cannot remove it (decision 84). */
+  remixOf?: RemixMark;
   /**
    * Set on an own tank that was a subscribed workshop tank until the workshop removed it. The
    * author of such a tank is its maker (decision 208), never the player; it follows the account.

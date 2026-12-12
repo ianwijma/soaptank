@@ -1,10 +1,11 @@
 import { tankStats, usableFromLevel } from '../simulation/tank-stats';
 import { rolesOf as marksOf, type PublishedLink } from './published';
-import type { LibraryEntry } from './library-order';
+import { ownKey, type LibraryEntry } from './library-order';
 import { tankCardFacts, type TankCardFacts } from './workshop-card';
 import type { WorkshopCard } from './workshop-api';
 import { decodeBuildCode } from './tank-code-v2';
-import type { TankDesign } from './types';
+import type { RemixMark, TankDesign } from './types';
+import { AVATARS, BOSSES, ENEMIES } from '../data/catalog';
 
 /**
  * What a card of My tanks says (plan, workstream G, "Library"; mockup `library.png`; decisions 119,
@@ -32,6 +33,44 @@ export interface LibraryCard {
   card: WorkshopCard;
   /** Whether the tank is a subscribed workshop tank (read-only), not one of the player's own. */
   subscribed: boolean;
+  /** The tank an own tank was remixed from (decisions 72, 83); the card says "Remix of". */
+  remixOf?: RemixMark;
+}
+
+/** What the card of a built-in says for its author (the Remix picker; decision 74). */
+export const BUILTIN_AUTHOR = 'Soap Tank';
+/** The chip on a built-in's card. */
+export const BUILTIN_MARK = 'Built-in';
+/** What the Remix picker says in place of the button for a boss (decision 77). */
+export const BOSS_LOCKED_TEXT = 'Bosses cannot be edited yet.';
+
+/** The three groups of the Remix picker, in order (decision 74). */
+export const BUILTIN_GROUPS = ['player', 'enemy', 'boss'] as const;
+export type BuiltInGroup = (typeof BUILTIN_GROUPS)[number];
+
+/** The built-ins of a group, in catalog order. */
+export function builtInsOf(group: BuiltInGroup): readonly TankDesign[] {
+  return group === 'player' ? AVATARS : group === 'enemy' ? ENEMIES : BOSSES;
+}
+
+/**
+ * The card of a built-in tank in the Remix picker: the card of an own tank (the same facts), by
+ * "Soap Tank", without a version or a figure of use.
+ */
+export function builtInCardOf(design: TankDesign): LibraryCard {
+  const shown = libraryCardOf({ kind: 'own', key: ownKey(design.id), tank: design }, design, []);
+  const boss = BOSSES.some((held) => held.id === design.id);
+  return {
+    ...shown,
+    card: { ...shown.card, publisher: { id: null, handle: BUILTIN_AUTHOR } },
+    facts: {
+      ...shown.facts,
+      publisher: BUILTIN_AUTHOR,
+      version: '',
+      // A boss is marked as one, not as an enemy.
+      ...(boss ? { roles: ['Boss' as const] } : {}),
+    },
+  };
 }
 
 /** Whether a card is shown under the tier row's choice ("All" shows every card). */
@@ -128,6 +167,7 @@ export function libraryCardOf(
   return {
     card,
     subscribed: false,
+    ...(tank.remixOf ? { remixOf: tank.remixOf } : {}),
     facts: {
       ...tankCardFacts(card),
       // A tank kept from a removed workshop tank keeps its maker, as plain text with no link: the

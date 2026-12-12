@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { editorStatsBar } from '../src/game/core/editor-stats-bar';
+import { builtInRemixDraft } from '../src/game/core/remix-mark';
 import type { TankPart } from '../src/game/core/types';
 import { AVATARS } from '../src/game/data/catalog';
 import { setScale } from '../src/game/simulation/editor-transform';
@@ -60,6 +61,18 @@ test('outside a run, tier 7 and 8 builds need the first boss win; a tank saved a
   expect(editorMaxTier(6, ['Boss Badge'], 1)).toBe(8);
   expect(editorMaxTier(0, [], 7)).toBe(7);
   expect(editorMaxTier(0, [], 8)).toBe(8);
+});
+
+test('before the boss, a remix of a tier 7 built-in can be saved at its tier and not raised (decision 85)', () => {
+  const draft = builtInRemixDraft(AVATARS.find((tank) => tank.id === 'A10000078')!);
+  const tier = editorStatsBar(draft.parts, true, 8, true).tierNumber;
+  expect(tier).toBe(7);
+  // The editor opens with the draft's own tier as the cap, so a pre-boss profile may save it.
+  const cap = editorMaxTier(0, [], draft.classId);
+  expect(cap).toBeGreaterThanOrEqual(tier);
+  expect(editorSaveBlock(draft, tier, cap)).toBeNull();
+  // Raising it past its own tier is refused, as for any kept tier 7 or 8 tank.
+  expect(editorSaveBlock(draft, tier + 1, cap)).toBe('Exceeds your maximum Tier.');
 });
 
 test('a name may hold letters, digits, space, underscore, hyphen and apostrophe, up to 25', () => {

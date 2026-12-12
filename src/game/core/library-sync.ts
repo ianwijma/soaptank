@@ -23,7 +23,7 @@
  * are linked, not copied.
  */
 
-import type { KeptMark } from './types';
+import type { KeptMark, RemixMark } from './types';
 
 /** What one side held when the two last agreed. */
 export interface Agreed {
@@ -68,6 +68,8 @@ export interface RemoteTank {
   changedAt: number;
   /** The kept mark of a tank kept from a removed workshop tank (decisions 208, 210). */
   kept?: KeptMark;
+  /** The remix mark (decisions 69 to 85). */
+  remixOf?: RemixMark;
 }
 
 /** Two changes closer than this are not told apart: the clocks of two devices differ by more. */

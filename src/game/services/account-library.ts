@@ -71,6 +71,7 @@ export async function uploadTanks(
         name,
         code,
         ...(item.tank.keptFrom ? { kept: item.tank.keptFrom } : {}),
+        ...(item.tank.remixOf ? { remixOf: item.tank.remixOf } : {}),
       });
       result.done += 1;
     } catch (error) {
@@ -103,6 +104,7 @@ export function accountTankDesign(held: LibraryTank): TankDesign | null {
       id: `account-${held.id}`,
       // A tank kept from a removed workshop tank keeps its maker as its author (decision 208).
       ...(held.kept ? { keptFrom: held.kept, author: held.kept.maker } : {}),
+      ...(held.remixOf ? { remixOf: held.remixOf } : {}),
     };
   } catch {
     return null;

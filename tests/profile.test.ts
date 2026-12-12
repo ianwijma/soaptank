@@ -1,9 +1,12 @@
 import { expect, test } from 'bun:test';
 import { DEFAULT_SETTINGS } from '../src/game/core/constants';
 import { STARTER, difficulty } from '../src/game/data/catalog';
+import { validateProfile } from '../src/game/core/profile-validation';
+import { builtInRemixDraft } from '../src/game/core/remix-mark';
 import {
   defaultProfile,
   importDesign,
+  importTank,
   loadProfile,
   saveProfile as saveBoundProfile,
   saveCreatedTank,
@@ -148,6 +151,53 @@ test('optional tank-code identity metadata rejects nonstrings and oversized or m
   expect(validateDesign({ ...STARTER, sourceCode: 'wrong' })).toBe(false);
   expect(validateDesign({ ...STARTER, sourceCode: 'a'.repeat(200006) })).toBe(false);
   expect(validateDesign(STARTER)).toBe(true);
+});
+
+test('a bad remix mark never drops the tank; a good one stays', () => {
+  const own = { ...STARTER, id: 'L10000001', name: 'Mine' };
+  const mark = { kind: 'workshop', id: 'abc', version: 2, name: 'Original' };
+  const loaded = validateProfile(
+    {
+      tanks: [
+        { ...own, remixOf: { kind: 'builtin', id: 'nope' } },
+        { ...own, id: 'L10000002', remixOf: mark },
+        { ...own, id: 'L10000003', remixOf: 'junk' },
+        { ...own, id: 'L10000004' },
+      ],
+      progression: [{ ...own, remixOf: { kind: 'workshop', id: 'abc' } }],
+    },
+    12,
+  );
+  expect(loaded.tanks.map((tank) => tank.id)).toEqual([
+    'L10000001',
+    'L10000002',
+    'L10000003',
+    'L10000004',
+  ]);
+  const marks: unknown[] = loaded.tanks.map((tank) => tank.remixOf);
+  expect(marks).toEqual([undefined, mark, undefined, undefined]);
+  expect(loaded.progression).toHaveLength(1);
+  expect(loaded.progression[0].remixOf).toBeUndefined();
+});
+
+test('importing a tank drops the remix mark it came with', () => {
+  const arriving = {
+    ...STARTER,
+    id: 'L77',
+    name: 'Arrival',
+    remixOf: { kind: 'builtin' as const, id: STARTER.id },
+  };
+  const joined = importTank(defaultProfile(), arriving, 1);
+  expect(joined.tanks).toHaveLength(1);
+  expect(joined.tanks[0].name).toBe('Arrival');
+  expect(joined.tanks[0].remixOf).toBeUndefined();
+});
+
+test('saving a remix keeps its mark on the new tank', () => {
+  const draft = builtInRemixDraft(STARTER);
+  const saved = saveCreatedTank(defaultProfile(), draft);
+  expect(saved.tank.id).not.toBe('new');
+  expect(saved.tank.remixOf).toEqual({ kind: 'builtin', id: STARTER.id });
 });
 
 test('creator saves preserve submitted names and refresh difficulty instead of stale imported data', () => {

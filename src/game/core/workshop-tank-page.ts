@@ -1,4 +1,6 @@
-import type { WorkshopVersionSummary } from './workshop-api';
+import { remixLabel } from './remix-mark';
+import type { RemixMark } from './types';
+import type { WorkshopRemixOf, WorkshopVersionSummary } from './workshop-api';
 import { workshopTail } from './workshop-address';
 
 /**
@@ -66,6 +68,37 @@ export const PLAY_REPLACE = {
 /** The address a link to a tank has, with the page's own origin in front. */
 export function tankLink(origin: string, id: string, version: number | null): string {
   return `${origin}/workshop${workshopTail({ page: 'tank', id, version })}`;
+}
+
+/** The line "Remix of <name>" a card or a page prints, with the tank it links to, if any. */
+export interface RemixLine {
+  /** "Remix of Striker". The mark's own sign is drawn beside it. */
+  text: string;
+  /** The exact version of the Workshop original to open, or null: plain text (decision 80). */
+  link: { id: string; version: number } | null;
+}
+
+/**
+ * The line of a remix as the Workshop's server shows it (a card or a tank page; decisions 72, 80,
+ * 81): a built-in by its catalog name, a Workshop tank by the stored name, linked to the exact
+ * version unless the original was removed. None for no mark.
+ */
+export function remixLineOfWorkshop(mark: WorkshopRemixOf | undefined): RemixLine | null {
+  if (!mark) return null;
+  const text = `Remix of ${remixLabel(mark)}`;
+  if (mark.kind === 'builtin' || mark.removed) return { text, link: null };
+  return { text, link: { id: mark.id, version: mark.version } };
+}
+
+/**
+ * The line of a remix on a card of My tanks (decision 80): the link only once the original version
+ * is known to be reachable (`reachable`); plain text until then, offline, or when it is gone.
+ */
+export function remixLineOfOwn(mark: RemixMark | undefined, reachable: boolean): RemixLine | null {
+  if (!mark) return null;
+  const text = `Remix of ${remixLabel(mark)}`;
+  if (mark.kind === 'builtin' || !reachable) return { text, link: null };
+  return { text, link: { id: mark.id, version: mark.version } };
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];

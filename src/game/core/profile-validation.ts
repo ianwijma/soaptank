@@ -8,6 +8,7 @@ import { clampDrawSize } from './draw-size';
 import { LEVEL_COUNT, MAX_LEVEL, TIER_COUNT } from './tiers';
 import { PROFILE_VERSION } from './profile-upgrade';
 import { validLibraryChanged } from './library-order';
+import { stripBadRemixMark } from './remix-mark';
 import { validPublished } from './published';
 import { validSubscriptions } from './subscriptions';
 import { MAX_CODE_LENGTH, isBuildCode } from './tank-code-v2';
@@ -261,11 +262,19 @@ export function validId(value: unknown): string {
 export function validateProfile(record: Record<string, unknown>, version: number): Profile {
   const p = record as Partial<Profile>;
   const progression = Array.isArray(p.progression)
-    ? p.progression.filter(validateDesign).slice(0, LEVEL_COUNT).map(normalizeDesign)
+    ? p.progression
+        .map(stripBadRemixMark)
+        .filter(validateDesign)
+        .slice(0, LEVEL_COUNT)
+        .map(normalizeDesign)
     : [];
   const settings = restoreSettings(p.settings);
   const tanks = Array.isArray(p.tanks)
-    ? p.tanks.filter(validateDesign).slice(0, OWN_TANKS_MAX).map(normalizeDesign)
+    ? p.tanks
+        .map(stripBadRemixMark)
+        .filter(validateDesign)
+        .slice(0, OWN_TANKS_MAX)
+        .map(normalizeDesign)
     : [];
   const subscriptions = validSubscriptions(p.subscriptions);
   return {

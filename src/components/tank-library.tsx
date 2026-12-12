@@ -7,12 +7,15 @@ import { libraryOrder } from '@/game/core/library-order';
 import { inTier, libraryCardOf, SUBSCRIBED_MARK } from '@/game/core/library-card';
 import { editedLink, ownShare, type PublishedLink } from '@/game/core/published';
 import type { Subscription } from '@/game/core/subscriptions';
-import { tankLink } from '@/game/core/workshop-tank-page';
+import { remixLineOfOwn, tankLink } from '@/game/core/workshop-tank-page';
+import { OWN_TANKS_MAX } from '@/game/core/profile-validation';
 import type { WorkshopReference } from '@/game/core/workshop-reference';
 import { versionButtonLabel } from '@/game/core/version-picker';
 import { subscriptionDesign, type CopyResult } from '@/game/services/workshop-library';
 import { SharePanel, ShareLinkPanel } from './share-panel';
+import { RemixPicker } from './remix-picker';
 import { TankCodeDialog } from './tank-code-dialog';
+import { useRemixReachable } from './workshop/use-remix-reachable';
 import { TierRow } from './workshop/filter-band';
 import { WorkshopTankCard } from './workshop/tank-card';
 import { Icon } from './ui';
@@ -44,6 +47,7 @@ export function TankLibrary({
   onEdit,
   onEditCode,
   onImport,
+  onRemix,
   onTry,
   onTryCode,
   onReference,
@@ -77,6 +81,11 @@ export function TankLibrary({
    */
   onEditCode?: (t: TankDesign) => void;
   onImport: (t: TankDesign) => void;
+  /**
+   * "Remix a built-in" (decision 69): the draft of the copy the editor opens on. Without it the
+   * screen offers no Remix.
+   */
+  onRemix?: (draft: TankDesign) => void;
   /** Drive a tank from a code in the arena, without adding it to the library. */
   onTry: (t: TankDesign) => void;
   /** The same for a tank from a pasted code (which the device holds as a draft); else `onTry`. */
@@ -96,6 +105,7 @@ export function TankLibrary({
   const [error, setError] = useState(''),
     [deleting, setDeleting] = useState<TankDesign | null>(null),
     [pasting, setPasting] = useState(false),
+    [remixing, setRemixing] = useState(false),
     [sharing, setSharing] = useState<TankDesign | null>(null),
     // A subscribed tank's Share (plan, "Share button": library entries): the workshop link of the
     // version held, the one the card shows.
@@ -115,6 +125,8 @@ export function TankLibrary({
     [tanks, subscriptions, changed, published],
   );
   const visible = entries.filter(({ shown }) => inTier(shown, tier));
+  // A link to a Workshop original waits until that version is known to be there (decision 80).
+  const reachable = useRemixReachable(entries.map(({ shown }) => shown.remixOf));
   // A published tank still as it was published gives its link; any other, its code. Worked out
   // when Share is pressed, not at every draw (it hashes the tank's parts).
   const give = useMemo(
@@ -133,7 +145,22 @@ export function TankLibrary({
           <Icon name="back" size={20} />
         </button>
         <h2 className="library-title">MY TANKS</h2>
-        <button type="button" className="editor-pill library-top-first" onClick={onWorkshop}>
+        {onRemix ? (
+          <button
+            type="button"
+            className="editor-pill library-top-first"
+            data-testid="remix-open"
+            onClick={() => setRemixing(true)}
+          >
+            <Icon name="remix" size={16} />
+            REMIX A BUILT-IN
+          </button>
+        ) : null}
+        <button
+          type="button"
+          className={onRemix ? 'editor-pill' : 'editor-pill library-top-first'}
+          onClick={onWorkshop}
+        >
           <Icon name="workshop" size={16} />
           BROWSE WORKSHOP
         </button>
@@ -196,7 +223,14 @@ export function TankLibrary({
                 }
               >
                 {entry.kind === 'own' ? (
-                  <WorkshopTankCard card={shown.card} facts={shown.facts} tank={design} mark="">
+                  <WorkshopTankCard
+                    card={shown.card}
+                    facts={shown.facts}
+                    tank={design}
+                    mark=""
+                    remix={remixLineOfOwn(shown.remixOf, reachable(shown.remixOf))}
+                    onRemixOpen={(link) => onReference({ id: link.id, version: link.version })}
+                  >
                     <button type="button" className="wk-link" onClick={() => onEdit(entry.tank)}>
                       Edit
                     </button>
@@ -332,6 +366,16 @@ export function TankLibrary({
           </button>
         </div>
       )}
+      {remixing && onRemix ? (
+        <RemixPicker
+          full={tanks.length >= OWN_TANKS_MAX}
+          onRemix={(design) => {
+            setRemixing(false);
+            onRemix(design);
+          }}
+          onClose={() => setRemixing(false)}
+        />
+      ) : null}
       {pasting ? (
         <TankCodeDialog
           onImport={onImport}

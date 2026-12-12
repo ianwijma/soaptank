@@ -316,6 +316,7 @@ function Steps({
             name,
             code,
             note,
+            ...(design.remixOf ? { remixOf: design.remixOf } : {}),
             ...(needsHandle ? { handle } : {}),
           });
       onPublished(result);

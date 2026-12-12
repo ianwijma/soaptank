@@ -1,5 +1,13 @@
 import { describe, expect, test } from 'bun:test';
-import { inTier, libraryCardOf, NO_FIGURE } from '../src/game/core/library-card';
+import {
+  BUILTIN_AUTHOR,
+  BUILTIN_GROUPS,
+  builtInCardOf,
+  builtInsOf,
+  inTier,
+  libraryCardOf,
+  NO_FIGURE,
+} from '../src/game/core/library-card';
 import { ownKey, subscribedKey, type LibraryEntry } from '../src/game/core/library-order';
 import type { Subscription } from '../src/game/core/subscriptions';
 import { encodeBuildCode } from '../src/game/core/tank-code-v2';
@@ -131,6 +139,34 @@ describe('the card of an own tank', () => {
     const both = withRoles(AVATARS[1], { enemy: true, player: true });
     const moved = { ...both, parts: both.parts.slice(1) };
     expect(libraryCardOf(own(moved), moved, []).facts.roles).toEqual(['Player']);
+  });
+});
+
+describe('the remix mark and the cards of the Remix picker', () => {
+  test('an own tank with a mark carries it on its card; one without carries none', () => {
+    const mark = { kind: 'builtin', id: AVATARS[0].id } as const;
+    expect(libraryCardOf(own({ ...AVATARS[1], remixOf: mark }), AVATARS[1], []).remixOf).toEqual(
+      mark,
+    );
+    expect('remixOf' in libraryCardOf(own(AVATARS[1]), AVATARS[1], [])).toBe(false);
+  });
+
+  test('the groups hold the whole catalog: 39 players, 49 enemies, 2 bosses', () => {
+    expect(BUILTIN_GROUPS.map((group) => builtInsOf(group).length)).toEqual([39, 49, 2]);
+  });
+
+  test('a built-in card is by Soap Tank, has no version, and sorts by its tier', () => {
+    const shown = builtInCardOf(AVATARS[1]);
+    expect(shown.facts.publisher).toBe(BUILTIN_AUTHOR);
+    expect(shown.facts.version).toBe('');
+    expect(shown.facts.name).toBe(AVATARS[1].name);
+    expect(inTier(shown, shown.facts.tier)).toBe(true);
+    expect(inTier(shown, shown.facts.tier === 6 ? 5 : shown.facts.tier + 1)).toBe(false);
+  });
+
+  test('a boss is marked Boss, an enemy Enemy', () => {
+    expect(builtInCardOf(builtInsOf('boss')[0]).facts.roles).toEqual(['Boss']);
+    expect(builtInCardOf(builtInsOf('enemy')[0]).facts.roles).toEqual(['Enemy']);
   });
 });
 

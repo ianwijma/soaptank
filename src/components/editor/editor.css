@@ -256,6 +256,24 @@
   background: #ffffff22;
 }
 
+/* The banner of a remix of a built-in (decision 73): a line under the top bar's buttons. */
+.editor-remix-banner {
+  display: flex;
+  flex: 1 0 100%;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 7px 14px;
+  border: 1px solid #c7f4ff3b;
+  border-radius: 20px;
+  background: #a2d8e92e;
+  color: #e9fbff;
+  font-size: 13px;
+}
+.editor-remix-banner svg {
+  flex: none;
+}
+
 /* The game's windows (tank code, share) span this screen, not the stage they are sized for. */
 .editor-screen .modal-scrim {
   left: 0;

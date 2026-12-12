@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
+  type AnySQLiteColumn,
   index,
   integer,
   primaryKey,
@@ -121,6 +122,15 @@ export const libraryTanks = sqliteTable(
     keptMaker: text('kept_maker'),
     /** Decision 210: the identity of the build it was kept with; Publish waits for another build. */
     keptBuild: text('kept_build'),
+    /**
+     * Decision 78: the direct parent of a remix. `remixKind` is 'builtin' or 'workshop'; `remixOf`
+     * the built-in id or the workshop tank id; `remixVersion` and `remixName` only for a workshop
+     * tank (the exact version remixed, and its name then). All four null for a tank that is no remix.
+     */
+    remixKind: text('remix_kind', { enum: ['builtin', 'workshop'] }),
+    remixOf: text('remix_of'),
+    remixVersion: integer('remix_version'),
+    remixName: text('remix_name'),
   },
   (t) => [index('library_tanks_user_idx').on(t.userId, t.createdAt)],
 );
@@ -185,6 +195,14 @@ export const tanks = sqliteTable(
       .default(false),
     removedAt: integer('removed_at'),
     removedBy: text('removed_by').references(() => users.id),
+    /**
+     * Decisions 71, 79, 83: the direct parent of a remix, set once at the first publish. Either a
+     * workshop tank and the exact version remixed (the original's row stays when it is removed), or
+     * a built-in id; never both. All null for a tank that is no remix.
+     */
+    remixOfTankId: text('remix_of_tank_id').references((): AnySQLiteColumn => tanks.id),
+    remixOfVersion: integer('remix_of_version'),
+    remixOfBuiltin: text('remix_of_builtin'),
     /** First published: the "newest" sort. */
     createdAt: integer('created_at').notNull(),
     /** Latest version published: the "latest updated" sort. */

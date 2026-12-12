@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useTapAway } from '../use-tap-away';
 import { publishedVersionLabel } from '@/game/core/published';
 import { Icon } from '../ui';
@@ -273,7 +273,10 @@ export function EditorTopBar({
   onPublish,
   publishBlock,
   roles,
+  banner,
 }: {
+  /** A line under the bar's buttons, the width of the bar (the banner of a remix). */
+  banner?: ReactNode;
   /**
    * Why Publish is withheld though the game can publish (decision 210: a tank kept from a removed
    * workshop tank, with its build unchanged). The button looks off and says it as its title, and
@@ -355,6 +358,7 @@ export function EditorTopBar({
           publishBlock={publishBlock}
           roles={roles}
         />
+        {banner}
       </header>
     );
   return (
@@ -435,6 +439,7 @@ export function EditorTopBar({
         </>
       )}
       <OverflowMenu run={run} animation={animation} />
+      {banner}
     </header>
   );
 }

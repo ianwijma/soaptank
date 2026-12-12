@@ -12,6 +12,7 @@ import {
   type PublishFailure,
   type Published,
 } from '../publishing';
+import { cleanRemixMark, type RemixMark } from '../library';
 import { getSetting } from '../settings';
 import { checkTankCode } from '../tank-submission';
 import { checkChangeNote, checkHandle, checkTankName } from '../text-rules';
@@ -24,7 +25,7 @@ import { readSession, requireSession } from './session';
  *
  * | Address | Body | Does |
  * | --- | --- | --- |
- * | `POST /me/tanks` | `{ name, code, changeNote?, handle? }` | Publishes a new tank, version 1 |
+ * | `POST /me/tanks` | `{ name, code, changeNote?, handle?, remixOf? }` | Publishes a new tank, version 1 |
  * | `POST /me/tanks/<id>/versions` | `{ code, changeNote? }` | Adds a version to a tank of the account |
  *
  * - **Who.** A logged-in account that is not banned (`publish_own_tank`). The owner of a tank is
@@ -41,6 +42,9 @@ import { readSession, requireSession } from './session';
  * - **Handle.** Picked with the first publish (up to 32 characters, spaces allowed, unique,
  *   decision 121): `handle` is required while the account has none and refused once it has one
  *   (it is changed on its own address, `PUT /me/handle`).
+ * - **Remix.** `remixOf` (the same mark as the library's, `cleanRemixMark`) is set only with the first
+ *   publish and never changed by a version; a workshop original must exist (a removed one counts,
+ *   and so must its version), else `400 bad_remix`.
  * - **Cap.** The `publishes-per-day` setting (10, decision 125) counts tanks and versions together
  *   per account in the UTC day. A refusal is `429` with `Retry-After` (seconds to midnight UTC).
  *   UNCONFIRMED: "a day" is read as the UTC calendar day, as the use counts' days are.
@@ -114,6 +118,14 @@ export function publishRoutes(connection: Connection, options: PublishRoutesOpti
         );
       case 'handle_taken':
         return refuse(c, 409, 'handle_taken', 'Someone else has this handle.', 'handle');
+      case 'bad_remix':
+        return refuse(
+          c,
+          400,
+          'bad_remix',
+          'The workshop tank this remixes is not there.',
+          'remixOf',
+        );
       case 'not_found':
         return refuse(c, 404, 'not_found', 'There is no such tank.');
       case 'not_yours':
@@ -138,9 +150,24 @@ export function publishRoutes(connection: Connection, options: PublishRoutesOpti
     const accountId = c.get('actor').accountId;
     const early = capped(c, accountId);
     if (early) return early;
-    const read = await readJsonObject(c, ['name', 'code', 'changeNote', 'handle']);
+    const read = await readJsonObject(c, ['name', 'code', 'changeNote', 'handle', 'remixOf']);
     if (!read.ok) return read.response;
     const { body } = read;
+
+    // The remix mark (decisions 71, 79, 83): set once, here, at the first publish.
+    let remixOf: RemixMark | undefined;
+    if (body.remixOf !== undefined) {
+      const mark = cleanRemixMark(body.remixOf);
+      if (mark === null)
+        return refuse(
+          c,
+          400,
+          'bad_remix',
+          'The remix mark needs a built-in id, or a workshop tank id, version and name.',
+          'remixOf',
+        );
+      remixOf = mark;
+    }
 
     const name = checkTankName(body.name);
     if (!name.ok) return refuse(c, 400, name.error, name.message, name.field);
@@ -169,6 +196,7 @@ export function publishRoutes(connection: Connection, options: PublishRoutesOpti
         perDay,
         name: name.value,
         handle,
+        remixOf,
       }),
     );
   });

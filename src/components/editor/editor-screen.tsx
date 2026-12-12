@@ -68,6 +68,7 @@ import {
   type PublishedRoles,
 } from '@/game/core/published';
 import { keptPublishBlock } from '@/game/core/kept-tank';
+import { remixLabel } from '@/game/core/remix-mark';
 import { tankLink } from '@/game/core/workshop-tank-page';
 import { SharePanel } from '../share-panel';
 import { TankCodeDialog } from '../tank-code-dialog';
@@ -106,7 +107,11 @@ const MAX_TIER = PLAYER_MAX_CLASS;
  * from "the player only") or the enemy's, as drafts made before this decision were.
  */
 const startsWithBothRoles = (tank: TankDesign, resumed: boolean) =>
-  tank.id === 'new' && savedRoles(tank) === null && (!resumed || tank.avatar);
+  tank.id === 'new' &&
+  // A remix of a built-in keeps the role of the built-in (decision 70).
+  tank.remixOf?.kind !== 'builtin' &&
+  savedRoles(tank) === null &&
+  (!resumed || tank.avatar);
 const BOTH_ROLES: TankRoles = { enemy: true, player: true };
 /**
  * The design as the session keeps it: the roles ticked go with it in its code, so a resumed draft
@@ -293,6 +298,12 @@ export function EditorScreen({
   );
   // What the last button press could not do, said in words until the next press.
   const [notice, setNotice] = useState('');
+  // Whether the remix of a built-in has been saved (decision 73): the banner goes with the save.
+  const [remixSaved, setRemixSaved] = useState(false);
+  const builtInRemix =
+    !run && !remixSaved && design.id === 'new' && design.remixOf?.kind === 'builtin'
+      ? remixLabel(design.remixOf)
+      : null;
   // In a run the tank is the player's, whatever its stored role says (the level's budget and the
   // unlocked parts hold), and no tier above the level's limit is built.
   const asPlayer = run !== undefined || design.avatar;
@@ -714,6 +725,8 @@ export function EditorScreen({
       if ('memoryOnly' in result) setNotice(MEMORY_ONLY_MESSAGE);
       setSavedAt({ parts: partsNow, name: design.name, roles: rolesNow });
       savedTank.current = tank;
+      // The remix of a built-in is a tank of the library now: the banner has said its piece.
+      setRemixSaved(true);
       // A run's save has installed the tank: the run goes on with it, so the editor is done.
       if (run) onExit();
       return tank;
@@ -826,6 +839,17 @@ export function EditorScreen({
         onPlay={play}
         onPublish={publish && !run ? openPublish : undefined}
         publishBlock={keptBlock ?? undefined}
+        banner={
+          builtInRemix ? (
+            <p className="editor-remix-banner" role="status" data-testid="editor-remix-banner">
+              <Icon name="remix" size={14} />
+              <span>
+                <b>Remix of {builtInRemix}.</b> Saving adds a new tank to My tanks. The built-in{' '}
+                {builtInRemix} stays as it is.
+              </span>
+            </p>
+          ) : undefined
+        }
       />
       {notice ? (
         <p className="editor-notice" role="alert">
