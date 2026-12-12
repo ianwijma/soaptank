@@ -2797,7 +2797,7 @@ export default function GameShell() {
           onEditCode={editAsDraft}
           // "Remix a built-in" (decisions 62, 63): an unsaved copy in the editor, kept as the draft
           // `remix:<built-in id>`; it joins My tanks only when saved.
-          onRemix={(design) => edit(builtInRemixDraft(design), false, false)}
+          onRemix={(design) => edit(builtInRemixDraft(design, profile?.name), false, false)}
           onTry={tryInArena}
           onTryCode={tryCodeInArena}
           onReference={openReferencePage}

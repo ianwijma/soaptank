@@ -68,6 +68,11 @@ describe('builtInRemixDraft', () => {
     expect(draft.parts).toEqual(enemy.parts);
     expect(draft.parts).not.toBe(enemy.parts);
   });
+  test('has the player as author, or the built-in author with no name to give', () => {
+    expect(builtInRemixDraft(enemy, '  Ann ').author).toBe('Ann');
+    expect(builtInRemixDraft(enemy, '   ').author).toBe(enemy.author);
+    expect(builtInRemixDraft(enemy).author).toBe(enemy.author);
+  });
   test('keeps the Remix ending when the name is long, and the name within the limit', () => {
     const draft = builtInRemixDraft({ ...AVATARS[0], name: 'A'.repeat(EDITOR_NAME_MAX) });
     expect(draft.name.length).toBeLessThanOrEqual(EDITOR_NAME_MAX);

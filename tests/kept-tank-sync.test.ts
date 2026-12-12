@@ -109,10 +109,10 @@ describe('the kept mark and the account', () => {
         name: 'Pops',
         code: expect.any(String),
         kept: first.profile.tanks[0]!.keptFrom,
-        // The copy of a Workshop tank records what it was copied from (decision 73).
-        remixOf: first.profile.tanks[0]!.remixOf,
       },
     ]);
+    // A kept tank is no remix: it carries no remix mark (`docs/v2-plan.md`, "Limits of removal").
+    expect(first.profile.tanks[0]!.remixOf).toBeUndefined();
     expect(account.tanks[0]!.kept).toEqual({ maker: 'bubblesmith', build: expect.any(String) });
 
     const second = new Device(account, 'p2');

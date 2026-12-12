@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { eq } from 'drizzle-orm';
 import { BUILTIN_TANK_IDS } from '../../src/game/core/profile-validation';
+import { BOSSES } from '../../src/game/data/catalog';
 import { encodeBuildCode } from '../../src/game/core/tank-code-v2';
 import { cleanRemixMark, type RemixMark } from '../src/library';
 import { tanks } from '../src/schema';
@@ -66,6 +67,7 @@ describe('cleanRemixMark', () => {
       {},
       { kind: 'builtin' },
       { kind: 'builtin', id: 'not-a-built-in' },
+      ...BOSSES.map((boss) => ({ kind: 'builtin', id: boss.id })),
       { kind: 'builtin', id: BUILTIN, version: 1 },
       { kind: 'builtin', id: BUILTIN, extra: 1 },
       { kind: 'other', id: BUILTIN },

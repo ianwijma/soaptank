@@ -67,9 +67,11 @@ export function withoutRemixMark(design: TankDesign): TankDesign {
 /**
  * The unsaved draft of a remix of a built-in (decisions 63, 66, 78): a copy of the built-in with
  * the id `new`, no source code, the name "<Name> Remix" (cut to the editor's name limit, the
- * ending kept), the mark, and its class, avatar flag and parts as they are.
+ * ending kept), the mark, and its class, avatar flag and parts as they are. Its author is the
+ * player (the profile slot's name, as a new enemy tank's is, decision 157); with no name to give,
+ * the built-in's own author stays.
  */
-export function builtInRemixDraft(design: TankDesign): TankDesign {
+export function builtInRemixDraft(design: TankDesign, playerName?: string): TankDesign {
   const base = [...design.name]
     .slice(0, NAME_MAX - REMIX_SUFFIX.length)
     .join('')
@@ -84,6 +86,7 @@ export function builtInRemixDraft(design: TankDesign): TankDesign {
     ...rest,
     id: 'new',
     name: `${base}${REMIX_SUFFIX}`,
+    author: playerName?.trim() || design.author,
     remixOf: { kind: 'builtin', id: design.id },
   };
 }

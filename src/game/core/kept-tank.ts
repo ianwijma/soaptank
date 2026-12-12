@@ -22,10 +22,15 @@ export function keptMarkOf(tank: TankDesign): KeptMark | undefined {
     : { maker: tank.author.slice(0, 100).trim() || 'deleted user', build };
 }
 
-/** The tank with its mark (an own tank made from a removed workshop tank). */
+/**
+ * The tank with its mark (an own tank made from a removed workshop tank). A kept tank is no remix:
+ * it gets no remix mark (`docs/v2-plan.md`, "Limits of removal"), so one the copy carried is dropped.
+ */
 export function withKeptMark(tank: TankDesign): TankDesign {
-  const keptFrom = keptMarkOf(tank);
-  return keptFrom ? { ...tank, keptFrom } : tank;
+  const { remixOf: _mark, ...rest } = tank;
+  const plain = tank.remixOf === undefined ? tank : rest;
+  const keptFrom = keptMarkOf(plain);
+  return keptFrom ? { ...plain, keptFrom } : plain;
 }
 
 /** What the Publish button says while the build is the one the tank was kept with. */

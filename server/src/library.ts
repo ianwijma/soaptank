@@ -4,6 +4,7 @@ import {
   OWN_NAME_MAX,
   OWN_TANKS_MAX,
 } from '../../src/game/core/profile-validation';
+import { BOSSES } from '../../src/game/data/catalog';
 import { MAX_CODE_LENGTH, decodeBuildCode } from '../../src/game/core/tank-code-v2';
 import { writeTransaction, type Connection } from './db';
 import { newId } from './ids';
@@ -75,6 +76,8 @@ export function cleanKeptMark(raw: unknown): KeptMark | null {
 export type RemixMark =
   { kind: 'builtin'; id: string } | { kind: 'workshop'; id: string; version: number; name: string };
 
+const BOSS_IDS: ReadonlySet<string> = new Set(BOSSES.map((boss) => boss.id));
+
 /** A workshop tank id, in the shape the routes read (`ids.ts`). */
 const WORKSHOP_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
@@ -91,7 +94,8 @@ export function cleanRemixMark(raw: unknown): RemixMark | null {
   if (typeof id !== 'string') return null;
   if (kind === 'builtin') {
     if (keys.length !== 2 || !keys.includes('kind') || !keys.includes('id')) return null;
-    return BUILTIN_TANK_IDS.has(id) ? { kind, id } : null;
+    // A boss is no tank to remix (the picker offers none): its id is refused as a parent.
+    return BUILTIN_TANK_IDS.has(id) && !BOSS_IDS.has(id) ? { kind, id } : null;
   }
   if (kind === 'workshop') {
     const { version, name } = raw as Record<string, unknown>;
