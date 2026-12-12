@@ -188,6 +188,8 @@ test('from the menu: two panes, optional category, consent, and a sent report', 
   expect(details.page).toEqual({ address: 'http://localhost:3101/', area: 'menu' });
   expect(details.settings.bindings.h5).toBeTruthy();
   expect(details.run).toBeUndefined();
+  // The files left out, and why (decision 130): on the menu no run is saved.
+  expect(details.files).toEqual({ leftOut: [{ file: 'run', reason: 'none' }] });
   // The files, as the backend checks them: a WebP of the menu's canvas and the gzipped profile,
   // which is the save file itself. No run is saved yet.
   const files = await filesOf(seen[0]!);
@@ -242,6 +244,8 @@ test('from the pause panel: an error keeps the message, try again sends, the run
   expect(details.run.health).toBeGreaterThan(0);
   expect(details.run.mapPosition).toEqual({ x: expect.any(Number), y: expect.any(Number) });
   expect(details.run.frames).toBeGreaterThan(0);
+  // Every file goes: the list of files left out is there, and empty (decision 130).
+  expect(details.files).toEqual({ leftOut: [] });
   expect(field(seen[1]!, 'category')).toBeNull();
   // The run in progress goes too: the checkpoint the pause wrote, with the profile it belongs to.
   // Both sends carry the same files.
@@ -281,6 +285,14 @@ test('a file the backend refuses is left out and the report goes again with the 
   expect([...(await filesOf(seen[1]!)).keys()]).toEqual(['screenshot.webp']);
   expect(field(seen[1]!, 'turnstileToken')).toBe('test-token');
   expect(field(seen[1]!, 'message')).toBe('Big save.');
+  // The resend's details add the refused save to the files left out (decision 130).
+  expect(JSON.parse(field(seen[0]!, 'details')!).files.leftOut).toEqual([
+    { file: 'run', reason: 'none' },
+  ]);
+  expect(JSON.parse(field(seen[1]!, 'details')!).files.leftOut).toEqual([
+    { file: 'run', reason: 'none' },
+    { file: 'profile', reason: 'refused-too-large' },
+  ]);
 });
 
 test('a browser without WebP sends a JPEG; one that cannot zip sends no save', async ({ page }) => {
@@ -306,6 +318,34 @@ test('a browser without WebP sends a JPEG; one that cannot zip sends no save', a
   expect([...files.keys()]).toEqual(['screenshot.jpg']);
   const picture = await pictureOf(page, files.get('screenshot.jpg')!, 'image/jpeg');
   expect(picture.width).toBeGreaterThanOrEqual(600);
+  expect(JSON.parse(field(seen[0]!, 'details')!).files.leftOut).toEqual([
+    { file: 'profile', reason: 'cannot-zip' },
+    { file: 'run', reason: 'none' },
+  ]);
+});
+
+test('no file can be made: the report goes as text and the details still list every file and why', async ({
+  page,
+}) => {
+  // No picture and no zip in this browser (decision 130: listed also when no file is sent).
+  await page.addInitScript(() => {
+    HTMLCanvasElement.prototype.toBlob = function (callback) {
+      setTimeout(() => callback(null), 0);
+    };
+    delete (window as { CompressionStream?: unknown }).CompressionStream;
+  });
+  await withSiteKey(page);
+  const seen = await backend(page, [{ status: 201, body: { issue: 10 } }]);
+  const dialog = await openFromMenu(page);
+  await dialog.getByRole('textbox', { name: 'Your message' }).fill('Nothing attached.');
+  await dialog.getByRole('button', { name: 'SEND', exact: true }).click();
+  await expect(dialog.getByTestId('feedback-report-number')).toHaveText('Report #10');
+  expect(await filesOf(seen[0]!)).toEqual(new Map());
+  expect(JSON.parse(field(seen[0]!, 'details')!).files.leftOut).toEqual([
+    { file: 'screenshot', reason: 'cannot-encode' },
+    { file: 'profile', reason: 'cannot-zip' },
+    { file: 'run', reason: 'none' },
+  ]);
 });
 
 test.describe('on an upright phone', () => {

@@ -221,13 +221,32 @@ export type IssueAttachments =
   | { names: readonly string[]; state: 'stored'; folder: string; repository: string };
 
 /**
+ * The files the game details list as left out (`files.leftOut`, decision 130), by field, or null
+ * when the details hold no such list. Only the field names are read, and only to compare them.
+ */
+function listedLeftOut(details: Record<string, unknown>): Set<string> | null {
+  const files = details.files;
+  if (typeof files !== 'object' || files === null) return null;
+  const list = (files as Record<string, unknown>).leftOut;
+  if (!Array.isArray(list)) return null;
+  const fields = new Set<string>();
+  for (const entry of list) {
+    const file = typeof entry === 'object' && entry !== null ? (entry as { file?: unknown }) : {};
+    if (typeof file.file === 'string') fields.add(file.file);
+  }
+  return fields;
+}
+
+/**
  * The attachments part of the body (docs/feedback-plan.md, section 4): a link to each file on the
  * `attachments` branch, the screenshot shown inline, and the files that were not sent (the client
  * leaves out a file over its cap, section 6). Before the files are stored, or when they could not
  * be, the issue says so instead. Every name and path is the route's own, never text from the
- * client.
+ * client. The game details list the files left out and why (decision 130): when that list names
+ * exactly the files missing here, the line points to it instead of naming them again; otherwise
+ * the line names what the backend itself did not get.
  */
-function attachmentsPart(attachments: IssueAttachments): string {
+function attachmentsPart(attachments: IssueAttachments, listed: Set<string> | null): string {
   const { names } = attachments;
   const lines = ['**Attachments**', ''];
   if (attachments.state === 'pending') {
@@ -247,7 +266,18 @@ function attachmentsPart(attachments: IssueAttachments): string {
   const missing = ATTACHMENT_FIELDS.filter(
     (field) => !names.some((name) => name.startsWith(`${field}.`)),
   );
-  if (missing.length > 0) lines.push('', `Not sent: ${missing.join(', ')}.`);
+  if (missing.length > 0) {
+    const same =
+      listed !== null &&
+      listed.size === missing.length &&
+      missing.every((field) => listed.has(field));
+    lines.push(
+      '',
+      same
+        ? 'Not sent: see `files.leftOut` in the game details for which files and why.'
+        : `Not sent: ${missing.join(', ')}.`,
+    );
+  }
   return lines.join('\n');
 }
 
@@ -268,7 +298,7 @@ export function feedbackIssue(
   const parts = [quote(clean)];
   if (pull !== null) parts.push(`Preview: ${GAME_PULL_URL}${pull}`);
   if (attachments !== null && attachments.names.length > 0)
-    parts.push(attachmentsPart(attachments));
+    parts.push(attachmentsPart(attachments, listedLeftOut(details)));
   parts.push(fencedJson(details));
   return {
     title,

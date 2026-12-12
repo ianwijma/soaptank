@@ -197,6 +197,35 @@ describe('buildFeedbackDetails', () => {
     expect(JSON.stringify(out)).not.toContain('note');
   });
 
+  test('the files left out keep a known file and reason only, and those two fields (decision 130)', () => {
+    const out = buildFeedbackDetails({
+      build: { version: '1' },
+      files: {
+        leftOut: [
+          { file: 'screenshot', reason: 'too-large' },
+          { file: 'run', reason: 'none', note: 'Ian' },
+          { file: 'name', reason: 'none' },
+          { file: 'profile', reason: 'lost' },
+          null,
+        ] as never,
+      },
+    });
+    expect(out.files).toEqual({
+      leftOut: [
+        { file: 'screenshot', reason: 'too-large' },
+        { file: 'run', reason: 'none' },
+      ],
+    });
+    expect(buildFeedbackDetails({ build: { version: '1' }, files: { leftOut: [] } }).files).toEqual(
+      {
+        leftOut: [],
+      },
+    );
+    expect(
+      buildFeedbackDetails({ build: { version: '1' }, files: { leftOut: 'x' as never } }).files,
+    ).toEqual({ leftOut: [] });
+  });
+
   test('the input is not changed', () => {
     const copy = JSON.parse(JSON.stringify(full)) as FeedbackDetailsInput;
     buildFeedbackDetails(full);

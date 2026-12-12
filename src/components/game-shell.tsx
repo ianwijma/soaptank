@@ -148,7 +148,7 @@ import {
   captureStage,
   collectFeedbackFiles,
   readRunSave,
-  type FeedbackFiles,
+  type FeedbackFileSet,
 } from '@/game/services/feedback-files';
 import { GameViewport, shownHudLayout } from './game-viewport';
 import { MainStage } from './main-stage';
@@ -361,7 +361,7 @@ export default function GameShell() {
   // being made (docs/feedback-plan.md).
   const [feedback, setFeedback] = useState<{
     details: FeedbackDetailsInput;
-    files: Promise<FeedbackFiles>;
+    files: Promise<FeedbackFileSet>;
   } | null>(null);
   const account = useMemo(() => accountSession(), []);
   const accountView = useAccountState(account);
@@ -417,13 +417,16 @@ export default function GameShell() {
     // The picture first, in this very task (docs/feedback-plan.md, section 7): the game's picture
     // as it stands, behind pause the one held at the moment of pausing, never the dialog over it.
     stage.presentPicture();
-    const picture = stageSpace.current ? captureStage(stageSpace.current) : null;
+    const picture = stageSpace.current
+      ? captureStage(stageSpace.current)
+      : ({ leftOut: 'none' } as const);
     const slot = getSelectedSlot();
-    // The save and the run checkpoint, zipped while the player writes (section 6).
+    // The save and the run checkpoint, zipped while the player writes (section 6). A file left
+    // out keeps its reason for the game details (decision 130).
     const files = collectFeedbackFiles({
       picture,
-      profile: profileToFile(profile),
-      run: slot === null ? null : readRunSave(slot),
+      profile: { text: profileToFile(profile) },
+      run: slot === null ? { leftOut: 'none' } : readRunSave(slot),
     });
     const browser = browserFeedbackDetails();
     const running = inPlay ? world : null;

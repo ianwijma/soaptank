@@ -76,6 +76,37 @@ export const FEEDBACK_SAVE_MAX_BYTES = 500 * 1024;
 export const FEEDBACK_SAVE_MAX_UNZIPPED_BYTES = 10 * FEEDBACK_SAVE_MAX_BYTES;
 
 /**
+ * Why a file was left out of a report (decision 130), as the game details list it:
+ *
+ * - `none`: there is nothing to send (no picture on screen, no run saved for the slot);
+ * - `unreadable`: the run store holds something for the slot, but no checkpoint that can be read;
+ * - `failed`: the browser failed to read or make it (the storage, the canvas or the zip threw);
+ * - `cannot-encode`: the browser makes neither a WebP nor a JPEG picture;
+ * - `cannot-zip`: the browser cannot zip (no `CompressionStream`);
+ * - `too-large`: over its cap (section 6): a save zipped or unzipped, the picture at every size;
+ * - `refused-too-large`: the backend answered that it is over its cap (413); the report was sent
+ *   again without it;
+ * - `refused`: the backend refused the report's files (400); it was sent again as text alone.
+ */
+export const FEEDBACK_LEFT_OUT_REASONS = [
+  'none',
+  'unreadable',
+  'failed',
+  'cannot-encode',
+  'cannot-zip',
+  'too-large',
+  'refused-too-large',
+  'refused',
+] as const;
+export type FeedbackLeftOutReason = (typeof FEEDBACK_LEFT_OUT_REASONS)[number];
+
+/** One file left out of a report, and why (decision 130). */
+export interface FeedbackLeftOut {
+  file: FeedbackFileField;
+  reason: FeedbackLeftOutReason;
+}
+
+/**
  * The files the backend refused in its answer, to be left out of the same report sent again: the
  * files are checked before the Turnstile token is (step 3 of the route), so the token still holds.
  * A 413 `attachment_too_large` names its file; any other 400 of a report that carried files is
@@ -86,15 +117,29 @@ export function refusedFiles(
   status: number,
   body: unknown,
   sent: readonly FeedbackFileField[],
-): FeedbackFileField[] | null {
+): FeedbackLeftOut[] | null {
   if (sent.length === 0) return null;
   const answer = typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {};
   if (status === 413 && answer.error === 'attachment_too_large') {
     const field = sent.find((name) => name === answer.field);
-    return field === undefined ? [...sent] : [field];
+    return (field === undefined ? sent : [field]).map((file) => ({
+      file,
+      reason: 'refused-too-large',
+    }));
   }
-  if (status === 400) return [...sent];
+  if (status === 400) return sent.map((file) => ({ file, reason: 'refused' }));
   return null;
+}
+
+/**
+ * The details with these files added to the list of files left out (decision 130). The list is
+ * always there once a report is sent, empty when every file goes.
+ */
+export function addLeftOut(
+  details: FeedbackDetails,
+  leftOut: readonly FeedbackLeftOut[],
+): FeedbackDetails {
+  return { ...details, files: { leftOut: [...(details.files?.leftOut ?? []), ...leftOut] } };
 }
 
 /** Which files a report sends: what the "Sent with your message" column lists. */

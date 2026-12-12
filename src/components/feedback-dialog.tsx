@@ -2,6 +2,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { buildFeedbackDetails, type FeedbackDetailsInput } from '@/game/core/feedback-details';
 import {
+  addLeftOut,
   canSendFeedback,
   clipFeedback,
   FEEDBACK_CATEGORIES,
@@ -10,11 +11,13 @@ import {
   type FeedbackCategory,
 } from '@/game/core/feedback-form';
 import { browserFeedbackClient, type FeedbackClient } from '@/game/services/feedback-client';
-import { filesSent, type FeedbackFiles } from '@/game/services/feedback-files';
+import {
+  filesSent,
+  type FeedbackFiles,
+  type FeedbackFileSet,
+} from '@/game/services/feedback-files';
 import { Dialog, Icon } from './ui';
 import './feedback.css';
-
-const NO_FILES: Promise<FeedbackFiles> = Promise.resolve({});
 
 /** Decision 89: used as is, with a link to the privacy page. */
 const CONSENT =
@@ -35,14 +38,17 @@ type Phase =
  */
 export function FeedbackDialog({
   details,
-  files = NO_FILES,
+  files,
   onClose,
   client: given,
 }: {
   /** The game details as they are when the dialog opens. */
   details: FeedbackDetailsInput;
-  /** The picture, the save and the run, made when the dialog opened (level 2). */
-  files?: Promise<FeedbackFiles>;
+  /**
+   * The picture, the save and the run, made when the dialog opened (level 2), and the ones left
+   * out with why, which the game details list (decision 130).
+   */
+  files: Promise<FeedbackFileSet>;
   onClose: () => void;
   client?: FeedbackClient;
 }) {
@@ -59,8 +65,8 @@ export function FeedbackDialog({
     let picture: string | null = null;
     void files.then((ready) => {
       if (!live) return;
-      picture = ready.screenshot ? URL.createObjectURL(ready.screenshot) : null;
-      setAttached({ files: ready, picture });
+      picture = ready.files.screenshot ? URL.createObjectURL(ready.files.screenshot) : null;
+      setAttached({ files: ready.files, picture });
     });
     return () => {
       live = false;
@@ -114,9 +120,10 @@ export function FeedbackDialog({
     const outcome = await client.send({
       message: message.trim(),
       category,
-      details: report,
+      // The files left out and why, always listed, also when none is sent (decision 130).
+      details: addLeftOut(report, ready.leftOut),
       token: check.token,
-      files: ready,
+      files: ready.files,
     });
     setPhase(outcome.kind === 'sent' ? { kind: 'sent', issue: outcome.issue } : outcome);
   };

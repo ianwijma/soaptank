@@ -7,8 +7,9 @@
  * `core/feedback-details.ts`.
  */
 import { isPhone } from '../core/draw-size';
-import type { FeedbackDetailsInput } from '../core/feedback-details';
+import type { FeedbackDetails, FeedbackDetailsInput } from '../core/feedback-details';
 import {
+  addLeftOut,
   FEEDBACK_FILE_FIELDS,
   feedbackOutcome,
   refusedFiles,
@@ -60,7 +61,8 @@ export interface FeedbackClient {
   send(report: {
     message: string;
     category: FeedbackCategory | null;
-    details: unknown;
+    /** A file the backend refuses is added to its list of files left out (decision 130). */
+    details: FeedbackDetails;
     token: string;
     /** The picture, the save and the run (level 2); none sends a text report (level 1). */
     files?: FeedbackFiles;
@@ -170,12 +172,14 @@ export function browserFeedbackClient({
       const base = workshopBaseUrl();
       if (!base) return { kind: 'unavailable' };
       // The files the backend refuses are left out and the same report goes again, at most once
-      // per file (`refusedFiles`); with none left it is the text report of level 1.
+      // per file (`refusedFiles`); with none left it is the text report of level 1. Its details
+      // then say which files the backend refused (decision 130).
       let left: FeedbackFiles = { ...files };
+      let told = details;
       for (;;) {
         const form = new FormData();
         form.set('message', message);
-        form.set('details', JSON.stringify(details));
+        form.set('details', JSON.stringify(told));
         form.set('turnstileToken', token);
         if (category) form.set('category', category);
         const sent = FEEDBACK_FILE_FIELDS.filter((field) => left[field] !== undefined);
@@ -206,7 +210,8 @@ export function browserFeedbackClient({
         const refused = refusedFiles(status, body, sent);
         if (refused === null) return feedbackOutcome(status, body);
         left = { ...left };
-        for (const field of refused) delete left[field];
+        for (const { file } of refused) delete left[file];
+        told = addLeftOut(told, refused);
       }
     },
     async copy(text) {

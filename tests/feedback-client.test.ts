@@ -63,7 +63,17 @@ const FILES = {
   profile: new Blob([new Uint8Array(20)], { type: 'application/gzip' }),
   run: new Blob([new Uint8Array(30)], { type: 'application/gzip' }),
 };
-const REPORT = { message: 'Hi.', category: null, details: { build: {} }, token: 't' };
+const REPORT = {
+  message: 'Hi.',
+  category: null,
+  details: {
+    build: { version: '1.0.0' },
+    // Every file is sent at first.
+    files: { leftOut: [] },
+  },
+  token: 't',
+};
+const leftOutOf = (form: FormData) => JSON.parse(String(form.get('details'))).files.leftOut;
 
 test('the files go as multipart parts under the backend’s field names', async () => {
   const forms = backend([{ status: 201, body: { issue: 5 } }]);
@@ -104,6 +114,10 @@ test('a file the backend refuses is left out and the same report goes again', as
   expect(forms[1].has('run')).toBe(false);
   expect(forms[1].has('screenshot')).toBe(true);
   expect(forms[1].get('turnstileToken')).toBe('t');
+  // The resend's details say the backend refused it as too large (decision 130); the first
+  // send's details do not.
+  expect(leftOutOf(forms[0])).toEqual([]);
+  expect(leftOutOf(forms[1])).toEqual([{ file: 'run', reason: 'refused-too-large' }]);
 });
 
 test('a 400 about the files sends the text alone; a second 400 is the error', async () => {
@@ -119,6 +133,11 @@ test('a 400 about the files sends the text alone; a second 400 is the error', as
     issue: 8,
   });
   expect([...forms[1].keys()]).toEqual(['message', 'details', 'turnstileToken']);
+  expect(leftOutOf(forms[1])).toEqual([
+    { file: 'screenshot', reason: 'refused' },
+    { file: 'profile', reason: 'refused' },
+    { file: 'run', reason: 'refused' },
+  ]);
 
   const again = backend([
     { status: 400, body: { error: 'bad_body' } },

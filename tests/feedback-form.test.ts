@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import {
+  addLeftOut,
   canSendFeedback,
   clipFeedback,
+  FEEDBACK_LEFT_OUT_REASONS,
   FEEDBACK_CATEGORIES,
   FEEDBACK_MAX_CHARACTERS,
   feedbackCounter,
@@ -142,25 +144,53 @@ describe('files (level 2, decision 22)', () => {
     expect([...FEEDBACK_FILE_FIELDS]).toEqual([...ATTACHMENT_FIELDS]);
   });
 
-  test('a refused file is left out of the resend; other answers are the outcome', () => {
+  test('a refused file is left out of the resend, with why; other answers are the outcome', () => {
     const all = ['screenshot', 'profile', 'run'] as const;
     expect(refusedFiles(413, { error: 'attachment_too_large', field: 'profile' }, all)).toEqual([
-      'profile',
+      { file: 'profile', reason: 'refused-too-large' },
     ]);
     // A field the report did not send, or none: all files go.
     expect(refusedFiles(413, { error: 'attachment_too_large', field: 'x' }, ['run'])).toEqual([
-      'run',
+      { file: 'run', reason: 'refused-too-large' },
     ]);
     // Any 400 of a report with files: the text alone.
     expect(
       refusedFiles(400, { error: 'bad_body', message: '"run" is gzipped JSON.' }, all),
-    ).toEqual([...all]);
+    ).toEqual(all.map((file) => ({ file, reason: 'refused' })));
     // Without files, or for any other answer, nothing is sent again.
     expect(refusedFiles(400, { error: 'bad_body' }, [])).toBeNull();
     expect(refusedFiles(413, { error: 'attachment_too_large', field: 'run' }, [])).toBeNull();
     expect(refusedFiles(413, { error: 'details_too_large' }, all)).toBeNull();
     for (const status of [201, 403, 429, 502, 503])
       expect(refusedFiles(status, {}, all)).toBeNull();
+  });
+
+  test('the files left out are added to the details, after the ones already there (decision 130)', () => {
+    const details = buildFeedbackDetails({ build: { version: '1.0.0' } });
+    // Always listed once a report goes, empty when every file is sent.
+    expect(addLeftOut(details, [])).toEqual({
+      build: { version: '1.0.0' },
+      files: { leftOut: [] },
+    });
+    const first = addLeftOut(details, [{ file: 'run', reason: 'none' }]);
+    const second = addLeftOut(first, [{ file: 'profile', reason: 'refused-too-large' }]);
+    expect(second.files).toEqual({
+      leftOut: [
+        { file: 'run', reason: 'none' },
+        { file: 'profile', reason: 'refused-too-large' },
+      ],
+    });
+    // The details given are not changed.
+    expect(details.files).toBeUndefined();
+    expect(first.files?.leftOut).toHaveLength(1);
+    // Every reason is one the builder keeps.
+    for (const reason of FEEDBACK_LEFT_OUT_REASONS)
+      expect(
+        buildFeedbackDetails({
+          build: { version: '1' },
+          files: { leftOut: [{ file: 'run', reason }] },
+        }).files,
+      ).toEqual({ leftOut: [{ file: 'run', reason }] });
   });
 
   test('a screenshot is tried whole first, then smaller, each size at two qualities', () => {
