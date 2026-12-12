@@ -129,6 +129,19 @@
     grid-template-columns: 1fr;
   }
   .remix-picker-filters {
-    justify-content: center;
+    justify-content: flex-start;
+    gap: 4px 12px;
+  }
+  /* Each label sits on its own line above its chips, as in My tanks; the tiers scroll sideways
+     instead of wrapping. */
+  .remix-picker-filters .editor-eyebrow {
+    flex-basis: 100%;
+    white-space: nowrap;
+  }
+  .remix-picker-filters .wk-tiers {
+    flex-basis: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 4px;
   }
 }
