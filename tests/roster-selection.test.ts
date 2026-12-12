@@ -285,7 +285,7 @@ test('community mode picks only saved tanks, also where none fits (decision 68)'
   const list = roster.tanksFor('TinyDeadHead');
   expect(list).toHaveLength(1);
   expect(locals).toContain(list[0]);
-});
+}, 30_000); // 1500 seeds x 10 updates: about 3 s here, over 6 s on a CI runner (default limit 5 s)
 
 test('community mode with no community tank in the pool keeps the built-in fallback', () => {
   const roster = new UnitRoster(new Random(5), [], 'community');
