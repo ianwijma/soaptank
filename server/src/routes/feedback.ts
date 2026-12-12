@@ -5,7 +5,13 @@ import { createMiddleware } from 'hono/factory';
 import { addressOf } from '../auth/address-limit';
 import type { AuthConfig, FeedbackConfig } from '../config';
 import { writeTransaction, type Connection } from '../db';
-import { MAX_FEEDBACK_REQUEST_BYTES, tankBodyLimit } from '../limits';
+import {
+  MAX_FEEDBACK_DETAILS_BYTES,
+  MAX_FEEDBACK_DETAILS_DEPTH,
+  MAX_FEEDBACK_DETAILS_VALUES,
+  MAX_FEEDBACK_REQUEST_BYTES,
+  tankBodyLimit,
+} from '../limits';
 import { feedbackHits } from '../schema';
 
 /**
@@ -15,8 +21,10 @@ import { feedbackHits } from '../schema';
  *   1. the `Origin` is the game's or a preview's (no login is needed, previews have none, so the
  *      login guard is not used): CORS for that origin alone, never cached;
  *   2. the three secrets are set (decision 87), else 503;
- *   3. the body is within the limit and well formed (400, 413);
- *   4. Cloudflare Turnstile accepts the token (403);
+ *   3. the body is within the limit and well formed, and the details are bounded (bytes, depth,
+ *      number of values, which keeps the issue under GitHub's limit) (400, 413): all before
+ *      anything counts;
+ *   4. Cloudflare Turnstile accepts the token, for the page's own host name (403);
  *   5. the rate limit (decisions 21 and 86), 429;
  *   6. the issue is created (201 with its number, 502 when GitHub refuses).
  *
@@ -70,12 +78,34 @@ export function sanitiseMessage(message: string): string {
     .replace(/#(?=\w)/g, `#${ZWSP}`);
 }
 
-/** Every line as a quote, so nothing the player wrote starts a heading, list or code block. */
+/**
+ * The text as a quoted code block, so GitHub shows it as plain text: no link, image, heading or
+ * list is rendered from it. The fence is longer than any run of backticks in the text, so the
+ * text cannot close it.
+ */
 function quote(text: string): string {
-  return text
-    .split(/\r\n|\r|\n/)
+  const longestRun = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
+  const fence = '`'.repeat(Math.max(3, longestRun + 1));
+  return [`${fence}text`, ...text.split(/\r\n|\r|\n/), fence]
     .map((line) => (line === '' ? '>' : `> ${line}`))
     .join('\n');
+}
+
+/**
+ * Whether `details` stays within the bounds: at most `MAX_FEEDBACK_DETAILS_DEPTH` levels and
+ * `MAX_FEEDBACK_DETAILS_VALUES` values in all. Stops at the first excess, so it costs at most
+ * what the bounds allow.
+ */
+function withinBounds(details: unknown): boolean {
+  let values = 0;
+  const visit = (value: unknown, depth: number): boolean => {
+    if (++values > MAX_FEEDBACK_DETAILS_VALUES) return false;
+    if (typeof value !== 'object' || value === null) return true;
+    if (depth >= MAX_FEEDBACK_DETAILS_DEPTH) return false;
+    for (const child of Object.values(value)) if (!visit(child, depth + 1)) return false;
+    return true;
+  };
+  return visit(details, 0);
 }
 
 /** Pretty JSON that cannot close its own fence. */
@@ -179,6 +209,13 @@ export function feedbackRoutes(connection: Connection, options: FeedbackRoutesOp
     const length = Array.from(message).length;
     if (length < 1 || length > MAX_MESSAGE_CHARACTERS)
       return bad(`"message" is 1 to ${MAX_MESSAGE_CHARACTERS} characters.`);
+    // The details are bounded before anything is counted: bytes first, then the shape, then the
+    // issue they render to (GitHub refuses a body that is too long).
+    if (
+      typeof rawDetails === 'string' &&
+      new TextEncoder().encode(rawDetails).length > MAX_FEEDBACK_DETAILS_BYTES
+    )
+      return c.json({ error: 'details_too_large' }, 413);
     let details: unknown;
     try {
       details = typeof rawDetails === 'string' ? JSON.parse(rawDetails) : undefined;
@@ -187,12 +224,18 @@ export function feedbackRoutes(connection: Connection, options: FeedbackRoutesOp
     }
     if (typeof details !== 'object' || details === null || Array.isArray(details))
       return bad('"details" is a JSON object.');
+    if (!withinBounds(details)) return c.json({ error: 'details_too_large' }, 413);
+    const requestOrigin = c.req.header('Origin') ?? '';
+    // Rendered before anything is counted. The bounds keep it well under GitHub's 65,536
+    // characters (a test builds the worst case), so no check of its length is needed.
+    const issue = feedbackIssue(message, details as Record<string, unknown>, requestOrigin);
 
     const fetcher = options.feedbackFetch ?? fetch;
-    // The backend sits behind Cloudflare (docs/feedback-plan.md, "Origin of requests"), so
-    // `CF-Connecting-IP` is trusted. With a login configured its setting decides; a preview has no
-    // login, so there the header is trusted when present, else the connection's address is used.
-    const address = addressOf(c, auth?.behindCloudflare ?? true);
+    // `CF-Connecting-IP` is Cloudflare's only when every request comes through the tunnel, which
+    // the login's `SOAPTANK_BEHIND_CLOUDFLARE` says (docs/backend-security.md, section 8), the one
+    // setting the whole backend uses. Without a login there is no such setting, so the header is
+    // not trusted and the connection's own address is the key.
+    const address = addressOf(c, auth?.behindCloudflare ?? false);
 
     // Turnstile first of the remaining work: a bot costs no row and no GitHub call.
     const token = typeof rawToken === 'string' ? rawToken : '';
@@ -202,8 +245,12 @@ export function feedbackRoutes(connection: Connection, options: FeedbackRoutesOp
         const check = new URLSearchParams({ secret: feedback.turnstileSecret, response: token });
         if (address !== 'unknown') check.set('remoteip', address);
         const answer = await fetcher(TURNSTILE_URL, { method: 'POST', body: check });
-        human =
-          answer.ok && ((await answer.json()) as { success?: unknown } | null)?.success === true;
+        const verdict = answer.ok
+          ? ((await answer.json()) as { success?: unknown; hostname?: unknown } | null)
+          : null;
+        // A token is for the page that solved it: its host name must be the request's own (an
+        // allowed game or preview host, checked by the origin step).
+        human = verdict?.success === true && verdict.hostname === new URL(requestOrigin).hostname;
       } catch {
         human = false;
       }
@@ -233,11 +280,6 @@ export function feedbackRoutes(connection: Connection, options: FeedbackRoutesOp
     });
     if (limited) return c.json({ error: 'rate_limited' }, 429);
 
-    const issue = feedbackIssue(
-      message,
-      details as Record<string, unknown>,
-      c.req.header('Origin') ?? '',
-    );
     try {
       const answer = await fetcher(GITHUB_ISSUES_URL, {
         method: 'POST',

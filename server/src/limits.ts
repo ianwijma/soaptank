@@ -30,6 +30,17 @@ export function tankBodyLimit(maxSize = MAX_TANK_REQUEST_BYTES) {
  */
 export const MAX_FEEDBACK_REQUEST_BYTES = 250 * 1024 + 2 * 500 * 1024 + 2000 + 64 * 1024;
 
+/**
+ * What a report's `details` may be (the 64 KB of the line above is shared with the framing, so the
+ * details get half of it). All UNCONFIRMED starting values, checked before the rate limit counts
+ * a hit: the text in bytes, how deeply it nests and how many values it holds in all. Together
+ * they keep the issue's rendered body under GitHub's 65,536 characters (a test builds the worst
+ * case).
+ */
+export const MAX_FEEDBACK_DETAILS_BYTES = 32 * 1024;
+export const MAX_FEEDBACK_DETAILS_DEPTH = 8;
+export const MAX_FEEDBACK_DETAILS_VALUES = 1000;
+
 /** The most a small request (a report, a reason) may weigh: 4 KB (docs/backend-security.md, section 5). UNCONFIRMED. */
 export const MAX_SMALL_BODY_BYTES = 4096;
 

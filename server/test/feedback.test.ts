@@ -2,8 +2,10 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { createApp } from '../src/app';
 import { readConfig, type FeedbackConfig } from '../src/config';
 import { setMonitoringForTests } from '../src/monitoring';
+import { MAX_FEEDBACK_DETAILS_BYTES, MAX_FEEDBACK_DETAILS_DEPTH } from '../src/limits';
 import {
   FEEDBACK_PER_DAY,
+  feedbackIssue,
   hashAddress,
   sanitiseMessage,
   FEEDBACK_REPOSITORY,
@@ -38,18 +40,27 @@ function world(
     /** False: no login is configured, as in a preview. */
     login?: boolean;
     turnstile?: boolean;
+    /** The host name Turnstile reports. Left out: the host of the request's `Origin`. */
+    hostname?: string | null;
     github?: 'ok' | 'refuse' | 'throw';
   } = {},
 ) {
   const connection = throwawayDatabase();
   cleanups.push(() => connection.close());
   let now = NOW;
+  let lastOrigin = GAME;
   const calls: Call[] = [];
   const feedbackFetch = async (input: string | URL | Request, init: RequestInit = {}) => {
     const url = String(input);
     calls.push({ url, init });
-    if (url.includes('challenges.cloudflare.com'))
-      return Response.json({ success: options.turnstile ?? true });
+    if (url.includes('challenges.cloudflare.com')) {
+      const hostname =
+        options.hostname === undefined ? new URL(lastOrigin).hostname : options.hostname;
+      return Response.json({
+        success: options.turnstile ?? true,
+        ...(hostname === null ? {} : { hostname }),
+      });
+    }
     if (options.github === 'throw') throw new Error('network down');
     if (options.github === 'refuse')
       return Response.json({ message: 'Bad credentials' }, { status: 401 });
@@ -74,6 +85,7 @@ function world(
       ...fields,
     };
     for (const [name, value] of Object.entries(all)) form.set(name, value);
+    lastOrigin = headers.Origin || GAME;
     return app.request('/api/feedback', {
       method: 'POST',
       body: form,
@@ -163,12 +175,61 @@ describe('the origin', () => {
     }
   });
 
-  test('without a login the game origin works, and the address header is trusted', async () => {
+  test('without a login the game origin works, and the address header is not trusted', async () => {
     const w = world({ login: false });
     expect((await w.send()).status).toBe(201);
     expect((await w.send()).status).toBe(201);
     expect((await w.send()).status).toBe(429);
-    expect((await w.send({}, {}, '198.51.100.9')).status).toBe(201);
+    // Another header value does not make another address: without the login's tunnel setting the
+    // connection's own address is the key, and a test request has none ("unknown").
+    expect((await w.send({}, {}, '198.51.100.9')).status).toBe(429);
+    const rows = w.connection.db.select().from(feedbackHits).all();
+    expect(rows.map((row) => row.addressHash)).toEqual(
+      rows.map(() => hashAddress(SECRETS.hashSecret, 'unknown')),
+    );
+    // The header is not sent on to Turnstile as the person's address either.
+    for (const call of w.turnstile())
+      expect((call.init.body as URLSearchParams).get('remoteip')).toBeNull();
+  });
+
+  test('with a login, the tunnel setting decides whether the address header is trusted', async () => {
+    const world2 = (behindCloudflare: boolean) => {
+      const connection = throwawayDatabase();
+      cleanups.push(() => connection.close());
+      return {
+        connection,
+        app: createApp(connection, {
+          now: () => NOW,
+          auth: { ...TEST_AUTH, behindCloudflare },
+          feedback: SECRETS,
+          feedbackFetch: async (input) =>
+            String(input).includes('cloudflare')
+              ? Response.json({ success: true, hostname: new URL(GAME).hostname })
+              : Response.json({ number: 5 }, { status: 201 }),
+        }),
+      };
+    };
+    const post = (app: ReturnType<typeof world2>['app'], ip: string) => {
+      const form = new FormData();
+      form.set('message', 'hello');
+      form.set('details', '{}');
+      form.set('turnstileToken', 't');
+      return app.request('/api/feedback', {
+        method: 'POST',
+        body: form,
+        headers: { Origin: GAME, 'CF-Connecting-IP': ip },
+      });
+    };
+    const behind = world2(true);
+    expect((await post(behind.app, '192.0.2.1')).status).toBe(201);
+    expect((await post(behind.app, '192.0.2.1')).status).toBe(201);
+    expect((await post(behind.app, '192.0.2.1')).status).toBe(429);
+    expect((await post(behind.app, '192.0.2.2')).status).toBe(201);
+    const direct = world2(false);
+    for (const ip of ['192.0.2.1', '192.0.2.2'])
+      expect((await post(direct.app, ip)).status).toBe(201);
+    // Not behind the tunnel: the two header values are one address.
+    expect((await post(direct.app, '192.0.2.3')).status).toBe(429);
   });
 
   test('without a login and without the secrets the answer is 503', async () => {
@@ -188,7 +249,7 @@ describe('the origin', () => {
         allowedOrigins: ['http://localhost:3000'],
         feedbackFetch: async (input) =>
           String(input).includes('cloudflare')
-            ? Response.json({ success: true })
+            ? Response.json({ success: true, hostname: 'localhost' })
             : Response.json({ number: 3 }, { status: 201 }),
       }),
     );
@@ -263,6 +324,73 @@ describe('the body', () => {
     expect(response.status).toBe(400);
   });
 
+  test('details that are too big, too deep or too wide are refused and count no hit', async () => {
+    const w = world();
+    const deep = (levels: number) => {
+      let value: unknown = 'x';
+      for (let i = 0; i < levels; i++) value = { a: value };
+      return value;
+    };
+    const wide = Object.fromEntries(Array.from({ length: 1001 }, (_, i) => [`k${i}`, 1]));
+    const tooBig = { text: 'x'.repeat(MAX_FEEDBACK_DETAILS_BYTES) };
+    // Few bytes in the text, but each "é" is two bytes in UTF-8.
+    const wideBytes = { text: 'é'.repeat(MAX_FEEDBACK_DETAILS_BYTES / 2) };
+    for (const details of [
+      tooBig,
+      wideBytes,
+      deep(MAX_FEEDBACK_DETAILS_DEPTH + 1),
+      deep(5000),
+      wide,
+      { list: Array.from({ length: 1001 }, () => 0) },
+    ]) {
+      const response = await w.send({ details: JSON.stringify(details) });
+      expect(response.status).toBe(413);
+      expect(await response.json()).toEqual({ error: 'details_too_large' });
+    }
+    // Not even Turnstile was asked, and nothing was counted.
+    expect(w.calls).toEqual([]);
+    expect(w.connection.db.select().from(feedbackHits).all()).toEqual([]);
+    // Within the bounds still passes.
+    expect(
+      (await w.send({ details: JSON.stringify(deep(MAX_FEEDBACK_DETAILS_DEPTH - 1)) })).status,
+    ).toBe(201);
+  });
+
+  test("the worst report the bounds allow renders to an issue under GitHub's limit", async () => {
+    const GITHUB_BODY_LIMIT = 65_536;
+    // Backticks grow by a third when the fence is kept shut, a lone "<" grows fourfold in the
+    // message, and a deep, wide object grows by its indentation in the pretty print.
+    const nest = (levels: number, leaf: unknown): unknown =>
+      levels === 0 ? leaf : { k: nest(levels - 1, leaf) };
+    const worst: Record<string, unknown>[] = [
+      { text: '`'.repeat(MAX_FEEDBACK_DETAILS_BYTES - 12) },
+      Object.fromEntries(Array.from({ length: 999 }, (_, i) => [`${'k'.repeat(18)}${i}`, 0])),
+      nest(MAX_FEEDBACK_DETAILS_DEPTH - 1, 'x'.repeat(30_000)) as Record<string, unknown>,
+      { list: Array.from({ length: 998 }, () => 0) },
+    ];
+    for (const details of worst) {
+      expect(new TextEncoder().encode(JSON.stringify(details)).length).toBeLessThanOrEqual(
+        MAX_FEEDBACK_DETAILS_BYTES,
+      );
+      const issue = feedbackIssue('<'.repeat(2000), details, GAME);
+      expect(issue.body.length).toBeLessThan(GITHUB_BODY_LIMIT);
+      const w = world();
+      expect(
+        (await w.send({ message: '<'.repeat(2000), details: JSON.stringify(details) })).status,
+      ).toBe(201);
+    }
+  });
+
+  test('a refused report does not use up the rate limit', async () => {
+    const w = world();
+    for (let i = 0; i < 5; i++)
+      expect((await w.send({ details: JSON.stringify({ t: 'x'.repeat(40_000) }) })).status).toBe(
+        413,
+      );
+    expect((await w.send()).status).toBe(201);
+    expect((await w.send()).status).toBe(201);
+  });
+
   test('a body over the limit is 413', async () => {
     const w = world();
     const response = await w.send({ message: 'x'.repeat(2 * 1024 * 1024) });
@@ -294,6 +422,33 @@ describe('Turnstile', () => {
     expect(body.get('secret')).toBe(SECRETS.turnstileSecret);
     expect(body.get('response')).toBe('token-ok');
     expect(body.get('remoteip')).toBe('203.0.113.7');
+  });
+
+  test('a token for another host name is 403, calls no issue and stores no hit', async () => {
+    for (const hostname of [
+      'evil.example',
+      'soaptank-pr-9.wijma.cloud', // a preview's token, replayed at the game
+      'soaptank.wijma.cloud.evil.example',
+      '',
+      null, // no host name in the answer
+    ]) {
+      const w = world({ hostname });
+      const response = await w.send();
+      expect(response.status).toBe(403);
+      expect(await response.json()).toEqual({ error: 'turnstile_failed' });
+      expect(w.turnstile()).toHaveLength(1);
+      expect(w.github()).toHaveLength(0);
+      expect(w.connection.db.select().from(feedbackHits).all()).toEqual([]);
+    }
+  });
+
+  test('a token for the preview that sends it passes, for another preview it does not', async () => {
+    const previewOrigin = 'https://soaptank-pr-12.wijma.cloud';
+    const own = world({ login: false });
+    expect((await own.send({}, { Origin: previewOrigin })).status).toBe(201);
+    const other = world({ login: false, hostname: 'soaptank-pr-13.wijma.cloud' });
+    expect((await other.send({}, { Origin: previewOrigin })).status).toBe(403);
+    expect(other.github()).toHaveLength(0);
   });
 
   test('it is asked before the rate limit counts anything', async () => {
@@ -401,8 +556,57 @@ describe('the issue', () => {
     const w = world();
     await w.send({ message: 'first\n\n# heading\n- item' });
     const { body, title } = w.issue();
-    expect(body.startsWith('> first\n>\n> # heading\n> - item\n\n')).toBe(true);
+    // The message is a quoted code block: the quote opens before it and closes after it.
+    expect(body.startsWith('> ```text\n> first\n>\n> # heading\n> - item\n> ```\n\n')).toBe(true);
     expect(title).toBe('From the game: first');
+  });
+
+  test('links, images and HTML in the message are shown as text, not rendered', async () => {
+    const w = world();
+    const text = [
+      '[click me](https://evil.example/phish)',
+      '![pixel](https://evil.example/track.png)',
+      '<a href="https://evil.example">x</a> <img src=x onerror=1>',
+      'see https://evil.example and ianwijma/soaptank#12 and [ref]: https://evil.example',
+      '@octocat @ianwijma',
+    ].join('\n');
+    await w.send({ message: text });
+    const lines = (w.issue().body as string).split('\n');
+    const close = lines.indexOf('> ```', 1);
+    // Everything of the message sits between the opening and the closing fence.
+    expect(lines[0]).toBe('> ```text');
+    expect(close).toBeGreaterThan(0);
+    const inside = lines.slice(1, close);
+    expect(inside.every((line) => line === '>' || line.startsWith('> '))).toBe(true);
+    expect(inside.join('\n')).toContain('[click me](https://evil.example/phish)');
+    expect(inside.join('\n')).toContain('![pixel](https://evil.example/track.png)');
+    // No HTML tag survives, and a mention or reference is broken so it notifies nobody.
+    expect(inside.join('\n')).not.toContain('<');
+    expect(inside.join('\n')).not.toMatch(/@octocat|@ianwijma|#12/);
+    // Nothing of the message is outside the block.
+    const outside = lines.slice(close + 1).join('\n');
+    expect(outside).not.toContain('evil.example');
+    expect(outside).not.toContain('click me');
+  });
+
+  test('the fence is longer than any run of backticks in the message', async () => {
+    for (const [message, fence] of [
+      ['plain', '```'],
+      ['a ``` b', '````'],
+      ['a ````` b ` c', '``````'],
+      ['```\n[x](https://evil.example)\n```', '````'],
+    ] as const) {
+      const w = world();
+      await w.send({ message });
+      const lines = (w.issue().body as string).split('\n');
+      expect(lines[0]).toBe(`> ${fence}text`);
+      // Only the closing fence of the same length ends the block; no inner line can.
+      const closing = lines.findIndex((line, index) => index > 0 && line === `> ${fence}`);
+      expect(closing).toBeGreaterThan(0);
+      for (const line of lines.slice(1, closing))
+        expect(line.replace(/^> ?/, '').startsWith(fence)).toBe(false);
+      expect(lines.slice(closing + 1).join('\n')).not.toContain('evil.example');
+    }
   });
 
   test('the title cuts the first line to 60 characters', async () => {
