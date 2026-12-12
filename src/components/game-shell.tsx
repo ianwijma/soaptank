@@ -421,10 +421,14 @@ export default function GameShell() {
     if (!profile) return;
     // The picture first, in this very task (docs/feedback-plan.md, section 7): the game's picture
     // as it stands, behind pause the one held at the moment of pausing, never the dialog over it.
-    stage.presentPicture();
-    const picture = stageSpace.current
-      ? captureStage(stageSpace.current)
-      : ({ leftOut: 'none' } as const);
+    // A lost graphics context leaves the game's canvas blank: no picture rather than the
+    // background alone passed off as the game's (decision 130: `failed`).
+    const presented = stage.presentPicture();
+    const picture = !presented
+      ? ({ leftOut: 'failed' } as const)
+      : stageSpace.current
+        ? captureStage(stageSpace.current)
+        : ({ leftOut: 'none' } as const);
     const slot = getSelectedSlot();
     // The save and the run checkpoint, zipped while the player writes (section 6). A file left
     // out keeps its reason for the game details (decision 130).

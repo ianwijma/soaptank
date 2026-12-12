@@ -96,63 +96,95 @@ export function captureStage(
   }
 }
 
-/** Encodes a picture at one try's size and quality as `type`; null when the browser gives none. */
+/**
+ * Encodes a picture at one try's size and quality as `type`; null when the browser gives none. It
+ * throws when the browser refuses to read the picture: a `SecurityError` for a tainted canvas.
+ */
 export type PictureEncoder = (
   attempt: ScreenshotTry,
   type: 'image/webp' | 'image/jpeg',
 ) => Promise<Blob | null>;
 
+/** The browser will not let the picture be read (a tainted canvas): no size can help. */
+const isSecurityError = (error: unknown) =>
+  typeof error === 'object' &&
+  error !== null &&
+  (error as { name?: unknown }).name === 'SecurityError';
+
 /**
  * The first encoding that fits the cap (section 6): WebP, or JPEG when the browser cannot encode
  * WebP (iOS Safari answers a WebP request with a PNG, so the type is checked after encoding), from
- * the whole picture down through smaller sizes and lower qualities. Else why not: `too-large` when
- * none fits, `cannot-encode` when the browser gives no WebP or JPEG picture (or only empty ones).
+ * the whole picture down through smaller sizes and lower qualities. A try that gives no picture at
+ * all (a canvas too large for the browser, no memory) tries JPEG at that size, then the next size;
+ * only a picture of another type switches to JPEG for good. Else why not: `too-large` when none
+ * fits; `failed` when the browser will not let the picture be read (a tainted canvas) or every
+ * try that gave nothing threw; `cannot-encode` when the browser gives no WebP or JPEG picture (or
+ * only empty ones).
  */
 export async function fitScreenshot(
   width: number,
   height: number,
   encode: PictureEncoder,
   cap = FEEDBACK_SCREENSHOT_MAX_BYTES,
-): Promise<Blob | 'too-large' | 'cannot-encode'> {
+): Promise<Blob | 'too-large' | 'cannot-encode' | 'failed'> {
   let type: 'image/webp' | 'image/jpeg' = 'image/webp';
   let tooLarge = false;
-  for (const attempt of screenshotTries(width, height)) {
-    let blob = await encode(attempt, type);
-    if (type === 'image/webp' && blob?.type !== type) {
-      type = 'image/jpeg';
-      blob = await encode(attempt, type);
+  let threw = false;
+  /** One try; `tainted` when the picture cannot be read at all. */
+  const encodeOnce = async (attempt: ScreenshotTry, as: typeof type) => {
+    try {
+      return await encode(attempt, as);
+    } catch (error) {
+      if (isSecurityError(error)) return 'tainted' as const;
+      threw = true;
+      return null;
     }
-    if (!blob || blob.type !== type) return 'cannot-encode';
+  };
+  for (const attempt of screenshotTries(width, height)) {
+    let asked = type;
+    let blob = await encodeOnce(attempt, asked);
+    if (blob === 'tainted') return 'failed';
+    if (asked === 'image/webp' && blob?.type !== asked) {
+      // A picture of another type: this browser has no WebP, JPEG from now on. No picture at all
+      // may be this size alone, so JPEG is tried for this size only.
+      if (blob) type = 'image/jpeg';
+      asked = 'image/jpeg';
+      blob = await encodeOnce(attempt, asked);
+      if (blob === 'tainted') return 'failed';
+    }
+    if (blob === null) continue;
+    // It answers, but with neither WebP nor JPEG: no size changes that.
+    if (blob.type !== asked) return 'cannot-encode';
     if (blob.size > 0 && blob.size <= cap) return blob;
     if (blob.size > cap) tooLarge = true;
   }
-  return tooLarge ? 'too-large' : 'cannot-encode';
+  return tooLarge ? 'too-large' : threw ? 'failed' : 'cannot-encode';
 }
 
-/** A canvas encoder: the picture drawn at each try's size, then `toBlob`. */
+/**
+ * A canvas encoder: the picture drawn at each try's size, then `toBlob`. A `SecurityError` (a
+ * tainted canvas) or any other throw reaches `fitScreenshot`.
+ */
 export function canvasEncoder(picture: HTMLCanvasElement): PictureEncoder {
   let scaled: HTMLCanvasElement | null = null;
-  return (attempt, type) => {
+  return async (attempt, type) => {
     let source = picture;
     if (attempt.width !== picture.width || attempt.height !== picture.height) {
       if (!scaled || scaled.width !== attempt.width || scaled.height !== attempt.height) {
-        scaled = document.createElement('canvas');
-        scaled.width = attempt.width;
-        scaled.height = attempt.height;
-        const context = scaled.getContext('2d');
-        if (!context) return Promise.resolve(null);
+        // Kept only once drawn, so a later try at this size never reads an empty canvas.
+        scaled = null;
+        const canvas = document.createElement('canvas');
+        canvas.width = attempt.width;
+        canvas.height = attempt.height;
+        const context = canvas.getContext('2d');
+        if (!context) return null;
         context.imageSmoothingQuality = 'high';
         context.drawImage(picture, 0, 0, attempt.width, attempt.height);
+        scaled = canvas;
       }
       source = scaled;
     }
-    return new Promise<Blob | null>((resolve) => {
-      try {
-        source.toBlob(resolve, type, attempt.quality);
-      } catch {
-        resolve(null);
-      }
-    });
+    return new Promise<Blob | null>((resolve) => source.toBlob(resolve, type, attempt.quality));
   };
 }
 

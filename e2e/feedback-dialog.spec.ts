@@ -348,6 +348,32 @@ test('no file can be made: the report goes as text and the details still list ev
   ]);
 });
 
+test('a lost graphics context: no picture is sent, and the details say it failed', async ({
+  page,
+}) => {
+  await withSiteKey(page);
+  const seen = await backend(page, [{ status: 201, body: { issue: 13 } }]);
+  const paused = await pauseRun(page);
+  // As a phone does to a tab in the background: the game's canvas is blank until it is back.
+  await page.evaluate(() => {
+    const canvas = document.querySelector<HTMLCanvasElement>('.game-canvas canvas')!;
+    // Asking again for the context a canvas already has returns that same context.
+    canvas.getContext('webgl2')!.getExtension('WEBGL_lose_context')!.loseContext();
+  });
+  await paused.getByRole('button', { name: 'Feedback', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Feedback', exact: true });
+  const sentWith = dialog.getByRole('list', { name: 'Sent with your message' });
+  await expect(sentWith.getByRole('listitem').nth(0)).toHaveText(/^✓\s*SaveProfile, run$/);
+  await expect(sentWith).not.toContainText('Screenshot');
+  await dialog.getByRole('textbox', { name: 'Your message' }).fill('Went blank.');
+  await dialog.getByRole('button', { name: 'SEND', exact: true }).click();
+  await expect(dialog.getByTestId('feedback-report-number')).toHaveText('Report #13');
+  expect([...(await filesOf(seen[0]!)).keys()]).toEqual(['profile.json.gz', 'run.json.gz']);
+  expect(JSON.parse(field(seen[0]!, 'details')!).files.leftOut).toEqual([
+    { file: 'screenshot', reason: 'failed' },
+  ]);
+});
+
 test('the report carries the last console errors and unhandled errors, with their time', async ({
   page,
 }) => {
@@ -436,19 +462,33 @@ test.describe('on an upright phone', () => {
     expect(scrollTop).toBe(0);
   });
 
-  test('Send is in view without scrolling (decision 128)', async ({ page }) => {
-    // OPEN (maintainer): with the 40 px thumbnail the dialog still needs 28 px of scroll at
-    // 390x844, so the bottom of Send is cut. The thumbnail alone cannot free enough room; even a
-    // row as low as its tick (26 px) leaves no slack. Marked as failing until it is decided how.
-    test.fail();
+  test('the thumbnail stays and Send is reached by a small scroll (decision 131)', async ({
+    page,
+  }) => {
     await withSiteKey(page);
+    const seen = await backend(page, [{ status: 201, body: { issue: 12 } }]);
     const dialog = await openFromMenu(page);
-    await expect(dialog.getByTestId('feedback-picture')).toBeVisible();
-    const { send, view, scrollTop } = await sendAndView(page);
-    expect(scrollTop).toBe(0);
-    expect(send.top).toBeGreaterThanOrEqual(view.top);
-    expect(send.bottom).toBeLessThanOrEqual(view.bottom);
-    expect(send.bottom).toBeLessThanOrEqual(844);
+    // The phone layout: the 40 px thumbnail beside the "Screenshot" title.
+    const row = dialog.locator('[data-feedback-item="screenshot"]');
+    const picture = dialog.getByTestId('feedback-picture');
+    await expect(picture).toBeVisible();
+    const [titleBox, pictureBox] = [
+      (await row.locator('b').boundingBox())!,
+      (await picture.boundingBox())!,
+    ];
+    expect(pictureBox.x).toBeGreaterThan(titleBox.x + titleBox.width);
+    expect(pictureBox.height).toBeLessThanOrEqual(40);
+    await dialog.getByRole('textbox', { name: 'Your message' }).fill('From my phone.');
+    // Send can be reached by scrolling the dialog, then is whole in view and works.
+    const send = dialog.getByRole('button', { name: 'SEND', exact: true });
+    await send.scrollIntoViewIfNeeded();
+    const reached = await sendAndView(page);
+    expect(reached.send.top).toBeGreaterThanOrEqual(reached.view.top);
+    expect(reached.send.bottom).toBeLessThanOrEqual(reached.view.bottom);
+    expect(reached.send.bottom).toBeLessThanOrEqual(844);
+    await send.click();
+    await expect(dialog.getByTestId('feedback-report-number')).toHaveText('Report #12');
+    expect(seen).toHaveLength(1);
   });
 });
 

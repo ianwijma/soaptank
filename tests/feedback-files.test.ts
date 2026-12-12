@@ -71,6 +71,55 @@ test('no screenshot when nothing fits (too large), or the browser gives no pictu
   expect(await fitScreenshot(100, 100, png.encode)).toBe('cannot-encode');
 });
 
+test('no picture at the first size: JPEG is tried there, then the next size, WebP again', async () => {
+  // Too large a canvas for this browser at full size (`toBlob` gives null), fine when smaller.
+  const seen: { width: number; type: string }[] = [];
+  const encode: PictureEncoder = async (attempt, type) => {
+    seen.push({ width: attempt.width, type });
+    return attempt.width >= 1200 ? null : new Blob([new Uint8Array(1000)], { type });
+  };
+  const blob = (await fitScreenshot(1200, 1000, encode)) as Blob;
+  expect(blob.type).toBe('image/webp');
+  expect(seen).toEqual([
+    { width: 1200, type: 'image/webp' },
+    { width: 1200, type: 'image/jpeg' },
+    { width: 1200, type: 'image/webp' },
+    { width: 1200, type: 'image/jpeg' },
+    { width: 840, type: 'image/webp' },
+  ]);
+  // No picture at any size, with no error: cannot encode, after every size was tried.
+  let calls = 0;
+  expect(
+    await fitScreenshot(100, 100, async () => {
+      calls++;
+      return null;
+    }),
+  ).toBe('cannot-encode');
+  expect(calls).toBeGreaterThan(2);
+});
+
+test('a tainted canvas (SecurityError) is left out as failed, at once; other throws try on', async () => {
+  let calls = 0;
+  const tainted: PictureEncoder = async () => {
+    calls++;
+    throw new DOMException('The canvas has been tainted.', 'SecurityError');
+  };
+  expect(await fitScreenshot(1200, 1000, tainted)).toBe('failed');
+  expect(calls).toBe(1);
+  // Another throw at the full size only: a smaller size still makes the picture.
+  const once: PictureEncoder = async (attempt, type) => {
+    if (attempt.width >= 1200) throw new RangeError('out of memory');
+    return new Blob([new Uint8Array(1000)], { type });
+  };
+  expect(((await fitScreenshot(1200, 1000, once)) as Blob).type).toBe('image/webp');
+  // It throws at every size: failed, not cannot-encode.
+  expect(
+    await fitScreenshot(100, 100, async () => {
+      throw new RangeError('out of memory');
+    }),
+  ).toBe('failed');
+});
+
 test('a save is gzipped JSON, read back as it was', async () => {
   const text = JSON.stringify({ name: 'Player', tanks: Array.from({ length: 50 }, (_, i) => i) });
   const blob = await gzipSave(text);
