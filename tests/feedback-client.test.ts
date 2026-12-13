@@ -167,7 +167,36 @@ test('the widget does not retry a failed check by itself', async () => {
   expect(seen.options!.retry).toBe('never');
 });
 
-test('the timer runs again once the click is done', async () => {
+test('a click asked for while a send already waits stops its timer', async () => {
+  const { api, seen } = fakeTurnstile();
+  const check = createCheck(load(api), 'key', BOX, noop, 60);
+  await tick();
+  const waiting = check.token();
+  let ended = false;
+  void waiting.then(() => (ended = true));
+  seen.options!['before-interactive-callback']();
+  // Well past the 60 ms limit that was running when the click was asked for.
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  expect(ended).toBe(false);
+  seen.options!.callback('clicked');
+  expect(await waiting).toEqual({ token: 'clicked' });
+});
+
+test('the timer is set again when the click is done, for the send that waits', async () => {
+  const { api, seen } = fakeTurnstile();
+  const check = createCheck(load(api), 'key', BOX, noop, 40);
+  await tick();
+  const waiting = check.token();
+  seen.options!['before-interactive-callback']();
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  const started = Date.now();
+  seen.options!['after-interactive-callback']();
+  expect(await waiting).toEqual({ failure: 'unavailable' });
+  // Not at once: a fresh limit ran from the end of the click.
+  expect(Date.now() - started).toBeGreaterThanOrEqual(30);
+});
+
+test('the timer runs again once the click is done (a send that comes after it)', async () => {
   const { api, seen } = fakeTurnstile();
   const check = createCheck(load(api), 'key', BOX, noop, 30);
   await tick();

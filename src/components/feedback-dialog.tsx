@@ -113,6 +113,14 @@ export function FeedbackDialog({
       void started.then((started) => started?.remove());
     };
   }, [client]);
+  // Unavailable and Sent have no Send: the check goes there, so it never shows a box or a note
+  // (the Unavailable screen can be reached while the check still runs). Error keeps its check for
+  // Try again.
+  useEffect(() => {
+    if (phase.kind !== 'unavailable' && phase.kind !== 'sent') return;
+    setNeedsClick(false);
+    void check.current?.then((running) => running?.remove());
+  }, [phase.kind]);
   // Each end state (sent, error, unavailable) replaces the controls that held the focus: its
   // primary button takes it in the same commit, so keys never fall out of the dialog. The form
   // keeps the focus where the player put it; sending holds it in the dialog (`Dialog`'s busy focus).

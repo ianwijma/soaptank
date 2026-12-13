@@ -692,6 +692,43 @@ test('a check that fails while online is Error with Try again, and Try again res
   expect(field(seen[0]!, 'turnstileToken')).toBe('after-retry');
 });
 
+test('on the Unavailable screen a check that then asks for a click shows no box and no note', async ({
+  page,
+}) => {
+  test.setTimeout(90000);
+  await page.route('**/feedback-config', (route) =>
+    route.fulfill({ json: { turnstileSiteKey: 'test-site-key' } }),
+  );
+  // Turnstile loads and never answers, and asks for no click: the send ends in Unavailable.
+  await page.route(TURNSTILE, (route) =>
+    route.fulfill({
+      contentType: 'application/javascript',
+      body: `window.turnstile = {
+        render(container, options) { window.__turnstile = options; return 'w1'; },
+        reset() {}, remove() { window.__removed = true; },
+      };`,
+    }),
+  );
+  const dialog = await openFromMenu(page);
+  await dialog.getByRole('textbox', { name: 'Your message' }).fill('Too late.');
+  await dialog.getByRole('button', { name: 'SEND', exact: true }).click();
+  await expect(dialog.getByText('Feedback cannot be sent right now.')).toBeVisible({
+    timeout: 30000,
+  });
+  // The check is taken away with the form; a click it asks for afterwards shows nothing.
+  await expect
+    .poll(() => page.evaluate(() => (window as { __removed?: boolean }).__removed))
+    .toBe(true);
+  await page.evaluate(() =>
+    (
+      window as unknown as { __turnstile: { 'before-interactive-callback': () => void } }
+    ).__turnstile['before-interactive-callback'](),
+  );
+  await page.waitForTimeout(300);
+  await expect(dialog.getByText('Confirm you are not a robot to send.')).toHaveCount(0);
+  await expect(dialog.locator('.feedback-check[data-needed]')).toHaveCount(0);
+});
+
 test('the message stops at 2,000 characters', async ({ page }) => {
   await withSiteKey(page);
   const dialog = await openFromMenu(page);

@@ -230,6 +230,14 @@
   --feedback-pad-x: 34px;
   --feedback-pad-bottom: 22px;
 }
+/* Keys that scroll a focused chip or link into view keep it clear of the sticky footer
+   (about 80px high, about 190px with the check box). */
+.dialog.feedback-dialog.feedback-wide {
+  scroll-padding-bottom: 96px;
+}
+.dialog.feedback-dialog.feedback-wide:has(.feedback-check[data-needed]) {
+  scroll-padding-bottom: 200px;
+}
 .feedback-foot[data-sticky] {
   position: sticky;
   /* Sticky holds a box inside the scroller's padding: bottom reaches out over that padding. */
