@@ -1,10 +1,12 @@
 import { afterEach, expect, test } from 'bun:test';
 import {
   browserFeedbackClient,
+  createCheck,
   FEEDBACK_FILES_TIMEOUT_MS,
   FEEDBACK_TIMEOUT_MS,
   sendTimeoutMs,
   withTimeout,
+  type TurnstileApi,
 } from '../src/game/services/feedback-client';
 
 const realFetch = globalThis.fetch;
@@ -51,6 +53,195 @@ test('the site key is read from the game server; a failed or empty answer is no 
     throw new TypeError('offline');
   }) as unknown as typeof fetch;
   expect(await browserFeedbackClient().siteKey()).toBeNull();
+});
+
+/** A Turnstile stand-in that keeps the options it was rendered with and counts resets/removes. */
+function fakeTurnstile() {
+  const seen = {
+    renders: 0,
+    resets: 0,
+    removes: 0,
+    options: null as null | Parameters<TurnstileApi['render']>[1],
+  };
+  const api: TurnstileApi = {
+    render(_container, options) {
+      seen.renders++;
+      seen.options = options;
+      return 'w1';
+    },
+    reset() {
+      seen.resets++;
+    },
+    remove() {
+      seen.removes++;
+    },
+  };
+  return { api, seen };
+}
+const BOX = { replaceChildren() {} } as unknown as HTMLElement;
+const noop = () => {};
+const load = (api: TurnstileApi | null) => async () => api;
+const tick = () => new Promise((resolve) => setTimeout(resolve, 5));
+
+test('the check starts at once, with the interaction-only options, before any send', async () => {
+  const { api, seen } = fakeTurnstile();
+  createCheck(load(api), 'key', BOX, noop);
+  await tick();
+  expect(seen.renders).toBe(1);
+  expect(seen.options).toMatchObject({
+    sitekey: 'key',
+    execution: 'render',
+    appearance: 'interaction-only',
+    'refresh-expired': 'never',
+  });
+});
+
+test('a token that is ready is given at once; every send after it gets a fresh one', async () => {
+  const { api, seen } = fakeTurnstile();
+  const check = createCheck(load(api), 'key', BOX, noop);
+  await tick();
+  seen.options!.callback('first');
+  expect(await check.token()).toEqual({ token: 'first' });
+  // The next send starts a new check (reset) and waits for its token.
+  const next = check.token();
+  await tick();
+  expect(seen.resets).toBe(1);
+  seen.options!.callback('second');
+  expect(await next).toEqual({ token: 'second' });
+});
+
+test('a send that comes while the check runs waits for it', async () => {
+  const { api, seen } = fakeTurnstile();
+  const check = createCheck(load(api), 'key', BOX, noop);
+  await tick();
+  const waiting = check.token();
+  seen.options!.callback('late');
+  expect(await waiting).toEqual({ token: 'late' });
+});
+
+test('while the player is asked to click, the check does not time out', async () => {
+  const { api, seen } = fakeTurnstile();
+  const asked: boolean[] = [];
+  const check = createCheck(load(api), 'key', BOX, (needed) => asked.push(needed), 30);
+  await tick();
+  seen.options!['before-interactive-callback']();
+  const waiting = check.token();
+  let ended = false;
+  void waiting.then(() => (ended = true));
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  expect(ended).toBe(false);
+  expect(asked).toEqual([true]);
+  seen.options!.callback('clicked');
+  expect(await waiting).toEqual({ token: 'clicked' });
+  expect(asked).toEqual([true, false]);
+});
+
+test('no answer and no click asked for: unavailable after the timeout', async () => {
+  const { api } = fakeTurnstile();
+  const check = createCheck(load(api), 'key', BOX, noop, 30);
+  expect(await check.token()).toEqual({ failure: 'unavailable' });
+});
+
+test('the limit counts from the send, not from the open: a slow check is still good for a send', async () => {
+  const { api, seen } = fakeTurnstile();
+  const check = createCheck(load(api), 'key', BOX, noop, 30);
+  // The check takes longer than the limit before anyone sends.
+  await new Promise((resolve) => setTimeout(resolve, 80));
+  const waiting = check.token();
+  seen.options!.callback('slow');
+  expect(await waiting).toEqual({ token: 'slow' });
+});
+
+test('a token that comes after a send timed out is kept for the next send', async () => {
+  const { api, seen } = fakeTurnstile();
+  const check = createCheck(load(api), 'key', BOX, noop, 30);
+  expect(await check.token()).toEqual({ failure: 'unavailable' });
+  seen.options!.callback('late');
+  expect(await check.token()).toEqual({ token: 'late' });
+});
+
+test('the widget does not retry a failed check by itself', async () => {
+  const { api, seen } = fakeTurnstile();
+  createCheck(load(api), 'key', BOX, noop);
+  await tick();
+  expect(seen.options!.retry).toBe('never');
+});
+
+test('a click asked for while a send already waits stops its timer', async () => {
+  const { api, seen } = fakeTurnstile();
+  const check = createCheck(load(api), 'key', BOX, noop, 60);
+  await tick();
+  const waiting = check.token();
+  let ended = false;
+  void waiting.then(() => (ended = true));
+  seen.options!['before-interactive-callback']();
+  // Well past the 60 ms limit that was running when the click was asked for.
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  expect(ended).toBe(false);
+  seen.options!.callback('clicked');
+  expect(await waiting).toEqual({ token: 'clicked' });
+});
+
+test('the timer is set again when the click is done, for the send that waits', async () => {
+  const { api, seen } = fakeTurnstile();
+  const check = createCheck(load(api), 'key', BOX, noop, 40);
+  await tick();
+  const waiting = check.token();
+  seen.options!['before-interactive-callback']();
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  const started = Date.now();
+  seen.options!['after-interactive-callback']();
+  expect(await waiting).toEqual({ failure: 'unavailable' });
+  // Not at once: a fresh limit ran from the end of the click.
+  expect(Date.now() - started).toBeGreaterThanOrEqual(30);
+});
+
+test('the timer runs again once the click is done (a send that comes after it)', async () => {
+  const { api, seen } = fakeTurnstile();
+  const check = createCheck(load(api), 'key', BOX, noop, 30);
+  await tick();
+  seen.options!['before-interactive-callback']();
+  seen.options!['after-interactive-callback']();
+  expect(await check.token()).toEqual({ failure: 'unavailable' });
+});
+
+test('a script that cannot be loaded is unavailable; a failed check is failed, and Try again restarts', async () => {
+  const none = createCheck(load(null), 'key', BOX, noop);
+  expect(await none.token()).toEqual({ failure: 'unavailable' });
+
+  const { api, seen } = fakeTurnstile();
+  const check = createCheck(load(api), 'key', BOX, noop);
+  await tick();
+  seen.options!['error-callback']();
+  expect(await check.token()).toEqual({ failure: 'failed' });
+  const again = check.token();
+  await tick();
+  expect(seen.resets).toBe(1);
+  seen.options!.callback('retry');
+  expect(await again).toEqual({ token: 'retry' });
+});
+
+test('a token nobody used that expires is replaced by a new check', async () => {
+  const { api, seen } = fakeTurnstile();
+  const check = createCheck(load(api), 'key', BOX, noop);
+  await tick();
+  seen.options!.callback('old');
+  seen.options!['expired-callback']();
+  await tick();
+  expect(seen.resets).toBe(1);
+  seen.options!.callback('new');
+  expect(await check.token()).toEqual({ token: 'new' });
+});
+
+test('remove takes the widget away and ends a waiting send', async () => {
+  const { api, seen } = fakeTurnstile();
+  const check = createCheck(load(api), 'key', BOX, noop);
+  await tick();
+  const waiting = check.token();
+  check.remove();
+  expect(await waiting).toEqual({ failure: 'unavailable' });
+  expect(seen.removes).toBe(1);
+  expect(await check.token()).toEqual({ failure: 'unavailable' });
 });
 
 /** A backend that answers each send with the next answer and keeps the forms it saw. */

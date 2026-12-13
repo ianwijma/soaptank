@@ -13,11 +13,39 @@ const TURNSTILE = /^https:\/\/challenges\.cloudflare\.com\/turnstile\//;
 const CONSENT =
   'Sends your message, a picture of the game, your save and details about the game and your device (browser, screen, settings) to a private GitHub repository, so the maintainer can fix things. GitHub stores it for us. We do not ask for your name or email. Do not write personal details in the message. After sending, you see a report number; quote it to ask us to delete your report.';
 
-/** A Turnstile stand-in: every check passes at once with the same token. */
-const FAKE_TURNSTILE = `window.turnstile = {
-  render(container, options) { window.__turnstile = options; window.__turnstileKey = options.sitekey; return 'w' + Math.random(); },
-  execute() { setTimeout(() => window.__turnstile.callback('test-token'), 0); },
-  reset() {}, remove() {},
+/**
+ * A Turnstile stand-in: the check starts at render and passes at once. The first token is
+ * `test-token`, every reset gives a new one (`test-token-1`, ...), as a real token is single use.
+ */
+const FAKE_TURNSTILE = `window.__resets = 0;
+window.turnstile = {
+  render(container, options) {
+    window.__turnstile = options; window.__turnstileKey = options.sitekey;
+    window.__renders = (window.__renders || 0) + 1;
+    setTimeout(() => options.callback('test-token'), 0);
+    return 'w1';
+  },
+  reset() { const n = ++window.__resets; setTimeout(() => window.__turnstile.callback('test-token-' + n), 0); },
+  remove() { window.__removed = (window.__removed || 0) + 1; },
+};`;
+
+/**
+ * A Turnstile that needs a click: its check box (a placeholder) is in the container, and the
+ * player is asked before any answer. `window.__solve()` is the click.
+ */
+const CLICK_TURNSTILE = `window.turnstile = {
+  render(container, options) {
+    window.__turnstile = options;
+    const box = document.createElement('div');
+    box.id = 'fake-check-box';
+    box.style.cssText = 'width:300px;height:65px;background:#fff;color:#000;display:grid;place-items:center';
+    box.textContent = 'Verify you are human';
+    container.append(box);
+    window.__solve = () => options.callback('clicked-token');
+    setTimeout(() => options['before-interactive-callback'](), 0);
+    return 'w1';
+  },
+  reset() {}, remove() { window.__removed = true; },
 };`;
 
 async function withSiteKey(page: Page) {
@@ -597,8 +625,7 @@ test('the connection drops while Turnstile checks: Unavailable with Copy text, n
     route.fulfill({
       contentType: 'application/javascript',
       body: `window.turnstile = {
-        render(container, options) { window.__turnstile = options; return 'w1'; },
-        execute() { window.__turnstileStarted = true; },
+        render(container, options) { window.__turnstile = options; window.__turnstileStarted = true; return 'w1'; },
         reset() {}, remove() {},
       };`,
     }),
@@ -607,12 +634,15 @@ test('the connection drops while Turnstile checks: Unavailable with Copy text, n
   const dialog = await openFromMenu(page);
   await dialog.getByRole('textbox', { name: 'Your message' }).fill('Dropped.');
   await dialog.getByRole('button', { name: 'SEND', exact: true }).click();
+  // The send is waiting for the check (online, so Send did not take the offline shortcut).
+  await expect(dialog.getByRole('button', { name: 'Sending', exact: true })).toBeDisabled();
   await expect
     .poll(() =>
       page.evaluate(() => (window as { __turnstileStarted?: boolean }).__turnstileStarted),
     )
     .toBe(true);
   await page.context().setOffline(true);
+  // Only Turnstile's own `error-callback` can end the wait now: it is what this test fires.
   await page.evaluate(() =>
     (window as unknown as { __turnstile: { 'error-callback': () => void } }).__turnstile[
       'error-callback'
@@ -621,6 +651,82 @@ test('the connection drops while Turnstile checks: Unavailable with Copy text, n
   await expectUnavailable(page, 'Dropped.');
   await page.context().setOffline(false);
   expect(seen).toHaveLength(0);
+});
+
+test('a check that fails while online is Error with Try again, and Try again resets the check', async ({
+  page,
+}) => {
+  await page.route('**/feedback-config', (route) =>
+    route.fulfill({ json: { turnstileSiteKey: 'test-site-key' } }),
+  );
+  await page.route(TURNSTILE, (route) =>
+    route.fulfill({
+      contentType: 'application/javascript',
+      body: `window.__resets = 0;
+      window.turnstile = {
+        render(container, options) { window.__turnstile = options; return 'w1'; },
+        reset() { window.__resets++; setTimeout(() => window.__turnstile.callback('after-retry'), 0); },
+        remove() {},
+      };`,
+    }),
+  );
+  const seen = await backend(page, [{ status: 201, body: { issue: 4 } }]);
+  const dialog = await openFromMenu(page);
+  await expect
+    .poll(() =>
+      page.evaluate(() => (window as { __turnstile?: { retry?: string } }).__turnstile?.retry),
+    )
+    .toBe('never');
+  await dialog.getByRole('textbox', { name: 'Your message' }).fill('Failing.');
+  await dialog.getByRole('button', { name: 'SEND', exact: true }).click();
+  await expect(dialog.getByRole('button', { name: 'Sending', exact: true })).toBeDisabled();
+  await page.evaluate(() =>
+    (window as unknown as { __turnstile: { 'error-callback': () => void } }).__turnstile[
+      'error-callback'
+    ](),
+  );
+  await expect(dialog.getByText('Your report was not sent.')).toBeVisible();
+  expect(await page.evaluate(() => (window as { __resets?: number }).__resets)).toBe(0);
+  await dialog.getByRole('button', { name: 'TRY AGAIN', exact: true }).click();
+  await expect(dialog.getByTestId('feedback-report-number')).toHaveText('Report #4');
+  expect(field(seen[0]!, 'turnstileToken')).toBe('after-retry');
+});
+
+test('on the Unavailable screen a check that then asks for a click shows no box and no note', async ({
+  page,
+}) => {
+  test.setTimeout(90000);
+  await page.route('**/feedback-config', (route) =>
+    route.fulfill({ json: { turnstileSiteKey: 'test-site-key' } }),
+  );
+  // Turnstile loads and never answers, and asks for no click: the send ends in Unavailable.
+  await page.route(TURNSTILE, (route) =>
+    route.fulfill({
+      contentType: 'application/javascript',
+      body: `window.turnstile = {
+        render(container, options) { window.__turnstile = options; return 'w1'; },
+        reset() {}, remove() { window.__removed = true; },
+      };`,
+    }),
+  );
+  const dialog = await openFromMenu(page);
+  await dialog.getByRole('textbox', { name: 'Your message' }).fill('Too late.');
+  await dialog.getByRole('button', { name: 'SEND', exact: true }).click();
+  await expect(dialog.getByText('Feedback cannot be sent right now.')).toBeVisible({
+    timeout: 30000,
+  });
+  // The check is taken away with the form; a click it asks for afterwards shows nothing.
+  await expect
+    .poll(() => page.evaluate(() => (window as { __removed?: boolean }).__removed))
+    .toBe(true);
+  await page.evaluate(() =>
+    (
+      window as unknown as { __turnstile: { 'before-interactive-callback': () => void } }
+    ).__turnstile['before-interactive-callback'](),
+  );
+  await page.waitForTimeout(300);
+  await expect(dialog.getByText('Confirm you are not a robot to send.')).toHaveCount(0);
+  await expect(dialog.locator('.feedback-check[data-needed]')).toHaveCount(0);
 });
 
 test('the message stops at 2,000 characters', async ({ page }) => {
@@ -672,4 +778,167 @@ test('keyboard: Tab stays in the dialog, Escape closes it and gives the focus ba
   await expect(dialog).toHaveCount(0);
   await expect(paused).toBeVisible();
   await expect(page.locator('.pause-button-layer')).toHaveAttribute('data-pause-phase', 'menu');
+});
+
+/** Answers the next send only when `release()` is called: the dialog stays in its sending state. */
+async function stalledBackend(page: Page) {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  await page.route(FEEDBACK_API, async (route) => {
+    await gate;
+    await route.fulfill({
+      status: 201,
+      json: { issue: 9 },
+      headers: { 'Access-Control-Allow-Origin': '*' },
+    });
+  });
+  return release;
+}
+
+test('the bot check starts when the dialog opens, and every send gets a fresh token', async ({
+  page,
+}) => {
+  await withSiteKey(page);
+  const seen = await backend(page, [
+    { status: 502, body: { error: 'github_failed' } },
+    { status: 201, body: { issue: 3 } },
+  ]);
+  const dialog = await openFromMenu(page);
+  // Before anything is typed or sent, the check is rendered with the key, and nothing shows.
+  await expect
+    .poll(() => page.evaluate(() => (window as { __renders?: number }).__renders))
+    .toBe(1);
+  await expect(dialog.locator('.feedback-check')).toBeHidden();
+  await dialog.getByRole('textbox', { name: 'Your message' }).fill('Fresh tokens.');
+  await dialog.getByRole('button', { name: 'SEND', exact: true }).click();
+  await expect(dialog.getByText('Your report was not sent.')).toBeVisible();
+  await dialog.getByRole('button', { name: 'TRY AGAIN', exact: true }).click();
+  await expect(dialog.getByTestId('feedback-report-number')).toHaveText('Report #3');
+  // The first send used the token that was ready; Try again got a new one, not the spent one.
+  expect(seen.map((request) => field(request, 'turnstileToken'))).toEqual([
+    'test-token',
+    'test-token-1',
+  ]);
+  // Closing the dialog takes the widget away.
+  await dialog.getByRole('button', { name: 'CLOSE', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(await page.evaluate(() => (window as { __removed?: number }).__removed)).toBe(1);
+});
+
+test('SEND shows a spinner while sending, and keeps its size and its place', async ({ page }) => {
+  await withSiteKey(page);
+  const release = await stalledBackend(page);
+  const dialog = await openFromMenu(page);
+  await dialog.getByRole('textbox', { name: 'Your message' }).fill('Spin.');
+  const send = dialog.getByRole('button', { name: 'SEND', exact: true });
+  await expect(send).toBeEnabled();
+  const before = await send.boundingBox();
+  await send.click();
+  const busy = dialog.getByRole('button', { name: 'Sending', exact: true });
+  await expect(busy).toBeDisabled();
+  await expect(busy.locator('.feedback-spinner')).toBeVisible();
+  expect(await busy.boundingBox()).toEqual(before);
+  // The label is gone from the eye, the name says what it does, the spinner turns.
+  await expect(busy.locator('.feedback-send-label')).toHaveCSS('visibility', 'hidden');
+  await expect(busy.locator('.feedback-spinner')).toHaveCSS('animation-name', 'feedback-spin');
+  release();
+  await expect(dialog.getByTestId('feedback-report-number')).toHaveText('Report #9');
+});
+
+test('with reduced motion the spinner does not spin, but still shows', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await withSiteKey(page);
+  const release = await stalledBackend(page);
+  const dialog = await openFromMenu(page);
+  await dialog.getByRole('textbox', { name: 'Your message' }).fill('Calm.');
+  await dialog.getByRole('button', { name: 'SEND', exact: true }).click();
+  await expect(dialog.locator('.feedback-spinner')).toBeVisible();
+  await expect(dialog.locator('.feedback-spinner')).toHaveCSS('animation-name', 'none');
+  release();
+  await expect(dialog.getByTestId('feedback-report-number')).toBeVisible();
+});
+
+for (const [label, viewport] of [
+  ['on a desktop window', { width: 1200, height: 1000 }],
+  ['on a narrow phone window', { width: 390, height: 844 }],
+] as const) {
+  test(`a check that needs a click is seen on the form and keeps Send waiting, ${label}`, async ({
+    page,
+  }) => {
+    test.setTimeout(90000);
+    await page.setViewportSize(viewport);
+    await page.route('**/feedback-config', (route) =>
+      route.fulfill({ json: { turnstileSiteKey: 'test-site-key' } }),
+    );
+    await page.route(TURNSTILE, (route) =>
+      route.fulfill({ contentType: 'application/javascript', body: CLICK_TURNSTILE }),
+    );
+    const seen = await backend(page, [{ status: 201, body: { issue: 12 } }]);
+    const dialog = await openFromMenu(page);
+    // The check box shows on the form as the dialog opens, above Cancel and SEND, in view
+    // without scrolling.
+    const box = dialog.locator('#fake-check-box');
+    await expect(box).toBeVisible();
+    await expect(dialog.getByText('Confirm you are not a robot to send.')).toBeVisible();
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const rect = (selector: string) =>
+            document.querySelector(selector)!.getBoundingClientRect();
+          const box = rect('#fake-check-box');
+          const actions = rect('.dialog-actions');
+          return (
+            box.top >= 0 &&
+            box.bottom <= actions.top &&
+            actions.bottom <= innerHeight &&
+            box.right <= innerWidth
+          );
+        }),
+      )
+      .toBe(true);
+    await dialog.getByRole('textbox', { name: 'Your message' }).fill('Please click.');
+
+    // Send with the check still open: Send waits, past the 20 s a missing answer gets.
+    await dialog.getByRole('button', { name: 'SEND', exact: true }).click();
+    await expect(dialog.getByRole('button', { name: 'Sending', exact: true })).toBeDisabled();
+    // Still in view while the send waits for the click.
+    await expect
+      .poll(() =>
+        box.evaluate((node) => {
+          const rect = node.getBoundingClientRect();
+          return rect.top >= 0 && rect.bottom <= innerHeight;
+        }),
+      )
+      .toBe(true);
+    await page.waitForTimeout(21000);
+    await expect(dialog.getByRole('button', { name: 'Sending', exact: true })).toBeDisabled();
+    await expect(dialog.getByText('Feedback cannot be sent right now.')).toHaveCount(0);
+    await expect(box).toBeVisible();
+    // The player can still cancel.
+    await expect(dialog.getByRole('button', { name: 'Cancel', exact: true })).toBeEnabled();
+    // The click: the waiting send goes with that token.
+    await page.evaluate(() => (window as unknown as { __solve: () => void }).__solve());
+    await expect(dialog.getByTestId('feedback-report-number')).toHaveText('Report #12');
+    expect(field(seen[0]!, 'turnstileToken')).toBe('clicked-token');
+  });
+}
+
+test('cancelling while the check waits for a click closes the dialog and removes the check', async ({
+  page,
+}) => {
+  await page.route('**/feedback-config', (route) =>
+    route.fulfill({ json: { turnstileSiteKey: 'test-site-key' } }),
+  );
+  await page.route(TURNSTILE, (route) =>
+    route.fulfill({ contentType: 'application/javascript', body: CLICK_TURNSTILE }),
+  );
+  const seen = await backend(page, [{ status: 201, body: { issue: 1 } }]);
+  const dialog = await openFromMenu(page);
+  await dialog.getByRole('textbox', { name: 'Your message' }).fill('Never mind.');
+  await dialog.getByRole('button', { name: 'SEND', exact: true }).click();
+  await expect(dialog.getByRole('button', { name: 'Sending', exact: true })).toBeDisabled();
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(await page.evaluate(() => (window as { __removed?: unknown }).__removed)).toBe(true);
+  expect(seen).toHaveLength(0);
 });

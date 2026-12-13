@@ -10,7 +10,11 @@ import {
   feedbackSentItems,
   type FeedbackCategory,
 } from '@/game/core/feedback-form';
-import { browserFeedbackClient, type FeedbackClient } from '@/game/services/feedback-client';
+import {
+  browserFeedbackClient,
+  type FeedbackCheck,
+  type FeedbackClient,
+} from '@/game/services/feedback-client';
 import {
   filesSent,
   type FeedbackFiles,
@@ -80,23 +84,43 @@ export function FeedbackDialog({
   const [message, setMessage] = useState('');
   const [category, setCategory] = useState<FeedbackCategory | null>(null);
   const [phase, setPhase] = useState<Phase>({ kind: 'form' });
-  const siteKey = useRef<Promise<string | null> | null>(null);
+  // The bot check, started as soon as the site key is known; null when there is no key.
+  const check = useRef<Promise<FeedbackCheck | null> | null>(null);
+  // True while the player has to click the check box (it is visible, with its line of help).
+  const [needsClick, setNeedsClick] = useState(false);
+  const alive = useRef(true);
   const widget = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const primary = useRef<HTMLButtonElement>(null);
-  // Asked for once, on opening: no site key set means feedback cannot be sent (decision 118).
+  // Asked for once, on opening: no site key set means feedback cannot be sent (decision 118). With
+  // a key the bot check starts at once, on the form, so a click it asks for is seen there. It goes
+  // when the dialog closes, never left behind.
   useEffect(() => {
     let live = true;
-    const asked = client.siteKey();
-    siteKey.current = asked;
-    void asked.then((key) => {
+    alive.current = true;
+    const started = client.siteKey().then((key) => {
       if (live && key === null)
         setPhase((now) => (now.kind === 'form' ? { kind: 'unavailable' } : now));
+      if (!live || key === null || !widget.current) return null;
+      return client.startCheck(key, widget.current, (needed) => {
+        if (live) setNeedsClick(needed);
+      });
     });
+    check.current = started;
     return () => {
       live = false;
+      alive.current = false;
+      void started.then((started) => started?.remove());
     };
   }, [client]);
+  // Unavailable and Sent have no Send: the check goes there, so it never shows a box or a note
+  // (the Unavailable screen can be reached while the check still runs). Error keeps its check for
+  // Try again.
+  useEffect(() => {
+    if (phase.kind !== 'unavailable' && phase.kind !== 'sent') return;
+    setNeedsClick(false);
+    void check.current?.then((running) => running?.remove());
+  }, [phase.kind]);
   // Each end state (sent, error, unavailable) replaces the controls that held the focus: its
   // primary button takes it in the same commit, so keys never fall out of the dialog. The form
   // keeps the focus where the player put it; sending holds it in the dialog (`Dialog`'s busy focus).
@@ -112,23 +136,27 @@ export function FeedbackDialog({
     setPhase({ kind: 'sending' });
     // The files are made by now in nearly every case; a send waits for them, never without them.
     const ready = await files;
-    const key = await (siteKey.current ?? client.siteKey());
-    if (key === null || !widget.current) return setPhase({ kind: 'unavailable' });
-    const check = await client.token(key, widget.current);
-    if ('failure' in check)
-      return setPhase({ kind: check.failure === 'unavailable' ? 'unavailable' : 'error' });
+    // The check is already running; it gives its token, or waits for the player's click.
+    const running = await check.current;
+    if (!running) return alive.current ? setPhase({ kind: 'unavailable' }) : undefined;
+    const answer = await running.token();
+    if (!alive.current) return;
+    if ('failure' in answer)
+      return setPhase({ kind: answer.failure === 'unavailable' ? 'unavailable' : 'error' });
     const outcome = await client.send({
       message: message.trim(),
       category,
       // The files left out and why, always listed, also when none is sent (decision 130).
       details: addLeftOut(report, ready.leftOut),
-      token: check.token,
+      token: answer.token,
       files: ready.files,
     });
+    if (!alive.current) return;
     setPhase(outcome.kind === 'sent' ? { kind: 'sent', issue: outcome.issue } : outcome);
   };
 
   const busy = phase.kind === 'sending';
+  const onForm = phase.kind === 'form' || busy;
   const messageField = (rows: number) => (
     <>
       <textarea
@@ -152,7 +180,8 @@ export function FeedbackDialog({
     <div className="vp-window feedback-window">
       <Dialog
         title="Feedback"
-        onClose={busy ? undefined : onClose}
+        // While the send waits for the player's click, they can still cancel.
+        onClose={busy && !needsClick ? undefined : onClose}
         busy={busy}
         // The end states close with their own buttons, as decision 108 lists them.
         closeButton={phase.kind === 'form' || busy}
@@ -217,20 +246,6 @@ export function FeedbackDialog({
                 Privacy
               </a>
             </p>
-            <div className="dialog-actions">
-              <button type="button" className="text-button" disabled={busy} onClick={onClose}>
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="game-button primary"
-                disabled={busy || !canSendFeedback(message)}
-                aria-busy={busy || undefined}
-                onClick={() => void send()}
-              >
-                SEND
-              </button>
-            </div>
           </>
         ) : phase.kind === 'sent' ? (
           <div className="feedback-end" role="status">
@@ -242,11 +257,6 @@ export function FeedbackDialog({
               Report #{phase.issue}
             </p>
             <p>Quote this number to ask us to delete your report.</p>
-            <div className="dialog-actions feedback-center">
-              <button ref={primary} type="button" className="game-button primary" onClick={onClose}>
-                CLOSE
-              </button>
-            </div>
           </div>
         ) : (
           <div className="feedback-end">
@@ -273,42 +283,82 @@ export function FeedbackDialog({
               Your message
             </label>
             {messageField(3)}
-            <div className="dialog-actions">
-              {phase.kind === 'error' ? (
-                <>
-                  <button type="button" className="text-button" onClick={onClose}>
-                    Cancel
-                  </button>
-                  <button
-                    ref={primary}
-                    type="button"
-                    className="game-button primary"
-                    disabled={!canSendFeedback(message)}
-                    onClick={() => void send()}
-                  >
-                    TRY AGAIN
-                  </button>
-                </>
-              ) : (
-                <>
-                  <button type="button" className="text-button" onClick={onClose}>
-                    Close
-                  </button>
-                  <button
-                    ref={primary}
-                    type="button"
-                    className="game-button primary"
-                    onClick={() => void client.copy(message)}
-                  >
-                    COPY TEXT
-                  </button>
-                </>
-              )}
-            </div>
           </div>
         )}
-        {/* Cloudflare Turnstile's widget: invisible for most players, a check box when it asks. */}
-        <div ref={widget} className="feedback-turnstile" />
+        {/* Cloudflare Turnstile's check, started when the dialog opened. It stays in this one place
+            for every state, above the buttons: invisible for most players, a check box (with a line
+            of help) when it asks for a click. */}
+        {/* The footer: the check and the buttons. On the form it sticks to the bottom of the dialog's
+            scroll area, so it shows without scrolling. */}
+        <div className="feedback-foot" data-sticky={onForm || undefined}>
+          <div className="feedback-check" data-needed={needsClick || undefined}>
+            {/* The region stays mounted, only its text comes and goes, so it is announced. */}
+            <p className="feedback-check-note" role="status">
+              {needsClick ? 'Confirm you are not a robot to send.' : ''}
+            </p>
+            {/* Never display:none: a hidden iframe may be throttled and the invisible check stall. */}
+            <div ref={widget} className="feedback-turnstile" />
+          </div>
+          <div className={`dialog-actions${phase.kind === 'sent' ? ' feedback-center' : ''}`}>
+            {onForm ? (
+              <>
+                <button
+                  type="button"
+                  className="text-button"
+                  disabled={busy && !needsClick}
+                  onClick={onClose}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="game-button primary feedback-send"
+                  disabled={busy || !canSendFeedback(message)}
+                  aria-busy={busy || undefined}
+                  aria-label={busy ? 'Sending' : undefined}
+                  data-busy={busy || undefined}
+                  onClick={() => void send()}
+                >
+                  <span className="feedback-send-label">SEND</span>
+                  {busy ? <span className="feedback-spinner" aria-hidden="true" /> : null}
+                </button>
+              </>
+            ) : phase.kind === 'sent' ? (
+              <button ref={primary} type="button" className="game-button primary" onClick={onClose}>
+                CLOSE
+              </button>
+            ) : phase.kind === 'error' ? (
+              <>
+                <button type="button" className="text-button" onClick={onClose}>
+                  Cancel
+                </button>
+                <button
+                  ref={primary}
+                  type="button"
+                  className="game-button primary"
+                  disabled={!canSendFeedback(message)}
+                  onClick={() => void send()}
+                >
+                  TRY AGAIN
+                </button>
+              </>
+            ) : (
+              <>
+                <button type="button" className="text-button" onClick={onClose}>
+                  Close
+                </button>
+                <button
+                  ref={primary}
+                  type="button"
+                  className="game-button primary"
+                  onClick={() => void client.copy(message)}
+                >
+                  COPY TEXT
+                </button>
+              </>
+            )}
+          </div>
+        </div>
       </Dialog>
     </div>
   );
