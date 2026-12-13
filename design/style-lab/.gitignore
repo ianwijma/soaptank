@@ -1,0 +1,8 @@
+# Slim commit (decision 152): keep only the final boards 23-25 and the baseline.
+# The root .gitignore ignores every `out/`; re-include this one, then ignore its contents.
+!out/
+out/*
+!out/23-dewdrop-start.png
+!out/24-dewdrop-mid.png
+!out/25-dewdrop-far.png
+!out/baseline/

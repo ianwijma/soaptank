@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <title>Soap Tank style lab</title>
+  <link rel="icon" href="data:," />
+  <style>
+    html,body{margin:0;background:#090b10}
+    #board{display:block;width:2400px;height:1600px}
+    @media screen and (max-width:2400px){#board{width:100%;height:auto}}
+    body.shot #board{width:2400px;height:1600px}
+  </style>
+  <canvas id="board"></canvas>
+  <script type="module">
+    // ?style=01-iridescent-film  (a file name in styles/, without .js). Add &shot for a pixel-exact 2400x1600.
+    import { renderBoard } from './lib/board.js';
+    const q = new URLSearchParams(location.search);
+    if (q.has('shot')) document.body.classList.add('shot');
+    try {
+      const style = (await import(`./styles/${q.get('style') ?? '00-current'}.js`)).default;
+      const tanks = await (await fetch('./data/tanks.json')).json();
+      await renderBoard(document.getElementById('board'), style, tanks);
+      window.__ready = true;
+    } catch (e) {
+      window.__error = String(e?.stack ?? e);
+      console.error(e);
+    }
+  </script>
+</html>

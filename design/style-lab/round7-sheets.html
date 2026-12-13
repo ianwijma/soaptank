@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <title>Style lab: round 7 sheets</title>
+  <link rel="icon" href="data:," />
+  <style>
+    *{box-sizing:border-box;margin:0}
+    body{width:3600px;background:#1b1d22;color:#f4f5f7;font-family:'DejaVu Sans',Arial,sans-serif;padding:60px}
+    h1{font-size:76px;line-height:1.2;font-weight:700;padding-bottom:30px;margin-bottom:34px;border-bottom:4px solid #444955}
+    h2{font-size:64px;font-weight:700;margin:0 0 18px}
+    .pair{display:grid;grid-template-columns:1fr 1fr;gap:40px;margin-bottom:50px}
+    .row{margin-bottom:46px}
+    img{display:block;width:100%;border:4px solid #444955;border-radius:12px}
+    .crop{position:relative;overflow:hidden;border:4px solid #444955;border-radius:12px}
+    .crop img{position:absolute;max-width:none;border:0;border-radius:0;width:auto}
+    .two{display:grid;gap:24px;align-items:end}
+    figure{margin:0}
+  </style>
+  <h1 id="title"></h1>
+  <div id="root"></div>
+  <script type="module">
+    const q = new URLSearchParams(location.search), sheet = q.get('sheet');
+    document.getElementById('title').textContent = q.get('title');
+    const root = document.getElementById('root');
+    const W = 3480;
+    const full = (file, label) => `<figure><h2>${label}</h2><img src="out/${file}.png"></figure>`;
+    // a crop of a 2400x1600 board shown at scale k
+    const crop = (file, x, y, w, h, k) => `<div class="crop" style="width:${w * k + 8}px;height:${h * k + 8}px"><img src="out/${file}.png" style="left:${-x * k}px;top:${-y * k}px;width:${2400 * k}px;height:${1600 * k}px"></div>`;
+    if (sheet === 'start-vs-far') {
+      root.innerHTML = `<div class="pair">${full('23-dewdrop-start', 'Start of the game (light)')}${full('25-dewdrop-far', 'Far out (dark)')}</div>`;
+    } else if (sheet === 'before-after') {
+      root.innerHTML = `<div class="pair">${full('18-world-start', 'Before (round 5)')}${full('23-dewdrop-start', 'After (round 7, Dewdrop)')}</div>`
+        + `<div class="pair">${full('22-world-far', 'Before (round 5)')}${full('25-dewdrop-far', 'After (round 7, Dewdrop)')}</div>`;
+    } else if (sheet === 'r8-before-after') {
+      // light-world hit strip and heavy-weapon panels: round 7 boards (out/round7/) vs round 8 (out/)
+      const k = (W - 24) / (1100 + 1188 + 32);
+      const row = (file, label) => `<div class="row"><h2>${label}</h2><div class="two" style="grid-template-columns:${1100 * k + 8}px ${1188 * k + 8}px">${crop(file, 40, 772, 1100, 360, k)}${crop(file, 1172, 772, 1188, 360, k)}</div></div>`;
+      root.innerHTML = row('round7/23-dewdrop-start', 'Before (round 7)') + row('23-dewdrop-start', 'After (round 8)');
+    } else {
+      const k =(W - 24) / (1100 + 1188 + 32);
+      const row = (file, label) => `<div class="row"><h2>${label}</h2><div class="two" style="grid-template-columns:${1100 * k + 8}px ${1188 * k + 8}px">${crop(file, 40, 772, 1100, 360, k)}${crop(file, 1172, 772, 1188, 360, k)}</div></div>`;
+      root.innerHTML = row('23-dewdrop-start', 'Light world: hit strip (contact, squash, blow-off, pop) and heavy weapons (big-bubble shot, beam)')
+        + row('25-dewdrop-far', 'Dark world: hit strip (contact, squash, blow-off, pop) and heavy weapons (big-bubble shot, beam)');
+    }
+    await Promise.all([...document.images].map((i) => i.decode()));
+    window.__ready = true;
+  </script>
+</html>

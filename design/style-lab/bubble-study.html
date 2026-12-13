@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <title>Style lab: round 6 bubble study</title>
+  <link rel="icon" href="data:," />
+  <style>
+    *{box-sizing:border-box;margin:0}
+    body{width:3600px;background:#1b1d22;color:#f4f5f7;font-family:'DejaVu Sans',Arial,sans-serif;padding:50px}
+    h1{font-size:76px;line-height:1.2;font-weight:700;padding-bottom:30px;margin-bottom:30px;border-bottom:4px solid #444955}
+    .grid{display:grid;grid-template-columns:300px 1fr 1fr;gap:20px;align-items:center}
+    .head{font-size:56px;font-weight:700;color:#cfd6e2;padding:0 0 4px}
+    .lab{font-size:60px;font-weight:700;line-height:1.15}
+    .lab small{display:block;font-size:34px;font-weight:400;color:#9aa4b5;margin-top:10px}
+    canvas{display:block;border:4px solid #444955;border-radius:12px;width:100%}
+    #boards{display:none}
+  </style>
+  <h1 id="title"></h1>
+  <div class="grid" id="grid"></div>
+  <canvas id="boards"></canvas>
+  <script type="module">
+    import { makeFilm } from './styles/_film-kit.js';
+    import { worldConfig } from './styles/_world-film.js';
+    import { renderBoard } from './lib/board.js';
+    import * as util from './lib/util.js';
+    const q = new URLSearchParams(location.search);
+    const mode = q.get('sheet') ?? 'study';
+    document.getElementById('title').textContent = q.get('title');
+    const ROWS = [
+      ['A', 'A Clean shell', 'soft rim, empty centre, one window'],
+      ['B', 'B Soft sphere', 'A + bounce light and soft shade'],
+      ['C', 'C Wet film', 'B + film swirls and crescent'],
+      ['D', 'D Dewdrop', 'lens body, dark underside, crescent'],
+      [undefined, 'Round 5 (current)', 'ring plus inner edge'],
+    ];
+    const COLS = [[1, 'Light world', 'light 100%'], [0, 'Dark world', 'light 0%, Deep']];
+    try {
+      const tanks = await (await fetch('./data/tanks.json')).json();
+      const styleAt = (l, shell) => makeFilm(worldConfig(l, 'x', 'x', '', shell));
+      const mk = (S, w, h, panel) => ({ w, h, px: 1, rot: 0, t: 3.7, panel, style: S, util, palette: S.palette, fonts: S.fonts, rng: util.rng });
+      const grid = document.getElementById('grid');
+      if (mode === 'study') {
+        const CW = 1550, CH = 560;
+        grid.append(document.createElement('div'));
+        for (const [, name, sub] of COLS) {
+          const d = document.createElement('div');
+          d.className = 'head';
+          d.textContent = `${name} (${sub})`;
+          grid.append(d);
+        }
+        for (const [shell, name, sub] of ROWS) {
+          const lab = document.createElement('div');
+          lab.className = 'lab';
+          lab.innerHTML = `${name}<small>${sub}</small>`;
+          grid.append(lab);
+          for (const [l] of COLS) {
+            const S = styleAt(l, shell), cv = document.createElement('canvas');
+            cv.width = CW;
+            cv.height = CH;
+            const g = cv.getContext('2d'), c = mk(S, CW, CH, 'strip');
+            S.background(g, { kind: 'game' }, c);
+            const bub = (x, y, r, tier, team = 'player') => S.bubble(g, { x, y, r, team, tier, kind: 'tank', base: '#05638b', rim: '#ffffff', glints: [], alpha: 1 }, c);
+            // one large single bubble, ~300 px across
+            bub(190, CH / 2, 150, 3);
+            // small overlapping mixed-size cluster
+            const cl = [[440, 330, 62, 1], [540, 270, 44, 4], [520, 380, 36, 2], [600, 330, 26, 5], [470, 215, 30, 0], [590, 215, 20, 3], [420, 420, 24, 6]];
+            for (const [x, y, r, t] of cl) bub(x, y, r, t);
+            // the mid-tier tank
+            const tank = tanks.mid, k = 180 / tank.extent, tx = 940, ty = CH / 2;
+            g.save();
+            g.translate(tx, ty);
+            g.scale(k, k);
+            const kc = { ...c, px: k, rot: 0 };
+            const meta = { name: tank.name, tier: tank.tier, team: 'player', extent: tank.extent };
+            S.tankUnder?.(g, meta, kc);
+            for (const b of tank.bubbles) S.bubble(g, { ...b, team: 'player', tier: tank.tier, kind: 'tank' }, kc);
+            S.tankOver?.(g, meta, kc);
+            g.restore();
+            // a round menu button with an icon, and a pill with a short label
+            S.menuButton(g, { cx: 1230, cy: CH / 2, w: 150, h: 150, icon: 'settings', iconSize: 56 }, c);
+            S.menuButton(g, { cx: 1430, cy: CH / 2 - 80, w: 190, h: 190, primary: true, iconSize: 70 }, c);
+            S.menuButton(g, { cx: 1400, cy: CH / 2 + 130, w: 230, h: 110, text: 'PLAY', textSize: 32 }, c);
+            grid.append(cv);
+          }
+        }
+      } else {
+        // gameplay panels from the real board renderer
+        const CW = 1550, GW = 1528, GH = 700;
+        grid.append(document.createElement('div'));
+        for (const [, name, sub] of COLS) {
+          const d = document.createElement('div');
+          d.className = 'head';
+          d.textContent = `${name} (${sub})`;
+          grid.append(d);
+        }
+        const bd = document.getElementById('boards');
+        for (const [shell, name, sub] of ROWS.slice(0, 4)) {
+          const lab = document.createElement('div');
+          lab.className = 'lab';
+          lab.innerHTML = `${name}<small>${sub}</small>`;
+          grid.append(lab);
+          for (const [l] of COLS) {
+            await renderBoard(bd, styleAt(l, shell), tanks);
+            const cv = document.createElement('canvas');
+            cv.width = GW;
+            cv.height = GH;
+            cv.getContext('2d').drawImage(bd, 832, 40, GW, GH, 0, 0, GW, GH);
+            grid.append(cv);
+          }
+        }
+      }
+      window.__ready = true;
+    } catch (e) {
+      window.__error = String(e?.stack ?? e);
+      console.error(e);
+    }
+  </script>
+</html>
