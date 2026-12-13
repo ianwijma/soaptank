@@ -47,28 +47,62 @@ export const FEEDBACK_CONFIG_TIMEOUT_MS = 8000;
  */
 export type FeedbackToken = { token: string } | { failure: 'unavailable' | 'failed' };
 
-interface TurnstileApi {
+/**
+ * The parts of Cloudflare's Turnstile client API the check uses (option names from Cloudflare's
+ * "widget configurations" page: `execution`, `appearance`, `refresh-expired`,
+ * `before-interactive-callback`, `after-interactive-callback`, `expired-callback`).
+ */
+export interface TurnstileApi {
   render(
     container: HTMLElement,
     options: {
       sitekey: string;
-      execution: 'execute';
+      /** `render`: the check starts at once; `reset` starts it again. */
+      execution: 'render';
+      /** Visible only when the player has to click. */
       appearance: 'interaction-only';
+      /** The app asks for a new token itself (`expired-callback`), never a hidden auto refresh. */
+      'refresh-expired': 'never';
+      /** `never`: no automatic retry after an error; the app resets the widget itself. */
+      retry: 'never';
       callback: (token: string) => void;
       'error-callback': () => void;
       'expired-callback': () => void;
+      'before-interactive-callback': () => void;
+      'after-interactive-callback': () => void;
     },
   ): string;
-  execute(widget: string): void;
   reset(widget: string): void;
   remove(widget: string): void;
+}
+
+/**
+ * One dialog's Turnstile check, started when the dialog opens. It holds one token at a time: a
+ * token is single use and expires after about 5 minutes, so every `token()` after the first starts
+ * a new check, and an expired token is replaced on its own.
+ */
+export interface FeedbackCheck {
+  /**
+   * The token for one send. Waits while the check runs; waits without a deadline while the player
+   * has to click (`onInteraction(true)`); ends in `unavailable` when Turnstile cannot be reached.
+   */
+  token(): Promise<FeedbackToken>;
+  /** Takes the widget away. Ends a waiting `token()` with `unavailable`. */
+  remove(): void;
 }
 
 export interface FeedbackClient {
   /** The Turnstile site key the deployment set, or null: feedback cannot be sent. */
   siteKey(): Promise<string | null>;
-  /** A fresh Turnstile token for one send, or why there is none. */
-  token(siteKey: string, container: HTMLElement): Promise<FeedbackToken>;
+  /**
+   * Starts the check in `container`. `onInteraction(true)` says the player has to click the check
+   * box (it is visible in `container`), `onInteraction(false)` that it is gone again.
+   */
+  startCheck(
+    siteKey: string,
+    container: HTMLElement,
+    onInteraction: (needed: boolean) => void,
+  ): FeedbackCheck;
   send(report: {
     message: string;
     category: FeedbackCategory | null;
@@ -121,6 +155,145 @@ export function withTimeout<T>(
   });
 }
 
+const isOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false;
+
+/**
+ * The check's state machine, apart from the browser: `loadApi` gives Turnstile (or null when its
+ * script cannot be loaded), `timeoutMs` is how long a send waits for a check that gives no answer
+ * and asks for no click. While the player is asked, nothing times out: they can still cancel.
+ */
+export function createCheck(
+  loadApi: () => Promise<TurnstileApi | null>,
+  siteKey: string,
+  container: HTMLElement,
+  onInteraction: (needed: boolean) => void,
+  timeoutMs = FEEDBACK_TIMEOUT_MS,
+): FeedbackCheck {
+  let api: TurnstileApi | null = null;
+  let widget = '';
+  let removed = false;
+  let running = false;
+  let interactive = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  /** An answer nobody has asked for yet. */
+  let settled: FeedbackToken | null = null;
+  /** The last answer was handed out: the next `token()` starts a new check. */
+  let spent = false;
+  const waiters: ((answer: FeedbackToken) => void)[] = [];
+
+  const setInteractive = (needed: boolean) => {
+    if (interactive === needed) return;
+    interactive = needed;
+    onInteraction(needed);
+  };
+  const stopTimer = () => {
+    clearTimeout(timer);
+    timer = undefined;
+  };
+  /** Hands an answer to the sends that wait for one. */
+  const deliver = (answer: FeedbackToken) => {
+    stopTimer();
+    waiters.splice(0).forEach((resolve) => resolve(answer));
+    spent = true;
+  };
+  const settle = (answer: FeedbackToken) => {
+    running = false;
+    setInteractive(false);
+    if (waiters.length) deliver(answer);
+    else {
+      stopTimer();
+      settled = answer;
+    }
+  };
+  /**
+   * The reachability limit counts only while a send waits, and not while the player is asked to
+   * click. On expiry the waiting send gets Unavailable, but the check keeps running: a token that
+   * arrives later is kept for the next send.
+   */
+  const armTimer = () => {
+    stopTimer();
+    if (!waiters.length || interactive) return;
+    timer = setTimeout(() => deliver({ failure: 'unavailable' }), timeoutMs);
+  };
+  const failed = () => settle({ failure: isOffline() ? 'unavailable' : 'failed' });
+  const mount = () => {
+    container.replaceChildren();
+    widget = api!.render(container, {
+      sitekey: siteKey,
+      execution: 'render',
+      appearance: 'interaction-only',
+      'refresh-expired': 'never',
+      // A failed check ends there (`error-callback`); Try again starts it again with `reset`.
+      retry: 'never',
+      callback: (token) => {
+        if (!removed && running) settle({ token });
+      },
+      'error-callback': () => {
+        if (!removed && running) failed();
+      },
+      'expired-callback': () => {
+        // A token nobody used expired: get a new one. (One that was handed out is the send's.)
+        if (removed || running || !settled || !('token' in settled)) return;
+        settled = null;
+        begin();
+      },
+      'before-interactive-callback': () => {
+        if (removed || !running) return;
+        stopTimer();
+        setInteractive(true);
+      },
+      'after-interactive-callback': () => {
+        if (removed || !running) return;
+        setInteractive(false);
+        armTimer();
+      },
+    });
+  };
+  const begin = () => {
+    running = true;
+    spent = false;
+    void (async () => {
+      try {
+        if (widget && api) return api.reset(widget);
+        api ??= await loadApi();
+        if (removed || !running) return;
+        if (!api) return settle({ failure: 'unavailable' });
+        mount();
+      } catch {
+        if (!removed && running) failed();
+      }
+    })();
+  };
+  begin();
+
+  return {
+    token() {
+      if (removed || isOffline()) return Promise.resolve({ failure: 'unavailable' });
+      if (settled) {
+        const answer = settled;
+        settled = null;
+        spent = true;
+        return Promise.resolve(answer);
+      }
+      if (spent && !running) begin();
+      const answer = new Promise<FeedbackToken>((resolve) => waiters.push(resolve));
+      armTimer();
+      return answer;
+    },
+    remove() {
+      if (removed) return;
+      removed = true;
+      stopTimer();
+      running = false;
+      waiters.splice(0).forEach((resolve) => resolve({ failure: 'unavailable' }));
+      try {
+        if (widget) api?.remove(widget);
+      } catch {}
+      container.replaceChildren();
+    },
+  };
+}
+
 export function browserFeedbackClient({
   configTimeoutMs = FEEDBACK_CONFIG_TIMEOUT_MS,
 }: { configTimeoutMs?: number } = {}): FeedbackClient {
@@ -142,42 +315,9 @@ export function browserFeedbackClient({
       controller.abort();
       return key;
     },
-    async token(siteKey, container) {
+    startCheck(siteKey, container, onInteraction) {
       // Offline, or Turnstile cannot be loaded: the service cannot be reached (decision 108).
-      if (navigator.onLine === false) return { failure: 'unavailable' };
-      const api = await withTimeout(turnstile(), null);
-      if (!api) return { failure: 'unavailable' };
-      const check = new Promise<FeedbackToken>((resolve) => {
-        container.replaceChildren();
-        let widget = '';
-        const done = (token: string | null) => {
-          // A check that fails while the network is gone could not reach Turnstile: Unavailable.
-          // Online, the check itself did not pass: Error with Try again.
-          if (token !== null) resolve({ token });
-          else resolve({ failure: navigator.onLine === false ? 'unavailable' : 'failed' });
-          // A token is for one send: the widget goes, the next send renders a new one.
-          queueMicrotask(() => {
-            try {
-              api.remove(widget);
-            } catch {}
-          });
-        };
-        try {
-          widget = api.render(container, {
-            sitekey: siteKey,
-            execution: 'execute',
-            appearance: 'interaction-only',
-            callback: (token) => done(token),
-            'error-callback': () => done(null),
-            'expired-callback': () => done(null),
-          });
-          api.execute(widget);
-        } catch {
-          done(null);
-        }
-      });
-      // No answer in time: Turnstile cannot be reached, like a send that times out.
-      return withTimeout(check, { failure: 'unavailable' });
+      return createCheck(turnstile, siteKey, container, onInteraction);
     },
     async send({ message, category, details, token, files = {} }) {
       const base = workshopBaseUrl();

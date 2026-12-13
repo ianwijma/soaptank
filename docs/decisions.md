@@ -138,3 +138,5 @@ Append only. Feedback items refer to `docs/feedback-plan.md` section 12.
 | 132 | Each captured error message is cut at 500 characters; the oldest errors are still dropped while the game details are over the backend's limit (user, 2026-12-12). | docs/feedback-plan.md |
 | 133 | Captured error messages are not scrubbed: they go as they are (user, 2026-12-12). | docs/feedback-plan.md |
 | 134 | A report with files waits up to 60 seconds for the answer; a text-only report stays at 20 seconds (user, 2026-12-12). | docs/feedback-plan.md |
+| 135 | The Turnstile bot check starts when the Feedback dialog opens and, when it asks for a click, shows on the form screen above the Cancel and Send buttons. A send that waits for that click does not time out (user, 2026-12-13). | docs/feedback-plan.md |
+| 136 | While a report is being sent, the Send button is disabled and shows a circular loader in place of its text (user, 2026-12-13). | docs/feedback-plan.md |

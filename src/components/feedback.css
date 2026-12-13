@@ -223,18 +223,86 @@
 .dialog-actions.feedback-center {
   justify-content: center;
 }
-.feedback-turnstile:empty {
-  display: none;
+/* The footer: the bot check and the buttons, in every state. On the form it sticks to the bottom
+   of the dialog's scroll area (the message and the list scroll under it), with a solid back. The
+   negative margins reach out over the dialog's padding, which the footer's own padding gives back. */
+.dialog.feedback-dialog.feedback-wide {
+  --feedback-pad-x: 34px;
+  --feedback-pad-bottom: 22px;
+}
+.feedback-foot[data-sticky] {
+  position: sticky;
+  /* Sticky holds a box inside the scroller's padding: bottom reaches out over that padding. */
+  bottom: calc(-1 * var(--feedback-pad-bottom));
+  z-index: 2;
+  margin: 14px calc(-1 * var(--feedback-pad-x)) calc(-1 * var(--feedback-pad-bottom));
+  padding: 14px var(--feedback-pad-x) var(--feedback-pad-bottom);
+  background: #12232d;
+  border-top: 1px solid #88bed322;
+  border-radius: 0 0 12px 12px;
+}
+.dialog.feedback-dialog .feedback-foot[data-sticky] .dialog-actions {
+  margin-top: 0;
+}
+/* The check: nothing is seen (no height) until Turnstile asks for a click. Its widget is never
+   display:none, and its note is a live region that stays in the page. */
+.feedback-check {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.feedback-check[data-needed] {
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.dialog.feedback-dialog .feedback-check-note {
+  margin: 0;
+  font-size: 16px;
+  color: #f3d9a0;
+  text-align: center;
 }
 .feedback-turnstile {
-  margin-top: 12px;
   display: flex;
   justify-content: center;
+  max-width: 100%;
 }
+/* SEND while it sends: still disabled, the label gives way to a spinner and the button keeps its
+   size (the hidden label still sets the width). */
+.dialog.feedback-dialog .feedback-send {
+  position: relative;
+}
+.feedback-send[data-busy] .feedback-send-label {
+  visibility: hidden;
+}
+.dialog.feedback-dialog .feedback-send[data-busy]:disabled {
+  opacity: 1;
+}
+.feedback-spinner {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 28px;
+  height: 28px;
+  box-sizing: border-box;
+  /* Dark on the button's light teal: a clear ring with one strong arc. */
+  border: 4px solid #04141c40;
+  border-top-color: #04141c;
+  border-radius: 50%;
+  animation: feedback-spin 0.8s linear infinite;
+}
+@keyframes feedback-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+/* With prefers-reduced-motion the game's global rule (globals.css) switches every animation off:
+   the spinner stays as a still ring with one bright arc, and the name "Sending" says the rest. */
 /* A narrow window (a phone held upright): one column, the list of what is sent under the message. */
 @media (max-width: 700px) {
   .dialog.feedback-dialog.feedback-wide {
     padding: 16px 16px 14px;
+    --feedback-pad-x: 16px;
+    --feedback-pad-bottom: 14px;
   }
   .dialog.feedback-dialog h2,
   .dialog.feedback-wide h2 {
