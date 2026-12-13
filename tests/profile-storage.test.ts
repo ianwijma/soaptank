@@ -141,6 +141,7 @@ test('saving writes one JSON record under soaptank.profile.v1 with these fields'
       musicVolume: 1,
       shake: true,
       efficient: false,
+      look: 'classic',
       swapSticks: false,
       aimAssist: true,
       h1: 'ArrowUp',
@@ -176,6 +177,36 @@ test('a saved profile loads back with its tanks, progression, achievements and b
         settings: { ...filledProfile().settings, efficient: false },
       }),
     );
+  });
+});
+
+test('the look is classic by default, survives a save and reload, and an invalid one is classic', () => {
+  expect(DEFAULT_SETTINGS.look).toBe('classic');
+  expect(defaultProfile().settings.look).toBe('classic');
+  withStorage((storage) => {
+    loadProfile();
+    const chosen = { ...filledProfile(), settings: { ...filledProfile().settings, look: 'new' } };
+    expect(saveProfile(chosen as Profile)).toBe(true);
+    expect(JSON.parse(storage.items.get(KEY)!).settings.look).toBe('new');
+    expect(loadProfile().settings.look).toBe('new');
+    const stored = JSON.parse(storage.items.get(KEY)!);
+    storage.items.set(
+      KEY,
+      JSON.stringify({ ...stored, settings: { ...stored.settings, look: 'neon' } }),
+    );
+    expect(loadProfile().settings.look).toBe('classic');
+  });
+});
+
+test('a record from before the look setting loads as classic with every other setting intact', () => {
+  withStorage((storage) => {
+    const { look: _look, ...rest } = filledProfile().settings;
+    storage.items.set(KEY, JSON.stringify({ ...withId(filledProfile()), settings: rest }));
+    expect(loadProfile().settings).toEqual({
+      ...filledProfile().settings,
+      efficient: false,
+      look: 'classic',
+    });
   });
 });
 

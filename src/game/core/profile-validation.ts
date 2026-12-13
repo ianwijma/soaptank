@@ -160,6 +160,8 @@ export function validateSettings(value: unknown): Settings {
   if (Number.isFinite(s.drawSize)) d.drawSize = clampDrawSize(s.drawSize!);
   for (const key of ['shake', 'efficient', 'swapSticks', 'aimAssist'] as const)
     if (typeof s[key] === 'boolean') d[key] = s[key];
+  // Missing or unknown (a profile from before the setting): the classic look.
+  if (s.look === 'new') d.look = 'new';
   for (const key of ['soundVolume', 'musicVolume'] as const)
     if (Number.isFinite(s[key]))
       d[key] = Math.round(Math.min(1, Math.max(0, s[key])) * VOLUME_STEPS) / VOLUME_STEPS;

@@ -1,3 +1,4 @@
+import './apply-look';
 import { showLowerEffectPaint } from './lower-effect-paint';
 import { showUnderAvatarPaint } from './under-avatar-paint';
 import { showEffectOwnershipProof } from './effect-ownership';
