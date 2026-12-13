@@ -1,5 +1,4 @@
 /** Development-only visual QA server. No fixture routes or hooks enter the Next.js build. */
-export {};
 const build = await Bun.build({
   entrypoints: ['tools/fixtures/browser.ts'],
   target: 'browser',
@@ -23,24 +22,31 @@ const html = `<!doctype html><html lang="en"><meta charset="utf-8"><title>Soap T
 <main><h1>Soap Tank visual fixtures</h1><p>Deterministic simulation snapshots.</p>
 <button id="start">Start</button><label>Fixture <select id="fixture"><option value="svg-masks">SVG mask geometry</option><option value="hotkey-input">Hotkey input</option><option value="main-menu">Main menu intro and transitions</option><option value="pause-flow">Retained pause and Info transition</option><option value="playthrough">Complete control-only playthrough</option><option value="server-stats">Tank stats as the backend calculates them</option><option value="recorded-run">Stored run replayed in this browser</option><option value="recorded-run-tampered">Stored run with one changed fingerprint</option><option value="homing-projectiles">Homing projectile motion and contact</option><option value="orbital-width">Live orbital width and status poses</option><option value="aim-contracts">Aim flags and Spike contacts</option><option value="weapon-targets">Mounted weapon targeting</option><option value="healer-targets">Healer targeting and error frames</option><option value="audio-windows">Sound sample windows</option><option value="actor-artwork">Retained actor artwork clocks</option><option value="lower-effect-paint">Lower effect mask paint</option><option value="under-avatar-paint">Under-avatar paint controls</option><option value="actor-render-ownership">Actor renderer ownership</option><option value="npc-deactivation">NPC final callbacks and boundary sounds</option><option value="healer-lifecycle">Healer data and beam lifetimes</option><option value="actor-behaviors">Live actor behaviors</option><option value="phasing-clock">Phasing behavior clock</option><option value="healing" selected>Healing beam</option><option value="win-screen">Win screen</option><option value="shape-contact">Geometric contact and attached artwork</option><option value="degradation">Body damage and healing</option><option value="beam-contracts">Beam raw candidates and contact</option><option value="crossing-nested">Retained nested crossing</option><option value="crossing-combat">Active crossing populations</option><option value="pickup-ownership">Pickup display ownership</option><option value="pickups">Pickup collision and collection</option><option value="seeker-mines">Seeker-mine contact and clocks</option><option value="projectile-order">Projectile contact order</option><option value="glows">Authored glow filters and color transforms</option><option value="field-disc">Field disc against its picture</option><option value="collapse">Apocalypse collapse and isolated erase</option><option value="main-effects">Main shake and flash controller</option><option value="screen-effects">Ink and collapse screen effects</option><option value="turret-protection">Turret protection lifecycle</option><option value="shield-ownership">Independent shield mounts</option><option value="forcefield-order">Forcefield child order and retained shield film</option><option value="forcefield-lifecycle">Forcefield cleanup and reconstruction</option><option value="mounted-art">Mounted Massive Cannon charges</option><option value="tank-art">Tank art clocks and protection sizing</option><option value="bubble-buster">Bubble Buster and deflected walls</option><option value="body-motion">All20 animated body parts</option><option value="part-motion">All31 animated weapon and behavior references</option><option value="parts">Gun and behavior silhouettes and layouts</option><option value="artwork">Weapon colors, projectile sizes and shoot-down contact</option><option value="projectile-clocks">Whip, Grow and Flak clocks</option><option value="special-projectiles">Starburst, Spinner, Repulsor, Sapper and Converter</option><option value="effect-ownership">Physical effect ownership</option><option value="combat-effects">Combat effects and rocket trails</option><option value="player-clocks">Player input and timer clocks</option><option value="tactical-hud">Radar, enemy health and ally health rings</option><option value="hud-layout">HUD layout in any view size</option></select></label>
 <div id="stage"></div><output id="status" aria-live="polite">Not started</output></main><script type="module" src="/fixture.js"></script></html>`;
-Bun.serve({
-  hostname: '127.0.0.1',
-  port: 3102,
-  fetch(request) {
-    const path = new URL(request.url).pathname;
-    if (path === '/') return new Response(html, { headers: { 'content-type': 'text/html' } });
-    if (path === '/game.css') return new Response(css, { headers: { 'content-type': 'text/css' } });
-    if (path === '/fixture.js')
-      return new Response(bundle, { headers: { 'content-type': 'application/javascript' } });
-    // The committed recordings themselves, byte for byte, for the page that replays one.
-    const recording = /^\/recordings\/([a-z0-9-]+\.run\.txt)$/.exec(path);
-    if (recording) {
-      const file = Bun.file(`recordings/${recording[1]}`);
-      return new Response(file, {
-        headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' },
-      });
-    }
-    return new Response('Not found', { status: 404 });
-  },
-});
-console.log('Visual fixtures ready at http://127.0.0.1:3102');
+/** Serves the built fixtures; `tools/look-compare.ts` starts it the same way (port 0 picks a free one). */
+export function startFixtureServer(port = 3102) {
+  return Bun.serve({
+    hostname: '127.0.0.1',
+    port,
+    fetch(request) {
+      const path = new URL(request.url).pathname;
+      if (path === '/') return new Response(html, { headers: { 'content-type': 'text/html' } });
+      if (path === '/game.css')
+        return new Response(css, { headers: { 'content-type': 'text/css' } });
+      if (path === '/fixture.js')
+        return new Response(bundle, { headers: { 'content-type': 'application/javascript' } });
+      // The committed recordings themselves, byte for byte, for the page that replays one.
+      const recording = /^\/recordings\/([a-z0-9-]+\.run\.txt)$/.exec(path);
+      if (recording) {
+        const file = Bun.file(`recordings/${recording[1]}`);
+        return new Response(file, {
+          headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' },
+        });
+      }
+      return new Response('Not found', { status: 404 });
+    },
+  });
+}
+if (import.meta.main) {
+  startFixtureServer(3102);
+  console.log('Visual fixtures ready at http://127.0.0.1:3102');
+}

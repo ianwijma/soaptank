@@ -60,6 +60,7 @@ import { showForcefieldOrder } from './forcefield-order';
 import { showShapeContact } from './shape-contact';
 import { showForcefieldLifecycle } from './forcefield-lifecycle';
 import { showPartMotion } from './part-motion';
+import { parseFixtureQuery } from './look';
 
 const fixture = document.querySelector<HTMLSelectElement>('#fixture')!;
 const stage = document.querySelector<HTMLDivElement>('#stage')!;
@@ -436,6 +437,10 @@ document.querySelector('#start')!.addEventListener('click', async () => {
   pack = await AssetPack.build();
   await reset();
 });
+// `?fixture=<name>` picks the fixture on load; the Start button still runs it.
+const requested = parseFixtureQuery(location.search).fixture;
+if (requested && [...fixture.options].some((option) => option.value === requested))
+  fixture.value = requested;
 fixture.addEventListener('change', () => {
   void reset().catch((error) => {
     status.textContent = String(error);
