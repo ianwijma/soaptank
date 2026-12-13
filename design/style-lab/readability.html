@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <title>Style lab: readability sheet</title>
+  <link rel="icon" href="data:," />
+  <style>
+    *{box-sizing:border-box;margin:0}
+    body{width:3600px;background:#1b1d22;color:#f4f5f7;font-family:'DejaVu Sans',Arial,sans-serif;padding:80px}
+    h1{font-size:80px;line-height:1.2;font-weight:700;padding-bottom:40px;margin-bottom:50px;border-bottom:4px solid #444955}
+    .cols,.row{display:grid;grid-template-columns:repeat(3,1120px);gap:40px}
+    .cols div{font-size:64px;font-weight:700;color:#aab3c2;margin-bottom:24px}
+    h2{font-size:84px;font-weight:700;margin:56px 0 24px}
+    canvas{display:block;width:1120px;border:4px solid #444955;border-radius:12px}
+  </style>
+  <h1 id="title"></h1>
+  <div class="cols"><div>Light centre</div><div>Halfway</div><div>Dark edge</div></div>
+  <div id="rows"></div>
+  <script type="module">
+    // Same tank, enemy, shots and pickups on three patches of each style's real gameplay background (the 1528x700
+    // panel with the arena at the centre): light centre, halfway, dark edge. Nothing is darkened or lightened here.
+    import { mergeStyle, loadFonts } from './lib/board.js';
+    import * as util from './lib/util.js';
+    import { COLORS } from './lib/scene.js';
+    const q = new URLSearchParams(location.search);
+    const rows = JSON.parse(q.get('rows')); // [[styleName, label], ...]
+    document.getElementById('title').textContent = q.get('title');
+    try {
+      const tanks = await (await fetch('./data/tanks.json')).json();
+      const GW = 1528, GH = 700, PW = 460, PH = 400, W = 1120, S = W / PW, H = Math.round(PH * S);
+      const centres = [790, 1100, 1318], sy = 190;
+      const mk = (St, w, h, px) => ({ w, h, px, rot: 0, t: 3.7, panel: 'game', style: St, util, palette: St.palette, fonts: St.fonts, rng: util.rng });
+      for (const [name, label] of rows) {
+        const St = mergeStyle((await import(`./styles/${name}.js`)).default);
+        await loadFonts(St);
+        const bg = document.createElement('canvas');
+        bg.width = GW;
+        bg.height = GH;
+        St.background(bg.getContext('2d'), { kind: 'game' }, mk(St, GW, GH, 1));
+        const h2 = document.createElement('h2');
+        h2.textContent = label;
+        const row = document.createElement('div');
+        row.className = 'row';
+        for (const cx of centres) {
+          const sx = Math.max(0, Math.min(GW - PW, cx - PW / 2));
+          const cv = document.createElement('canvas');
+          cv.width = W;
+          cv.height = H;
+          const g = cv.getContext('2d');
+          g.imageSmoothingQuality = 'high';
+          g.drawImage(bg, sx, sy, PW, PH, 0, 0, W, H);
+          g.scale(S, S);
+          const c = mk(St, PW, PH, S);
+          const drawTank = (tank, team, x, y, scale, angle) => {
+            g.save();
+            g.translate(x, y);
+            g.rotate(angle);
+            g.scale(scale, scale);
+            const k = { ...c, px: S * scale, rot: angle };
+            const meta = { name: tank.name, tier: tank.tier, team, extent: tank.extent };
+            St.tankUnder?.(g, meta, k);
+            for (const b of tank.bubbles) St.bubble(g, { ...b, team, tier: tank.tier, kind: 'tank' }, k);
+            St.tankOver?.(g, meta, k);
+            g.restore();
+          };
+          for (const p of [{ x: 45, y: 60, r: 11, color: '#8dff6a' }, { x: 255, y: 52, r: 9, color: '#ffd34a' }, { x: 405, y: 362, r: 12, color: '#b69cff' }]) St.pickup(g, p, c);
+          drawTank(tanks.mid, 'player', 125, 225, 1.15, -0.12);
+          drawTank(tanks.enemy5, 'enemy', 365, 120, 0.75, Math.PI + 0.25);
+          for (const s of [{ x: 270, y: 255, r: 9, angle: -0.1, kind: 'player' }, { x: 255, y: 190, r: 9, angle: -0.5, kind: 'player' }, { x: 415, y: 310, r: 8, angle: Math.PI - 0.05, kind: 'enemy' }]) {
+            const trail = Array.from({ length: 6 }, (_, i) => ({ x: s.x - Math.cos(s.angle) * (i + 1) * 9, y: s.y - Math.sin(s.angle) * (i + 1) * 9, r: s.r * (1 - (i + 1) / 8), a: 1 - (i + 1) / 7 })).reverse();
+            St.projectile(g, { ...s, color: s.kind === 'enemy' ? COLORS.enemyShot : COLORS.playerShot, trail }, c);
+          }
+          row.append(cv);
+        }
+        document.getElementById('rows').append(h2, row);
+      }
+      window.__ready = true;
+    } catch (e) {
+      window.__error = String(e?.stack ?? e);
+      console.error(e);
+    }
+  </script>
+</html>

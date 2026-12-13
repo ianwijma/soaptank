@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <title>Style lab: round 4 progression sheet</title>
+  <link rel="icon" href="data:," />
+  <style>
+    *{box-sizing:border-box;margin:0}
+    body{width:3600px;background:#1b1d22;color:#f4f5f7;font-family:'DejaVu Sans',Arial,sans-serif;padding:80px}
+    h1{font-size:76px;line-height:1.2;font-weight:700;padding-bottom:36px;margin-bottom:40px;border-bottom:4px solid #444955}
+    h2{font-size:64px;font-weight:700;margin:52px 0 22px;color:#cfd6e2}
+    .five{display:grid;grid-template-columns:repeat(5,1fr);gap:24px}
+    figcaption{font-size:64px;font-weight:700;margin-bottom:16px}
+    .crop{position:relative;overflow:hidden;border:4px solid #444955;border-radius:12px}
+    .crop img{position:absolute;max-width:none}
+    canvas{display:block;border:4px solid #444955;border-radius:12px}
+    .three{display:grid;grid-template-columns:repeat(3,1fr);gap:40px}
+  </style>
+  <h1 id="title"></h1>
+  <h2>Gameplay at five points on the way out (the real game's background is fixed in the world, so it shifts as you travel)</h2>
+  <div class="five" id="five"></div>
+  <h2>One continuous strip: the same tank every step along the way, light 100% to 0% (an enemy tank at each end)</h2>
+  <canvas id="strip" width="3440" height="560"></canvas>
+  <h2>Close-ups of one bubble cluster: light 100%, 50%, 0%</h2>
+  <div class="three" id="three"></div>
+  <script type="module">
+    import { makeFilm } from './styles/_film-kit.js';
+    import { worldConfig, worldConfigR4 } from './styles/_world-film.js';
+    import * as util from './lib/util.js';
+    // ?round=5 (default): boards in out/, round 5 look. ?round=4: boards in out/round4/, the round 4 look.
+    const q = new URLSearchParams(location.search);
+    const R4 = q.get('round') === '4', dir = R4 ? 'out/round4' : 'out';
+    document.getElementById('title').textContent = q.get('title');
+    try {
+      const tanks = await (await fetch('./data/tanks.json')).json();
+      const styleAt = (l) => makeFilm((R4 ? worldConfigR4 : worldConfig)(l, 'x', 'x', ''));
+      const mk = (S, w, h, panel) => ({ w, h, px: 1, rot: 0, t: 3.7, panel, style: S, util, palette: S.palette, fonts: S.fonts, rng: util.rng });
+      const drawTank = (g, S, ctx, tank, team, x, y, scale, angle) => {
+        g.save();
+        g.translate(x, y);
+        g.rotate(angle);
+        g.scale(scale, scale);
+        const k = { ...ctx, px: scale, rot: angle };
+        const meta = { name: tank.name, tier: tank.tier, team, extent: tank.extent };
+        S.tankUnder?.(g, meta, k);
+        for (const b of tank.bubbles) S.bubble(g, { ...b, team, tier: tank.tier, kind: 'tank' }, k);
+        S.tankOver?.(g, meta, k);
+        g.restore();
+      };
+      // top: the five gameplay panels cut from boards 18-22
+      const boards = [['18-world-start', 'Start'], ['19-world-75', '75%'], ['20-world-50', '50%'], ['21-world-25', '25%'], ['22-world-far', 'Far out']];
+      const five = document.getElementById('five');
+      const cw = (3440 - 4 * 24) / 5, k = cw / 1528;
+      for (const [file, label] of boards) {
+        const f = document.createElement('figure');
+        f.innerHTML = `<figcaption>${label}</figcaption><div class="crop" style="width:${cw}px;height:${700 * k + 8}px"><img src="${dir}/${file}.png" style="left:${-832 * k - 0}px;top:${-40 * k}px;width:${2400 * k}px;height:${1600 * k}px"></div>`;
+        five.append(f);
+      }
+      // middle: one background that fades smoothly, built from thin slices of the real background at each light
+      const strip = document.getElementById('strip');
+      const W = strip.width, H = strip.height, g = strip.getContext('2d');
+      const N = 120;
+      for (let i = 0; i < N; i++) {
+        const S = styleAt(1 - (i + 0.5) / N);
+        g.save();
+        g.beginPath();
+        g.rect((i * W) / N - 0.5, 0, W / N + 1, H);
+        g.clip();
+        S.background(g, { kind: 'game' }, mk(S, W, H, 'strip'));
+        g.restore();
+      }
+      const steps = 7;
+      for (let i = 0; i < steps; i++) {
+        const l = 1 - i / (steps - 1), S = styleAt(l), x = W * (0.1 + (0.8 * i) / (steps - 1));
+        const c = mk(S, W, H, 'strip');
+        drawTank(g, S, c, tanks.mid, 'player', x, 330, 1.25, -0.1);
+        g.save();
+        g.font = '700 40px DejaVu Sans, sans-serif';
+        g.textAlign = 'center';
+        g.fillStyle = l > 0.45 ? '#0b3a52' : '#e6f0fb';
+        g.fillText(`light ${Math.round(l * 100)}%`, x, 520);
+        g.restore();
+      }
+      const SL = styleAt(1), SD = styleAt(0);
+      drawTank(g, SL, mk(SL, W, H, 'strip'), tanks.enemy3, 'enemy', 150, 120, 0.9, Math.PI * 0.9);
+      drawTank(g, SD, mk(SD, W, H, 'strip'), tanks.enemy5, 'enemy', W - 150, 120, 0.9, Math.PI * 1.1);
+      // bottom: close-ups of one cluster
+      const three = document.getElementById('three');
+      const cwid = (3440 - 80) / 3, ch = 820;
+      for (const [l, label] of [[1, 'Light 100%'], [0.5, 'Light 50%'], [0, 'Light 0%']]) {
+        const S = styleAt(l), f = document.createElement('figure'), cv = document.createElement('canvas');
+        cv.width = Math.round(cwid);
+        cv.height = ch;
+        cv.style.width = `${cwid}px`;
+        const gg = cv.getContext('2d');
+        const c = mk(S, cv.width, ch, 'closeup');
+        S.background(gg, { kind: 'closeup' }, c);
+        const tank = tanks.mid;
+        drawTank(gg, S, c, tank, 'player', cv.width / 2, ch / 2, 330 / tank.extent, 0);
+        f.innerHTML = `<figcaption>${label}</figcaption>`;
+        f.append(cv);
+        three.append(f);
+      }
+      await Promise.all([...document.images].map((i) => i.decode()));
+      window.__ready = true;
+    } catch (e) {
+      window.__error = String(e?.stack ?? e);
+      console.error(e);
+    }
+  </script>
+</html>
