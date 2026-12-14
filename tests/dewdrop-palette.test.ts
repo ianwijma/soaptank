@@ -50,6 +50,7 @@ function expectMatchesMock(light: number) {
   expect(p.ink).toBe(hex(m.ink));
   expect(p.shellIri).toBe(m.shellIri);
   expect(p.lightMix).toBe(m.lightMix ?? 0);
+  expect(p.lOff).toBe(m.lOff);
   expect(p.bgBlend).toBe(m.bgBlend ?? 0);
   for (const key of SAME_KEYS) expect(p[key as keyof typeof p]).toEqual(m[key]);
   expect(p.shellDeep).toBe(hex(m.shellDeep));
