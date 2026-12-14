@@ -36,8 +36,11 @@ import { ArtTextures } from './art-textures';
 import { MinimapView } from './minimap-view';
 import { HudView } from './hud-view';
 import { hudSkinFor } from './hud-skin';
-import { DewdropAtlas } from './dewdrop-atlas';
-import type { TankLook } from './dewdrop-tank';
+import { DewdropAtlas, type DewdropFrames } from './dewdrop-atlas';
+import type { BubbleSide } from './dewdrop-palette';
+import { DewdropSpriteLayer } from './dewdrop-sprites';
+import { isDewdropShot, pickupRadius, shotRadius, shotSide, shotTrail } from './dewdrop-shots';
+import { bubbleColor, type TankLook } from './dewdrop-tank';
 import { EditSliderView } from './edit-slider-view';
 import { FieldCaptions } from './field-captions';
 import { FieldGates } from './field-gates';
@@ -49,7 +52,7 @@ import { FxSystem } from './fx/fx-system';
 import { BeamView } from './beam-view';
 import { fieldPoint, type FieldTransform } from './field-transform';
 import { MotionHistory } from './motion-history';
-import { blendProjectile, MotionView, recordWorld, tetherTarget } from './motion-view';
+import { blendProjectile, drawnAngle, MotionView, recordWorld, tetherTarget } from './motion-view';
 import type { Placement } from './motion-history';
 import { projectEffects, projectLowerEffectMasks } from './effect-projection';
 import { HeldPicture, screenHoldsFlashes, screenHoldsPicture } from './held-picture';
@@ -434,6 +437,27 @@ export class GameRenderer {
       resolution: () => this.appliedResolution,
     });
   }
+  private shotAtlas() {
+    return (this.dewdropAtlas ??= new DewdropAtlas());
+  }
+  /** The new look's normal shots and their trails, above the per-field shot Graphics. */
+  private shotBubbles?: DewdropSpriteLayer;
+  private shotSprites() {
+    if (!this.shotBubbles) {
+      this.shotBubbles = new DewdropSpriteLayer();
+      this.projectiles.addChild(this.shotBubbles.container);
+    }
+    return this.shotBubbles;
+  }
+  /** The new look's growth bubbles. */
+  private pickupBubbles?: DewdropSpriteLayer;
+  private pickupSprites() {
+    if (!this.pickupBubbles) {
+      this.pickupBubbles = new DewdropSpriteLayer();
+      this.pickupArt.addChild(this.pickupBubbles.container);
+    }
+    return this.pickupBubbles;
+  }
   private tank(
     t: Tank,
     transform: FieldTransform,
@@ -666,6 +690,11 @@ export class GameRenderer {
     for (const graphics of this.shotLayers.values()) graphics.clear();
     const newLook = this.appliedLook === 'new',
       light = newLook ? fieldLight(world) : 0;
+    // The new look's shot bubbles, one frame set per colour and frame; classic keeps no layer.
+    const shots = newLook ? this.shotSprites() : undefined;
+    const shotFrames: Partial<Record<BubbleSide, DewdropFrames<Texture>>> = {};
+    if (shots) shots.begin();
+    else this.shotBubbles?.clear();
     for (const { runtime, field } of states) {
       const transform = motion.layer(field, 'bullet');
       let drawing = this.shotLayers.get(field);
@@ -692,6 +721,34 @@ export class GameRenderer {
           // The Dewdrop beam replaces both the art and the plain line; it follows the same
           // smoothed origin and heading as the classic line (`blendProjectile`).
           this.beamView.draw(field, transform, b, moved, light);
+          continue;
+        }
+        if (shots && isDewdropShot(b)) {
+          // A normal shot is a small bubble with a short trail; the colour is baked in (#157).
+          const side = shotSide(b);
+          const frames = (shotFrames[side] ??= this.shotAtlas().frames(
+            light,
+            bubbleColor(side, light),
+          ));
+          const at = fieldPoint(moved ?? b, transform),
+            r = shotRadius(b),
+            alpha = b.artAlpha ?? 1;
+          shots.bubble(
+            frames,
+            at.x,
+            at.y,
+            r * transform.scale,
+            alpha,
+            true,
+            this.appliedResolution,
+          );
+          for (const d of shotTrail(
+            at.x,
+            at.y,
+            moved ? moved.angles[0] : drawnAngle(b),
+            r * transform.scale,
+          ))
+            shots.bubble(frames, d.x, d.y, d.r, d.alpha * alpha, false, this.appliedResolution);
           continue;
         }
         const target =
@@ -751,14 +808,40 @@ export class GameRenderer {
         }
       }
     }
+    shots?.end();
     this.beamView.endFrame();
     const displayedPickups = new Set<Pickup>();
+    // The new look draws growth bubbles as piñata-coloured sprites; classic keeps its Graphics.
+    const pickups = newLook ? this.pickupSprites() : undefined;
+    let pickupFrames: DewdropFrames<Texture> | undefined;
+    if (pickups) pickups.begin();
+    else this.pickupBubbles?.clear();
     let pickupIndex = 0;
     for (const { field } of states) {
       const transform = motion.field(field, 'life');
       for (const b of world.pickupDisplays.owned(field)) {
         const clip = world.pickupDisplays.read(b)!.clip;
         displayedPickups.add(b);
+        const moved = motion.pickup(b, field);
+        const point = fieldPoint(moved ? { x: moved.x, y: moved.y } : b, transform);
+        const authoredScale =
+          clip.symbol === 1820 ? 2.2500152587890625 : clip.symbol === 1817 ? 1.6759185791015625 : 1;
+        const pulse = (clip.pose.placements[0]?.matrix.a ?? authoredScale) / authoredScale;
+        const r = pickupRadius(clip.symbol);
+        if (pickups) {
+          // Growth bubbles take the piñata colour (#160), at the classic size, pulse and alpha.
+          pickupFrames ??= this.shotAtlas().frames(light, bubbleColor('pinata', light));
+          pickups.bubble(
+            pickupFrames,
+            point.x,
+            point.y,
+            r * transform.scale * pulse,
+            transform.alpha ?? 1,
+            true,
+            this.appliedResolution,
+          );
+          continue;
+        }
         let drawing = this.pickupNodes.get(b);
         if (!drawing) {
           drawing = new Graphics();
@@ -767,15 +850,9 @@ export class GameRenderer {
         }
         this.pickupArt.setChildIndex(drawing, pickupIndex++);
         drawing.clear();
-        const moved = motion.pickup(b, field);
-        const point = fieldPoint(moved ? { x: moved.x, y: moved.y } : b, transform);
         drawing.position.set(point.x, point.y);
-        const authoredScale =
-          clip.symbol === 1820 ? 2.2500152587890625 : clip.symbol === 1817 ? 1.6759185791015625 : 1;
-        const pulse = (clip.pose.placements[0]?.matrix.a ?? authoredScale) / authoredScale;
         drawing.scale.set(transform.scale * pulse);
         drawing.alpha = transform.alpha ?? 1;
-        const r = clip.symbol === 1820 ? 8 : clip.symbol === 1817 ? 4 : 2;
         drawing.circle(0, 0, r + 2).fill({ color: GROWTH_BUBBLE.glow, alpha: 0.08 });
         drawing
           .circle(0, 0, r)
@@ -784,8 +861,10 @@ export class GameRenderer {
         drawing.circle(-r * 0.35, -r * 0.35, Math.max(0.5, r * 0.18)).fill(GROWTH_BUBBLE.highlight);
       }
     }
+    pickups?.end();
     for (const [pickup, drawing] of this.pickupNodes)
-      if (!displayedPickups.has(pickup)) {
+      // The new look has no Graphics per pickup: what classic drew goes when the look changes.
+      if (newLook || !displayedPickups.has(pickup)) {
         drawing.destroy();
         this.pickupNodes.delete(pickup);
       }
@@ -835,6 +914,8 @@ export class GameRenderer {
     this.combatEffects?.destroy();
     this.beamView.destroy();
     this.fxSystem.destroy();
+    this.shotBubbles?.destroy();
+    this.pickupBubbles?.destroy();
     for (const tank of this.tankNodes.values()) tank.destroy();
     this.dewdropAtlas?.destroy();
     this.app.canvas.removeEventListener('webglcontextrestored', this.contextRestored);
