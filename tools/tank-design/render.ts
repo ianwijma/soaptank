@@ -2,7 +2,15 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import sharp from 'sharp';
 import { contactSheetSvg, tankLabels, type SheetItem } from './lib/contact-sheet';
-import { PLACEMENT_SQUARE, tankFrameSvgs, tankStripSvg, tankSvg } from './lib/render-svg';
+import {
+  dewdropBackground,
+  PLACEMENT_SQUARE,
+  tankFrameSvgs,
+  tankStripSvg,
+  tankSvg,
+  type TankLook,
+  type TankSide,
+} from './lib/render-svg';
 import { parseItems, parseRowBreaks } from './lib/sheet-spec';
 import { styleFigureLines, styleFlags, styleLabel, styleMetrics } from './lib/style';
 import { houseEntries, houseReference, referenceEntries, firstBoss } from './lib/style-house';
@@ -66,7 +74,11 @@ const USAGE = `Usage:
     --style-labels prints the key style figures with the house range under each tank of a sheet
     (orange = outside the range, red = far outside).
     --style-ref --out-json file.json computes the metrics of every built-in tank and the range.
-  Options: --facts-out file.json --columns n --cell px --title text`;
+  Options: --facts-out file.json --columns n --cell px --title text
+  Look: --look classic|new (default classic) draws the flat classic bubbles or a Dewdrop
+    approximation (body gradient, thin edge, film band, crescent highlight fixed up-left on the
+    sheet). --light 0..1 (default 1) is the world light of the new look; enemies and bosses use
+    the enemy bubble colour, others the player's. The new look sits on the water tone of its light.`;
 
 const args = process.argv.slice(2);
 const flags = new Map<string, string>();
@@ -94,6 +106,26 @@ const flag = (name: string) => flags.get(name);
 function fail(message: string): never {
   console.error(`${message}\n\n${USAGE}`);
   process.exit(1);
+}
+
+/** --look classic|new (default classic) and --light 0..1 (default 1; the new look only). */
+function lookOptions(): { look: TankLook; light: number } {
+  const look = flag('look') ?? 'classic';
+  if (look !== 'classic' && look !== 'new') fail(`--look must be classic or new, not "${look}".`);
+  const light = flag('light') === undefined ? 1 : Number(flag('light'));
+  if (!Number.isFinite(light) || light < 0 || light > 1)
+    fail(`--light must be a number from 0 to 1, not "${flag('light')}".`);
+  return { look, light };
+}
+
+/** Enemies and bosses use the enemy bubble colour in the new look; everything else the player's. */
+function sideOf(design: LoadedTank['design'], group?: TankGroup): TankSide {
+  const g =
+    group ??
+    (['enemies', 'bosses'] as const).find((name) =>
+      BUILT_IN_GROUPS[name].some((d) => d.id === design.id),
+    );
+  return g === 'enemies' || g === 'bosses' ? 'enemy' : 'player';
 }
 
 function loadArg(arg: string): LoadedTank {
@@ -222,6 +254,7 @@ async function sheet() {
     const line = styleLabel(styled[i].flags);
     const drawing = {
       design: e.design,
+      side: sideOf(e.design, e.group),
       ring: flag('rings') ? facts[i].ring : undefined,
       square: flag('rings') && flag('square') && facts[i].tier >= 5 ? PLACEMENT_SQUARE : undefined,
     };
@@ -244,7 +277,10 @@ async function sheet() {
   if (out) {
     const columns = Number(flag('columns') ?? (grouped ? 8 : Math.min(3, items.length)));
     const cell = Number(flag('cell') ?? (grouped ? 230 : 420));
+    const lookOpts = lookOptions();
     const svg = contactSheetSvg(items, {
+      ...(lookOpts.look === 'new' ? lookOpts : {}),
+      background: lookOpts.look === 'new' ? dewdropBackground(lookOpts.light) : undefined,
       columns,
       cell,
       rowBreaks,
@@ -270,10 +306,12 @@ async function single() {
   const size = Number(flag('size') ?? 512);
   const ring = flag('ring') ? facts.ring : undefined;
   const out = flag('out');
+  const lookOpts = lookOptions();
   const drawing = {
     size,
     ring,
-    background: '#101a2b',
+    ...(lookOpts.look === 'new' ? { ...lookOpts, side: sideOf(tank.design) } : {}),
+    background: lookOpts.look === 'new' ? dewdropBackground(lookOpts.light) : '#101a2b',
     label: tankLabels(tank.name, facts).slice(0, 3),
   };
   const frames = flag('frames') ? Math.max(1, Math.floor(Number(flag('frames')))) : 0;

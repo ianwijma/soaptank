@@ -1,5 +1,12 @@
 import type { TankDesign } from '../../../src/game/core/types';
-import { designExtent, esc, tankGroup } from './render-svg';
+import {
+  dewdropBackground,
+  designExtent,
+  esc,
+  tankGroup,
+  type TankLook,
+  type TankSide,
+} from './render-svg';
 import type { TankFacts } from './tank-facts';
 
 /*
@@ -15,9 +22,15 @@ export interface SheetItem {
   ring?: number;
   /** Half-side of a faint dotted square around the tank (the tier 5+ placement area). */
   square?: number;
+  /** Bubble colour in the new look (enemy tanks use the enemy colour). Default player. */
+  side?: TankSide;
 }
 
 export interface SheetOptions {
+  /** Default classic. */
+  look?: TankLook;
+  /** Light 0..1 of the new look. Default 1. */
+  light?: number;
   columns: number;
   /** Width and height of a tank's drawing area in px. */
   cell: number;
@@ -122,9 +135,9 @@ export function contactSheetSvg(items: SheetItem[], options: SheetOptions): stri
       const x = c * cellWidth;
       const y = titleHeight + r * cellHeight;
       parts.push(
-        `<rect x="${x + 2}" y="${y + 2}" width="${cellWidth - 4}" height="${cellHeight - 4}" rx="8" fill="#16243b" stroke="#2a3b57"/>`,
+        `<rect x="${x + 2}" y="${y + 2}" width="${cellWidth - 4}" height="${cellHeight - 4}" rx="8" fill="${options.look === 'new' ? dewdropBackground(options.light) : '#16243b'}" stroke="#2a3b57"/>`,
         // Clipped to the drawing area, so a big square does not run into the next cell.
-        `<svg x="${x + PAD}" y="${y + PAD}" width="${cell}" height="${cell}" overflow="hidden">${tankGroup(item.design, cell / 2, cell / 2, pxPerUnit, item.ring ?? options.ring, item.square)}</svg>`,
+        `<svg x="${x + PAD}" y="${y + PAD}" width="${cell}" height="${cell}" overflow="hidden">${tankGroup(item.design, cell / 2, cell / 2, pxPerUnit, item.ring ?? options.ring, item.square, { look: options.look, light: options.light, side: item.side })}</svg>`,
       );
       const lines = item.labels
         .flatMap((l, k) =>
