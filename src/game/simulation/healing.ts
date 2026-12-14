@@ -176,6 +176,7 @@ export function tickHealingBeam(world: World, beam: Projectile, owner?: Tank) {
       patient.displayChildren.length > 0 &&
       world.hitTest(patient, x + patient.x - point.x, y + patient.y - point.y)
     ) {
+      world.fxAt('beam', patient, { x, y }, null, beam.angle, 0);
       if (beam.contactFrames === 10) {
         healTank(patient, beam.damage);
         beam.contactFrames = 0;

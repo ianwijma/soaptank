@@ -106,6 +106,9 @@ const INVENTORY: Record<string, Kind> = {
   mainEffects: 'drawing',
   profileClass: 'drawing',
   visualRng: 'drawing',
+  fxEnabled: 'drawing',
+  fx: 'transient',
+  fxThisStep: 'transient',
   saveDue: 'drawing',
 };
 

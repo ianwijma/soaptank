@@ -62,5 +62,9 @@ export function damageTank(world: World, tank: Tank, amount: number, bullet?: Pr
   if (tank.life <= 0) {
     tank.life = 0;
     world.kill(tank);
-  } else degradeTank(tank, damage);
+  } else
+    degradeTank(tank, damage, (part) =>
+      // The part's tank-local spot stands in for its world spot; the tank's own position is used.
+      world.fxAt('degrade', tank, tank, part.key, 0, part.radius * part.scale),
+    );
 }

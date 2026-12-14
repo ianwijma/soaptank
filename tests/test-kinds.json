@@ -111,6 +111,8 @@
     "field-visit.test.ts": "engine",
     "fixture-look.test.ts": "engine",
     "forcefield-lifecycle.test.ts": "engine",
+    "fx-channel.test.ts": "engine",
+    "fx-outcome.test.ts": "engine",
     "gamepad-device.test.ts": "engine",
     "glow-filter.test.ts": "presentation",
     "grow-flak.test.ts": "engine",
