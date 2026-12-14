@@ -1,6 +1,6 @@
 # New art direction (Dewdrop and world light): plan
 
-Status: build started, steps 1 and 2 done, the rest not started (2026-12-14). Look approved in decisions #137 to #144; open questions answered in #145 to #152 (see "Decided"). Source of truth: `design/style-lab/README.md` and the round-7 boards `design/style-lab/out/23-dewdrop-start.png`, `24-dewdrop-mid.png`, `25-dewdrop-far.png`. Mock code: `design/style-lab/styles/_film-kit.js` (`shellFilm` shell `D`, `glassCapsule`, effects) and `_world-film.js` (`worldConfig(light)`).
+Status: build started, steps 1, 2 and 12 done, the rest not started (2026-12-14). Look approved in decisions #137 to #144; open questions answered in #145 to #152 (see "Decided"). Source of truth: `design/style-lab/README.md` and the round-7 boards `design/style-lab/out/23-dewdrop-start.png`, `24-dewdrop-mid.png`, `25-dewdrop-far.png`. Mock code: `design/style-lab/styles/_film-kit.js` (`shellFilm` shell `D`, `glassCapsule`, effects) and `_world-film.js` (`worldConfig(light)`).
 
 ## 1. Goal and limits
 
@@ -138,7 +138,7 @@ The look is a player setting `look: 'classic' | 'new'` and both looks are kept f
 | 9 | Heavy shot: wobble, trail, burst | `projectile-view.ts`, `render/fx/*` | fixture `heavy-shot` (frozen time) | M | 6, 7 |
 | 10 | Beam: core, sheath, splash | new `render/beam-view.ts`, `pixi-renderer.ts` | fixture `beam-contracts` + new `beam-look` | M | 4, 7 |
 | 11 | Pixi HUD glass capsules | `hud-view.ts`, `minimap-view.ts`, `tactical-hud-view.ts` | fixture HUD frames at 3 lights; e2e HUD specs | M | 2 |
-| 12 | Menu and DOM HUD restyle | `main-menu.tsx`, `game-hud.tsx`, `globals.css` | fixture `main-menu`; e2e menu specs; keyboard focus ring still visible | M | - |
+| 12 | **Done on branch `t3/menu-dom-hud-restyle` (2026-12-14), not merged yet.** Menu and DOM HUD restyle | `main-menu.tsx`, `game-hud.tsx`, `globals.css` | fixture `main-menu`; e2e menu specs; keyboard focus ring still visible | M | - |
 | 13 | Settings UI: "Look" entry (classic / new) and "Reduced motion" toggle (device setting by default); efficiency and reduced-motion budgets; show the setting; classic stays the default while the new look is built; flip the default to the new look when it is finished (#153). Classic is not removed | `settings-screen.ts`, `render/fx/*`, renderer | e2e: switch look in settings and reload; e2e with `reducedMotion: 'reduce'`; full fixture sweep under both looks; new baselines for the new look, classic baselines kept | M | 8-12 |
 
 Order: 1-2, then 3/4/7/12 can run in parallel; 5 before 6; 8-10 after 7.
