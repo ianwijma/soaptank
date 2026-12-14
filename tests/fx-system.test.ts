@@ -1,7 +1,14 @@
 import { expect, test } from 'bun:test';
 import { Texture } from 'pixi.js';
 import { mixColor } from '../src/game/render/dewdrop-palette';
-import { BeamSplash, ringColor, splashColor } from '../src/game/render/fx/beam-splash';
+import {
+  BeamSplash,
+  bakeFan,
+  bakeRing,
+  bakeTear,
+  ringColor,
+  splashColor,
+} from '../src/game/render/fx/beam-splash';
 import {
   FxSystem,
   type ParticleSpec,
@@ -279,4 +286,116 @@ test('beam splash colours: rings pale aqua with a hint of the beam colour, glow 
   }
   expect(splashColor(0xff8fb8, 0)).toBe(0xff8fb8);
   expect(splashColor(0xff8fb8, 1)).toBe(mixColor(0xff8fb8, 0xcdeef7, 0.62));
+});
+
+/** Runs `run` with a document whose canvases record what is drawn (bun has no canvas). */
+function withRecordingCanvas<T>(run: () => T): T {
+  const had = 'document' in globalThis,
+    before = (globalThis as { document?: unknown }).document;
+  Object.assign(globalThis, {
+    document: {
+      createElement: () => {
+        const canvas = { width: 0, height: 0, extent: 0 } as {
+          width: number;
+          height: number;
+          extent: number;
+          getContext: () => unknown;
+        };
+        const g = {
+          lineWidth: 1,
+          createRadialGradient: () => ({ addColorStop: () => undefined }),
+          reach(x: number, y: number) {
+            const c = canvas.width / 2;
+            canvas.extent = Math.max(
+              canvas.extent,
+              Math.hypot(x - c, y - c) + (g.lineWidth as number) / 2,
+            );
+          },
+          moveTo: (x: number, y: number) => g.reach(x, y),
+          lineTo: (x: number, y: number) => g.reach(x, y),
+          arc: (x: number, y: number, r: number) =>
+            (canvas.extent = Math.max(
+              canvas.extent,
+              Math.hypot(x - canvas.width / 2, y - canvas.width / 2) + r + g.lineWidth / 2,
+            )),
+        };
+        canvas.getContext = () =>
+          new Proxy(g, {
+            get: (target, key) =>
+              (target as Record<string | symbol, unknown>)[key] ?? (() => undefined),
+            set: (target, key, value) => {
+              (target as Record<string | symbol, unknown>)[key] = value;
+              return true;
+            },
+          });
+        return canvas;
+      },
+    },
+  });
+  try {
+    return run();
+  } finally {
+    if (had) Object.assign(globalThis, { document: before });
+    else delete (globalThis as { document?: unknown }).document;
+  }
+}
+
+test('every splash shape fits inside its texture with a margin', () => {
+  withRecordingCanvas(() => {
+    for (const bake of [bakeRing, bakeTear, bakeFan]) {
+      const canvas = bake() as unknown as { width: number; extent: number };
+      expect(canvas.extent).toBeGreaterThan(40);
+      expect(canvas.extent).toBeLessThanOrEqual(canvas.width / 2 - 4);
+    }
+  });
+});
+
+/** A splash set up with the stand-in textures, plus one beam spawner. */
+function splashRig(budget = { particles: 400, rings: 24 }) {
+  const fx = new FxSystem(budget),
+    splash = new BeamSplash(fx, () => Texture.WHITE);
+  const beam = (key: number, now: number) =>
+    splash.spawn(
+      { key, field: '0,0', x: key, y: 0, angle: 0, color: 0xff8fb8, lightMix: 0.5, radius: 28 },
+      now,
+    );
+  return { fx, beam };
+}
+
+test('many beams never push other ring effects out: splashes hold half the ring budget', () => {
+  withRecordingCanvas(() => {
+    for (const rings of [24, 8]) {
+      const { fx, beam } = splashRig({ particles: 400, rings }),
+        others = rings / 2;
+      for (let i = 0; i < others; i++) fx.spawnRing(ring(5000), 0);
+      for (let t = 1; t <= 40; t++) for (let key = 1; key <= 12; key++) beam(key, t * 16);
+      expect(fx.liveRings).toBe(others);
+      expect(fx.liveRingEffects - fx.liveRings).toBeLessThanOrEqual(rings / 2);
+      expect(fx.liveRingEffects).toBeLessThanOrEqual(rings);
+    }
+  });
+});
+
+test('a lone beam keeps its two glows however many splash rings come and go', () => {
+  withRecordingCanvas(() => {
+    const { fx, beam } = splashRig({ particles: 400, rings: 4 });
+    // cap 2: the beam's two glows fill the share, so its rings are skipped, never its glows
+    for (let t = 1; t <= 300; t++) {
+      fx.placeField('0,0', 0, 0, 1);
+      beam(1, t * 16);
+      fx.update(t * 16);
+    }
+    expect(fx.liveRingEffects).toBe(2);
+  });
+});
+
+test('a clock that goes backwards expires pooled effects instead of keeping them forever', () => {
+  const fx = new FxSystem();
+  fx.spawnParticle(particle(0, 100), 1000);
+  fx.spawnRing(ring(100), 1000);
+  fx.spawnSprite(sprite({ life: 100 }), 1000);
+  fx.update(1050);
+  expect(fx.liveParticles + fx.liveRings + fx.liveSprites).toBe(3);
+  fx.update(10);
+  expect(fx.liveParticles + fx.liveRings + fx.liveSprites).toBe(0);
 });

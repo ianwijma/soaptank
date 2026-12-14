@@ -156,17 +156,17 @@ for (const [name, query] of [
     // cannot say "green". The pixels themselves can: the heal ribbon is green-dominant.)
     const healPixels = cast(px, heal, true),
       damagePixels = cast(px, damage, true);
-    expect(healPixels[1] - healPixels[0], `heal pixels ${healPixels}`).toBeGreaterThanOrEqual(25);
+    expect(healPixels[1] - healPixels[0], `heal pixels ${healPixels}`).toBeGreaterThanOrEqual(50);
     expect(healPixels[1], `heal pixels ${healPixels}`).toBeGreaterThan(healPixels[2]);
     // heal and damage separate clearly on the green-minus-red axis (added colour and pixels)
     expect(
       green[1] - green[0] - (pink[1] - pink[0]),
       `heal ${green} damage ${pink}`,
-    ).toBeGreaterThanOrEqual(40);
+    ).toBeGreaterThanOrEqual(60);
     expect(
       healPixels[1] - healPixels[0] - (damagePixels[1] - damagePixels[0]),
       `heal ${healPixels} damage ${damagePixels}`,
-    ).toBeGreaterThanOrEqual(25);
+    ).toBeGreaterThanOrEqual(55);
     // (c) the sheath is wide: at least half the beam width of pixels differ from the water
     expect(widest(px, damage)).toBeGreaterThanOrEqual(8);
     expect(widest(px, heal)).toBeGreaterThanOrEqual(8);
