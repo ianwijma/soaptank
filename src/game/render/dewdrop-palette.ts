@@ -134,7 +134,8 @@ const LIGHT_STOPS = [
 
 const rgbOf = (r: number, g: number, b: number) => pack(r, g, b);
 const INK_RGB = rgbOf(3, 28, 50);
-const PANEL_RGB = rgbOf(3, 9, 18);
+/** Dark glass of the HUD plates (mock `plate`). */
+export const PANEL_RGB = rgbOf(3, 9, 18);
 
 /** The Dewdrop palette for one light value; light is clamped to 0..1. */
 export function dewdropPalette(light: number): DewdropPalette {

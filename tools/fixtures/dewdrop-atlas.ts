@@ -10,7 +10,7 @@ const ROW = HEIGHT / 3;
 const LIGHTS = [1, 0.5, 0];
 const hex = (color: number) => `#${color.toString(16).padStart(6, '0')}`;
 
-/** Mock `shellFilm` and the baked atlas bubble (#155), side by side for three lights and five sizes. */
+/** Mock `shellFilm` and the baked atlas bubble (#157), side by side for three lights and five sizes. */
 export async function showDewdropAtlas(host: HTMLElement) {
   const app = new Application();
   await app.init({ width: WIDTH, height: HEIGHT, background: 0x000000, antialias: false });
