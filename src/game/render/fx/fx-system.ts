@@ -57,6 +57,11 @@ export interface SpriteSpec {
   key?: number;
   /** Alpha follows a smooth ease-out (fast first, soft tail) instead of a straight line. */
   easeAlpha?: boolean;
+  /**
+   * Part of a beam splash, which may hold at most half of the ring budget: 'glow' sprites are never
+   * dropped for the cap, 'ring' sprites are (oldest first).
+   */
+  splash?: 'glow' | 'ring';
 }
 
 /** The drawn radius of a ring's one circle: the scale is radius / this. */
@@ -232,6 +237,12 @@ export class FxSystem {
         return;
       }
     }
+    // A beam splash holds at most half of the ring budget: older splash rings give way, glows
+    // stay, and a splash that still does not fit is skipped rather than pushing other effects out.
+    if (spec.splash && pool === 'rings') {
+      const cap = Math.max(1, Math.floor(limit / 2));
+      while (this.splashCount() >= cap) if (!this.evictOldestSplashRing()) return;
+    }
     while (this.poolCount(pool) >= limit) this.evictOldest(pool);
     let item = this.freeSprites.pop();
     if (!item) {
@@ -366,6 +377,25 @@ export class FxSystem {
     to.pool = from.pool;
     to.key = from.key;
     to.easeAlpha = from.easeAlpha;
+    to.splash = from.splash;
+  }
+
+  /** Ring-budget sprites that belong to beam splashes. */
+  private splashCount(): number {
+    let n = 0;
+    for (const item of this.sprites) if (item.spec.splash && poolOf(item.spec) === 'rings') n++;
+    return n;
+  }
+  /** Drops the oldest splash ring (never a glow); false if there is none. */
+  private evictOldestSplashRing(): boolean {
+    for (let i = 0; i < this.sprites.length; i++) {
+      const item = this.sprites[i];
+      if (item.spec.splash !== 'ring' || poolOf(item.spec) !== 'rings') continue;
+      this.release(item, this.freeSprites);
+      removeAt(this.sprites, i);
+      return true;
+    }
+    return false;
   }
 
   private layer(key: string): FieldLayer {
@@ -413,7 +443,9 @@ export class FxSystem {
     let w = 0;
     for (let i = 0; i < live.length; i++) {
       const item = live[i];
-      if (now - item.born >= item.spec.life) this.release(item, free);
+      // A clock that went backwards (age < 0) expires the item too, so it cannot hang forever.
+      const age = now - item.born;
+      if (age >= item.spec.life || age < 0) this.release(item, free);
       else {
         place(item, now);
         live[w++] = item;
