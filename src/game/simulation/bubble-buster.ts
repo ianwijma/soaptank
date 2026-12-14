@@ -3,6 +3,7 @@ import { displayPixel } from '../core/display-values';
 import type { Projectile } from '../core/types';
 import { projectileOutside } from './projectile-boundary';
 import type { World } from './world';
+import { killShot } from './kill-shot';
 
 /** Writes only state2 and its current movement vector on the first enemy clip. */
 export function deflectFirstEnemy(world: World, buster: Projectile) {
@@ -19,6 +20,6 @@ export function tickDeflected(world: World, bullet: Projectile) {
   // Turret is the only built-in subtype that switches the movement gate off.
   if (!(bullet.kind === 'turret' && bullet.stopped) && projectileOutside(world, bullet)) {
     world.addCombatEffect(bullet, 'impact');
-    bullet.dead = true;
+    killShot(bullet, 'leave');
   }
 }

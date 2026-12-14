@@ -7,6 +7,7 @@ import { actorAngle, actorHeading } from './actor-movement';
 import type { GunState, Projectile, Tank } from '../core/types';
 import type { World } from './world';
 import { projectileImpact } from './effects';
+import { killShot } from './kill-shot';
 import { projectileCallback } from './projectile-contact';
 import { collisionSound } from './collision-sound';
 import { attachTurretShield, removeTurretShield } from './shields';
@@ -83,7 +84,7 @@ function touches(world: World, a: Projectile, b: Projectile) {
 export function tickTurret(world: World, turret: Projectile) {
   const owner = turret.turretHome;
   if (!owner || !world.actorParents.hasParent(owner)) {
-    turret.dead = true;
+    killShot(turret, 'leave');
     projectileImpact(world, turret);
     return;
   }
@@ -94,7 +95,7 @@ export function tickTurret(world: World, turret: Projectile) {
     projectileCallback(world, shot, turret, turret.enemy);
     // The beam flag starts true for every built-in class; this contact leaves the shot alive.
     if (turret.health <= 0) {
-      turret.dead = true;
+      killShot(turret, 'hit');
       projectileImpact(world, turret);
       collisionSound(world, turret, false);
       return;
@@ -102,7 +103,7 @@ export function tickTurret(world: World, turret: Projectile) {
   }
   if (turret.stopped) return;
   if (projectileOutside(world, turret)) {
-    turret.dead = true;
+    killShot(turret, 'leave');
     projectileImpact(world, turret);
     return;
   }
@@ -124,7 +125,7 @@ export function builderHitsObject(world: World, builder: Projectile) {
           world.hitTest(tank, builder.x - half.x, builder.y - half.y)),
     )
   ) {
-    builder.dead = true;
+    killShot(builder, 'hit');
     projectileImpact(world, builder);
     collisionSound(world, builder);
     return true;
@@ -137,7 +138,7 @@ export function builderHitsObject(world: World, builder: Projectile) {
     contact.build = Math.min(4, (contact.build ?? 1) + 1);
     contact.artFrame = contact.build;
   }
-  builder.dead = true;
+  killShot(builder, 'hit');
   projectileImpact(world, builder);
   collisionSound(world, builder);
   return true;

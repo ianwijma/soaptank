@@ -217,10 +217,10 @@ test('a pop record spawns one pop ring at the tank and droplets', () => {
   });
 });
 
-test('burst and beam records are ignored', () => {
+test('a burst that left the field and a beam record draw nothing here', () => {
   withCanvas(() => {
     const fx = new FxSystem();
-    burst(fx).ingest([rec('burst'), rec('beam')], 0, env(0));
+    burst(fx).ingest([rec('burst', { cause: 'leave' }), rec('beam')], 0, env(0));
     expect(fx.liveSprites).toBe(0);
   });
 });

@@ -89,7 +89,7 @@ test('Sapper mount retains its exact shot, including a queued-dead shot before r
   world.fireGun(owner, gun, emptyInput());
   expect(world.bullets).toEqual([bullet]);
   expect(gun.sapperRef === bullet).toBe(true);
-  expect(world.removeBullet(bullet)).toBe(true);
+  expect(world.removeBullet(bullet, 'leave')).toBe(true);
   world.fireGun(owner, gun, emptyInput());
   expect(world.bullets).toHaveLength(1);
   expect(gun.sapperRef).toBe(world.bullets[0]);
@@ -115,7 +115,7 @@ test('cached Sapper mount keeps its detached-layer shot after a fresh wrapper is
   expect(gun.sapperRef === bullet).toBe(true);
   expect(world.runtimeFor(original).bullets).toContain(bullet);
   expect(world.bullets).toEqual([]);
-  world.removeBullet(bullet, original);
+  world.removeBullet(bullet, 'leave', original);
   world.fireGun(owner, gun, emptyInput());
   expect(world.bullets).toHaveLength(1);
   expect(gun.sapperRef).toBe(world.bullets[0]);
@@ -123,7 +123,7 @@ test('cached Sapper mount keeps its detached-layer shot after a fresh wrapper is
 
 test('crossing Sapper trigger retains a raw declined birth and retries the next ready trigger', () => {
   const { world, owner, gun, bullet } = setup();
-  world.removeBullet(bullet);
+  world.removeBullet(bullet, 'leave');
   preload(world, 1);
   world.jump({ x: 1, y: 0 });
   const shots = world.stats.enemyShots;

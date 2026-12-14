@@ -4,6 +4,7 @@ import { fieldRadius } from '../core/field-radius';
 import type { GunState, Projectile, Tank } from '../core/types';
 import { healTank } from './tank';
 import type { World } from './world';
+import { killShot } from './kill-shot';
 import { createBehaviorTarget } from './behavior-targets';
 import { acquireHealerTarget, HealerTargetReadError, requireHealerData } from './healer-target';
 
@@ -51,8 +52,8 @@ export function tickHealer(world: World, owner: Tank, gun: GunState) {
     : world.bullets.find((bullet) => bullet.uid === gun.beamId && !bullet.dead);
   const stop = () => {
     // Stop-firing asks the CURRENT wrapper, not the retained beam's old parent.
-    if (oldBeam && world.removeBullet(oldBeam, world.currentWrapper)) {
-      oldBeam.dead = true;
+    if (oldBeam && world.removeBullet(oldBeam, 'leave', world.currentWrapper)) {
+      killShot(oldBeam, 'leave');
     }
     gun.beamId = undefined;
     gun.beamRef = undefined;
@@ -153,8 +154,8 @@ export function tickHealingBeam(world: World, beam: Projectile, owner?: Tank) {
   const patient = beam.healingTarget ?? world.allTanks().find((tank) => tank.uid === beam.targetId);
   const point = patient && world.actorParents.point(patient, world.field);
   if (!owner || !world.actorParents.hasParent(owner) || !patient || !point) {
-    beam.dead = true;
-    world.removeBullet(beam);
+    killShot(beam, 'leave');
+    world.removeBullet(beam, 'leave');
     return;
   }
   const unit = actorDirection(beam.angle, 1),

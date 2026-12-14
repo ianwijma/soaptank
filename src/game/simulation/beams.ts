@@ -6,6 +6,7 @@ import type { GunState, Projectile, Tank, Vec } from '../core/types';
 import type { World } from './world';
 import { actorAngle, actorDirection, actorHeading } from './actor-movement';
 import { createProjectile } from './create-projectile';
+import { killShot } from './kill-shot';
 import { WEAPONS } from '../data/weapons';
 
 /** The two mounts that keep a damage beam while the fire button is held. */
@@ -14,7 +15,7 @@ export const isBeamCannon = (type: number) => type === 2017 || type === 2024;
 /** The beam cannon keeps beam_mc even when spawning declines or its parent is removed. */
 export function stopDamageBeam(world: World, gun: GunState) {
   for (const beam of gun.beamRefs ?? (gun.beamRef ? [gun.beamRef] : []))
-    if (world.removeBullet(beam, world.currentWrapper)) beam.dead = true;
+    if (world.removeBullet(beam, 'leave', world.currentWrapper)) killShot(beam, 'leave');
   gun.beamRef = undefined;
   gun.beamRefs = undefined;
   gun.beamId = undefined;

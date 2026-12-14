@@ -3,6 +3,7 @@ import { rotate } from '../core/math';
 import { displayPixel } from '../core/display-values';
 import type { Projectile, Vec } from '../core/types';
 import type { World } from './world';
+import { killShot } from './kill-shot';
 
 /** Samples only the named primary whip, not the duplicate translucent artwork. */
 export function whipSamples(b: Projectile): Vec[] {
@@ -32,7 +33,7 @@ export function tickWhip(world: World, b: Projectile) {
   const pose = world.projectileTimelines.initialize(b);
   if (pose) b.artPose = pose;
   if (b.artPose?.frame === world.projectileTimelines.totalFrames(b)) {
-    b.dead = true;
+    killShot(b, 'leave');
     return;
   }
   const points = whipSamples(b);

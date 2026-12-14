@@ -3,13 +3,14 @@ import { direction, distance } from '../core/math';
 import { displayPixel } from '../core/display-values';
 import { repulsorPush } from '../core/tiers';
 import type { Projectile } from '../core/types';
+import { killShot } from './kill-shot';
 import type { World } from './world';
 
 /** The repulsor fades only during bullet movement; its enemy-layer pixel gate precedes the range scan. */
 export function tickRepulsor(world: World, b: Projectile) {
   b.artAlpha = (b.artAlpha ?? 1) - 0.04;
   if (b.artAlpha <= 0 || projectileOutside(world, b)) {
-    b.dead = true;
+    killShot(b, 'leave');
     return;
   }
   if (

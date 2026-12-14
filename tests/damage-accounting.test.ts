@@ -211,7 +211,7 @@ test('direct Damage, beam contact and turret interception record no damage accou
   tickDamageBeam(world, beam, [target]);
   tickDamageBeam(world, beam, [target]);
   expect(target.life).toBe(97);
-  world.removeBullet(beam); // Keep the following independent turret-contact case isolated.
+  world.removeBullet(beam, 'leave'); // Keep the following independent turret-contact case isolated.
   const turret = shot(world, {
     owner: target.uid,
     turretHome: target,

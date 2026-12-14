@@ -221,7 +221,7 @@ test('a detached maintained avatar beam is updated directly until StopFiring rel
   const world = setup(),
     beam = fire(world),
     gun = world.player.guns[0];
-  expect(world.removeBullet(beam)).toBe(true);
+  expect(world.removeBullet(beam, 'leave')).toBe(true);
   world.muzzle = () => ({ x: 10.079, y: 20.149 });
   world.fireGun(world.player, gun, emptyInput());
   expect(world.bullets).toEqual([]);

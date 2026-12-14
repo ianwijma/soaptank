@@ -2,19 +2,26 @@ import { expect, test } from 'bun:test';
 import { projectilePolygons } from '../src/game/core/art/projectile-art';
 import type { Projectile } from '../src/game/core/types';
 import {
+  HEAVY_TRAIL,
+  HEAVY_WOBBLE,
   SHOT_TRAIL,
   ShotTrails,
   drawsAsDrops,
   ellipseRadius,
   fitEllipse,
   hasTrail,
+  drawsAsHeavyDrop,
+  heavyWobble,
   pickupRadius,
   shotRadius,
   shotSide,
   type ShotDroplet,
 } from '../src/game/render/dewdrop-shots';
+import { isHeavyShot } from '../src/game/core/heavy-shot';
 import { bubbleColor } from '../src/game/render/dewdrop-tank';
 import { createProjectile } from '../src/game/simulation/create-projectile';
+import { ShotDropView } from '../src/game/render/dewdrop-shot-view';
+import { pinRenderTime } from '../src/game/render/render-clock';
 
 const shot = (options: Partial<Projectile> = {}) =>
   createProjectile(1, {
@@ -220,6 +227,180 @@ test('a shot that stands still records one point', () => {
     trails.end();
   }
   expect(trails.droplets(1, 50, 50, 2, [])).toBe(1);
+});
+
+/** The shots of the real weapons that are big (radius 5 and up) or the heavy ones. */
+const HEAVY_SHOTS = {
+  2002: { kind: 'shell', radius: 5 },
+  2014: { kind: 'shell', radius: 5 },
+  4016: { kind: 'shell', radius: 5, symbol: 1717 },
+  3008: { kind: 'pierce', radius: 8, symbol: 1728 },
+} as const;
+const BIG_NOT_HEAVY = {
+  turret: { kind: 'turret', radius: 8, partType: undefined },
+  apocalypse: { kind: 'apocalypse', radius: 12, partType: 3017 },
+  cluster: { kind: 'cluster', radius: 6, partType: 3018 },
+  singularity: { kind: 'singularity', radius: 6, partType: 3020 },
+  grow: { kind: 'grow', radius: 7, partType: 2015 },
+} as const;
+
+test('the heavy rule: by weapon (2002, 2014, 4016, 3008), not by radius', () => {
+  for (const [id, options] of Object.entries(HEAVY_SHOTS))
+    expect(isHeavyShot(shot({ ...options, partType: Number(id) }))).toBe(true);
+  for (const options of Object.values(BIG_NOT_HEAVY))
+    expect(isHeavyShot(shot(options))).toBe(false);
+  // radius alone does not make a shot heavy, and a heavy weapon's other shots are not heavy
+  expect(isHeavyShot(shot({ radius: 9 }))).toBe(false);
+  expect(isHeavyShot(shot({ partType: 2002, radius: 5, kind: 'beam' }))).toBe(false);
+  expect(isHeavyShot(shot({ partType: 3018, radius: 2, kind: 'seeker' }))).toBe(false);
+  expect(isHeavyShot(shot({ partType: 2001, radius: 2 }))).toBe(false);
+});
+
+test('the render path of every shot that is not heavy is the one of develop: radius under 5, no beam', () => {
+  for (const options of Object.values(BIG_NOT_HEAVY)) {
+    const s = shot(options);
+    expect(drawsAsDrops(s)).toBe(s.radius < 5);
+    expect(drawsAsHeavyDrop(s)).toBe(false);
+  }
+  for (const radius of [1, 4.9, 5, 9]) {
+    const s = shot({ radius });
+    expect(drawsAsDrops(s)).toBe(radius < 5);
+    expect(drawsAsHeavyDrop(s)).toBe(false);
+  }
+});
+
+test('a heavy shot, the pierce shot 3008 too, is one round wobbling drop (#168)', () => {
+  for (const id of [2002, 2014, 4016, 3008]) {
+    const s = shot({ ...HEAVY_SHOTS[id as 2002], partType: id });
+    expect(drawsAsHeavyDrop(s)).toBe(true);
+    expect(drawsAsDrops(s)).toBe(false);
+  }
+});
+
+test('the heavy wobble: x and y in counter-phase, inside the amplitude, with a period', () => {
+  const { amplitude, periodMs } = HEAVY_WOBBLE;
+  for (let t = 0; t < 2000; t += 37) {
+    const k = heavyWobble(3, t);
+    expect(Math.abs(k)).toBeLessThanOrEqual(amplitude + 1e-9);
+    expect(heavyWobble(3, t + periodMs)).toBeCloseTo(k, 9);
+  }
+  // it really moves, and two shots are not in step
+  const seen = [0, 50, 100, 150, 200].map((t) => heavyWobble(1, t));
+  expect(Math.max(...seen) - Math.min(...seen)).toBeGreaterThan(0.02);
+  expect(heavyWobble(1, 0)).not.toBeCloseTo(heavyWobble(2, 0), 3);
+  expect(amplitude).toBeGreaterThanOrEqual(0.06);
+  expect(amplitude).toBeLessThanOrEqual(0.08);
+  expect(periodMs).toBeGreaterThanOrEqual(350);
+  expect(periodMs).toBeLessThanOrEqual(500);
+});
+
+test('the heavy trail: more points, droplets from 0.45 down to 0.15, fading', () => {
+  expect(HEAVY_TRAIL.points).toBeGreaterThan(SHOT_TRAIL.points);
+  // the newest point lies under the shot, so one droplet fewer than points is drawn
+  const shown = HEAVY_TRAIL.points - 1;
+  expect(HEAVY_TRAIL.radius.length).toBe(shown);
+  expect(HEAVY_TRAIL.alpha.length).toBe(shown);
+  expect(HEAVY_TRAIL.radius[0]).toBeCloseTo(0.45, 9);
+  expect(HEAVY_TRAIL.radius[shown - 1]).toBeCloseTo(0.15, 9);
+  for (let i = 1; i < shown; i++) {
+    expect(HEAVY_TRAIL.radius[i]).toBeLessThan(HEAVY_TRAIL.radius[i - 1]!);
+    expect(HEAVY_TRAIL.alpha[i]).toBeLessThan(HEAVY_TRAIL.alpha[i - 1]!);
+  }
+  const trails = new ShotTrails(),
+    out: ShotDroplet[] = [],
+    field = {};
+  for (let i = 0; i < 30; i++) {
+    trails.begin();
+    trails.record(1, field, i * 8, 0, 6, HEAVY_TRAIL);
+    trails.end();
+  }
+  const n = trails.droplets(1, 29 * 8, 0, 6, out, HEAVY_TRAIL);
+  expect(n).toBe(shown);
+  expect(out[0]!.r).toBeCloseTo(0.45 * 6, 9);
+  expect(out[n - 1]!.r).toBeCloseTo(0.15 * 6, 9);
+  expect(out[0]!.x).toBeGreaterThan(out[n - 1]!.x);
+});
+
+test('the view draws a heavy shot wider and shorter, then taller and narrower, a quarter period on', () => {
+  const view = new ShotDropView({ drops: () => ({}) as never, film: () => ({}) as never }, {
+    addChild: () => {},
+  } as never);
+  const seen: { ux: number; vy: number }[] = [];
+  (view as unknown as { layer: object }).layer = {
+    drop: () => {},
+    // ellipse(drops, film, x, y, ux, uy, vx, vy, filmRadius, alpha, resolution)
+    ellipse: (...a: number[]) => seen.push({ ux: a[4]!, vy: a[7]! }),
+  };
+  const b = shot({ symbol: 1721, radius: 5, artScale: 2.5, partType: 2002 });
+  // the pierce shot 3008 takes the same path: it wobbles and draws a trail too
+  const dropCalls: number[] = [];
+  const pierceView = view as unknown as { layer: { drop: (...a: unknown[]) => void } };
+  pierceView.layer.drop = () => dropCalls.push(1);
+  const pierce = shot({ ...HEAVY_SHOTS[3008], partType: 3008, x: 0, y: 0 });
+  const pierceField = {};
+  const trails = (view as unknown as { trails: ShotTrails }).trails;
+  const drawPierce = (x: number) => {
+    pierce.x = x;
+    trails.begin();
+    (view as unknown as { heavy: (...args: unknown[]) => void }).heavy(
+      pierce,
+      pierceField,
+      x,
+      0,
+      { x: 0, y: 0, scale: 1 },
+      {},
+      {},
+      1,
+    );
+    trails.end();
+  };
+  for (let i = 0; i < 30; i++) drawPierce(i * 10);
+  expect(dropCalls.length).toBeGreaterThan(0);
+  const pierceRadius = shotRadius(pierce);
+  const lastPierce = seen[seen.length - 1]!;
+  expect(Math.abs(lastPierce.ux / pierceRadius - 1)).toBeLessThanOrEqual(
+    HEAVY_WOBBLE.amplitude + 1e-9,
+  );
+  seen.length = 0;
+  const draw = (ms: number) => {
+    pinRenderTime(ms);
+    (view as unknown as { heavy: (...args: unknown[]) => void }).heavy(
+      b,
+      {},
+      0,
+      0,
+      { x: 0, y: 0, scale: 1 },
+      {},
+      {},
+      1,
+    );
+  };
+  try {
+    const q = HEAVY_WOBBLE.periodMs / 4;
+    // Start where the wobble crosses zero, then a quarter period to its top and three to its bottom.
+    const zero = (-b.uid * 2.399963 * HEAVY_WOBBLE.periodMs) / (2 * Math.PI);
+    for (const ms of [zero, zero + q, zero + 2 * q, zero + 3 * q]) draw(ms);
+  } finally {
+    pinRenderTime(null);
+  }
+  const r = shotRadius(b);
+  const [a0, a1, a2, a3] = seen as [
+    (typeof seen)[0],
+    (typeof seen)[0],
+    (typeof seen)[0],
+    (typeof seen)[0],
+  ];
+  expect(a0.ux).toBeCloseTo(r, 6);
+  expect(a0.vy).toBeCloseTo(r, 6);
+  // a quarter period on: x grows and y shrinks by the amplitude
+  expect(a1.ux).toBeCloseTo(r * (1 + HEAVY_WOBBLE.amplitude), 6);
+  expect(a1.vy).toBeCloseTo(r * (1 - HEAVY_WOBBLE.amplitude), 6);
+  expect(a2.ux).toBeCloseTo(r, 6);
+  // three quarters on: the other way round
+  expect(a3.ux).toBeCloseTo(r * (1 - HEAVY_WOBBLE.amplitude), 6);
+  expect(a3.vy).toBeCloseTo(r * (1 + HEAVY_WOBBLE.amplitude), 6);
+  expect(a1.ux - a0.ux).toBeGreaterThan(0);
+  expect(a1.vy - a0.vy).toBeLessThan(0);
 });
 
 test('pickup radii are the classic 8, 4 and 2', () => {

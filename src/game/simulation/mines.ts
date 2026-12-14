@@ -5,6 +5,7 @@ import type { Projectile, Rect } from '../core/types';
 import type { World } from './world';
 import { projectileCallback, projectileTankContact } from './projectile-contact';
 import { projectileImpact } from './effects';
+import { killShot } from './kill-shot';
 export function overlaps(a: Rect, b: Rect) {
   return (
     !a.empty &&
@@ -22,12 +23,12 @@ export function tickSeekerMine(world: World, b: Projectile) {
   const state = b.mineState!;
   if (b.wipe) {
     projectileImpact(world, b);
-    b.dead = true;
+    killShot(b, 'leave');
     return;
   }
   if (projectileOutside(world, b)) {
     world.addCombatEffect(b, 'impact');
-    b.dead = true;
+    killShot(b, 'leave');
     return;
   }
   if (world.field.enemies.length) {
@@ -39,7 +40,7 @@ export function tickSeekerMine(world: World, b: Projectile) {
     ) {
       projectileImpact(world, b);
       world.damage(avatar, b.damage, b);
-      b.dead = true;
+      killShot(b, 'hit');
       return;
     }
     if (state.armed) {
@@ -50,7 +51,7 @@ export function tickSeekerMine(world: World, b: Projectile) {
       if (shot) {
         projectileImpact(world, b);
         projectileCallback(world, shot, b);
-        b.dead = true;
+        killShot(b, 'neutralised');
         return;
       }
     }
@@ -79,8 +80,8 @@ export function tickStaticMine(world: World, b: Projectile) {
   world.mineTimelines.initialize(b);
   if (b.wipe) {
     projectileImpact(world, b);
-    b.dead = true;
+    killShot(b, 'leave');
     return;
   }
-  if (projectileTankContact(world, b)) b.dead = true;
+  if (projectileTankContact(world, b)) killShot(b, b.endCause ?? 'hit');
 }

@@ -23,13 +23,17 @@ import {
 import type { BubbleSide } from './dewdrop-palette';
 import { DewdropSpriteLayer } from './dewdrop-sprites';
 import {
+  HEAVY_TRAIL,
   ShotTrails,
   fitEllipse,
   hasTrail,
+  drawsAsHeavyDrop,
+  heavyWobble,
   shotRadius,
   shotSide,
   type ShotDroplet,
 } from './dewdrop-shots';
+import { renderTimeMs } from './render-clock';
 import { bubbleColor } from './dewdrop-tank';
 import type { FieldTransform } from './field-transform';
 import { blendProjectile, drawnAngle } from './motion-view';
@@ -45,6 +49,7 @@ export class ShotDropView {
   private readonly droplets: ShotDroplet[] = [];
   private light = 1;
   private resolution = 1;
+  private reducedMotion = false;
   private readonly drops: Partial<Record<BubbleSide, DropFrames<Texture>>> = {};
   private readonly styles: Partial<Record<BubbleSide, ShotStyle>> = {};
   private film?: DewdropFrames<Texture>;
@@ -77,6 +82,11 @@ export class ShotDropView {
   end() {
     this.layer.end();
     this.trails.end();
+  }
+
+  /** Reduced motion: a heavy shot neither wobbles nor leaves a trail (art plan budgets). */
+  setReducedMotion(on: boolean) {
+    this.reducedMotion = on;
   }
 
   /** Hides every shot, as when the look goes back to classic. */
@@ -134,6 +144,11 @@ export class ShotDropView {
     frame.s = s;
     frame.tx = transform.x;
     frame.ty = transform.y;
+
+    if (drawsAsHeavyDrop(b)) {
+      this.heavy(b, field, ox, oy, transform, drops, film, alpha);
+      return;
+    }
 
     // The trail first, so the shot lies over its own tail.
     if (hasTrail(b)) {
@@ -209,6 +224,56 @@ export class ShotDropView {
       round(b.x, b.y, Math.max(1, (b.build ?? 1) * 1.4), 0.7, false);
     } else if (b.kind === 'mine' || b.kind === 'seekerMine') round(b.x, b.y, 4, 0.8);
     else round(b.x, b.y, shotRadius(b), 1);
+  }
+
+  /**
+   * A heavy shot: the same baked drop as the others, big, wobbling, with a trail of shrinking
+   * droplets. Reduced motion: no wobble and no trail.
+   */
+  private heavy(
+    b: Projectile,
+    field: object,
+    ox: number,
+    oy: number,
+    transform: FieldTransform,
+    drops: DropFrames<Texture>,
+    film: DewdropFrames<Texture>,
+    alpha: number,
+  ) {
+    const s = transform.scale,
+      r = shotRadius(b);
+    if (!this.reducedMotion) {
+      this.trails.record(b.uid, field, ox, oy, r, HEAVY_TRAIL);
+      const n = this.trails.droplets(b.uid, ox, oy, r, this.droplets, HEAVY_TRAIL);
+      for (let i = 0; i < n; i++) {
+        const d = this.droplets[i]!;
+        this.layer.drop(
+          drops,
+          null,
+          transform.x + s * d.x,
+          transform.y + s * d.y,
+          d.r * s,
+          0,
+          d.alpha * alpha,
+          this.resolution,
+        );
+      }
+    }
+    const k = this.reducedMotion ? 0 : heavyWobble(b.uid, renderTimeMs());
+    // Squash and stretch: x half axis grows as the y half axis shrinks; the film keeps the true radius.
+    this.layer.ellipse(
+      drops,
+      film,
+      transform.x + s * ox,
+      transform.y + s * oy,
+      r * s * (1 + k),
+      0,
+      0,
+      r * s * (1 - k),
+      r * s,
+      alpha,
+      this.resolution,
+    );
   }
 
   /** One round drop of the classic art at a field point, `r` field units big. */

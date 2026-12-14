@@ -3,6 +3,8 @@ import * as exactMath from '../core/exact-math';
 import { enemySourcesOf, validEnemySources, type EnemySources } from '../core/enemy-sources';
 import { BOSS_TRIGGER_GROWTH, GROWTH_LENGTH, SIMULATION_BOX } from '../core/constants';
 import { fieldRadius } from '../core/field-radius';
+import { isHeavyShot } from '../core/heavy-shot';
+import { killShot } from './kill-shot';
 import {
   classLimitForLevel,
   FIRST_BOSS_LEVEL,
@@ -46,6 +48,7 @@ import type {
   TankPart,
   Vec,
   WorldEvent,
+  FxEndCause,
   FxKind,
   FxRecord,
   WorldMode,
@@ -336,14 +339,18 @@ export class World {
     }
     return true;
   }
-  removeBullet(bullet: Projectile, field = this.field) {
+  /**
+   * Takes a shot out of its field. `cause` is why it ended (render-only, decision 167); null means
+   * no cause was recorded, and a heavy shot then ends without a burst.
+   */
+  removeBullet(bullet: Projectile, cause: FxEndCause | null, field = this.field) {
     const runtime = this.runtimeFor(field);
     const index = runtime.bullets.indexOf(bullet);
     if (index < 0) return false;
     forgetLayerMine(this, bullet);
     runtime.bullets.splice(index, 1);
-    // A heavy shot (size 2.5 and up) ends here, once, wherever it ended: the burst's render hook.
-    if (bullet.radius >= 5 && bullet.kind !== 'beam' && bullet.kind !== 'healBeam')
+    // A heavy shot (see isHeavyShot) ends here, once, wherever it ended: the burst's render hook.
+    if (cause !== null && isHeavyShot(bullet))
       this.emitFx(() => ({
         kind: 'burst',
         x: bullet.x,
@@ -353,6 +360,7 @@ export class World {
         part: null,
         angle: bullet.angle,
         size: bullet.radius,
+        cause,
       }));
     if (this.projectileParents.get(bullet) === runtime) this.projectileParents.delete(bullet);
     return true;
@@ -1108,7 +1116,8 @@ export class World {
     }
     for (let index = 0; index < this.bullets.length;) {
       const bullet = this.bullets[index];
-      if (bullet.dead || bullet.removeAfterFrame) this.removeBullet(bullet);
+      if (bullet.dead || bullet.removeAfterFrame)
+        this.removeBullet(bullet, bullet.endCause ?? null);
       else index++;
     }
     tickPickups(this);
@@ -1450,7 +1459,7 @@ export class World {
         }
       }
     for (const b of this.bullets)
-      if (b.owner === t.uid && ['beam', 'whip'].includes(b.kind)) b.dead = true;
+      if (b.owner === t.uid && ['beam', 'whip'].includes(b.kind)) killShot(b, 'leave');
     deactivateTankData(t);
     t.dead = true;
     if (t.side === 'enemy') {
@@ -2088,7 +2097,7 @@ export class World {
         }
       if (this.fieldVisit.completed || resetArena) {
         const outgoing = this.runtimeFor(this.currentField);
-        for (const bullet of outgoing.bullets) bullet.dead = true;
+        for (const bullet of outgoing.bullets) killShot(bullet, 'leave');
         this.replaceBullets(outgoing, []);
         clearPickups(this, this.currentField);
         outgoing.enemyRemovals = [];

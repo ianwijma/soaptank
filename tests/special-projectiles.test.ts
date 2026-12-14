@@ -329,7 +329,7 @@ test('two Sapper mounts each retain one shot and respawn independently after rem
   expect(world.bullets).toHaveLength(2);
   for (const gun of enemy.guns) world.fireGun(enemy, gun, emptyInput());
   expect(world.bullets).toHaveLength(2);
-  world.removeBullet(world.bullets[0]);
+  world.removeBullet(world.bullets[0], 'leave');
   for (const gun of enemy.guns) world.fireGun(enemy, gun, emptyInput());
   expect(world.bullets.map((b) => b.anchor)).toEqual([enemy.guns[1], enemy.guns[0]]);
 });

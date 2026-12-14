@@ -3,25 +3,58 @@
  * drops, the ellipse of each piece of a shot's classic art, how big a shot is, and the trail it
  * leaves along its real past positions. No Pixi, no DOM: a test can run all of it. Render only;
  * nothing in core may import it. Decisions 157 (one atlas, colour baked in), 159 (enemy orange),
- * 162 (pierce and leech stay ellipses), 163 (shaped shots in the Dewdrop look too) and 164
- * (pickups are green drops).
+ * 162 (pierce and leech stay ellipses), 163 (shaped shots in the Dewdrop look too), 164
+ * (pickups are green drops) and 168 (the pierce shot 3008 is fully heavy).
  */
 import { projectilePolygons } from '../core/art/projectile-art';
+import { isHeavyShot } from '../core/heavy-shot';
 import type { Projectile } from '../core/types';
 import type { BubbleSide } from './dewdrop-palette';
 
-/** Shots from this radius up are heavy shots: they keep the classic drawing (weapon size 2.5). */
-export const HEAVY_SHOT_RADIUS = 5;
+/** Shots from this radius up are big: they keep the classic drawing, as before step 9. */
+const BIG_SHOT_RADIUS = 5;
 
 /** Kinds drawn by the beam view, never as drops. */
 const BEAM_KINDS: ReadonlySet<Projectile['kind']> = new Set(['beam', 'healBeam']);
 
+type ShotId = Pick<Projectile, 'radius' | 'kind' | 'partType'>;
+
 /**
- * Whether the new look draws this shot as Dewdrop drops: every shot but the heavy ones (step 9)
- * and the beams. Shaped shots keep their classic silhouette (#165), made of drops.
+ * Whether the new look draws this shot as Dewdrop drops of its classic silhouette (an ellipse for a
+ * pierce shot, #164): every shot under radius 5. Big shots that are not heavy (turret, apocalypse,
+ * cluster, singularity, grow) and the beams keep the classic drawing. Heavy shots (2002 and 3008)
+ * are drawn by `drawsAsHeavyDrop` instead. Shaped shots keep their classic silhouette (#165), made
+ * of drops.
  */
-export function drawsAsDrops(b: Pick<Projectile, 'radius' | 'kind'>): boolean {
-  return b.radius < HEAVY_SHOT_RADIUS && !BEAM_KINDS.has(b.kind);
+export function drawsAsDrops(b: ShotId): boolean {
+  if (BEAM_KINDS.has(b.kind)) return false;
+  return b.radius < BIG_SHOT_RADIUS;
+}
+
+/**
+ * Whether the new look draws this shot as one big wobbling round drop (step 9, #168): a heavy
+ * shot, the pierce shot 3008 included. The core rule `isHeavyShot` decides which shots are heavy.
+ */
+export function drawsAsHeavyDrop(b: Pick<Projectile, 'kind' | 'partType'>): boolean {
+  return isHeavyShot(b);
+}
+
+/** The wobble of a heavy shot. Tune here. */
+export const HEAVY_WOBBLE = {
+  /** Squash and stretch as a share of the size: x grows as y shrinks. */
+  amplitude: 0.07,
+  /** One full squash and stretch, in ms. */
+  periodMs: 420,
+} as const;
+
+/**
+ * The squash of a heavy shot at render time `timeMs`, `k`: x scales by `1 + k` and y by `1 - k`.
+ * A sine by the shot's id (so shots do not pulse in step), x and y in counter-phase. Render clock
+ * only, never a rule. A number, so a draw allocates nothing.
+ */
+export function heavyWobble(id: number, timeMs: number): number {
+  const phase = id * 2.399963 + (timeMs / HEAVY_WOBBLE.periodMs) * Math.PI * 2;
+  return HEAVY_WOBBLE.amplitude * Math.sin(phase);
 }
 
 /** Kinds that leave a trail: the plain flying shots and the seekers. */
@@ -35,7 +68,7 @@ const TRAIL_KINDS: ReadonlySet<Projectile['kind']> = new Set([
 ]);
 
 /** Whether a shot leaves a trail of drops behind it. */
-export function hasTrail(b: Pick<Projectile, 'kind' | 'radius'>): boolean {
+export function hasTrail(b: ShotId): boolean {
   return drawsAsDrops(b) && TRAIL_KINDS.has(b.kind);
 }
 
@@ -134,6 +167,28 @@ export const SHOT_TRAIL = {
   alpha: [0.5, 0.4, 0.3, 0.22, 0.14, 0.08],
 } as const;
 
+/** The shape of a trail: what `SHOT_TRAIL` and `HEAVY_TRAIL` both are. */
+export type TrailSpec = {
+  points: number;
+  spacing: number;
+  hidden: number;
+  radius: readonly number[];
+  alpha: readonly number[];
+};
+
+/**
+ * The trail of a heavy shot: more points, droplets from 0.45 of the shot's radius shrinking to
+ * 0.15 and fading. The newest point lies under the shot and is not drawn, so a full trail shows
+ * `points - 1` droplets. Tune here.
+ */
+export const HEAVY_TRAIL: TrailSpec = {
+  points: 10,
+  spacing: 0.8,
+  hidden: 1.1,
+  radius: [0.45, 0.41, 0.37, 0.33, 0.29, 0.25, 0.21, 0.18, 0.15],
+  alpha: [0.5, 0.43, 0.37, 0.31, 0.25, 0.19, 0.14, 0.09, 0.05],
+};
+
 type Path = {
   owner: object;
   x: Float64Array;
@@ -158,10 +213,17 @@ export class ShotTrails {
   }
 
   /** Records where shot `uid` of radius `r` is now, once per drawn frame. */
-  record(uid: number, owner: object, x: number, y: number, r: number) {
+  record(
+    uid: number,
+    owner: object,
+    x: number,
+    y: number,
+    r: number,
+    trail: TrailSpec = SHOT_TRAIL,
+  ) {
     let path = this.paths.get(uid);
     if (!path || path.owner !== owner) {
-      const n = SHOT_TRAIL.points;
+      const n = trail.points;
       path = { owner, x: new Float64Array(n), y: new Float64Array(n), count: 0, head: 0, seen: 0 };
       this.paths.set(uid, path);
     } else if (path.seen !== this.frame - 1 && path.seen !== this.frame) {
@@ -170,10 +232,10 @@ export class ShotTrails {
       path.head = 0;
     }
     path.seen = this.frame;
-    const n = SHOT_TRAIL.points;
+    const n = path.x.length;
     if (path.count > 0) {
       const last = (path.head + n - 1) % n;
-      if (Math.hypot(x - path.x[last]!, y - path.y[last]!) < SHOT_TRAIL.spacing * r) return;
+      if (Math.hypot(x - path.x[last]!, y - path.y[last]!) < trail.spacing * r) return;
     }
     path.x[path.head] = x;
     path.y[path.head] = y;
@@ -185,21 +247,28 @@ export class ShotTrails {
    * Writes the droplets of shot `uid` (now at (x, y), radius `r`) into `out`, reusing its
    * objects; returns how many. They lie on the recorded path, so a bent path gives a bent trail.
    */
-  droplets(uid: number, x: number, y: number, r: number, out: ShotDroplet[]): number {
+  droplets(
+    uid: number,
+    x: number,
+    y: number,
+    r: number,
+    out: ShotDroplet[],
+    trail: TrailSpec = SHOT_TRAIL,
+  ): number {
     const path = this.paths.get(uid);
     if (!path) return 0;
-    const n = SHOT_TRAIL.points;
+    const n = path.x.length;
     let used = 0;
     for (let age = 0; age < path.count; age++) {
       const k = (path.head + n - 1 - age) % n;
       const px = path.x[k]!,
         py = path.y[k]!;
-      if (Math.hypot(px - x, py - y) < SHOT_TRAIL.hidden * r) continue;
+      if (Math.hypot(px - x, py - y) < trail.hidden * r) continue;
       const d = (out[used] ??= { x: 0, y: 0, r: 0, alpha: 0 });
       d.x = px;
       d.y = py;
-      d.r = SHOT_TRAIL.radius[used]! * r;
-      d.alpha = SHOT_TRAIL.alpha[used]!;
+      d.r = trail.radius[used]! * r;
+      d.alpha = trail.alpha[used]!;
       used++;
     }
     return used;

@@ -3,19 +3,20 @@ import { direction } from '../core/math';
 import { displayPixel } from '../core/display-values';
 import type { Projectile } from '../core/types';
 import { projectileTankContact } from './projectile-contact';
+import { killShot } from './kill-shot';
 import type { World } from './world';
 
 /** An already transparent grow shot is removed before wall checks or this Run's fade. */
 export function tickGrow(world: World, bullet: Projectile) {
   if ((bullet.artAlpha ?? 1) <= 0) {
-    bullet.dead = true;
+    killShot(bullet, 'leave');
     // Removing the bullet splices now: the live bullet iterator skips the shifted next entry.
-    world.removeBullet(bullet);
+    world.removeBullet(bullet, 'leave');
     return;
   }
   if (projectileOutside(world, bullet)) {
     world.addCombatEffect(bullet, 'impact');
-    bullet.dead = true;
+    killShot(bullet, 'leave');
     return;
   }
   const scale = bullet.artScale ?? 1;
