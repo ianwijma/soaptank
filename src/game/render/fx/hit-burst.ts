@@ -103,12 +103,16 @@ export class HitBurst {
   ingest(records: FxRecord[], now: number, env: HitFxEnv): void {
     for (let i = 0; i < records.length; i++) {
       const rec = records[i]!;
-      if (rec.kind === 'hit') {
-        this.noteHit(rec);
-        this.flash(rec, now, env);
-      } else if (rec.kind === 'degrade' || rec.kind === 'remove') this.blowOff(rec, now, env);
+      if (rec.kind === 'hit') this.noteHit(rec);
+      else if (rec.kind === 'degrade' || rec.kind === 'remove') this.blowOff(rec, now, env);
       else if (rec.kind === 'pop') this.popTank(rec, now, env);
       // 'burst' and 'beam' belong to steps 6, 9 and 10.
+    }
+    // The flashes go last: they are the newest items of this frame, so the budget's
+    // oldest-first eviction takes older effects before a fresh contact flash.
+    for (let i = 0; i < records.length; i++) {
+      const rec = records[i]!;
+      if (rec.kind === 'hit') this.flash(rec, now, env);
     }
   }
 
@@ -132,7 +136,8 @@ export class HitBurst {
     this.hitNext = (at + 1) % LAST_HITS;
     this.hitTank[at] = rec.tankId;
     this.hitPart[at] = rec.part ?? '';
-    this.hitAngle[at] = rec.angle;
+    // The record's heading is in degrees (the projectile's); everything here is in radians.
+    this.hitAngle[at] = (rec.angle * Math.PI) / 180;
   }
 
   /** Item 1: soft white core, bloom and a thin ring at the contact. */
@@ -169,7 +174,7 @@ export class HitBurst {
 
   /** The heading of a blow-off (the way the hit travelled): the record's, the last hit's, else away from the tank. */
   private heading(rec: FxRecord, env: HitFxEnv): number {
-    if (rec.angle !== 0) return rec.angle;
+    if (rec.angle !== 0) return (rec.angle * Math.PI) / 180;
     const part = rec.part ?? '';
     for (let n = 0; n < LAST_HITS; n++) {
       const at = (this.hitNext - 1 - n + 2 * LAST_HITS) % LAST_HITS;

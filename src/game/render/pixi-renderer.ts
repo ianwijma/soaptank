@@ -28,7 +28,7 @@ import { FieldDisc, type FieldDiscMesh } from './field-disc';
 import { renderTimeMs } from './render-clock';
 import { fieldLight } from './world-light-source';
 import { MainBackgroundView } from './main-background-view';
-import type { Field, Look, Pickup, Settings, Tank } from '../core/types';
+import type { Field, FxRecord, Look, Pickup, Settings, Tank } from '../core/types';
 import type { World } from '../simulation/world';
 import { whipSamples } from '../simulation/whip';
 import { drawProjectile } from './projectile-view';
@@ -440,6 +440,18 @@ export class GameRenderer {
     for (const tank of this.tankNodes.keys()) if (tank.uid === id) return tank;
     return undefined;
   }
+  /** New look: tells the struck tank's view which part was hit or degraded (squash and shrink). */
+  private noteHits(records: readonly FxRecord[], now: number) {
+    for (let i = 0; i < records.length; i++) {
+      const rec = records[i]!;
+      if ((rec.kind !== 'hit' && rec.kind !== 'degrade') || rec.part === null) continue;
+      const tank = this.hitTankOf(rec.tankId),
+        node = tank && this.tankNodes.get(tank);
+      if (!tank || !node) continue;
+      if (rec.kind === 'hit') node.noteHit(rec.part, rec.angle - tank.rotation, now);
+      else node.noteDegrade(rec.part, now);
+    }
+  }
   private hitEnvOf?: HitFxEnv;
   private hitEnv(): HitFxEnv {
     return (this.hitEnvOf ??= {
@@ -537,6 +549,7 @@ export class GameRenderer {
     const hitEnv = this.hitEnv();
     hitEnv.light = this.tankLight;
     this.fxSystem.ingest(records, this.appliedLook, now, hitEnv);
+    if (this.appliedLook === 'new') this.noteHits(records, now);
     this.beamView.noteContacts(records);
     this.fxSystem.update(now);
     if (settings.efficient !== this.appliedEfficient) {

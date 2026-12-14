@@ -258,3 +258,22 @@ test('a blow-off with no angle follows the last hit of that part', () => {
     expect(PALE_AQUA).toBe(0xeefbff);
   });
 });
+
+test('record headings are degrees: a blow-off at 360 degrees fans like one at 0', () => {
+  withCanvas(() => {
+    const fx = new FxSystem();
+    burst(fx).ingest([rec('degrade', { angle: 360 })], 0, env(0));
+    const fx2 = new FxSystem();
+    burst(fx2).ingest([rec('hit', { angle: 0 }), rec('degrade', { angle: 0 })], 0, env(0));
+    // The second drain also has the contact flash (4 ring-pool sprites at the same spot); leave those out.
+    const spots = (f: FxSystem) =>
+      nodes(f)
+        .filter((c) => c.x !== 0 || c.y !== 0)
+        .map((c) => `${c.x.toFixed(3)},${c.y.toFixed(3)}`)
+        .sort();
+    const a = spots(fx),
+      b = spots(fx2);
+    expect(a.length).toBeGreaterThan(5);
+    for (const s of a) expect(b).toContain(s);
+  });
+});

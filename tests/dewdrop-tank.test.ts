@@ -23,6 +23,8 @@ import {
 } from '../src/game/render/dewdrop-tank';
 import { dewdropPalette } from '../src/game/render/dewdrop-palette';
 import { TankView } from '../src/game/render/tank-view';
+import { HIT_MS } from '../src/game/render/fx/hit-sequence';
+import { pinRenderTime } from '../src/game/render/render-clock';
 import { createTank } from '../src/game/simulation/tank';
 
 test('the bubble colour is read at the light bucket, so cache keys stay stable', () => {
@@ -310,5 +312,85 @@ test('the classic view has no bubble sprites and draws as before', () => {
     (c) => c.label === `part:${tank.design.parts[weapon].key}`,
   )!;
   expect(root.tint).toBe(0xffe6cc);
+  view.destroy();
+});
+
+/** The visible body sprites' placement, flattened: x, y, scale x, scale y of each. */
+const placement = (view: TankView) =>
+  view.bodyLayer.children
+    .filter((c) => c.visible)
+    .flatMap((c) => [c.x, c.y, c.scale.x, c.scale.y]);
+
+test('a struck part squashes for one hit and is itself again after 0.75 of it (new look)', () => {
+  const { look } = makeLook();
+  const tank = createTank(1, design, 'enemy');
+  const view = new TankView(tank.design, pack, textures, poses, look);
+  const key = tank.design.parts.find((p) => p.type < 2000)!.key;
+  pinRenderTime(1000);
+  view.update(tank);
+  const rest = placement(view);
+  view.noteHit(key, 30, 1000);
+  view.update(tank);
+  const contact = placement(view);
+  pinRenderTime(1000 + 0.25 * HIT_MS);
+  view.update(tank);
+  const squashed = placement(view);
+  expect(squashed.length).toBe(rest.length);
+  expect(squashed).not.toEqual(rest);
+  expect(contact).not.toEqual(squashed);
+  pinRenderTime(1000 + 0.8 * HIT_MS);
+  view.update(tank);
+  expect(placement(view)).toEqual(rest);
+  pinRenderTime(null);
+  view.destroy();
+});
+
+test('no squash under reduced motion, and a tank view of the classic look ignores hits', () => {
+  const { look } = makeLook();
+  const tank = createTank(1, design, 'enemy');
+  const view = new TankView(tank.design, pack, textures, poses, look);
+  const key = tank.design.parts.find((p) => p.type < 2000)!.key;
+  pinRenderTime(1000);
+  view.update(tank);
+  const rest = placement(view);
+  view.setReducedMotion(true);
+  view.noteHit(key, 30, 1000);
+  pinRenderTime(1000 + 0.25 * HIT_MS);
+  view.update(tank);
+  expect(placement(view)).toEqual(rest);
+  view.destroy();
+  const classic = new TankView(tank.design, pack, textures, poses);
+  classic.noteHit(key, 30, 1000);
+  classic.noteDegrade(key, 1000);
+  classic.update(tank);
+  expect(classic.bodyLayer.children.length).toBe(0);
+  pinRenderTime(null);
+  classic.destroy();
+});
+
+test('a degraded part eases out over 0.75 of a hit instead of vanishing at once', () => {
+  const { look } = makeLook();
+  const tank = createTank(1, design, 'enemy');
+  const view = new TankView(tank.design, pack, textures, poses, look);
+  const key = tank.design.parts.find((p) => p.type < 2000)!.key;
+  const count = () => view.bodyLayer.children.filter((c) => c.visible).length;
+  pinRenderTime(1000);
+  view.update(tank);
+  const all = count();
+  tank.hiddenParts.add(key);
+  view.noteDegrade(key, 1000);
+  pinRenderTime(1000 + 0.2 * HIT_MS);
+  view.update(tank);
+  // Still drawn, smaller than at rest.
+  expect(count()).toBe(all);
+  const early = view.bodyLayer.children.filter((c) => c.visible).map((c) => c.scale.x);
+  pinRenderTime(1000 + 0.5 * HIT_MS);
+  view.update(tank);
+  const late = view.bodyLayer.children.filter((c) => c.visible).map((c) => c.scale.x);
+  expect(Math.min(...late)).toBeLessThan(Math.min(...early));
+  pinRenderTime(1000 + 0.8 * HIT_MS);
+  view.update(tank);
+  expect(count()).toBeLessThan(all);
+  pinRenderTime(null);
   view.destroy();
 });

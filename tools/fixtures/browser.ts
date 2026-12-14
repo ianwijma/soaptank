@@ -16,6 +16,7 @@ import { showHealerTargets } from './healer-targets';
 import { showHealerLifecycle } from './healer-lifecycle';
 import { showBeamContracts } from './beam-contracts';
 import { showBeamLook } from './beam-look';
+import { showHitEffect } from './hit-effect';
 import { showActorBehaviors } from './actor-behaviors';
 import { showPhasing } from './phasing';
 import { showSvgMasks } from './svg-masks';
@@ -169,6 +170,13 @@ async function reset() {
     status.dataset.beamLook = JSON.stringify(run.proof);
     unmountScreen = run.unmount;
     status.textContent = 'Ready · Beam look: core, sheath, splash';
+    return;
+  }
+  if (fixture.value === 'hit-effect') {
+    const run = await showHitEffect(pack, stage);
+    status.dataset.hitEffect = JSON.stringify(run.proof);
+    unmountScreen = run.unmount;
+    status.textContent = 'Ready · Hit effect: contact, squash, blow-off, pop ring';
     return;
   }
   if (fixture.value === 'healer-targets') {
