@@ -13,6 +13,7 @@ import {
   hslColor,
   lightWaterColor,
   motionTime,
+  sheathTime,
   strandOffset,
 } from '../src/game/render/beam-view';
 import { mixColor } from '../src/game/render/dewdrop-palette';
@@ -130,6 +131,19 @@ test('reduced motion freezes the beam wobble (the splash part is the FxSystem)',
   expect(centreOffset(0.4, motionTime(1000, true), BEAM_W, style.wob)).toBe(
     centreOffset(0.4, motionTime(9000, true), BEAM_W, style.wob),
   );
+});
+
+test('without wobble (Efficiency Mode) the sheath outline is still, the strands keep moving', () => {
+  expect(sheathTime(5, true)).toBe(5);
+  expect(sheathTime(5, false)).toBe(0);
+  const style = beamStyle(0.5);
+  const still = (t: number) => sheathTime(t, false);
+  expect(centreOffset(0.4, still(1), BEAM_W, style.wob)).toBe(
+    centreOffset(0.4, still(9), BEAM_W, style.wob),
+  );
+  expect(halfWidth(0.4, still(1), BEAM_W)).toBe(halfWidth(0.4, still(9), BEAM_W));
+  // the strands run on the real time
+  expect(strandOffset(style, 0, 3, 0.4, 1, 5)).not.toBe(strandOffset(style, 0, 3, 0.4, 9, 5));
 });
 
 test('hsl converts like css', () => {

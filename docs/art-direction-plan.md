@@ -99,6 +99,8 @@ Budgets (proposal):
 | Efficiency Mode | 120 | 8 | yes | trail only |
 | Reduced motion | 0 (fade only) | 8, no growth | no | no |
 
+In Efficiency Mode the new look's beam sheath is drawn without wobble, like the heavy shot (#173); the beam core, the splash and the classic look are unchanged. Reduced motion still freezes the whole beam.
+
 Reduced motion (#150): follow `prefers-reduced-motion` (read in JS) by default, plus a control in the game settings that overrides it: Device (default, follows the device) / Off / On (#170).
 
 ## 6. Beam and heavy projectile
@@ -182,3 +184,4 @@ Order: 1-2, then 3/4/7/12 can run in parallel; 5 before 6; 8-10 after 7.
 | 170 | Reduced motion has three choices: Device / Off / On; Device is the start value | Section 5, step 13 |
 | 171 | Profiles saved with the classic look before the look was choosable move to the new look once | Step 13 |
 | 172 | Wording: "Look: Classic / New" and "Reduced motion" | Section 7, step 13 |
+| 173 | In Efficiency Mode the beam sheath is drawn without wobble, like the heavy shot | Section 5, step 13 |

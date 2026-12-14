@@ -176,3 +176,4 @@ Append only. Feedback items refer to `docs/feedback-plan.md` section 12.
 | 170 | The reduced-motion control has three choices: Device / Off / On. Device is selected at the start and follows the device setting (user, 2026-12-14). | docs/art-direction-plan.md |
 | 171 | Profiles saved with the classic look before the look could be chosen are moved to the new look once; a look chosen in settings after that is kept (user, 2026-12-14). | docs/art-direction-plan.md |
 | 172 | Wording of the settings entries: "Look: Classic / New" and "Reduced motion" (user, 2026-12-14). | docs/art-direction-plan.md |
+| 173 | In Efficiency Mode the beam sheath is drawn without wobble, like the heavy shot (user, 2026-12-14). | docs/art-direction-plan.md, src/game/render/pixi-renderer.ts |

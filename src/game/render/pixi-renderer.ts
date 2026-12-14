@@ -139,6 +139,7 @@ export class GameRenderer {
     this.fxSystem.setBudget(fxBudgetFor({ efficient: settings.efficient, reduced }));
     this.fxSystem.setReducedMotion(reduced);
     this.beamView.setReducedMotion(reduced);
+    this.beamView.setWobble(this.appliedWobble);
     for (const node of this.tankNodes.values()) node.setReducedMotion(reduced);
     this.shotBubbles?.setReducedMotion(reduced);
     this.shotBubbles?.setWobble(this.appliedWobble);
