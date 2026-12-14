@@ -12,7 +12,7 @@ import {
 import type { Settings } from '@/game/core/types';
 import { toggleLargeMap, type MapMode } from '@/game/core/minimap';
 import { viewGeometry, type ViewGeometry, type WindowView } from '@/game/core/view-geometry';
-import { backgroundLightOf } from '@/game/render/background-light';
+import { fieldLight } from '@/game/render/world-light-source';
 import { drawnShake } from '@/game/render/drawn-shake';
 import { screenHoldsFlashes } from '@/game/render/held-picture';
 import { GameInput } from '@/game/services/game-input';
@@ -273,7 +273,8 @@ export function GameViewport({
         const slow = new SlowMotion();
         stage.cameraLag = (alpha) => drawing.cameraLag(world, slow.blend(alpha));
         const stillLight = stage.backgroundLight;
-        stage.backgroundLight = () => backgroundLightOf(world);
+        // `alpha` is ignored: the HUD reads the same latest-step light (see `StageRuntime`).
+        stage.backgroundLight = () => fieldLight(world);
         releaseCameraLag = () => {
           stage.cameraLag = still;
           stage.backgroundLight = stillLight;

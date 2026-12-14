@@ -155,7 +155,7 @@ export class MainBackgroundView {
     bare.fillRect(0, 0, this.width, this.height);
   }
   /**
-   * The look and the world light the picture is drawn at (`backgroundLightOf`). A new look or a new
+   * The look and the world light the picture is drawn at (`fieldLight`). A new look or a new
    * light (to 0.01) lays the bare picture out again; the next `draw` paints it whole. Returns
    * whether anything changed.
    */

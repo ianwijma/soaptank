@@ -25,7 +25,7 @@ import {
   type RenderScale,
 } from './sharpness';
 import { FieldDisc, type FieldDiscMesh } from './field-disc';
-import { backgroundLightOf } from './background-light';
+import { fieldLight } from './world-light-source';
 import { MainBackgroundView } from './main-background-view';
 import type { Field, Look, Pickup, Settings, Tank } from '../core/types';
 import type { World } from '../simulation/world';
@@ -206,7 +206,7 @@ export class GameRenderer {
     if (!this.externalMainEffects) {
       // The fixtures' own background (the game draws it as a separate canvas).
       const backgroundView = new MainBackgroundView(this.view);
-      backgroundView.setLook(settings.look, backgroundLightOf(null));
+      backgroundView.setLook(settings.look, fieldLight(null));
       backgroundView.draw();
       const texture = Texture.from(backgroundView.canvas);
       this.backgroundView = backgroundView;
@@ -460,7 +460,7 @@ export class GameRenderer {
     this.followArt(settings);
     this.player = world.player;
     this.appliedLook = settings.look;
-    if (this.backgroundView?.setLook(settings.look, backgroundLightOf(world))) {
+    if (this.backgroundView?.setLook(settings.look, fieldLight(world))) {
       // A new look or light: the picture is painted again and the texture reads it again.
       this.backgroundView.draw();
       this.backgroundTexture?.source.update();
