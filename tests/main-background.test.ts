@@ -542,3 +542,45 @@ test('stage runs the background after Main listeners, and movement reports no ar
   world.step(emptyInput());
   expect(moves).toHaveLength(count);
 });
+
+test('setLook lays the bare picture out again only for a new look or a new light in the new look', () => {
+  const calls: string[] = [];
+  const context = new Proxy(
+    {},
+    {
+      get:
+        (_target, name) =>
+        (..._args: unknown[]) => {
+          calls.push(String(name));
+          return { addColorStop() {} };
+        },
+      set: () => true,
+    },
+  );
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    value: { createElement: () => ({ width: 0, height: 0, getContext: () => context }) },
+  });
+  try {
+    const view = new MainBackgroundView();
+    const relaid = (look: 'classic' | 'new', light: number) => {
+      calls.length = 0;
+      const changed = view.setLook(look, light);
+      // The new look's water is the only thing that draws a radial gradient.
+      expect(changed).toBe(calls.includes('createLinearGradient'));
+      return { changed, water: calls.includes('createRadialGradient') };
+    };
+    // Classic is the default: the same look at any light changes nothing.
+    expect(relaid('classic', 0.3)).toEqual({ changed: false, water: false });
+    expect(relaid('new', 0.5)).toEqual({ changed: true, water: true });
+    // Quantised to 0.01.
+    expect(relaid('new', 0.504)).toEqual({ changed: false, water: false });
+    expect(relaid('new', 0.6)).toEqual({ changed: true, water: true });
+    expect(relaid('classic', 0.1)).toEqual({ changed: true, water: false });
+    expect(relaid('classic', 0.9)).toEqual({ changed: false, water: false });
+  } finally {
+    if (previous) Object.defineProperty(globalThis, 'document', previous);
+    else Reflect.deleteProperty(globalThis, 'document');
+  }
+});

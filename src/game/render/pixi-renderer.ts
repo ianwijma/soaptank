@@ -25,6 +25,8 @@ import {
   type RenderScale,
 } from './sharpness';
 import { FieldDisc, type FieldDiscMesh } from './field-disc';
+import { renderTimeMs } from './render-clock';
+import { fieldLight } from './world-light-source';
 import { MainBackgroundView } from './main-background-view';
 import type { Field, Look, Pickup, Settings, Tank } from '../core/types';
 import type { World } from '../simulation/world';
@@ -45,6 +47,7 @@ import { TankView } from './tank-view';
 import { GROWTH_BUBBLE } from './growth-colors';
 import { CombatEffectsView } from './combat-effects-view';
 import { FxSystem } from './fx/fx-system';
+import { BeamView } from './beam-view';
 import { fieldPoint, type FieldTransform } from './field-transform';
 import { MotionHistory } from './motion-history';
 import { blendProjectile, MotionView, recordWorld, tetherTarget } from './motion-view';
@@ -63,9 +66,16 @@ export class GameRenderer {
   projectiles = new Container();
   pickupArt = new Container();
   private shotLayers = new Map<Field, Graphics>();
+  /** The `col,row` FX key of each field, built once per field object. */
+  private readonly fieldKeys = new WeakMap<Field, string>();
   private pickupNodes = new Map<Pickup, Graphics>();
   private combatEffects?: CombatEffectsView;
   private readonly fxSystem = new FxSystem();
+  private readonly beamView = new BeamView(this.projectiles, this.fxSystem);
+  /** Visible beams, rope meshes and whether a splash shows, as of the last draw. */
+  beamStats() {
+    return this.beamView.beamStats();
+  }
   mapArt = new Container();
   private minimap?: MinimapView;
   private hud?: HudView;
@@ -77,6 +87,9 @@ export class GameRenderer {
   screenEffects = new Container();
   private rasterTextures = new ArtTextures(true);
   private ownedTextures: Texture[] = [];
+  /** The fixtures' own background picture and its texture; null when the game supplies it. */
+  private backgroundView: MainBackgroundView | null = null;
+  private backgroundTexture: Texture | null = null;
   private tankNodes = new Map<Tank, TankView>();
   private actorLayers = new Map<Field, Container>();
   private fieldNodes = new Map<Field, FieldDiscMesh>();
@@ -204,7 +217,12 @@ export class GameRenderer {
     this.app.canvas.style.imageRendering = settings.efficient ? 'pixelated' : 'auto';
     if (!this.externalMainEffects) {
       // The fixtures' own background (the game draws it as a separate canvas).
-      const texture = Texture.from(new MainBackgroundView(this.view).canvas);
+      const backgroundView = new MainBackgroundView(this.view);
+      backgroundView.setLook(settings.look, fieldLight(null));
+      backgroundView.draw();
+      const texture = Texture.from(backgroundView.canvas);
+      this.backgroundView = backgroundView;
+      this.backgroundTexture = texture;
       this.ownedTextures.push(texture);
       this.background = new Sprite(texture);
       const origin = this.origin();
@@ -474,9 +492,16 @@ export class GameRenderer {
     this.player = world.player;
     this.appliedLook = settings.look;
     if (this.appliedLook === 'new') this.tankLight = fieldLight(world);
+    if (this.backgroundView?.setLook(settings.look, fieldLight(world))) {
+      // A new look or light: the picture is painted again and the texture reads it again.
+      this.backgroundView.draw();
+      this.backgroundTexture?.source.update();
+    }
     // The one drain of the sim's FX records, every frame in both looks.
-    const now = performance.now();
-    this.fxSystem.ingest(world.drainFx(), this.appliedLook, now);
+    const now = renderTimeMs();
+    const records = world.drainFx();
+    this.fxSystem.ingest(records, this.appliedLook, now);
+    this.beamView.noteContacts(records);
     this.fxSystem.update(now);
     if (settings.efficient !== this.appliedEfficient) {
       this.appliedEfficient = settings.efficient;
@@ -638,7 +663,10 @@ export class GameRenderer {
           graphics.destroy();
           nodes.delete(field);
         }
+    this.beamView.prune(activeFields);
     for (const graphics of this.shotLayers.values()) graphics.clear();
+    const newLook = this.appliedLook === 'new',
+      light = newLook ? fieldLight(world) : 0;
     for (const { runtime, field } of states) {
       const transform = motion.layer(field, 'bullet');
       let drawing = this.shotLayers.get(field);
@@ -649,11 +677,24 @@ export class GameRenderer {
       }
       drawing.position.set(transform.x, transform.y);
       drawing.scale.set(transform.scale);
+      // The FX layer of this field sits where the shot layer does: records are field-local.
+      let fieldKey = this.fieldKeys.get(field);
+      if (fieldKey === undefined) {
+        fieldKey = `${field.col},${field.row}`;
+        this.fieldKeys.set(field, fieldKey);
+      }
+      this.fxSystem.placeField(fieldKey, transform.x, transform.y, transform.scale);
       for (const b of runtime.bullets) {
         if (b.dead) continue;
         const owner =
           b.kind === 'turret' ? tanks.find(({ tank }) => tank.uid === b.owner) : undefined;
         const moved = motion.bullet(b, field);
+        if (newLook && (b.kind === 'beam' || b.kind === 'healBeam')) {
+          // The Dewdrop beam replaces both the art and the plain line; it follows the same
+          // smoothed origin and heading as the classic line (`blendProjectile`).
+          this.beamView.draw(field, transform, b, moved, light);
+          continue;
+        }
         const target =
           owner && tetherTarget(b, moved, motion.tank(owner.tank, owner.field) ?? owner.tank);
         if (moved) blendProjectile(drawing, b, moved);
@@ -711,6 +752,7 @@ export class GameRenderer {
         }
       }
     }
+    this.beamView.endFrame();
     const displayedPickups = new Set<Pickup>();
     let pickupIndex = 0;
     for (const { field } of states) {
@@ -792,6 +834,7 @@ export class GameRenderer {
     this.underAvatarNodes.clear();
     this.tacticalHud?.destroy();
     this.combatEffects?.destroy();
+    this.beamView.destroy();
     this.fxSystem.destroy();
     for (const tank of this.tankNodes.values()) tank.destroy();
     this.dewdropAtlas?.destroy();
