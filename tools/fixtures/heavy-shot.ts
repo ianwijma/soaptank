@@ -6,6 +6,7 @@ import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
 import type { FxEndCause, FxRecord, Projectile } from '../../src/game/core/types';
 import { isHeavyShot } from '../../src/game/core/heavy-shot';
 import { STARTER } from '../../src/game/data/catalog';
+import { shotRadius } from '../../src/game/render/dewdrop-shots';
 import { HIT_BURST, burstLook } from '../../src/game/render/fx/heavy-burst';
 import { GameRenderer } from '../../src/game/render/pixi-renderer';
 import { pinRenderTime } from '../../src/game/render/render-clock';
@@ -15,13 +16,24 @@ import { World } from '../../src/game/simulation/world';
 
 const WIDTH = 1280;
 const HEIGHT = 800;
-const COLUMNS = 4;
-const ROWS = 3;
-const CELL_W = WIDTH / COLUMNS;
-const CELL_H = HEIGHT / ROWS;
 /** Field units across one cell: the flight cells show the big 3008 shot whole, the endings are magnified. */
 const FLIGHT_VIEW_W = 170;
 const ENDING_VIEW_W = 80;
+/** The zoomed views (`?view=shot` and `?view=endings`): units across a cell, and the label size (px). */
+const SHOT_VIEW_W = 104;
+const ZOOM_ENDING_VIEW_W = 50;
+const ZOOM_FONT = 24;
+
+/** `?view=` of the page: the full grid (default), the 2002 shot alone, or the endings by age. */
+type View = 'grid' | 'shot' | 'endings';
+/** `?ages=0.25,0.5`: shares of the burst's life, one row each (only for `?view=endings`). */
+function parseAges(raw: string | null): number[] {
+  const ages = (raw ?? '')
+    .split(',')
+    .map((part) => Number(part))
+    .filter((age) => Number.isFinite(age) && age >= 0 && age <= 1);
+  return ages.length > 0 ? ages : [0.3, 0.6];
+}
 
 /** Frames of flight drawn before a capture, so the trail has its history. */
 const FLIGHT_FRAMES = 18;
@@ -110,8 +122,25 @@ const ENDINGS: Ending[] = [
  * `?look=` and `?light=`. Bottom row "not heavy": a real-size turret, an apocalypse, a cluster shell
  * and a singularity orb, which look as they did before step 9. The returned data names each cell
  * and what is in it.
+ *
+ * `?view=shot` shows only the player's 2002 shot, zoomed, in four cells (the four frozen times),
+ * each with a thin circle of the shot's true radius (no wobble) on it, so the squash and stretch
+ * read. `?view=endings` shows the three endings as columns and `?ages=0.25,0.5` (shares of the
+ * burst's life) as rows, at `?size=` (default 5) shot radii.
  */
 export async function showHeavyShotProof(pack: AssetPack, host: HTMLElement) {
+  const params = new URLSearchParams(location.search),
+    view: View =
+      params.get('view') === 'shot' || params.get('view') === 'endings'
+        ? (params.get('view') as View)
+        : 'grid',
+    ages = parseAges(params.get('ages')),
+    zoomSize = Number(params.get('size')) > 0 ? Number(params.get('size')) : 5,
+    COLUMNS = view === 'shot' ? 2 : view === 'endings' ? 3 : 4,
+    ROWS = view === 'shot' ? 2 : view === 'endings' ? ages.length : 3,
+    CELL_W = WIDTH / COLUMNS,
+    CELL_H = HEIGHT / ROWS,
+    FONT = view === 'grid' ? 16 : ZOOM_FONT;
   const world = new World([], [], 49),
     renderer = new GameRenderer(pack);
   world.field.tutorial = 0;
@@ -150,13 +179,22 @@ export async function showHeavyShotProof(pack: AssetPack, host: HTMLElement) {
   const fxLayer = renderer.root.children[renderer.root.children.length - 1] as Container;
   // Each cell is a crop of the stage: the renderer's own water with the shots (and the FX layer)
   // on it, at the world light of the page.
-  const paint = (label: string, index: number, viewW: number) => {
+  const paint = (
+    label: string,
+    index: number,
+    viewW: number,
+    centre = { x: 0, y: 0 },
+    ring?: { x: number; y: number; radius: number },
+  ) => {
     const viewH = (viewW * CELL_H) / CELL_W;
     for (const child of renderer.root.children)
       child.visible = child === renderer.projectiles || child === fxLayer;
     renderer.mapArt.visible = renderer.screenEffects.visible = renderer.overlay.visible = false;
-    const from = renderer.projectiles.toGlobal({ x: -viewW / 2, y: -viewH / 2 }),
-      to = renderer.projectiles.toGlobal({ x: viewW / 2, y: viewH / 2 });
+    const from = renderer.projectiles.toGlobal({
+        x: centre.x - viewW / 2,
+        y: centre.y - viewH / 2,
+      }),
+      to = renderer.projectiles.toGlobal({ x: centre.x + viewW / 2, y: centre.y + viewH / 2 });
     const picture = captureCanvas(renderer.app.renderer, {
       target: renderer.app.stage,
       frame: new Rectangle(from.x, from.y, to.x - from.x, to.y - from.y),
@@ -165,35 +203,78 @@ export async function showHeavyShotProof(pack: AssetPack, host: HTMLElement) {
     const x = (index % COLUMNS) * CELL_W,
       y = Math.floor(index / COLUMNS) * CELL_H;
     ctx.drawImage(picture, x, y, CELL_W - 1, CELL_H - 1);
+    if (ring) {
+      // A thin circle of the shot's true radius, found through the stage: the same on both looks.
+      const at = renderer.projectiles.toGlobal({ x: ring.x, y: ring.y }),
+        scale = (CELL_W - 1) / (to.x - from.x);
+      ctx.beginPath();
+      ctx.arc(
+        x + (at.x - from.x) * scale,
+        y + (at.y - from.y) * scale,
+        ring.radius * (viewW > 0 ? (CELL_W - 1) / viewW : 1),
+        0,
+        Math.PI * 2,
+      );
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#ffe14a';
+      ctx.stroke();
+    }
     // White with a dark edge: it reads on the light water and on the dark.
-    ctx.font = '12px Arial';
+    ctx.font = `${FONT}px Arial`;
     ctx.lineWidth = 3;
     ctx.lineJoin = 'round';
     ctx.strokeStyle = 'rgba(4,20,36,0.8)';
-    ctx.strokeText(label, x + 6, y + 14);
+    ctx.strokeText(label, x + 6, y + FONT + 2);
     ctx.fillStyle = '#f2fbff';
-    ctx.fillText(label, x + 6, y + 14);
+    ctx.fillText(label, x + 6, y + FONT + 2);
   };
   const flight: { label: string; timeMs: number; shots: number }[] = [],
     endings: { label: string; cause: FxEndCause; age: number; drawn: boolean }[] = [],
     notHeavy: { label: string; heavy: boolean }[] = [];
   try {
     // Row one: the same flight at four frozen times.
-    for (const [index, offset] of FLIGHT_TIMES.entries()) {
+    for (const [index, offset] of (view === 'endings' ? [] : FLIGHT_TIMES).entries()) {
       const end = FLIGHT_BASE_MS + index * 1000 + offset;
-      world.bullets = [make(PLAYER_SHOT), make(ENEMY_SHOT)];
+      world.bullets = view === 'shot' ? [make(PLAYER_SHOT)] : [make(PLAYER_SHOT), make(ENEMY_SHOT)];
       for (const b of world.bullets) world.projectileTimelines.initialize(b);
       for (let step = 0; step <= FLIGHT_FRAMES; step++) {
         for (const b of world.bullets) b.x = FLIGHT_X - SPEED * (FLIGHT_FRAMES - step);
         pinRenderTime(end - (FLIGHT_FRAMES - step) * FRAME_MS);
         renderer.draw(world, DEFAULT_SETTINGS);
       }
-      paint(`Flight · heavy 2002 / 3008 · +${offset} ms`, index, FLIGHT_VIEW_W);
+      if (view === 'shot')
+        paint(
+          `+${offset} ms`,
+          index,
+          SHOT_VIEW_W,
+          { x: FLIGHT_X - 30, y: PLAYER_SHOT.y! },
+          { x: FLIGHT_X, y: PLAYER_SHOT.y!, radius: shotRadius(world.bullets[0]!) },
+        );
+      else paint(`Flight · heavy 2002 / 3008 · +${offset} ms`, index, FLIGHT_VIEW_W);
       flight.push({ label: `+${offset} ms`, timeMs: end, shots: world.bullets.length });
     }
     // Row two: the three endings, each a burst record put in the FX path by hand.
     world.bullets = [];
-    for (const [index, ending] of ENDINGS.entries()) {
+    const shown: Ending[] =
+      view === 'endings'
+        ? ages.flatMap((age) =>
+            (
+              [
+                ['hit', 'hit'],
+                ['neutralised', 'neutralised'],
+                ['leave', 'leaves the field'],
+              ] as const
+            ).map(([cause, name]) => ({
+              label: `${name} · age ${age}`,
+              cause,
+              age,
+              size: zoomSize,
+            })),
+          )
+        : view === 'shot'
+          ? []
+          : ENDINGS;
+    for (const [index, ending] of shown.entries()) {
       const born = ENDING_BASE_MS + index * ENDING_GAP_MS,
         look = burstLook(ending.cause) ?? HIT_BURST,
         record: FxRecord = {
@@ -213,7 +294,11 @@ export async function showHeavyShotProof(pack: AssetPack, host: HTMLElement) {
       renderer.draw(world, DEFAULT_SETTINGS);
       pinRenderTime(born + ending.age * look.ms);
       renderer.draw(world, DEFAULT_SETTINGS);
-      paint(ending.label, COLUMNS + index, ENDING_VIEW_W);
+      paint(
+        ending.label,
+        view === 'endings' ? index : COLUMNS + index,
+        view === 'endings' ? ZOOM_ENDING_VIEW_W : ENDING_VIEW_W,
+      );
       endings.push({
         label: ending.label,
         cause: ending.cause,
@@ -222,7 +307,7 @@ export async function showHeavyShotProof(pack: AssetPack, host: HTMLElement) {
       });
     }
     // Row three: big shots that are not heavy, one per cell, still, as before step 9.
-    for (const [index, cell] of NOT_HEAVY.entries()) {
+    for (const [index, cell] of (view === 'grid' ? NOT_HEAVY : []).entries()) {
       world.bullets = [make(cell.shot)];
       for (const b of world.bullets) world.projectileTimelines.initialize(b);
       pinRenderTime(NOT_HEAVY_MS + index * 1000);
