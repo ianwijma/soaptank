@@ -2,6 +2,7 @@ import { Container, Graphics } from 'pixi.js';
 import { rotate } from '../core/math';
 import type { TacticalHudState } from '../core/tactical-hud';
 import { radarRing, viewGeometry, type ViewGeometry } from '../core/view-geometry';
+import type { HudSkin } from './hud-skin';
 import type { HudShifts } from './motion-view';
 
 /**
@@ -19,10 +20,22 @@ export class TacticalHudView {
    * `shifts` move rings and health bars with their tanks' drawn places (smooth motion). Without a
    * `view` it is the 550x450 one (the fixtures').
    */
-  update(state: TacticalHudState, shifts?: HudShifts, view: ViewGeometry = viewGeometry()) {
-    this.draw(state, shifts, view);
+  update(
+    state: TacticalHudState,
+    shifts?: HudShifts,
+    view: ViewGeometry = viewGeometry(),
+    skin: HudSkin | null = null,
+  ) {
+    this.draw(state, shifts, view, skin);
   }
-  private draw(state: TacticalHudState, shifts: HudShifts | undefined, view: ViewGeometry) {
+  private draw(
+    state: TacticalHudState,
+    shifts: HudShifts | undefined,
+    view: ViewGeometry,
+    skin: HudSkin | null,
+  ) {
+    // No plate here: the marks sit on the bare water, so in the new look the ink follows its light.
+    const ink = skin?.waterInk ?? 0xffffff;
     const ring = radarRing(view);
     const g = this.paint.clear();
     for (const ally of state.allies) {
@@ -30,7 +43,7 @@ export class TacticalHudView {
         shift = shifts?.allies.get(ally.uid),
         x = ally.x + (shift?.x ?? 0),
         y = ally.y + (shift?.y ?? 0);
-      g.circle(x, y, radius).stroke({ color: 0xffffff, alpha: 0.15, width: 2 });
+      g.circle(x, y, radius).stroke({ color: ink, alpha: 0.15, width: 2 });
       g.moveTo(x, y - radius);
       g.arc(
         x,
@@ -38,16 +51,16 @@ export class TacticalHudView {
         radius,
         -Math.PI / 2,
         -Math.PI / 2 + ((101 - ally.frame) / 100) * Math.PI * 2,
-      ).stroke({ color: 0xffffff, alpha: 0.8, width: 2 });
+      ).stroke({ color: ink, alpha: 0.8, width: 2 });
     }
     for (const indicator of state.passives) {
       if (indicator.kind === 'health') {
         const shift = shifts?.passives.get(indicator.uid),
           left = indicator.x + (shift?.x ?? 0) - indicator.width / 2,
           y = indicator.y + (shift?.y ?? 0);
-        g.rect(left, y - 2.5, indicator.width, 5).fill({ color: 0xffffff, alpha: 0.2 });
+        g.rect(left, y - 2.5, indicator.width, 5).fill({ color: ink, alpha: 0.2 });
         g.rect(left, y - 2, indicator.width * indicator.fill, 4).fill({
-          color: 0xffffff,
+          color: ink,
           alpha: 0.8,
         });
       } else {
@@ -59,7 +72,7 @@ export class TacticalHudView {
           const p = rotate(point, indicator.angle);
           return [view.visible.cx + p.x, view.visible.cy + p.y];
         });
-        g.poly(points).fill({ color: 0xffffff, alpha: 0.6 });
+        g.poly(points).fill({ color: ink, alpha: 0.6 });
       }
     }
   }
