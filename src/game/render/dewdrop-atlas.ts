@@ -231,12 +231,13 @@ export function drawDewdropBody(
     const lift = (c: number) => Math.min(255, Math.round(c * 1.12));
     const lensColor =
       (lift((tone >> 16) & 255) << 16) | (lift((tone >> 8) & 255) << 8) | lift(tone & 255);
-    g.globalAlpha *= lerp(0.45, 0.32, wL) * bk;
+    const prevAlpha = g.globalAlpha;
+    g.globalAlpha = prevAlpha * lerp(0.45, 0.32, wL) * bk;
     g.fillStyle = rgbaOf(lensColor, 1);
     g.beginPath();
     g.arc(x + ux * r * 0.1, y + uy * r * 0.1, r, 0, TAU);
     g.fill();
-    g.globalAlpha = 1;
+    g.globalAlpha = prevAlpha;
   }
   // a whisper of body colour
   const bc = wL > 0.5 ? darken(color, 0.05) : lighten(color, 0.45);
