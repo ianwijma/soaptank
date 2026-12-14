@@ -666,10 +666,11 @@ export default function GameShell() {
     views.refresh();
   }, [views, chosenDrawSize]);
   // The look is on the page, so the menu and HUD styles can follow it (`html[data-look='new']`).
+  // Before Play loads the profile into state, the stored one decides, so the menu and its dialogs
+  // already wear the look the player chose.
   const chosenLook = profile?.settings.look;
   useLayoutEffect(() => {
-    if (!chosenLook) return;
-    document.documentElement.dataset.look = chosenLook;
+    document.documentElement.dataset.look = chosenLook ?? loadProfile().settings.look;
     return () => {
       delete document.documentElement.dataset.look;
     };

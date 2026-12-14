@@ -52,6 +52,17 @@ test('switch look in settings and reload', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test('the stored look is on the page before Play', async ({ page }) => {
+  await openMenu(page);
+  await openSettings(page);
+  await dialog(page).getByRole('radio', { name: 'Classic', exact: true }).check();
+  await expect(html(page)).toHaveAttribute('data-look', 'classic');
+  // Reloaded, the page is still on its start screen: the stored look is already set.
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Play' })).toBeVisible();
+  await expect(html(page)).toHaveAttribute('data-look', 'classic');
+});
+
 test('reduced motion starts on Device, and a choice is applied and kept over a reload', async ({
   page,
 }) => {
