@@ -3,6 +3,7 @@ import { angleTo, direction, distance } from '../core/math';
 import { displayPixel } from '../core/display-values';
 import type { Projectile, Tank } from '../core/types';
 import type { World } from './world';
+import { killShot } from './kill-shot';
 import { pushTank } from './player-velocity';
 import { WEAPONS } from '../data/weapons';
 
@@ -21,7 +22,7 @@ export function tickSingularity(world: World, b: Projectile) {
       WEAPONS[b.partType ?? 3020].explode ?? 0,
       WEAPONS[b.partType ?? 3020].splashDamage ?? 0,
     );
-    b.dead = true;
+    killShot(b, 'leave');
     return;
   }
   const targets = b.enemy ? [world.player, ...world.allies] : world.field.enemies;

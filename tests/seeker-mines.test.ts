@@ -224,7 +224,7 @@ test('removed seeker refs remain stale and their current coordinates are used wh
   world.fireGun(owner, gun, input);
   const stale = world.bullets[0];
   stale.x = 123;
-  world.removeBullet(stale);
+  world.removeBullet(stale, 'leave');
   expect(gun.mineRefs).toHaveLength(1);
   for (let i = 0; i < 7; i++) world.fireGun(owner, gun, input);
   expect(world.bullets).toHaveLength(7);
@@ -237,7 +237,7 @@ test('ordinary layer wrappers clean up on removal, retain spawn coordinates for 
   const { world, owner } = setup(4009),
     gun = owner.guns[0];
   world.fireGun(owner, gun, input);
-  world.removeBullet(world.bullets[0]);
+  world.removeBullet(world.bullets[0], 'leave');
   expect(gun.mineRefs).toHaveLength(0);
   for (let i = 0; i < 8; i++) {
     world.fireGun(owner, gun, input);

@@ -7,26 +7,35 @@
  * (pickups are green drops).
  */
 import { projectilePolygons } from '../core/art/projectile-art';
+import { isHeavyShot } from '../core/heavy-shot';
 import type { Projectile } from '../core/types';
 import type { BubbleSide } from './dewdrop-palette';
 
-/** Shots from this radius up are heavy shots (weapon size 2.5): one big wobbling drop (step 9). */
-export const HEAVY_SHOT_RADIUS = 5;
+/** Shots from this radius up are big: they keep the classic drawing, as before step 9. */
+const BIG_SHOT_RADIUS = 5;
 
 /** Kinds drawn by the beam view, never as drops. */
 const BEAM_KINDS: ReadonlySet<Projectile['kind']> = new Set(['beam', 'healBeam']);
 
+type ShotId = Pick<Projectile, 'radius' | 'kind' | 'partType'>;
+
 /**
- * Whether the new look draws this shot as Dewdrop drops of its classic silhouette: every shot but
- * the heavy ones and the beams. Shaped shots keep their classic silhouette (#165), made of drops.
+ * Whether the new look draws this shot as Dewdrop drops of its classic silhouette (an ellipse for a
+ * pierce shot, #164): every shot under radius 5, and the heavy pierce shot (3008), which stays an
+ * ellipse. Big shots that are not heavy (turret, apocalypse, cluster, singularity, grow) and the
+ * beams keep the classic drawing. Shaped shots keep their classic silhouette (#165), made of drops.
  */
-export function drawsAsDrops(b: Pick<Projectile, 'radius' | 'kind'>): boolean {
-  return b.radius < HEAVY_SHOT_RADIUS && !BEAM_KINDS.has(b.kind);
+export function drawsAsDrops(b: ShotId): boolean {
+  if (BEAM_KINDS.has(b.kind)) return false;
+  return b.radius < BIG_SHOT_RADIUS || (isHeavyShot(b) && b.kind === 'pierce');
 }
 
-/** Whether this is a heavy shot: radius from 5 up, not a beam. The new look draws it as one big drop. */
-export function isHeavyShot(b: Pick<Projectile, 'radius' | 'kind'>): boolean {
-  return b.radius >= HEAVY_SHOT_RADIUS && !BEAM_KINDS.has(b.kind);
+/**
+ * Whether the new look draws this shot as one big wobbling round drop (step 9): a heavy shot that
+ * is not a pierce shot. The core rule `isHeavyShot` decides which shots are heavy.
+ */
+export function drawsAsHeavyDrop(b: Pick<Projectile, 'kind' | 'partType'>): boolean {
+  return isHeavyShot(b) && b.kind !== 'pierce';
 }
 
 /** The wobble of a heavy shot. Tune here. */
@@ -38,13 +47,13 @@ export const HEAVY_WOBBLE = {
 } as const;
 
 /**
- * The scale of a heavy shot at render time `timeMs`: a sine by the shot's id (so shots do not
- * pulse in step), x and y in counter-phase. Render clock only, never a rule.
+ * The squash of a heavy shot at render time `timeMs`, `k`: x scales by `1 + k` and y by `1 - k`.
+ * A sine by the shot's id (so shots do not pulse in step), x and y in counter-phase. Render clock
+ * only, never a rule. A number, so a draw allocates nothing.
  */
-export function heavyWobble(id: number, timeMs: number): { sx: number; sy: number } {
-  const phase = id * 2.399963 + (timeMs / HEAVY_WOBBLE.periodMs) * Math.PI * 2,
-    k = HEAVY_WOBBLE.amplitude * Math.sin(phase);
-  return { sx: 1 + k, sy: 1 - k };
+export function heavyWobble(id: number, timeMs: number): number {
+  const phase = id * 2.399963 + (timeMs / HEAVY_WOBBLE.periodMs) * Math.PI * 2;
+  return HEAVY_WOBBLE.amplitude * Math.sin(phase);
 }
 
 /** Kinds that leave a trail: the plain flying shots and the seekers. */
@@ -58,7 +67,7 @@ const TRAIL_KINDS: ReadonlySet<Projectile['kind']> = new Set([
 ]);
 
 /** Whether a shot leaves a trail of drops behind it. */
-export function hasTrail(b: Pick<Projectile, 'kind' | 'radius'>): boolean {
+export function hasTrail(b: ShotId): boolean {
   return drawsAsDrops(b) && TRAIL_KINDS.has(b.kind);
 }
 

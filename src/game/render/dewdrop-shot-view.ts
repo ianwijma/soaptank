@@ -27,8 +27,8 @@ import {
   ShotTrails,
   fitEllipse,
   hasTrail,
+  drawsAsHeavyDrop,
   heavyWobble,
-  isHeavyShot,
   shotRadius,
   shotSide,
   type ShotDroplet,
@@ -38,8 +38,6 @@ import { bubbleColor } from './dewdrop-tank';
 import type { FieldTransform } from './field-transform';
 import { blendProjectile, drawnAngle } from './motion-view';
 import { shortestAngle, type Placement } from './motion-history';
-
-const NO_WOBBLE = { sx: 1, sy: 1 };
 
 /** Pieces fainter than this get no film: it would shine on nothing. */
 const FILM_MIN_ALPHA = 0.25;
@@ -147,7 +145,7 @@ export class ShotDropView {
     frame.tx = transform.x;
     frame.ty = transform.y;
 
-    if (isHeavyShot(b)) {
+    if (drawsAsHeavyDrop(b)) {
       this.heavy(b, field, ox, oy, transform, drops, film, alpha);
       return;
     }
@@ -261,14 +259,14 @@ export class ShotDropView {
         );
       }
     }
-    const wobble = this.reducedMotion ? NO_WOBBLE : heavyWobble(b.uid, renderTimeMs());
+    const k = this.reducedMotion ? 0 : heavyWobble(b.uid, renderTimeMs());
     this.layer.drop(
       drops,
       film,
       transform.x + s * ox,
       transform.y + s * oy,
-      r * s * wobble.sx,
-      r * s * wobble.sy,
+      r * s * (1 + k),
+      r * s * (1 - k),
       alpha,
       this.resolution,
     );

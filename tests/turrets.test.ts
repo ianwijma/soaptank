@@ -109,7 +109,7 @@ test('a builder finishing a turret enables its shield on the next owner Run', ()
 test('a turret shield stays latched while jam or stun prevents its owner weapon from polling', () => {
   const { world, owner, turret } = readyTurret();
   frames(world, 1);
-  world.removeBullet(turret);
+  world.removeBullet(turret, 'leave');
   owner.status.jam = 4;
   frames(world, 3);
   expect(owner.shield).toBe(1);
@@ -142,7 +142,7 @@ test('rebuilding after losing the last turret retains the previous hit and creat
   });
   world.damage(owner, 1, shot);
   frames(world, 4);
-  world.removeBullet(turret);
+  world.removeBullet(turret, 'leave');
   frames(world, 1);
   expect(owner.shieldHitClip).toBeUndefined();
   expect(owner.displayChildren).toContain(previousHit.key);
@@ -179,7 +179,7 @@ test('only the last mature turret loss removes the film; launcher aim follows co
   frames(world, 1);
   expect(gun.angle).toBeCloseTo(angleTo(world.muzzle(owner, gun, 0), second) - owner.rotation);
   second.build = 4;
-  world.removeBullet(turret);
+  world.removeBullet(turret, 'leave');
   frames(world, 1);
   expect(gun.shieldFilm).toBe(film);
   expect(owner.shield).toBe(1);
@@ -187,7 +187,7 @@ test('only the last mature turret loss removes the film; launcher aim follows co
   expect(gun.angle).toBeCloseTo(
     angleTo(world.muzzle(owner, gun, 0), { x: 0, y: 0 }) - owner.rotation,
   );
-  world.removeBullet(second);
+  world.removeBullet(second, 'leave');
   frames(world, 1);
   expect(owner.shield).toBe(0);
   expect(gun.turretRefs).toEqual([]);

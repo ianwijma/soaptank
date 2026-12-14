@@ -1,5 +1,6 @@
 import type { Tank } from '../core/types';
 import { createProjectile } from './create-projectile';
+import { killShot } from './kill-shot';
 import { projectileFlags } from './projectile-flags';
 import type { World } from './world';
 import projectileArt from '../data/projectile-art.json';
@@ -31,8 +32,7 @@ export function convertDrones(world: World, owner: Tank) {
   // Includes failed replacement Setup and any earlier pending Setup removal.
   for (const bullet of world.bullets) if (bullet.removeAfterFrame) removed.push(bullet);
   for (const bullet of removed) {
-    bullet.endCause = 'neutralised';
-    bullet.dead = true;
-    world.removeBullet(bullet);
+    killShot(bullet, 'neutralised');
+    world.removeBullet(bullet, 'neutralised');
   }
 }

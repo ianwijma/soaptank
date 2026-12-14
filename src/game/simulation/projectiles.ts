@@ -8,6 +8,7 @@ import { tickHealingBeam } from './healing';
 import { tickDamageBeam } from './beams';
 import { tickTurret, builderHitsObject } from './turrets';
 import { projectileTankContact } from './projectile-contact';
+import { endShotAfterFrame, killShot } from './kill-shot';
 import { projectileFlags } from './projectile-flags';
 import { expireInfectionTarget } from './infection-projectile';
 import { projectileImpact, rocketTrail } from './effects';
@@ -31,13 +32,12 @@ export { starSplit } from './starburst';
 export function tickBullet(world: World, b: Projectile, _input: InputFrame) {
   if (b.dead) return;
   if (b.readyForDelete) {
-    b.dead = true;
+    killShot(b, 'leave');
     return;
   }
   b.age++;
   if (--b.life <= 0) {
-    b.endCause = 'leave';
-    b.dead = true;
+    killShot(b, 'leave');
     return;
   }
   refreshHomingAvatar(world, b);
@@ -57,7 +57,7 @@ export function tickBullet(world: World, b: Projectile, _input: InputFrame) {
   }
   if (b.wipe) {
     projectileImpact(world, b);
-    b.dead = true;
+    killShot(b, 'leave');
     return;
   }
   if (b.kind === 'whip') return tickWhip(world, b);
@@ -84,8 +84,7 @@ export function tickBullet(world: World, b: Projectile, _input: InputFrame) {
       if (b.detonating >= 54) {
         const next = direction(b.angle, b.speed);
         world.beginCollapse(exactMath.atan2(b.y + next.y, b.x + next.x) / DEG);
-        b.endCause = 'leave';
-        b.dead = true;
+        killShot(b, 'leave');
       }
       return;
     }
@@ -95,8 +94,7 @@ export function tickBullet(world: World, b: Projectile, _input: InputFrame) {
           (other) => other !== b && !other.dead && other.kind === 'apocalypse' && other.detonating,
         )
       ) {
-        b.endCause = 'leave';
-        b.dead = true;
+        killShot(b, 'leave');
       } else {
         world.runtimeFor(world.field).apocalypse = true;
         b.detonating = 1;
@@ -118,8 +116,7 @@ export function tickBullet(world: World, b: Projectile, _input: InputFrame) {
     } else {
       world.addCombatEffect(b, 'impact');
       if (b.kind === 'ricochet') reportProjectileMiss(world, b);
-      b.endCause = 'leave';
-      b.dead = true;
+      killShot(b, 'leave');
       return;
     }
   }
@@ -139,9 +136,10 @@ export function tickBullet(world: World, b: Projectile, _input: InputFrame) {
   }
   if (b.kind !== 'buster') {
     const hit = projectileTankContact(world, b);
-    if (hit && b.kind === 'infect') b.removeAfterFrame = true;
+    // The contact callback has set why: a part was hit, or a shield stopped the shot.
+    if (hit && b.kind === 'infect') endShotAfterFrame(b, b.endCause ?? 'hit');
     if (hit && !['pierce', 'apocalypse', 'infect'].includes(b.kind)) {
-      b.dead = true;
+      killShot(b, b.endCause ?? 'hit');
       return;
     }
   }
@@ -224,9 +222,8 @@ export function explode(
     for (let index = 0; index < world.bullets.length; index++) {
       const shot = world.bullets[index];
       if (shot.enemy !== b.enemy && projectileFlags(shot).destroyable && inRange(shot, center)) {
-        shot.endCause = 'neutralised';
-        shot.dead = true;
-        world.removeBullet(shot);
+        killShot(shot, 'neutralised');
+        world.removeBullet(shot, 'neutralised');
         index--;
       }
     }

@@ -6,6 +6,7 @@ import type { GunState, Projectile, Tank, Vec } from '../core/types';
 import { tankHitDetail } from './hit-location';
 import type { World } from './world';
 import { createProjectile } from './create-projectile';
+import { killShot } from './kill-shot';
 
 interface SapperState {
   movement: Vec;
@@ -105,7 +106,7 @@ export function tickSapper(world: World, bullet: Projectile) {
   const impact = () => world.addCombatEffect(bullet, 'impact');
   if (projectileOutside(world, bullet)) {
     impact();
-    bullet.dead = true;
+    killShot(bullet, 'leave');
     return;
   }
   steer(world, bullet, state);
@@ -116,7 +117,7 @@ export function tickSapper(world: World, bullet: Projectile) {
   const master = state.master;
   if (!master || !world.actorParents.inField(master, world.field)) {
     impact();
-    bullet.dead = true;
+    killShot(bullet, 'leave');
     return;
   }
   const half = { x: bullet.x - state.movement.x / 2, y: bullet.y - state.movement.y / 2 };
@@ -127,7 +128,7 @@ export function tickSapper(world: World, bullet: Projectile) {
         projectileContact(incoming, half.x, half.y))
     ) {
       impact();
-      bullet.dead = true;
+      killShot(bullet, 'neutralised');
       return;
     }
   }
@@ -145,7 +146,7 @@ export function tickSapper(world: World, bullet: Projectile) {
     else {
       impact();
       if (retained.avatar.shield > 0) {
-        bullet.dead = true;
+        killShot(bullet, 'neutralised');
         return;
       }
       world.damage(retained.avatar, bullet.damage, bullet);

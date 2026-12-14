@@ -36,6 +36,7 @@ import { actorSpeed } from './play-stats';
 import { weaponAimFlags } from '../core/weapon-aim';
 import { tickSpike } from './spikes';
 import { pushTank } from './player-velocity';
+import { killShot } from './kill-shot';
 
 export function tickGuns(world: World, t: Tank, input: InputFrame, categories?: readonly number[]) {
   const guns =
@@ -263,8 +264,9 @@ export function fireGun(world: World, t: Tank, gun: GunState, input: InputFrame)
       for (const bullet of world.bullets.filter(
         (b) => b.enemy && projectileFlags(b).destroyable && distance(b, pos) <= 145,
       )) {
+        // Taken out at once, not left for the sweep: it is not marked dead, only given its cause.
         bullet.endCause = 'neutralised';
-        world.removeBullet(bullet);
+        world.removeBullet(bullet, 'neutralised');
       }
       world.flushEnemyRemovals();
     }
@@ -301,9 +303,8 @@ export function fireGun(world: World, t: Tank, gun: GunState, input: InputFrame)
     // Removing the bullet splices the live array, then the index is incremented.
     for (let i = 0; i < runtime.bullets.length; i++)
       if (runtime.bullets[i].kind === 'apocalypse') {
-        runtime.bullets[i].endCause = 'neutralised';
-        runtime.bullets[i].dead = true;
-        world.removeBullet(runtime.bullets[i], world.currentWrapper);
+        killShot(runtime.bullets[i], 'neutralised');
+        world.removeBullet(runtime.bullets[i], 'neutralised', world.currentWrapper);
         world.addCombatEffect(
           { x: t.x + mount.x + offset.x, y: t.y + mount.y + offset.y },
           'neutralize',

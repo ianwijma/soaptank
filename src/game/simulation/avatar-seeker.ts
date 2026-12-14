@@ -7,6 +7,7 @@ import { projectileTankContact } from './projectile-contact';
 import type { World } from './world';
 import { HomingTargetReadError } from './homing-projectiles';
 import { collisionSound } from './collision-sound';
+import { endShotAfterFrame, killShot } from './kill-shot';
 
 /** A NaN distance never wins the scan, so the target index stays at its initial zero. */
 function steer(world: World, b: Projectile) {
@@ -16,7 +17,7 @@ function steer(world: World, b: Projectile) {
     if (target) b.homing!.target = target;
   }
   if (!target) {
-    b.removeAfterFrame = true;
+    endShotAfterFrame(b, 'leave');
     b.movementEnabled = false;
     world.addCombatEffect(b, 'seekerExplosion');
     collisionSound(world, b, true);
@@ -50,13 +51,13 @@ export function tickAvatarSeeker(world: World, b: Projectile) {
   if (b.movementEnabled === false) return;
   if (projectileOutside(world, b)) {
     world.addCombatEffect(b, 'impact');
-    b.dead = true;
+    killShot(b, 'leave');
     return;
   }
   if (b.homing) steer(world, b);
   else initializeAvatarSeeker(world, b);
   if (projectileTankContact(world, b)) {
-    b.dead = true;
+    killShot(b, b.endCause ?? 'hit');
     return;
   }
   const movement = b.motion!;

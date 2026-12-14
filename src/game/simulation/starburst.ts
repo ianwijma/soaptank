@@ -5,6 +5,7 @@ import type { Projectile } from '../core/types';
 import type { World } from './world';
 import { projectileTankContact } from './projectile-contact';
 import { createProjectile } from './create-projectile';
+import { killShot } from './kill-shot';
 
 const fuses = new WeakMap<Projectile, number>();
 
@@ -12,17 +13,17 @@ const fuses = new WeakMap<Projectile, number>();
 export function tickStarburst(world: World, b: Projectile) {
   if (projectileOutside(world, b)) {
     world.addCombatEffect(b, 'impact');
-    b.dead = true;
+    killShot(b, 'leave');
     return;
   }
   if (projectileTankContact(world, b)) {
-    b.dead = true;
+    killShot(b, b.endCause ?? 'hit');
     return;
   }
   const fuse = fuses.get(b) ?? 45;
   if (fuse <= 0) {
     starSplit(world, b);
-    b.dead = true;
+    killShot(b, 'leave');
     return;
   }
   fuses.set(b, fuse - 1);

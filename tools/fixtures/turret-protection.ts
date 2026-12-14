@@ -114,7 +114,7 @@ export async function showTurretProtection(pack: AssetPack, host: HTMLElement) {
     capture('First turret · impact on current hit');
     const oldHit = tank.shieldHitClip!,
       firstFilm = gun.shieldFilm!;
-    world.removeBullet(first);
+    world.removeBullet(first, 'leave');
     tank.status.jam = 3;
     tick(2);
     capture('Turret removed · jam holds protection');

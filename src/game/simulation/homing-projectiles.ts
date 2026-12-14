@@ -1,4 +1,5 @@
-import type { Projectile, Tank, Vec } from '../core/types';
+import type { FxEndCause, Projectile, Tank, Vec } from '../core/types';
+import { killShot } from './kill-shot';
 import { projectileContact } from '../core/art/projectile-art';
 import { actorAngle, actorDirection, actorHeading } from './actor-movement';
 import { displayPixel } from '../core/display-values';
@@ -95,7 +96,8 @@ function acquire(world: World, b: Projectile) {
   }
 }
 
-function contact(world: World, b: Projectile) {
+/** The cause the shot ends with when it touches something, or null when it touches nothing. */
+function contact(world: World, b: Projectile): FxEndCause | null {
   const state = b.homing!,
     motion = b.motion!;
   // This subclass retry follows steering. Usually base Run already refreshed
@@ -123,7 +125,7 @@ function contact(world: World, b: Projectile) {
       })
     ) {
       projectileImpact(world, b);
-      return true;
+      return 'neutralised';
     }
   for (const tank of b.kind === 'seeker' ? [state.avatar] : candidates(world, b)) {
     const center = world.actorParents.point(tank, world.field);
@@ -135,10 +137,10 @@ function contact(world: World, b: Projectile) {
     if (state.close || hit(0) || hit(-0.5)) {
       projectileImpact(world, b);
       world.damage(tank, b.damage, b);
-      return true;
+      return 'hit';
     }
   }
-  return false;
+  return null;
 }
 
 /** Bullet movement: home/wipe, wall, steering/orbit+acquire, contact, separate writes. */
@@ -150,12 +152,12 @@ export function tickHomingProjectile(world: World, b: Projectile) {
     b.wipe
   ) {
     projectileImpact(world, b);
-    b.dead = true;
+    killShot(b, 'leave');
     return;
   }
   if (projectileOutside(world, b)) {
     world.addCombatEffect(b, 'impact');
-    b.dead = true;
+    killShot(b, 'leave');
     return;
   }
   if (b.kind === 'seeker' || (state.target && world.actorParents.hasParent(state.target)))
@@ -164,8 +166,9 @@ export function tickHomingProjectile(world: World, b: Projectile) {
     orbit(world, b, state.home!);
     acquire(world, b);
   }
-  if (contact(world, b)) {
-    b.dead = true;
+  const touched = contact(world, b);
+  if (touched) {
+    killShot(b, touched);
     return;
   }
   b.x = displayPixel(b.x + b.motion!.x);

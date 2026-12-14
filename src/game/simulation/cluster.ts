@@ -3,6 +3,7 @@ import { direction, distance } from '../core/math';
 import { displayPixel } from '../core/display-values';
 import type { Projectile } from '../core/types';
 import type { World } from './world';
+import { killShot } from './kill-shot';
 import { projectileTankContact } from './projectile-contact';
 import { createProjectile } from './create-projectile';
 import { WEAPONS } from '../data/weapons';
@@ -18,14 +19,15 @@ const SEEKER_SYMBOL = { player: projectileArt['3009'].symbol, enemy: projectileA
 export function tickCluster(world: World, b: Projectile) {
   if (projectileOutside(world, b)) {
     world.addCombatEffect(b, 'impact');
-    b.dead = true;
+    killShot(b, 'leave');
     return;
   }
   const burst = WEAPONS[b.partType ?? 3018].burst!;
   const hit = projectileTankContact(world, b);
   if (hit || b.age > burst.fuse) {
     clusterBurst(world, b);
-    b.dead = true;
+    // Struck a tank: the contact's cause. Fuse ran out in flight: the shell simply ends ('leave').
+    killShot(b, hit ? (b.endCause ?? 'hit') : 'leave');
     return;
   }
   const movement = direction(b.angle, b.speed);

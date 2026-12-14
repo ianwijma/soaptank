@@ -4,6 +4,7 @@ import { direction } from '../core/math';
 import { displayPixel } from '../core/display-values';
 import type { Projectile, Tank } from '../core/types';
 import { createProjectile } from './create-projectile';
+import { killShot } from './kill-shot';
 import type { World } from './world';
 
 const clocks = new WeakMap<Projectile, { counter: number; angle: number }>();
@@ -12,7 +13,7 @@ const clocks = new WeakMap<Projectile, { counter: number; angle: number }>();
 export function tickSpinner(world: World, b: Projectile) {
   if (projectileOutside(world, b)) {
     world.addCombatEffect(b, 'impact');
-    b.dead = true;
+    killShot(b, 'leave');
     return;
   }
   let clock = clocks.get(b);

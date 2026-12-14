@@ -40,7 +40,7 @@ import { DewdropAtlas, type DewdropFrames } from './dewdrop-atlas';
 import { DropAtlas, type DropFrames } from './dewdrop-drops';
 import { DewdropSpriteLayer } from './dewdrop-sprites';
 import { ShotDropView } from './dewdrop-shot-view';
-import { drawsAsDrops, isHeavyShot, pickupRadius } from './dewdrop-shots';
+import { drawsAsDrops, drawsAsHeavyDrop, pickupRadius } from './dewdrop-shots';
 import { bubbleColor, bubbleSide, type TankLook } from './dewdrop-tank';
 import type { HitFxEnv } from './fx/fx-system';
 import { EditSliderView } from './edit-slider-view';
@@ -781,7 +781,7 @@ export class GameRenderer {
         }
         const target =
           owner && tetherTarget(b, moved, motion.tank(owner.tank, owner.field) ?? owner.tank);
-        if (shots && (drawsAsDrops(b) || isHeavyShot(b))) {
+        if (shots && (drawsAsDrops(b) || drawsAsHeavyDrop(b))) {
           // Every shot is drawn as Dewdrop drops: the light ones in their classic silhouette, the
           // heavy ones as one big wobbling drop with a trail.
           shots.draw(b, moved, transform, field, drawing, target);

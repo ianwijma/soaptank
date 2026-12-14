@@ -10,13 +10,14 @@ import {
   ellipseRadius,
   fitEllipse,
   hasTrail,
+  drawsAsHeavyDrop,
   heavyWobble,
-  isHeavyShot,
   pickupRadius,
   shotRadius,
   shotSide,
   type ShotDroplet,
 } from '../src/game/render/dewdrop-shots';
+import { isHeavyShot } from '../src/game/core/heavy-shot';
 import { bubbleColor } from '../src/game/render/dewdrop-tank';
 import { createProjectile } from '../src/game/simulation/create-projectile';
 
@@ -226,28 +227,69 @@ test('a shot that stands still records one point', () => {
   expect(trails.droplets(1, 50, 50, 2, [])).toBe(1);
 });
 
-test('the heavy rule: radius 5 and up, never a beam', () => {
-  expect(isHeavyShot(shot({ radius: 5 }))).toBe(true);
-  expect(isHeavyShot(shot({ radius: 4.9 }))).toBe(false);
-  expect(isHeavyShot(shot({ radius: 8, kind: 'beam' }))).toBe(false);
-  // exactly one of the two looks draws a non-beam shot
-  for (const radius of [1, 4.9, 5, 9])
-    expect(isHeavyShot(shot({ radius })) !== drawsAsDrops(shot({ radius }))).toBe(true);
+/** The shots of the real weapons that are big (radius 5 and up) or the heavy ones. */
+const HEAVY_SHOTS = {
+  2002: { kind: 'shell', radius: 5 },
+  2014: { kind: 'shell', radius: 5 },
+  4016: { kind: 'shell', radius: 5, symbol: 1717 },
+  3008: { kind: 'pierce', radius: 8, symbol: 1728 },
+} as const;
+const BIG_NOT_HEAVY = {
+  turret: { kind: 'turret', radius: 8, partType: undefined },
+  apocalypse: { kind: 'apocalypse', radius: 12, partType: 3017 },
+  cluster: { kind: 'cluster', radius: 6, partType: 3018 },
+  singularity: { kind: 'singularity', radius: 6, partType: 3020 },
+  grow: { kind: 'grow', radius: 7, partType: 2015 },
+} as const;
+
+test('the heavy rule: by weapon (2002, 2014, 4016, 3008), not by radius', () => {
+  for (const [id, options] of Object.entries(HEAVY_SHOTS))
+    expect(isHeavyShot(shot({ ...options, partType: Number(id) }))).toBe(true);
+  for (const options of Object.values(BIG_NOT_HEAVY))
+    expect(isHeavyShot(shot(options))).toBe(false);
+  // radius alone does not make a shot heavy, and a heavy weapon's other shots are not heavy
+  expect(isHeavyShot(shot({ radius: 9 }))).toBe(false);
+  expect(isHeavyShot(shot({ partType: 2002, radius: 5, kind: 'beam' }))).toBe(false);
+  expect(isHeavyShot(shot({ partType: 3018, radius: 2, kind: 'seeker' }))).toBe(false);
+  expect(isHeavyShot(shot({ partType: 2001, radius: 2 }))).toBe(false);
+});
+
+test('the render path of every shot that is not heavy is the one of develop: radius under 5, no beam', () => {
+  for (const options of Object.values(BIG_NOT_HEAVY)) {
+    const s = shot(options);
+    expect(drawsAsDrops(s)).toBe(s.radius < 5);
+    expect(drawsAsHeavyDrop(s)).toBe(false);
+  }
+  for (const radius of [1, 4.9, 5, 9]) {
+    const s = shot({ radius });
+    expect(drawsAsDrops(s)).toBe(radius < 5);
+    expect(drawsAsHeavyDrop(s)).toBe(false);
+  }
+});
+
+test('a heavy shell is one round wobbling drop; the heavy pierce shot stays an ellipse (#164)', () => {
+  for (const id of [2002, 2014, 4016]) {
+    const s = shot({ ...HEAVY_SHOTS[id as 2002], partType: id });
+    expect(drawsAsHeavyDrop(s)).toBe(true);
+    expect(drawsAsDrops(s)).toBe(false);
+  }
+  const pierce = shot({ ...HEAVY_SHOTS[3008], partType: 3008 });
+  expect(drawsAsHeavyDrop(pierce)).toBe(false);
+  expect(drawsAsDrops(pierce)).toBe(true);
+  expect(hasTrail(pierce)).toBe(true);
 });
 
 test('the heavy wobble: x and y in counter-phase, inside the amplitude, with a period', () => {
   const { amplitude, periodMs } = HEAVY_WOBBLE;
   for (let t = 0; t < 2000; t += 37) {
-    const w = heavyWobble(3, t);
-    expect(w.sx + w.sy).toBeCloseTo(2, 9);
-    expect(Math.abs(w.sx - 1)).toBeLessThanOrEqual(amplitude + 1e-9);
-    const again = heavyWobble(3, t + periodMs);
-    expect(again.sx).toBeCloseTo(w.sx, 9);
+    const k = heavyWobble(3, t);
+    expect(Math.abs(k)).toBeLessThanOrEqual(amplitude + 1e-9);
+    expect(heavyWobble(3, t + periodMs)).toBeCloseTo(k, 9);
   }
   // it really moves, and two shots are not in step
-  const seen = [0, 50, 100, 150, 200].map((t) => heavyWobble(1, t).sx);
+  const seen = [0, 50, 100, 150, 200].map((t) => heavyWobble(1, t));
   expect(Math.max(...seen) - Math.min(...seen)).toBeGreaterThan(0.02);
-  expect(heavyWobble(1, 0).sx).not.toBeCloseTo(heavyWobble(2, 0).sx, 3);
+  expect(heavyWobble(1, 0)).not.toBeCloseTo(heavyWobble(2, 0), 3);
   expect(amplitude).toBeGreaterThanOrEqual(0.06);
   expect(amplitude).toBeLessThanOrEqual(0.08);
   expect(periodMs).toBeGreaterThanOrEqual(350);
