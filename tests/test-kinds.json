@@ -459,6 +459,7 @@
     "server-stats.spec.ts": "engine",
     "removed-kept-mark.spec.ts": "engine",
     "render-scale.spec.ts": "presentation",
+    "reduced-motion.spec.ts": "presentation",
     "continue-run.spec.ts": "engine",
     "run-save.spec.ts": "engine",
     "screen-effects.spec.ts": "presentation",
