@@ -27,6 +27,7 @@
     "attachment-membership.test.ts": "engine",
     "attachment-poses.test.ts": "engine",
     "audio.test.ts": "presentation",
+    "background-light.test.ts": "presentation",
     "beam-contracts.test.ts": "engine",
     "beams.test.ts": "engine",
     "behavior-destinations.test.ts": "engine",
