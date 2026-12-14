@@ -65,7 +65,7 @@ export class GameRenderer {
   private pickupNodes = new Map<Pickup, Graphics>();
   private combatEffects?: CombatEffectsView;
   private readonly fxSystem = new FxSystem();
-  private readonly beamView = new BeamView(this.projectiles, this.fxSystem);
+  private readonly beamView = new BeamView(this.projectiles);
   /** Visible beams, rope meshes and whether a splash shows, as of the last draw. */
   beamStats() {
     return this.beamView.beamStats();
