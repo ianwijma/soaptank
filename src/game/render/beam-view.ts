@@ -224,7 +224,7 @@ const HALO_CARRY = 1.4;
 /** The sheath's edge line in game px (the mock's 1.4 px rim, a touch bolder at this size). */
 const EDGE_PX = 2;
 /** Opacity of the sheath's membrane fill in the beam colour. */
-const FILL_ALPHA = 0.4;
+const FILL_ALPHA = 0.65;
 
 /** Bakes the cross-section of the core and sheath for one colour and water (mock `beam()`). */
 function bakeSheath(color: number, uiLight: boolean, style: BeamStyle): HTMLCanvasElement {
@@ -263,8 +263,8 @@ function bakeSheath(color: number, uiLight: boolean, style: BeamStyle): HTMLCanv
   // Sheath: a pale falloff inward and outward from each edge, then a thin bright rim.
   // The pale falloff and rim lean toward the beam's colour, so the whole ribbon carries it.
   // F4: the edges are clear lines on both sides, tinted by the beam colour mixed with pale.
-  const soft = mixColor(col, 0xffffff, 0.45),
-    rim = mixColor(col, 0xffffff, 0.7);
+  const soft = mixColor(col, 0xffffff, 0.3),
+    rim = mixColor(col, 0xffffff, 0.55);
   for (const side of [-1, 1]) {
     const at = side * hRows;
     // Light water: a dark ink hairline just outside the pale rim, as the mock's dark rim.

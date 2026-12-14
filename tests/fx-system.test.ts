@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { Texture } from 'pixi.js';
 import { mixColor } from '../src/game/render/dewdrop-palette';
-import { ringColor, splashColor } from '../src/game/render/fx/beam-splash';
+import { BeamSplash, ringColor, splashColor } from '../src/game/render/fx/beam-splash';
 import {
   FxSystem,
   type ParticleSpec,
@@ -173,7 +173,8 @@ test('sprite effects count against the ring or the particle budget and keep the 
   expect(fx.liveSprites).toBe(3 + 5);
   // rings and ring-pool sprites share one budget
   fx.spawnRing(ring(), 20);
-  expect(fx.liveRings + fx.liveSprites).toBeLessThanOrEqual(5 + 3 + 1);
+  // rings and ring-pool sprites together never pass the ring budget of 3
+  expect(fx.liveRingEffects).toBeLessThanOrEqual(3);
   expect(fx.liveRings).toBe(1);
   fx.spawnSprite(sprite(), 21);
   fx.spawnSprite(sprite(), 22);
@@ -186,6 +187,37 @@ test('a keyed sprite is refreshed in place, not stacked', () => {
   for (let i = 0; i < 30; i++) fx.spawnSprite(sprite({ key: 4, x: i }), i * 16);
   expect(fx.liveSprites).toBe(1);
   expect(fx.container.children[0].x).toBe(29);
+});
+
+test('ring budget is shared by rings and ring sprites in any order', () => {
+  const fx = new FxSystem({ particles: 5, rings: 3 });
+  for (let i = 0; i < 20; i++) {
+    if (i % 2) fx.spawnRing(ring(), i);
+    else fx.spawnSprite(sprite(), i);
+    expect(fx.liveRingEffects).toBeLessThanOrEqual(3);
+  }
+  expect(fx.liveRingEffects).toBe(3);
+});
+
+test('a glow refreshed every frame is never evicted from a full budget', () => {
+  const fx = new FxSystem({ particles: 5, rings: 3 });
+  fx.spawnSprite(sprite({ key: 1, x: 99 }), 0);
+  for (let i = 1; i < 60; i++) {
+    fx.spawnSprite(sprite({ key: 1, x: 99 }), i * 16);
+    fx.spawnSprite(sprite({ x: i }), i * 16);
+    expect(fx.container.children.some((c) => c.visible && c.x === 99)).toBe(true);
+  }
+  expect(fx.liveRingEffects).toBe(3);
+});
+
+test('sprite alpha can ease out to exactly 0 at the end of its life', () => {
+  const fx = new FxSystem();
+  fx.spawnSprite(sprite({ alpha0: 1, alpha1: 0, life: 100, easeAlpha: true }), 0);
+  const node = fx.container.children[0];
+  fx.update(50);
+  expect(node.alpha).toBeCloseTo(0.25);
+  fx.update(99);
+  expect(node.alpha).toBeLessThan(0.001);
 });
 
 test('reduced motion: no particles, rings and sprites only fade', () => {
@@ -203,6 +235,41 @@ test('reduced motion: no particles, rings and sprites only fade', () => {
   fx.update(502);
   expect(node.scale.x).toBe(first);
   expect(node.alpha).toBeCloseTo(0.5);
+});
+
+test('the splash bakes a small constant number of textures however the light changes', () => {
+  // bun has no canvas: a stand-in that draws nothing, and a texture factory that counts bakes
+  const gradient = { addColorStop: () => undefined },
+    context = new Proxy(
+      { createRadialGradient: () => gradient },
+      {
+        get: (target, key) =>
+          (target as Record<string | symbol, unknown>)[key] ?? (() => undefined),
+      },
+    );
+  const had = 'document' in globalThis,
+    before = (globalThis as { document?: unknown }).document;
+  Object.assign(globalThis, {
+    document: { createElement: () => ({ width: 0, height: 0, getContext: () => context }) },
+  });
+  try {
+    let baked = 0;
+    const fx = new FxSystem(),
+      splash = new BeamSplash(fx, () => {
+        baked++;
+        return Texture.WHITE;
+      });
+    for (const color of [0xff8fb8, 0x7dffad])
+      for (let i = 0; i <= 1000; i++)
+        splash.spawn(
+          { key: 1, field: '0,0', x: 0, y: 0, angle: 0, color, lightMix: i / 1000, radius: 28 },
+          i * 16,
+        );
+    expect(baked).toBeLessThanOrEqual(6);
+  } finally {
+    if (had) Object.assign(globalThis, { document: before });
+    else delete (globalThis as { document?: unknown }).document;
+  }
 });
 
 test('beam splash colours: rings pale aqua with a hint of the beam colour, glow washed in light water', () => {

@@ -78,6 +78,9 @@ export async function showBeamLook(pack: AssetPack, host: HTMLElement) {
   const stepToContact = (limit: number) => {
     contact = false;
     for (let i = 0; i < limit && !contact; i++) {
+      // Drained before every step: the buffer then holds only the last step's records, which is
+      // what the contact check reads and what the renderer's next draw receives.
+      world.drainFx();
       world.step(fire);
       frames++;
       contact =
@@ -86,17 +89,13 @@ export async function showBeamLook(pack: AssetPack, host: HTMLElement) {
         contactOn(patient);
     }
   };
-  world.drainFx();
   stepToContact(240);
   // A frozen render clock makes every capture the same. The picture is rendered at three pinned
   // times, each right after a sim step with both beams touching (the drained records carry the
   // contact), so the splash rings are caught mid-life.
   const FRAME_MS = [2000, 2160, 2320];
   for (let f = 0; f < FRAME_MS.length; f++) {
-    if (f > 0) {
-      world.drainFx();
-      stepToContact(8);
-    }
+    if (f > 0) stepToContact(8);
     pinRenderTime(FRAME_MS[f]);
     if (f < FRAME_MS.length - 1) renderer.draw(world, DEFAULT_SETTINGS);
   }

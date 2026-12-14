@@ -55,6 +55,8 @@ export interface SpriteSpec {
   pool?: 'rings' | 'particles';
   /** A live sprite with the same key is updated and restarted instead of spawning another. */
   key?: number;
+  /** Alpha follows a smooth ease-out (fast first, soft tail) instead of a straight line. */
+  easeAlpha?: boolean;
 }
 
 /** The drawn radius of a ring's one circle: the scale is radius / this. */
@@ -65,11 +67,20 @@ interface Live<N, S> {
   spec: S;
   born: number;
 }
+type Pool = 'rings' | 'particles';
 
 interface FieldLayer {
   container: Container;
   /** Placed since the last `update`; a layer that was not is pruned. */
   placed: boolean;
+}
+
+const poolOf = (spec: SpriteSpec): Pool => spec.pool ?? 'rings';
+
+/** Removes the item at `at`, keeping the order, without allocating. */
+function removeAt<T>(list: T[], at: number): void {
+  for (let i = at; i < list.length - 1; i++) list[i] = list[i + 1];
+  list.length--;
 }
 
 /**
@@ -79,6 +90,8 @@ interface FieldLayer {
  * Effects with a `field` live in that field's own layer (a child of `container`), which the
  * renderer places with the field's transform every frame (`placeField`), so records in field
  * coordinates draw in the right place. Effects without a field live in `container` itself.
+ * Live entries (node plus its spec object) are pooled together: spawning writes into them and
+ * allocates only while the pools are still filling.
  */
 export class FxSystem {
   readonly container = new Container();
@@ -88,12 +101,18 @@ export class FxSystem {
   private particles: Live<Sprite, ParticleSpec>[] = [];
   private rings: Live<Graphics, RingSpec>[] = [];
   private sprites: Live<Sprite, SpriteSpec>[] = [];
-  private freeParticles: Sprite[] = [];
-  private freeRings: Graphics[] = [];
-  private freeSprites: Sprite[] = [];
+  private freeParticles: Live<Sprite, ParticleSpec>[] = [];
+  private freeRings: Live<Graphics, RingSpec>[] = [];
+  private freeSprites: Live<Sprite, SpriteSpec>[] = [];
   private readonly layers = new Map<string, FieldLayer>();
   private reduced = false;
   private splash?: BeamSplash;
+  private readonly stepParticle = (item: Live<Sprite, ParticleSpec>, now: number) =>
+    this.placeParticle(item, now);
+  private readonly stepRing = (item: Live<Graphics, RingSpec>, now: number) =>
+    this.placeRing(item, now);
+  private readonly stepSprite = (item: Live<Sprite, SpriteSpec>, now: number) =>
+    this.placeSprite(item, now);
 
   constructor(budget: FxBudget = FX_BUDGET_NORMAL, particleTexture: Texture = Texture.WHITE) {
     this.budget = { ...budget };
@@ -110,6 +129,10 @@ export class FxSystem {
   get liveSprites(): number {
     return this.sprites.length;
   }
+  /** Live ring-budget effects: rings and ring-pool sprites together. */
+  get liveRingEffects(): number {
+    return this.poolCount('rings');
+  }
   /** Field layers currently kept. */
   get fieldCount(): number {
     return this.layers.size;
@@ -119,9 +142,9 @@ export class FxSystem {
   setReducedMotion(on: boolean): void {
     this.reduced = on;
     if (on) {
-      for (const item of this.particles) this.release(item.node, this.freeParticles);
-      this.particles = [];
-      this.dropSprites((item) => item.spec.pool === 'particles');
+      for (const item of this.particles) this.release(item, this.freeParticles);
+      this.particles.length = 0;
+      this.dropSprites(undefined, true);
     }
   }
 
@@ -137,67 +160,91 @@ export class FxSystem {
   spawnParticle(spec: ParticleSpec, now: number): void {
     if (this.budget.particles <= 0 || this.reduced) return;
     // The budget holds on every spawn: the oldest live items give way first.
-    while (this.particles.length >= this.budget.particles)
-      this.release(this.particles.shift()!.node, this.freeParticles);
-    let node = this.freeParticles.pop();
-    if (!node) {
-      node = new Sprite(this.texture);
+    while (this.poolCount('particles') >= this.budget.particles) this.evictOldest('particles');
+    let item = this.freeParticles.pop();
+    if (!item) {
+      const node = new Sprite(this.texture);
       node.anchor.set(0.5);
+      item = { node, spec: { ...spec }, born: now };
     }
-    this.attach(node, spec.field);
-    node.visible = true;
-    this.particles.push({ node, spec: { ...spec }, born: now });
-    this.placeParticle(this.particles[this.particles.length - 1], now);
+    const to = item.spec;
+    to.field = spec.field;
+    to.x = spec.x;
+    to.y = spec.y;
+    to.vx = spec.vx;
+    to.vy = spec.vy;
+    to.life = spec.life;
+    to.scale0 = spec.scale0;
+    to.scale1 = spec.scale1;
+    to.alpha = spec.alpha;
+    to.tint = spec.tint;
+    item.born = now;
+    this.attach(item.node, spec.field);
+    item.node.visible = true;
+    this.particles.push(item);
+    this.placeParticle(item, now);
   }
 
   spawnRing(spec: RingSpec, now: number): void {
     if (this.budget.rings <= 0) return;
-    while (this.rings.length >= this.budget.rings)
-      this.release(this.rings.shift()!.node, this.freeRings);
-    let node = this.freeRings.pop();
-    if (!node) {
+    // Ring-pool sprites share this budget: the total never goes over it.
+    while (this.poolCount('rings') >= this.budget.rings) this.evictOldest('rings');
+    let item = this.freeRings.pop();
+    if (!item) {
       // Drawn once; the life only scales and fades it. Its line width is fixed in step 7.
-      node = new Graphics().circle(0, 0, RING_BASE).stroke({ width: 4, color: 0xffffff });
+      const node = new Graphics().circle(0, 0, RING_BASE).stroke({ width: 4, color: 0xffffff });
+      item = { node, spec: { ...spec }, born: now };
     }
-    this.attach(node, spec.field);
-    node.visible = true;
-    this.rings.push({ node, spec: { ...spec }, born: now });
-    this.placeRing(this.rings[this.rings.length - 1], now);
+    const to = item.spec;
+    to.field = spec.field;
+    to.x = spec.x;
+    to.y = spec.y;
+    to.r0 = spec.r0;
+    to.r1 = spec.r1;
+    to.life = spec.life;
+    to.width = spec.width;
+    to.alpha = spec.alpha;
+    to.tint = spec.tint;
+    item.born = now;
+    this.attach(item.node, spec.field);
+    item.node.visible = true;
+    this.rings.push(item);
+    this.placeRing(item, now);
   }
 
   /** A pooled sprite effect. Rings-pool sprites count against the ring budget, particles against the particle one. */
   spawnSprite(spec: SpriteSpec, now: number): void {
-    const pool = spec.pool ?? 'rings',
+    const pool = poolOf(spec),
       limit = pool === 'rings' ? this.budget.rings : this.budget.particles;
     if (limit <= 0 || (pool === 'particles' && this.reduced)) return;
     if (spec.key !== undefined) {
-      const same = this.sprites.find((item) => item.spec.key === spec.key);
-      if (same) {
-        // Refreshed in place: its life starts again.
-        this.attach(same.node, spec.field);
-        same.spec = { ...spec };
+      for (let i = 0; i < this.sprites.length; i++) {
+        const same = this.sprites[i];
+        if (same.spec.key !== spec.key) continue;
+        // Refreshed in place: its life starts again, and it moves to the fresh end of the list,
+        // so eviction takes the oldest effect that nobody refreshes first.
+        this.copySprite(same.spec, spec);
         same.born = now;
+        this.attach(same.node, spec.field);
+        for (let j = i; j < this.sprites.length - 1; j++) this.sprites[j] = this.sprites[j + 1];
+        this.sprites[this.sprites.length - 1] = same;
         this.placeSprite(same, now);
         return;
       }
     }
-    while (this.poolCount(pool) >= limit) {
-      const at = this.sprites.findIndex((item) => (item.spec.pool ?? 'rings') === pool);
-      if (at >= 0) {
-        this.release(this.sprites[at].node, this.freeSprites);
-        this.sprites.splice(at, 1);
-      } else if (pool === 'rings') this.release(this.rings.shift()!.node, this.freeRings);
-      else this.release(this.particles.shift()!.node, this.freeParticles);
-    }
-    let node = this.freeSprites.pop();
-    if (!node) {
-      node = new Sprite(spec.texture);
+    while (this.poolCount(pool) >= limit) this.evictOldest(pool);
+    let item = this.freeSprites.pop();
+    if (!item) {
+      const node = new Sprite(spec.texture);
       node.anchor.set(0.5);
+      item = { node, spec: { ...spec }, born: now };
     }
-    this.attach(node, spec.field);
-    node.visible = true;
-    this.sprites.push({ node, spec: { ...spec }, born: now });
-    this.placeSprite(this.sprites[this.sprites.length - 1], now);
+    this.copySprite(item.spec, spec);
+    item.born = now;
+    this.attach(item.node, spec.field);
+    item.node.visible = true;
+    this.sprites.push(item);
+    this.placeSprite(item, now);
   }
 
   /** The splash where a beam touches: glow, rings, arc ring, spokes and droplets (call every frame while it does). */
@@ -214,38 +261,24 @@ export class FxSystem {
 
   update(now: number): void {
     this.pruneFields();
-    this.particles = this.step(this.particles, this.freeParticles, now, (item) =>
-      this.placeParticle(item, now),
-    );
-    this.rings = this.step(this.rings, this.freeRings, now, (item) => this.placeRing(item, now));
-    this.sprites = this.step(this.sprites, this.freeSprites, now, (item) =>
-      this.placeSprite(item, now),
-    );
+    this.step(this.particles, this.freeParticles, now, this.stepParticle);
+    this.step(this.rings, this.freeRings, now, this.stepRing);
+    this.step(this.sprites, this.freeSprites, now, this.stepSprite);
   }
 
   clear(): void {
-    for (const item of this.particles) this.release(item.node, this.freeParticles);
-    for (const item of this.rings) this.release(item.node, this.freeRings);
-    for (const item of this.sprites) this.release(item.node, this.freeSprites);
-    this.particles = [];
-    this.rings = [];
-    this.sprites = [];
+    for (const item of this.particles) this.release(item, this.freeParticles);
+    for (const item of this.rings) this.release(item, this.freeRings);
+    for (const item of this.sprites) this.release(item, this.freeSprites);
+    this.particles.length = 0;
+    this.rings.length = 0;
+    this.sprites.length = 0;
   }
 
   setBudget(budget: FxBudget): void {
     this.budget = { ...budget };
-    while (this.particles.length > budget.particles)
-      this.release(this.particles.shift()!.node, this.freeParticles);
-    while (this.rings.length > budget.rings) this.release(this.rings.shift()!.node, this.freeRings);
-    for (const pool of ['rings', 'particles'] as const) {
-      const limit = pool === 'rings' ? budget.rings : budget.particles;
-      while (this.poolCount(pool) > limit) {
-        const at = this.sprites.findIndex((item) => (item.spec.pool ?? 'rings') === pool);
-        if (at < 0) break;
-        this.release(this.sprites[at].node, this.freeSprites);
-        this.sprites.splice(at, 1);
-      }
-    }
+    while (this.poolCount('particles') > budget.particles && this.evictOldest('particles'));
+    while (this.poolCount('rings') > budget.rings && this.evictOldest('rings'));
   }
 
   destroy(): void {
@@ -261,17 +294,78 @@ export class FxSystem {
     this.freeSprites = [];
   }
 
-  private poolCount(pool: 'rings' | 'particles'): number {
+  /** Live effects against one budget: its own list plus the sprites that count against it. */
+  private poolCount(pool: Pool): number {
     let n = pool === 'rings' ? this.rings.length : this.particles.length;
-    for (const item of this.sprites) if ((item.spec.pool ?? 'rings') === pool) n++;
+    for (const item of this.sprites) if (poolOf(item.spec) === pool) n++;
     return n;
   }
-  private dropSprites(pick: (item: Live<Sprite, SpriteSpec>) => boolean) {
-    const kept: Live<Sprite, SpriteSpec>[] = [];
-    for (const item of this.sprites)
-      if (pick(item)) this.release(item.node, this.freeSprites);
-      else kept.push(item);
-    this.sprites = kept;
+  /** Releases the oldest live effect of one budget (its list's head or its oldest sprite). */
+  private evictOldest(pool: Pool): boolean {
+    const own = pool === 'rings' ? this.rings : this.particles;
+    let at = -1;
+    for (let i = 0; i < this.sprites.length; i++)
+      if (poolOf(this.sprites[i].spec) === pool) {
+        at = i;
+        break;
+      }
+    if (own.length > 0 && (at < 0 || own[0].born <= this.sprites[at].born)) {
+      if (pool === 'rings') this.release(this.rings.shift()!, this.freeRings);
+      else this.release(this.particles.shift()!, this.freeParticles);
+      return true;
+    }
+    if (at < 0) return false;
+    this.release(this.sprites[at], this.freeSprites);
+    removeAt(this.sprites, at);
+    return true;
+  }
+  /** Drops sprites in place: those of one field, and/or all of the particle pool. */
+  private dropSprites(field: string | undefined, particles: boolean) {
+    let w = 0;
+    for (let i = 0; i < this.sprites.length; i++) {
+      const item = this.sprites[i];
+      if (
+        (particles && poolOf(item.spec) === 'particles') ||
+        (field !== undefined && item.spec.field === field)
+      )
+        this.release(item, this.freeSprites);
+      else this.sprites[w++] = item;
+    }
+    this.sprites.length = w;
+  }
+  private dropField<N extends { visible: boolean }, S extends { field?: string }>(
+    live: Live<N, S>[],
+    free: Live<N, S>[],
+    field: string,
+  ) {
+    let w = 0;
+    for (let i = 0; i < live.length; i++) {
+      const item = live[i];
+      if (item.spec.field === field) this.release(item, free);
+      else live[w++] = item;
+    }
+    live.length = w;
+  }
+  private copySprite(to: SpriteSpec, from: SpriteSpec) {
+    to.texture = from.texture;
+    to.field = from.field;
+    to.x = from.x;
+    to.y = from.y;
+    to.vx = from.vx;
+    to.vy = from.vy;
+    to.rotation = from.rotation;
+    to.scaleX0 = from.scaleX0;
+    to.scaleX1 = from.scaleX1;
+    to.scaleY0 = from.scaleY0;
+    to.scaleY1 = from.scaleY1;
+    to.alpha0 = from.alpha0;
+    to.alpha1 = from.alpha1;
+    to.life = from.life;
+    to.blend = from.blend;
+    to.tint = from.tint;
+    to.pool = from.pool;
+    to.key = from.key;
+    to.easeAlpha = from.easeAlpha;
   }
 
   private layer(key: string): FieldLayer {
@@ -295,18 +389,9 @@ export class FxSystem {
         layer.placed = false;
         continue;
       }
-      const gone = (item: { spec: { field?: string } }) => item.spec.field === key;
-      this.particles = this.particles.filter((item) => {
-        if (!gone(item)) return true;
-        this.release(item.node, this.freeParticles);
-        return false;
-      });
-      this.rings = this.rings.filter((item) => {
-        if (!gone(item)) return true;
-        this.release(item.node, this.freeRings);
-        return false;
-      });
-      this.dropSprites(gone);
+      this.dropField(this.particles, this.freeParticles, key);
+      this.dropField(this.rings, this.freeRings, key);
+      this.dropSprites(key, false);
       // Pooled nodes (live ones just released, and free ones) go back to the root before the layer dies.
       for (const child of [...layer.container.children]) this.container.addChild(child);
       layer.container.destroy();
@@ -314,25 +399,27 @@ export class FxSystem {
     }
   }
 
-  private release<N extends { visible: boolean }>(node: N, free: N[]) {
-    node.visible = false;
-    free.push(node);
+  private release<N extends { visible: boolean }, S>(item: Live<N, S>, free: Live<N, S>[]) {
+    item.node.visible = false;
+    free.push(item);
   }
+  /** Ages one list in place: expired items return to the pool, the rest are placed. */
   private step<N extends { visible: boolean }, S extends { life: number }>(
     live: Live<N, S>[],
-    free: N[],
+    free: Live<N, S>[],
     now: number,
-    place: (item: Live<N, S>) => void,
-  ): Live<N, S>[] {
-    const kept: Live<N, S>[] = [];
-    for (const item of live) {
-      if (now - item.born >= item.spec.life) this.release(item.node, free);
+    place: (item: Live<N, S>, now: number) => void,
+  ) {
+    let w = 0;
+    for (let i = 0; i < live.length; i++) {
+      const item = live[i];
+      if (now - item.born >= item.spec.life) this.release(item, free);
       else {
-        place(item);
-        kept.push(item);
+        place(item, now);
+        live[w++] = item;
       }
     }
-    return kept;
+    live.length = w;
   }
   private placeParticle(item: Live<Sprite, ParticleSpec>, now: number) {
     const { spec, node } = item,
@@ -356,7 +443,8 @@ export class FxSystem {
     const { spec, node } = item,
       age = now - item.born,
       t = spec.life > 0 ? Math.min(1, Math.max(0, age / spec.life)) : 1,
-      grow = this.reduced ? 0.5 : t;
+      grow = this.reduced ? 0.5 : t,
+      fade = spec.easeAlpha ? 1 - (1 - t) * (1 - t) : t;
     node.texture = spec.texture;
     node.position.set(
       spec.x + ((spec.vx ?? 0) * age) / 1000,
@@ -367,7 +455,7 @@ export class FxSystem {
       spec.scaleX0 + (spec.scaleX1 - spec.scaleX0) * grow,
       spec.scaleY0 + (spec.scaleY1 - spec.scaleY0) * grow,
     );
-    node.alpha = spec.alpha0 + (spec.alpha1 - spec.alpha0) * t;
+    node.alpha = spec.alpha0 + (spec.alpha1 - spec.alpha0) * fade;
     node.blendMode = spec.blend;
     node.tint = spec.tint;
   }

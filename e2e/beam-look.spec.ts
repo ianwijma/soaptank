@@ -68,7 +68,7 @@ function across(shot: Shot, u: number) {
  * across the beam, skipping white pixels (the core and the splash), where the background is read
  * 30 px to the side. Returns the three channel means.
  */
-function cast(px: Pixels, shot: Shot) {
+function cast(px: Pixels, shot: Shot, absolute = false) {
   const sum = [0, 0, 0];
   let count = 0;
   for (const u of [0.4, 0.5, 0.6]) {
@@ -77,7 +77,7 @@ function cast(px: Pixels, shot: Shot) {
       const p = px.at(c.x + c.nx * o, c.y + c.ny * o),
         bg = px.at(c.x + c.nx * (o + 30), c.y + c.ny * (o + 30));
       if (!p || !bg || whiteish(p)) continue;
-      for (let i = 0; i < 3; i++) sum[i] += p[i] - bg[i];
+      for (let i = 0; i < 3; i++) sum[i] += absolute ? p[i] : p[i] - bg[i];
       count++;
     }
   }
@@ -152,8 +152,21 @@ for (const [name, query] of [
     expect(pink[0] - pink[1], `pink ${pink}`).toBeGreaterThanOrEqual(5);
     expect(pink[0], `pink ${pink}`).toBeGreaterThan(pink[2]);
     expect(green[1] - green[2], `green ${green}`).toBeGreaterThanOrEqual(15);
-    // (the pale sheath edges and the gold and pink strands add red to the water's red-poor teal)
-    expect(green[1] - green[0], `green ${green}`).toBeGreaterThan(-40);
+    // (the water is red-poor teal, so any beam colour adds red to it: the added colour alone
+    // cannot say "green". The pixels themselves can: the heal ribbon is green-dominant.)
+    const healPixels = cast(px, heal, true),
+      damagePixels = cast(px, damage, true);
+    expect(healPixels[1] - healPixels[0], `heal pixels ${healPixels}`).toBeGreaterThanOrEqual(25);
+    expect(healPixels[1], `heal pixels ${healPixels}`).toBeGreaterThan(healPixels[2]);
+    // heal and damage separate clearly on the green-minus-red axis (added colour and pixels)
+    expect(
+      green[1] - green[0] - (pink[1] - pink[0]),
+      `heal ${green} damage ${pink}`,
+    ).toBeGreaterThanOrEqual(40);
+    expect(
+      healPixels[1] - healPixels[0] - (damagePixels[1] - damagePixels[0]),
+      `heal ${healPixels} damage ${damagePixels}`,
+    ).toBeGreaterThanOrEqual(25);
     // (c) the sheath is wide: at least half the beam width of pixels differ from the water
     expect(widest(px, damage)).toBeGreaterThanOrEqual(8);
     expect(widest(px, heal)).toBeGreaterThanOrEqual(8);

@@ -7,7 +7,7 @@
 import { Texture } from 'pixi.js';
 import { mixColor } from '../dewdrop-palette';
 import { fxRandom, fxSeed } from './fx-random';
-import type { FxSystem } from './fx-system';
+import type { FxSystem, SpriteSpec } from './fx-system';
 
 /** Ring set and droplet cadence, in render milliseconds. */
 export const RING_EVERY_MS = 150;
@@ -16,8 +16,11 @@ export const TEAR_LIFE_MS = 736;
 export const DROP_EVERY_MS = 60;
 export const DROP_LIFE_MS = 400;
 export const SPOKE_LIFE_MS = 400;
-/** A glow sprite lives this long, refreshed every frame the beam touches. */
-export const GLOW_LIFE_MS = 90;
+/**
+ * A glow sprite is refreshed every frame the beam touches (so it stays at full alpha); when the
+ * beam lets go it fades out over this long, with an ease-out.
+ */
+export const GLOW_LIFE_MS = 160;
 /** Rings squash by this along the beam axis, as in the mock. */
 export const RING_SQUASH = 0.55;
 /** The arc ring's radius as a share of the splash radius. */
@@ -154,17 +157,29 @@ function bakeFan(): HTMLCanvasElement {
   return canvas;
 }
 
-const rgb = (color: number, a: number) =>
-  `rgba(${(color >> 16) & 255},${(color >> 8) & 255},${color & 255},${a})`;
-
-/** The mock's core gradient: white at the centre, the colour at 0.6 by 0.3 of the radius, then 0. */
-function bakeGlow(color: number): HTMLCanvasElement {
+/**
+ * The mock's core gradient (white at the centre, the colour at 0.6 by 0.3 of the radius, then 0),
+ * baked once as two white layers: a hot core and a soft body. The soft body is tinted with the
+ * beam's colour by its sprite, so no texture depends on the colour.
+ */
+function bakeGlowCore(): HTMLCanvasElement {
   const size = 64,
     [canvas, g] = makeCanvas(size, size),
     gr = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
   gr.addColorStop(0, 'rgba(255,245,252,1)');
-  gr.addColorStop(0.3, rgb(color, 0.6));
-  gr.addColorStop(1, rgb(color, 0));
+  gr.addColorStop(0.3, 'rgba(255,245,252,0)');
+  gr.addColorStop(1, 'rgba(255,245,252,0)');
+  g.fillStyle = gr;
+  g.fillRect(0, 0, size, size);
+  return canvas;
+}
+function bakeGlowSoft(): HTMLCanvasElement {
+  const size = 64,
+    [canvas, g] = makeCanvas(size, size),
+    gr = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  gr.addColorStop(0, 'rgba(255,255,255,0.6)');
+  gr.addColorStop(0.3, 'rgba(255,255,255,0.6)');
+  gr.addColorStop(1, 'rgba(255,255,255,0)');
   g.fillStyle = gr;
   g.fillRect(0, 0, size, size);
   return canvas;
@@ -192,22 +207,56 @@ interface Cadence {
   batch: number;
 }
 
+/** Turns a baked canvas into a texture (swapped in tests, which have no canvas). */
+export type MakeTexture = (canvas: HTMLCanvasElement) => Texture;
+
+/** The six white textures, baked once; every colour comes from the sprite's tint. */
+interface SplashTextures {
+  ring: Texture;
+  tear: Texture;
+  fan: Texture;
+  drop: Texture;
+  glowCore: Texture;
+  glowSoft: Texture;
+}
+
+const due = (now: number, last: number, every: number) => now - last >= every || now < last;
+
 /** Spawns the splash effects of beams that touch, on a per-beam cadence, into an FxSystem. */
 export class BeamSplash {
-  private ring?: Texture;
-  private tear?: Texture;
-  private fan?: Texture;
-  private drop?: Texture;
-  private readonly glows = new Map<number, Texture>();
+  private textures?: SplashTextures;
   private readonly cadence = new Map<number, Cadence>();
+  /** The one spec every spawn writes into (the FxSystem copies it into its pooled entry). */
+  private readonly scratch: SpriteSpec = {
+    texture: Texture.EMPTY,
+    x: 0,
+    y: 0,
+    rotation: 0,
+    scaleX0: 1,
+    scaleX1: 1,
+    scaleY0: 1,
+    scaleY1: 1,
+    alpha0: 1,
+    alpha1: 0,
+    life: 1,
+    blend: 'add',
+    tint: 0xffffff,
+  };
 
-  constructor(private readonly fx: FxSystem) {}
+  constructor(
+    private readonly fx: FxSystem,
+    private readonly makeTexture: MakeTexture = (canvas) => Texture.from(canvas),
+  ) {}
 
   spawn(spec: BeamSplashSpec, now: number): void {
-    const ring = (this.ring ??= Texture.from(bakeRing())),
-      tear = (this.tear ??= Texture.from(bakeTear())),
-      fan = (this.fan ??= Texture.from(bakeFan())),
-      drop = (this.drop ??= Texture.from(bakeDrop()));
+    const tex = (this.textures ??= {
+      ring: this.makeTexture(bakeRing()),
+      tear: this.makeTexture(bakeTear()),
+      fan: this.makeTexture(bakeFan()),
+      drop: this.makeTexture(bakeDrop()),
+      glowCore: this.makeTexture(bakeGlowCore()),
+      glowSoft: this.makeTexture(bakeGlowSoft()),
+    });
     let c = this.cadence.get(spec.key);
     if (!c) {
       c = { ring: -Infinity, tear: -Infinity, drop: -Infinity, spoke: -Infinity, batch: 0 };
@@ -217,103 +266,51 @@ export class BeamSplash {
       lm = spec.lightMix,
       { field, x, y, angle } = spec,
       pale = ringColor(spec.color),
-      due = (last: number, every: number) => now - last >= every || now < last;
-    // The glow: white core, the beam colour behind it; one per beam, refreshed every frame.
-    this.fx.spawnSprite(
-      {
-        texture: this.glow(splashColor(spec.color, lm)),
-        key: spec.key,
-        field,
-        x,
-        y,
-        rotation: 0,
-        scaleX0: (R * 1.5) / 64,
-        scaleX1: (R * 1.5) / 64,
-        scaleY0: (R * 1.5) / 64,
-        scaleY1: (R * 1.5) / 64,
-        alpha0: 1,
-        alpha1: 1,
-        life: GLOW_LIFE_MS,
-        blend: 'add',
-        tint: 0xffffff,
-      },
-      now,
-    );
+      glowScale = (R * 1.5) / 64;
+    // The glow: a hot white core and a soft body in the beam's colour, both refreshed every frame
+    // (two keys per beam), so they hold while it touches and fade out when it lets go.
+    this.emit(tex.glowSoft, 'rings', spec.key * 2 + 1, field, x, y, 0, 0, 0);
+    this.size(glowScale, glowScale, glowScale, glowScale);
+    this.fade(1, 0, GLOW_LIFE_MS, 'add', splashColor(spec.color, lm), true);
+    this.fx.spawnSprite(this.scratch, now);
+    this.emit(tex.glowCore, 'rings', spec.key * 2, field, x, y, 0, 0, 0);
+    this.size(glowScale, glowScale, glowScale, glowScale);
+    this.fade(1, 0, GLOW_LIFE_MS, 'add', 0xffffff, true);
+    this.fx.spawnSprite(this.scratch, now);
     // Rings squashed along the beam, growing outward; one every 150 ms, three alive at once.
-    if (due(c.ring, RING_EVERY_MS)) {
+    if (due(now, c.ring, RING_EVERY_MS)) {
       c.ring = now;
-      this.fx.spawnSprite(
-        {
-          texture: ring,
-          field,
-          x,
-          y,
-          rotation: angle,
-          scaleX0: (0.25 * R * RING_SQUASH) / RING_TEX_R,
-          scaleX1: (0.9 * R * RING_SQUASH) / RING_TEX_R,
-          scaleY0: (0.25 * R) / RING_TEX_R,
-          scaleY1: (0.9 * R) / RING_TEX_R,
-          alpha0: 0.9 * (1 - 0.5 * lm),
-          alpha1: 0,
-          life: RING_LIFE_MS,
-          blend: 'add',
-          tint: pale,
-        },
-        now,
+      this.emit(tex.ring, 'rings', undefined, field, x, y, 0, 0, angle);
+      this.size(
+        (0.25 * R * RING_SQUASH) / RING_TEX_R,
+        (0.9 * R * RING_SQUASH) / RING_TEX_R,
+        (0.25 * R) / RING_TEX_R,
+        (0.9 * R) / RING_TEX_R,
       );
+      this.fade(0.9 * (1 - 0.5 * lm), 0, RING_LIFE_MS, 'add', pale, false);
+      this.fx.spawnSprite(this.scratch, now);
     }
-    // The torn arc ring around the core.
-    if (due(c.tear, TEAR_LIFE_MS)) {
+    // The torn arc ring around the core: fades to nothing at the end of its life.
+    if (due(now, c.tear, TEAR_LIFE_MS)) {
       c.tear = now;
       const s = (R * TEAR_RADIUS) / TEAR_TEX_R;
-      this.fx.spawnSprite(
-        {
-          texture: tear,
-          field,
-          x,
-          y,
-          rotation: angle,
-          scaleX0: s * RING_SQUASH,
-          scaleX1: s * RING_SQUASH,
-          scaleY0: s,
-          scaleY1: s,
-          alpha0: 1 - 0.4 * lm,
-          alpha1: 0.15,
-          life: TEAR_LIFE_MS,
-          blend: 'add',
-          tint: pale,
-        },
-        now,
-      );
+      this.emit(tex.tear, 'rings', undefined, field, x, y, 0, 0, angle);
+      this.size(s * RING_SQUASH, s * RING_SQUASH, s, s);
+      this.fade(1 - 0.4 * lm, 0, TEAR_LIFE_MS, 'add', pale, true);
+      this.fx.spawnSprite(this.scratch, now);
     }
     const back = angle + Math.PI;
     // Spokes fanning backwards (particles: none in reduced motion).
-    if (due(c.spoke, SPOKE_LIFE_MS)) {
+    if (due(now, c.spoke, SPOKE_LIFE_MS)) {
       c.spoke = now;
       const s = R / FAN_TEX_R;
-      this.fx.spawnSprite(
-        {
-          texture: fan,
-          pool: 'particles',
-          field,
-          x,
-          y,
-          rotation: back,
-          scaleX0: s,
-          scaleX1: s * 1.15,
-          scaleY0: s,
-          scaleY1: s * 1.15,
-          alpha0: 0.75 * (1 - 0.4 * lm),
-          alpha1: 0,
-          life: SPOKE_LIFE_MS,
-          blend: 'add',
-          tint: 0xffffff,
-        },
-        now,
-      );
+      this.emit(tex.fan, 'particles', undefined, field, x, y, 0, 0, back);
+      this.size(s, s * 1.15, s, s * 1.15);
+      this.fade(0.75 * (1 - 0.4 * lm), 0, SPOKE_LIFE_MS, 'add', 0xffffff, false);
+      this.fx.spawnSprite(this.scratch, now);
     }
     // Two droplets every 60 ms, spraying back; they travel 8 to 80 mock px over their life.
-    if (due(c.drop, DROP_EVERY_MS)) {
+    if (due(now, c.drop, DROP_EVERY_MS)) {
       c.drop = now;
       const rnd = fxRandom(fxSeed(spec.key, 'beam-drop', c.batch++)),
         unit = R / 64;
@@ -322,28 +319,20 @@ export class BeamSplash {
           dist = (8 + 72 * rnd()) * unit,
           speed = (dist / DROP_LIFE_MS) * 1000,
           size = (2.4 * (0.6 + 0.6 * rnd()) * Math.max(unit, 0.8)) / 16;
-        this.fx.spawnSprite(
-          {
-            texture: drop,
-            pool: 'particles',
-            field,
-            x,
-            y,
-            vx: Math.cos(a) * speed,
-            vy: Math.sin(a) * speed,
-            rotation: 0,
-            scaleX0: size,
-            scaleX1: size * 0.6,
-            scaleY0: size,
-            scaleY1: size * 0.6,
-            alpha0: 0.9 - 0.3 * lm,
-            alpha1: 0,
-            life: DROP_LIFE_MS,
-            blend: 'add',
-            tint: 0xffffff,
-          },
-          now,
+        this.emit(
+          tex.drop,
+          'particles',
+          undefined,
+          field,
+          x,
+          y,
+          Math.cos(a) * speed,
+          Math.sin(a) * speed,
+          0,
         );
+        this.size(size, size * 0.6, size, size * 0.6);
+        this.fade(0.9 - 0.3 * lm, 0, DROP_LIFE_MS, 'add', 0xffffff, false);
+        this.fx.spawnSprite(this.scratch, now);
       }
     }
     // Forget beams that have not touched for a while.
@@ -353,19 +342,58 @@ export class BeamSplash {
   }
 
   destroy(): void {
-    for (const texture of [this.ring, this.tear, this.fan, this.drop, ...this.glows.values()])
-      texture?.destroy(true);
-    this.ring = this.tear = this.fan = this.drop = undefined;
-    this.glows.clear();
+    const t = this.textures;
+    if (t)
+      for (const texture of [t.ring, t.tear, t.fan, t.drop, t.glowCore, t.glowSoft])
+        texture.destroy(true);
+    this.textures = undefined;
     this.cadence.clear();
   }
 
-  private glow(color: number): Texture {
-    let texture = this.glows.get(color);
-    if (!texture) {
-      texture = Texture.from(bakeGlow(color));
-      this.glows.set(color, texture);
-    }
-    return texture;
+  /** Starts the scratch spec: what it is, where it is, and how it drifts and turns. */
+  private emit(
+    texture: Texture,
+    pool: 'rings' | 'particles',
+    key: number | undefined,
+    field: string,
+    x: number,
+    y: number,
+    vx: number,
+    vy: number,
+    rotation: number,
+  ) {
+    const s = this.scratch;
+    s.texture = texture;
+    s.pool = pool;
+    s.key = key;
+    s.field = field;
+    s.x = x;
+    s.y = y;
+    s.vx = vx;
+    s.vy = vy;
+    s.rotation = rotation;
+  }
+  private size(x0: number, x1: number, y0: number, y1: number) {
+    const s = this.scratch;
+    s.scaleX0 = x0;
+    s.scaleX1 = x1;
+    s.scaleY0 = y0;
+    s.scaleY1 = y1;
+  }
+  private fade(
+    alpha0: number,
+    alpha1: number,
+    life: number,
+    blend: 'add' | 'normal',
+    tint: number,
+    ease: boolean,
+  ) {
+    const s = this.scratch;
+    s.alpha0 = alpha0;
+    s.alpha1 = alpha1;
+    s.life = life;
+    s.blend = blend;
+    s.tint = tint;
+    s.easeAlpha = ease;
   }
 }

@@ -63,6 +63,8 @@ export class GameRenderer {
   projectiles = new Container();
   pickupArt = new Container();
   private shotLayers = new Map<Field, Graphics>();
+  /** The `col,row` FX key of each field, built once per field object. */
+  private readonly fieldKeys = new WeakMap<Field, string>();
   private pickupNodes = new Map<Pickup, Graphics>();
   private combatEffects?: CombatEffectsView;
   private readonly fxSystem = new FxSystem();
@@ -653,12 +655,12 @@ export class GameRenderer {
       drawing.position.set(transform.x, transform.y);
       drawing.scale.set(transform.scale);
       // The FX layer of this field sits where the shot layer does: records are field-local.
-      this.fxSystem.placeField(
-        `${field.col},${field.row}`,
-        transform.x,
-        transform.y,
-        transform.scale,
-      );
+      let fieldKey = this.fieldKeys.get(field);
+      if (fieldKey === undefined) {
+        fieldKey = `${field.col},${field.row}`;
+        this.fieldKeys.set(field, fieldKey);
+      }
+      this.fxSystem.placeField(fieldKey, transform.x, transform.y, transform.scale);
       for (const b of runtime.bullets) {
         if (b.dead) continue;
         const owner =
