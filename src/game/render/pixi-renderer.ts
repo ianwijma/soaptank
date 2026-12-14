@@ -37,10 +37,10 @@ import { MinimapView } from './minimap-view';
 import { HudView } from './hud-view';
 import { hudSkinFor } from './hud-skin';
 import { DewdropAtlas, type DewdropFrames } from './dewdrop-atlas';
-import type { BubbleSide } from './dewdrop-palette';
 import { DropAtlas, type DropFrames } from './dewdrop-drops';
 import { DewdropSpriteLayer } from './dewdrop-sprites';
-import { isDewdropShot, pickupRadius, shotRadius, shotSide, shotTrail } from './dewdrop-shots';
+import { ShotDropView } from './dewdrop-shot-view';
+import { drawsAsDrops, pickupRadius } from './dewdrop-shots';
 import { bubbleColor, type TankLook } from './dewdrop-tank';
 import { EditSliderView } from './edit-slider-view';
 import { FieldCaptions } from './field-captions';
@@ -53,7 +53,7 @@ import { FxSystem } from './fx/fx-system';
 import { BeamView } from './beam-view';
 import { fieldPoint, type FieldTransform } from './field-transform';
 import { MotionHistory } from './motion-history';
-import { blendProjectile, drawnAngle, MotionView, recordWorld, tetherTarget } from './motion-view';
+import { blendProjectile, MotionView, recordWorld, tetherTarget } from './motion-view';
 import type { Placement } from './motion-history';
 import { projectEffects, projectLowerEffectMasks } from './effect-projection';
 import { HeldPicture, screenHoldsFlashes, screenHoldsPicture } from './held-picture';
@@ -446,14 +446,13 @@ export class GameRenderer {
   private dropAtlas() {
     return (this.drops ??= new DropAtlas());
   }
-  /** The new look's normal shots and their trails, above the per-field shot Graphics. */
-  private shotBubbles?: DewdropSpriteLayer;
+  /** The new look's shots, their trails and their drops, above the per-field shot Graphics. */
+  private shotBubbles?: ShotDropView;
   private shotSprites() {
-    if (!this.shotBubbles) {
-      this.shotBubbles = new DewdropSpriteLayer();
-      this.projectiles.addChild(this.shotBubbles.container);
-    }
-    return this.shotBubbles;
+    return (this.shotBubbles ??= new ShotDropView(
+      { drops: () => this.dropAtlas(), film: () => this.shotAtlas() },
+      this.projectiles,
+    ));
   }
   /** The new look's growth bubbles. */
   private pickupBubbles?: DewdropSpriteLayer;
@@ -698,10 +697,9 @@ export class GameRenderer {
       light = newLook ? fieldLight(world) : 0;
     // The new look's shot bubbles, one frame set per colour and frame; classic keeps no layer.
     const shots = newLook ? this.shotSprites() : undefined;
-    const shotDrops: Partial<Record<BubbleSide, DropFrames<Texture>>> = {};
-    // The atlas film of this frame, shared by the shots and the pickups: it is never tinted.
+    // The atlas film of this frame for the pickups: it is never tinted.
     let film: DewdropFrames<Texture> | undefined;
-    if (shots) shots.begin();
+    if (shots) shots.begin(light, this.appliedResolution);
     else this.shotBubbles?.clear();
     for (const { runtime, field } of states) {
       const transform = motion.layer(field, 'bullet');
@@ -731,26 +729,13 @@ export class GameRenderer {
           this.beamView.draw(field, transform, b, moved, light);
           continue;
         }
-        if (shots && isDewdropShot(b)) {
-          // A normal shot is a small bubble with a short trail; the colour is baked in (#157).
-          const side = shotSide(b);
-          const drops = (shotDrops[side] ??= this.dropAtlas().frames(
-            light,
-            'shot',
-            bubbleColor(side, light),
-          ));
-          film ??= this.shotAtlas().frames(light, bubbleColor('player', light));
-          const at = fieldPoint(moved ?? b, transform),
-            r = shotRadius(b) * transform.scale,
-            alpha = b.artAlpha ?? 1;
-          // The trail first, so the shot lies over its own tail: drops only, fading.
-          for (const d of shotTrail(at.x, at.y, moved ? moved.angles[0] : drawnAngle(b), r))
-            shots.drop(drops, null, d.x, d.y, d.r, 0, d.alpha * alpha, this.appliedResolution);
-          shots.drop(drops, film, at.x, at.y, r, r, alpha, this.appliedResolution);
-          continue;
-        }
         const target =
           owner && tetherTarget(b, moved, motion.tank(owner.tank, owner.field) ?? owner.tank);
+        if (shots && drawsAsDrops(b)) {
+          // Every shot but the heavy ones is drawn as Dewdrop drops of its classic silhouette.
+          shots.draw(b, moved, transform, field, drawing, target);
+          continue;
+        }
         if (moved) blendProjectile(drawing, b, moved);
         try {
           if (drawProjectile(drawing, b, target)) continue;
@@ -809,7 +794,7 @@ export class GameRenderer {
     shots?.end();
     this.beamView.endFrame();
     const displayedPickups = new Set<Pickup>();
-    // The new look draws growth bubbles as piñata-coloured sprites; classic keeps its Graphics.
+    // The new look draws growth bubbles as green drop sprites; classic keeps its Graphics.
     const pickups = newLook ? this.pickupSprites() : undefined;
     let pickupDrops: DropFrames<Texture> | undefined;
     if (pickups) pickups.begin();
@@ -827,8 +812,9 @@ export class GameRenderer {
         const pulse = (clip.pose.placements[0]?.matrix.a ?? authoredScale) / authoredScale;
         const r = pickupRadius(clip.symbol);
         if (pickups) {
-          // Growth bubbles take the piñata colour (#160), at the classic size, pulse and alpha.
-          pickupDrops ??= this.dropAtlas().frames(light, 'pickup', bubbleColor('pinata', light));
+          // Growth bubbles are green drops, the classic green at every light (#164), at the
+          // classic size, pulse and alpha.
+          pickupDrops ??= this.dropAtlas().frames(light, 'pickup', GROWTH_BUBBLE.body);
           film ??= this.shotAtlas().frames(light, bubbleColor('player', light));
           const size = r * transform.scale * pulse;
           // The mock's growth bubble: the film sits on a body 1.25 times the pickup's radius.
