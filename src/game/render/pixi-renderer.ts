@@ -36,7 +36,6 @@ import { ArtTextures } from './art-textures';
 import { MinimapView } from './minimap-view';
 import { HudView } from './hud-view';
 import { hudSkinFor } from './hud-skin';
-import { fieldLight } from './world-light-source';
 import { DewdropAtlas } from './dewdrop-atlas';
 import type { TankLook } from './dewdrop-tank';
 import { EditSliderView } from './edit-slider-view';
