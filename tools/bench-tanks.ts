@@ -1,30 +1,33 @@
 /**
- * Frame cost of ten live tier 8 tanks, classic look against new look, at 4x CPU throttle.
- *   bun tools/bench-tanks.ts [--runs 5] [--warmup 3] [--measure 10] [--throttle 4] [--limit 10]
+ * CPU cost per frame of ten live tier 8 tanks, classic look against new look, at 4x CPU throttle.
+ *   bun tools/bench-tanks.ts [--runs 10] [--warmup 60] [--frames 150] [--throttle 4] [--limit 110]
  *     [--url <base>]
- * The `perf-tanks` fixture runs on its own requestAnimationFrame loop and records the interval
- * between frames and the CPU work of each frame. The looks alternate (classic, new, classic, ...),
- * each in a fresh page. Prints a table and exits 1 when the new look's mean frame interval is more
- * than `--limit` percent of the classic one (default 110), comparing the medians of the per-run
- * means; the means over runs are printed too.
+ * The `perf-tanks` fixture is frozen and stepped by hand (`window.__perfTanks`), so the time per
+ * frame is the CPU work of one frame (art clocks, tank views, Pixi update and render call) and is
+ * not quantised by vsync. Every repeat loads a fresh page per look and runs classic, new, then
+ * classic again (the control: its difference to the first classic is the noise floor). The result
+ * of a look is the minimum over the repeats, the least disturbed run on a shared machine; means
+ * and medians are printed too. Exits 1 when new is more than `--limit` percent of classic.
  */
 import { chromium } from '@playwright/test';
 import { existsSync } from 'node:fs';
 
 export type BenchArgs = {
   runs: number;
+  /** Frames stepped before timing (atlas bakes, JIT). */
   warmup: number;
-  measure: number;
+  /** Frames timed per run. */
+  frames: number;
   throttle: number;
   limit: number;
   url?: string;
 };
 
-const NUMBER_FLAGS = ['--runs', '--warmup', '--measure', '--throttle', '--limit'] as const;
+const NUMBER_FLAGS = ['--runs', '--warmup', '--frames', '--throttle', '--limit'] as const;
 
 /** Reads the command line; throws a message that names the problem. */
 export function parseArgs(argv: string[]): BenchArgs {
-  const args: BenchArgs = { runs: 5, warmup: 3, measure: 10, throttle: 4, limit: 110 };
+  const args: BenchArgs = { runs: 10, warmup: 60, frames: 150, throttle: 4, limit: 110 };
   for (let i = 0; i < argv.length; i++) {
     const flag = argv[i];
     const value = argv[i + 1];
@@ -40,20 +43,25 @@ export function parseArgs(argv: string[]): BenchArgs {
     if (!Number.isFinite(n) || n <= 0) throw new Error(`${flag} must be a positive number`);
     if (flag === '--runs') args.runs = n;
     else if (flag === '--warmup') args.warmup = n;
-    else if (flag === '--measure') args.measure = n;
+    else if (flag === '--frames') args.frames = n;
     else if (flag === '--throttle') args.throttle = n;
     else args.limit = n;
   }
-  if (!Number.isInteger(args.runs)) throw new Error('--runs must be a whole number');
+  for (const key of ['runs', 'warmup', 'frames'] as const)
+    if (!Number.isInteger(args[key])) throw new Error(`--${key} must be a whole number`);
   return args;
-}
-
-export function median(values: readonly number[]): number {
-  return percentile(values, 50);
 }
 
 export function mean(values: readonly number[]): number {
   return values.length === 0 ? NaN : values.reduce((a, b) => a + b, 0) / values.length;
+}
+
+export function minimum(values: readonly number[]): number {
+  return values.length === 0 ? NaN : Math.min(...values);
+}
+
+export function median(values: readonly number[]): number {
+  return percentile(values, 50);
 }
 
 /** The nearest rank percentile (p in 0..100) of the values. */
@@ -64,39 +72,21 @@ export function percentile(values: readonly number[], p: number): number {
   return sorted[Math.min(sorted.length - 1, Math.max(0, rank - 1))]!;
 }
 
-export type RunStats = {
-  frames: number;
-  intervalMean: number;
-  intervalP95: number;
-  workMean: number;
-  workP95: number;
-};
-
-export function summarize(intervals: readonly number[], work: readonly number[]): RunStats {
-  return {
-    frames: intervals.length,
-    intervalMean: mean(intervals),
-    intervalP95: percentile(intervals, 95),
-    workMean: mean(work),
-    workP95: percentile(work, 95),
-  };
-}
-
 /** How much larger `value` is than `base`, in percent (110 vs 100 is +10). */
 export function percentDiff(value: number, base: number): number {
   return (value / base - 1) * 100;
 }
 
-/** Whether the new mean frame interval is within `limit` percent of the classic one. */
-export function withinLimit(newMean: number, classicMean: number, limit: number): boolean {
-  return newMean <= (classicMean * limit) / 100;
+/** Whether `value` is within `limit` percent of `base`. */
+export function withinLimit(value: number, base: number, limit: number): boolean {
+  return value <= (base * limit) / 100;
 }
 
-type Look = 'classic' | 'new';
+export type Look = 'classic' | 'new' | 'control';
 
-/** Looks in the order they run: alternating, so drift in the machine hits both. */
+/** The runs in order: each repeat is classic, new, control (classic again), so drift hits all. */
 export function runOrder(runs: number): Look[] {
-  return Array.from({ length: runs * 2 }, (_, i) => (i % 2 === 0 ? 'classic' : 'new'));
+  return Array.from({ length: runs }, () => ['classic', 'new', 'control'] as Look[]).flat();
 }
 
 const f = (n: number) => n.toFixed(2).padStart(8);
@@ -110,19 +100,17 @@ async function main() {
     executablePath: existsSync('/usr/bin/google-chrome') ? '/usr/bin/google-chrome' : undefined,
     args: launch,
   });
-  const results: Record<Look, RunStats[]> = { classic: [], new: [] };
-  const shown: Record<Look, { bubbles: number; rasters: number } | undefined> = {
-    classic: undefined,
-    new: undefined,
-  };
+  const times: Record<Look, number[]> = { classic: [], new: [], control: [] };
   let gpu = 'unknown';
+  let shown: { bubbles: number; rasters: number } | undefined;
   try {
     for (const look of runOrder(args.runs)) {
       const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
       page.on('pageerror', (error) => console.error(`page error: ${error.message}`));
       const cdp = await page.context().newCDPSession(page);
       await cdp.send('Emulation.setCPUThrottlingRate', { rate: args.throttle });
-      await page.goto(`${base}/?fixture=perf-tanks&look=${look}`);
+      const fixtureLook = look === 'new' ? 'new' : 'classic';
+      await page.goto(`${base}/?fixture=perf-tanks&look=${fixtureLook}`);
       await page.click('#start');
       await page.waitForFunction(
         () => /^(Ready|Error)/.test(document.querySelector('#status')?.textContent ?? ''),
@@ -136,61 +124,49 @@ async function main() {
         const info = gl?.getExtension('WEBGL_debug_renderer_info');
         return info ? String(gl!.getParameter(info.UNMASKED_RENDERER_WEBGL)) : 'unknown';
       });
-      await page.waitForTimeout(args.warmup * 1000);
-      await page.evaluate(() => (window as any).__perfTanks.start());
-      await page.waitForTimeout(args.measure * 1000);
-      const { intervals, work } = await page.evaluate(() => (window as any).__perfTanks.stop());
-      shown[look] = await page.evaluate(() => (window as any).__perfTanks.info());
-      const stats = summarize(intervals, work);
-      results[look].push(stats);
-      console.log(
-        `${look.padEnd(7)} run ${results[look].length}: ${stats.frames} frames, interval ${f(stats.intervalMean)} ms mean ${f(stats.intervalP95)} ms p95, work ${f(stats.workMean)} ms mean ${f(stats.workP95)} ms p95`,
+      const ms = await page.evaluate(
+        ({ warmup, frames }) => {
+          const probe = (window as any).__perfTanks;
+          probe.freeze();
+          probe.step(warmup);
+          return probe.timeSteps(frames) as number;
+        },
+        { warmup: args.warmup, frames: args.frames },
       );
+      if (look === 'new') shown = await page.evaluate(() => (window as any).__perfTanks.info());
+      if (look === 'classic')
+        shown = { bubbles: 0, ...(await page.evaluate(() => (window as any).__perfTanks.info())) };
+      times[look].push(ms);
+      console.log(`${look.padEnd(7)} run ${times[look].length}: ${f(ms)} ms per frame`);
       await page.close();
     }
   } finally {
     await browser.close();
     server?.stop(true);
   }
-  const overall = (look: Look, pick: (values: number[]) => number): RunStats => ({
-    frames: results[look].reduce((a, r) => a + r.frames, 0),
-    intervalMean: pick(results[look].map((r) => r.intervalMean)),
-    intervalP95: pick(results[look].map((r) => r.intervalP95)),
-    workMean: pick(results[look].map((r) => r.workMean)),
-    workP95: pick(results[look].map((r) => r.workP95)),
-  });
-  const c = overall('classic', mean),
-    n = overall('new', mean),
-    cm = overall('classic', median),
-    nm = overall('new', median);
   console.log('\nEnvironment');
   console.log(`  headless: yes (Playwright default), chrome flags: ${launch.join(' ')}`);
   console.log(`  GL renderer: ${gpu}`);
   console.log(
-    `  CPU throttle: ${args.throttle}x, warm up ${args.warmup} s, measure ${args.measure} s, ${args.runs} runs per look`,
+    `  CPU throttle: ${args.throttle}x, ${args.warmup} warm up frames, ${args.frames} timed frames, ${args.runs} repeats of classic, new, control (classic again)`,
   );
-  console.log(
-    `  on screen: classic ${shown.classic?.rasters} raster sprites, new ${shown.new?.bubbles} bubbles (2 sprites each)`,
-  );
-  console.log('\nMean over runs (ms)            classic       new    diff %');
-  const row = (name: string, a: number, b: number) =>
+  console.log(`  on screen (last run): ${JSON.stringify(shown)}`);
+  console.log('\nCPU ms per frame        min     median     mean');
+  for (const look of ['classic', 'new', 'control'] as Look[])
     console.log(
-      `  ${name.padEnd(26)} ${f(a)}  ${f(b)}  ${percentDiff(b, a).toFixed(1).padStart(7)}`,
+      `  ${look.padEnd(10)} ${f(minimum(times[look]))} ${f(median(times[look]))} ${f(mean(times[look]))}`,
     );
-  row('frame interval mean', c.intervalMean, n.intervalMean);
-  row('frame interval p95', c.intervalP95, n.intervalP95);
-  row('CPU work mean', c.workMean, n.workMean);
-  row('CPU work p95', c.workP95, n.workP95);
-  console.log('\nMedian over runs (ms)          classic       new    diff %');
-  row('frame interval mean', cm.intervalMean, nm.intervalMean);
-  row('frame interval p95', cm.intervalP95, nm.intervalP95);
-  row('CPU work mean', cm.workMean, nm.workMean);
-  row('CPU work p95', cm.workP95, nm.workP95);
-  // The gate is the median of the per-run mean intervals: one noisy run on a shared machine
-  // does not decide it.
-  const ok = withinLimit(nm.intervalMean, cm.intervalMean, args.limit);
+  const c = minimum(times.classic),
+    n = minimum(times.new);
   console.log(
-    `\n${ok ? 'PASS' : 'FAIL'}: new median frame interval is ${((nm.intervalMean / cm.intervalMean) * 100).toFixed(1)}% of classic (limit ${args.limit}%)`,
+    `\nnew vs classic: min ${percentDiff(n, c).toFixed(1)}%, median ${percentDiff(median(times.new), median(times.classic)).toFixed(1)}%, mean ${percentDiff(mean(times.new), mean(times.classic)).toFixed(1)}%`,
+  );
+  console.log(
+    `noise floor (control vs classic): min ${percentDiff(minimum(times.control), c).toFixed(1)}%, median ${percentDiff(median(times.control), median(times.classic)).toFixed(1)}%`,
+  );
+  const ok = withinLimit(n, c, args.limit);
+  console.log(
+    `\n${ok ? 'PASS' : 'FAIL'}: new is ${((n / c) * 100).toFixed(1)}% of classic by the minimum (limit ${args.limit}%)`,
   );
   if (!ok) process.exitCode = 1;
 }

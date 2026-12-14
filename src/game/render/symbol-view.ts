@@ -82,6 +82,12 @@ export class SymbolView {
    * and own matrix are the same as at its last walk may keep the bubbles it placed then.
    */
   stamp = 0;
+  /**
+   * New look: this view's placement in its parent as the display list gave it (in tank units), the
+   * matrix `walkBubbles` composes. Written by the parent's paint; the Pixi `root` transform of a
+   * bubble leaf is not kept (the leaf is not in the tree).
+   */
+  readonly localAffine = newAffine();
   /** This view's matrix in the space of the walk's start; only meaningful during `walkBubbles`. */
   private walked = newAffine();
   constructor(
@@ -123,8 +129,7 @@ export class SymbolView {
     visit: (view: SymbolView, matrix: Affine, alpha: number) => void,
   ) {
     if (!this.root.visible) return;
-    this.root.updateLocalTransform();
-    const m = composeAffine(parent, this.root.localTransform, this.walked),
+    const m = composeAffine(parent, this.localAffine, this.walked),
       own = alpha * this.combinedAlpha;
     if (this.bubble) {
       visit(this, m, own);
@@ -204,8 +209,13 @@ export class SymbolView {
         const view = new SymbolView(p.charId, this.assets, this.textures, undefined, this.dewdrop);
         node = { id: p.charId, view, pose: childPose, placed: new Float64Array(6).fill(NaN) };
         this.children.set(p.depth, node);
-        this.root.addChild(view.root);
       }
+      // A bubble leaf of the new look draws nothing in the Pixi tree: its matrix is only read by
+      // `walkBubbles`, so it stays out of the tree (and is never decomposed), unless it is a mask.
+      const inTree = !node.view.bubble || p.clipDepth !== undefined,
+        attach = inTree && node.view.root.parent !== this.root;
+      if (attach) this.root.addChild(node.view.root);
+      else if (!inTree && node.view.root.parent) this.root.removeChild(node.view.root);
       if (this.ordered[at] !== node.view) changed = true;
       this.ordered[at++] = node.view;
       const m = p.matrix;
@@ -213,6 +223,7 @@ export class SymbolView {
       const placed = node.placed;
       if (
         !this.dewdrop ||
+        attach ||
         placed[0] !== m.a ||
         placed[1] !== m.b ||
         placed[2] !== m.c ||
@@ -227,7 +238,15 @@ export class SymbolView {
         placed[4] = m.tx;
         placed[5] = m.ty;
         changed = true;
-        node.view.root.setFromMatrix(this.matrix.set(m.a, m.b, m.c, m.d, m.tx / 20, m.ty / 20));
+        const l = node.view.localAffine;
+        l.a = m.a;
+        l.b = m.b;
+        l.c = m.c;
+        l.d = m.d;
+        l.tx = m.tx / 20;
+        l.ty = m.ty / 20;
+        if (inTree)
+          node.view.root.setFromMatrix(this.matrix.set(m.a, m.b, m.c, m.d, m.tx / 20, m.ty / 20));
       }
       node.view.setPlacementFilters(p);
       node.view.setColor(
@@ -240,13 +259,14 @@ export class SymbolView {
           p.blendMode ?? 1,
           this.root.filters?.length ? 'normal' : this.effectiveBlend,
         );
-      this.root.setChildIndex(node.view.root, this.root.children.length - 1);
+      if (inTree) this.root.setChildIndex(node.view.root, this.root.children.length - 1);
       if (childPose) node.view.updatePose(childPose);
       else if (node.view.root.visible)
         node.view.update(held ? Math.max(1, age) : this.assets.childAge(this.id, age, p));
       if (node.view.stamp > stamp) stamp = node.view.stamp;
-      node.view.root.mask =
-        masks.findLast((mask) => p.depth > mask.depth && p.depth <= mask.end)?.view.root ?? null;
+      if (inTree)
+        node.view.root.mask =
+          masks.findLast((mask) => p.depth > mask.depth && p.depth <= mask.end)?.view.root ?? null;
       if (p.clipDepth !== undefined)
         masks.push({ depth: p.depth, end: p.clipDepth, view: node.view });
     }

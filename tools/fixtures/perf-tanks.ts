@@ -27,6 +27,8 @@ export interface PerfTanksProbe {
   freeze(): void;
   /** Runs `count` frames by hand (needs `freeze`). */
   step(count: number): void;
+  /** Runs `count` frames by hand (needs `freeze`) and returns the CPU ms per frame. */
+  timeSteps(count: number): number;
   /** The world matrices of the bubble sprites now. */
   snapshot(): number[];
 }
@@ -137,6 +139,11 @@ export async function showPerfTanks(pack: AssetPack, host: HTMLElement): Promise
     },
     step(count: number) {
       for (let i = 0; i < count; i++) advance();
+    },
+    timeSteps(count: number) {
+      const begin = performance.now();
+      for (let i = 0; i < count; i++) advance();
+      return (performance.now() - begin) / count;
     },
     snapshot() {
       // The world matrix of every shown sprite, bodies then films, tank by tank.
