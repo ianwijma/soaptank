@@ -403,6 +403,55 @@ test('the view draws a heavy shot wider and shorter, then taller and narrower, a
   expect(a1.vy - a0.vy).toBeLessThan(0);
 });
 
+test('efficiency draws a heavy shot without wobble but with its trail; reduced motion has neither', () => {
+  const run = (setup: (view: ShotDropView) => void) => {
+    const view = new ShotDropView({ drops: () => ({}) as never, film: () => ({}) as never }, {
+      addChild: () => {},
+    } as never);
+    setup(view);
+    const ux: number[] = [];
+    let drops = 0;
+    (view as unknown as { layer: object }).layer = {
+      drop: () => drops++,
+      ellipse: (...a: number[]) => ux.push(a[4]!),
+    };
+    const b = shot({ symbol: 1721, radius: 5, artScale: 2.5, partType: 2002 });
+    const trails = (view as unknown as { trails: ShotTrails }).trails;
+    const field = {};
+    try {
+      // Mid-wobble: a quarter period past the zero crossing, where the wobble is at its top.
+      const zero = (-b.uid * 2.399963 * HEAVY_WOBBLE.periodMs) / (2 * Math.PI);
+      for (let i = 0; i < 30; i++) {
+        pinRenderTime(zero + HEAVY_WOBBLE.periodMs / 4);
+        trails.begin();
+        (view as unknown as { heavy: (...args: unknown[]) => void }).heavy(
+          b,
+          field,
+          i * 10,
+          0,
+          { x: 0, y: 0, scale: 1 },
+          {},
+          {},
+          1,
+        );
+        trails.end();
+      }
+    } finally {
+      pinRenderTime(null);
+    }
+    return { r: shotRadius(b), ux: ux[ux.length - 1]!, drops };
+  };
+  const normal = run(() => {});
+  expect(normal.ux).toBeCloseTo(normal.r * (1 + HEAVY_WOBBLE.amplitude), 6);
+  expect(normal.drops).toBeGreaterThan(0);
+  const efficient = run((v) => v.setWobble(false));
+  expect(efficient.ux).toBeCloseTo(efficient.r, 6);
+  expect(efficient.drops).toBe(normal.drops);
+  const reduced = run((v) => v.setReducedMotion(true));
+  expect(reduced.ux).toBeCloseTo(reduced.r, 6);
+  expect(reduced.drops).toBe(0);
+});
+
 test('pickup radii are the classic 8, 4 and 2', () => {
   expect(pickupRadius(1820)).toBe(8);
   expect(pickupRadius(1817)).toBe(4);

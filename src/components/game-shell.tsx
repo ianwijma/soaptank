@@ -36,6 +36,11 @@ import type { Pace } from '@/game/services/slow-motion';
 import { ArenaPanel } from './arena-panel';
 import { AudioManager, AudioOutput } from '@/game/services/audio';
 import { StageRuntime } from '@/game/services/stage-runtime';
+import {
+  deviceReducedMotion,
+  onDeviceReducedMotionChange,
+  reducedMotionOn,
+} from '@/game/render/reduced-motion';
 import { RenderScaleSource } from '@/game/services/render-scale';
 import { WindowViewSource } from '@/game/services/window-view';
 import { HudEnvironmentSource, type HudEnvironment } from '@/game/services/hud-environment';
@@ -669,6 +674,25 @@ export default function GameShell() {
       delete document.documentElement.dataset.look;
     };
   }, [chosenLook]);
+  // Reduced motion is on the page too: the player's choice, else the device's, live (decision 150).
+  const chosenReducedMotion = profile?.settings.reducedMotion;
+  useLayoutEffect(() => {
+    if (chosenReducedMotion === undefined) return;
+    const set = (device: boolean) => {
+      document.documentElement.dataset.reducedMotion = reducedMotionOn(
+        { reducedMotion: chosenReducedMotion },
+        device,
+      )
+        ? 'on'
+        : 'off';
+    };
+    set(deviceReducedMotion());
+    const stop = onDeviceReducedMotionChange(set);
+    return () => {
+      stop();
+      delete document.documentElement.dataset.reducedMotion;
+    };
+  }, [chosenReducedMotion]);
   const subscribeViews = useCallback((onChange: () => void) => views.subscribe(onChange), [views]);
   const subscribeDevice = useCallback(
     (onChange: () => void) => hudEnvironment.subscribe(onChange),

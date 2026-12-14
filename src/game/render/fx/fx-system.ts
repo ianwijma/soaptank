@@ -10,6 +10,16 @@ export interface FxBudget {
   rings: number;
 }
 export const FX_BUDGET_NORMAL: FxBudget = { particles: 400, rings: 24 };
+/** Efficiency mode (art plan section 5): fewer particles and rings. */
+export const FX_BUDGET_EFFICIENT: FxBudget = { particles: 120, rings: 8 };
+/** Reduced motion: no particles (the system only fades), 8 rings without growth. */
+export const FX_BUDGET_REDUCED: FxBudget = { particles: 0, rings: 8 };
+
+/** The budget of the two modes: reduced motion wins over efficiency. */
+export function fxBudgetFor(mode: { efficient: boolean; reduced: boolean }): FxBudget {
+  if (mode.reduced) return FX_BUDGET_REDUCED;
+  return mode.efficient ? FX_BUDGET_EFFICIENT : FX_BUDGET_NORMAL;
+}
 
 export interface ParticleSpec {
   /** `col,row` of the field the position is in; absent = the system's own (root) space. */

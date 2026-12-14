@@ -221,6 +221,7 @@
     "publish-flow.test.ts": "engine",
     "random-int.test.ts": "engine",
     "recorded-runs.test.ts": "engine",
+    "reduced-motion.test.ts": "presentation",
     "release-version.test.ts": "engine",
     "removed-subscription-sync.test.ts": "engine",
     "run-store.test.ts": "engine",

@@ -50,7 +50,12 @@ import { TacticalHudView } from './tactical-hud-view';
 import { TankView } from './tank-view';
 import { GROWTH_BUBBLE } from './growth-colors';
 import { CombatEffectsView } from './combat-effects-view';
-import { FxSystem } from './fx/fx-system';
+import { FxSystem, fxBudgetFor } from './fx/fx-system';
+import {
+  deviceReducedMotion,
+  onDeviceReducedMotionChange,
+  reducedMotionOn,
+} from './reduced-motion';
 import { BeamView } from './beam-view';
 import { fieldPoint, type FieldTransform } from './field-transform';
 import { MotionHistory } from './motion-history';
@@ -113,7 +118,32 @@ export class GameRenderer {
   private appliedResolution = 0;
   private appliedSize = { width: 0, height: 0 };
   private appliedEfficient: boolean | null = null;
+  /** The initial state before the first `init` or `draw`; the look in play always comes from the settings. */
   private appliedLook: Look = 'classic';
+  /** The device's `prefers-reduced-motion`, kept fresh by a listener (decision 150). */
+  private deviceReduced = deviceReducedMotion();
+  private readonly stopDeviceWatch = onDeviceReducedMotionChange((reduced) => {
+    this.deviceReduced = reduced;
+  });
+  /** The motion level last given to the effect systems; null until the first apply. */
+  private appliedReduced: boolean | null = null;
+  /** Whether a heavy shot wobbles: off in efficiency mode (art plan budgets). */
+  private appliedWobble = true;
+  /** Reduced motion and efficiency to the FX budget, the views and the shots. Only on a change. */
+  private applyMotion(settings: Settings) {
+    const reduced = reducedMotionOn(settings, this.deviceReduced);
+    if (reduced === this.appliedReduced && settings.efficient === this.motionEfficient) return;
+    this.appliedReduced = reduced;
+    this.motionEfficient = settings.efficient;
+    this.appliedWobble = !settings.efficient;
+    this.fxSystem.setBudget(fxBudgetFor({ efficient: settings.efficient, reduced }));
+    this.fxSystem.setReducedMotion(reduced);
+    this.beamView.setReducedMotion(reduced);
+    for (const node of this.tankNodes.values()) node.setReducedMotion(reduced);
+    this.shotBubbles?.setReducedMotion(reduced);
+    this.shotBubbles?.setWobble(this.appliedWobble);
+  }
+  private motionEfficient: boolean | null = null;
   /** The look the last `init` or `draw` was given. Later steps branch on it; nothing does yet. */
   get look(): Look {
     return this.appliedLook;
@@ -218,6 +248,7 @@ export class GameRenderer {
     this.keepViewSize();
     this.appliedEfficient = settings.efficient;
     this.appliedLook = settings.look;
+    this.applyMotion(settings);
     this.app.canvas.style.imageRendering = settings.efficient ? 'pixelated' : 'auto';
     if (!this.externalMainEffects) {
       // The fixtures' own background (the game draws it as a separate canvas).
@@ -450,10 +481,15 @@ export class GameRenderer {
   /** The new look's shots, their trails and their drops, above the per-field shot Graphics. */
   private shotBubbles?: ShotDropView;
   private shotSprites() {
-    return (this.shotBubbles ??= new ShotDropView(
-      { drops: () => this.dropAtlas(), film: () => this.shotAtlas() },
-      this.projectiles,
-    ));
+    if (!this.shotBubbles) {
+      this.shotBubbles = new ShotDropView(
+        { drops: () => this.dropAtlas(), film: () => this.shotAtlas() },
+        this.projectiles,
+      );
+      this.shotBubbles.setReducedMotion(this.appliedReduced ?? false);
+      this.shotBubbles.setWobble(this.appliedWobble);
+    }
+    return this.shotBubbles;
   }
   /** The new look's growth bubbles. */
   private pickupBubbles?: DewdropSpriteLayer;
@@ -533,6 +569,7 @@ export class GameRenderer {
         poses,
         this.appliedLook === 'new' ? this.tankLook() : undefined,
       );
+      node.setReducedMotion(this.appliedReduced ?? false);
       this.tankNodes.set(t, node);
     }
     if (node.container.parent !== parent) parent.addChild(node.container);
@@ -566,6 +603,7 @@ export class GameRenderer {
     this.followArt(settings);
     this.player = world.player;
     this.appliedLook = settings.look;
+    this.applyMotion(settings);
     if (this.appliedLook === 'new') this.tankLight = fieldLight(world);
     if (this.backgroundView?.setLook(settings.look, fieldLight(world))) {
       // A new look or light: the picture is painted again and the texture reads it again.
@@ -954,6 +992,7 @@ export class GameRenderer {
   destroy() {
     if (this.destroyed) return;
     this.destroyed = true;
+    this.stopDeviceWatch();
     this.minimap?.destroy();
     this.hud?.destroy();
     this.editSlider?.destroy();

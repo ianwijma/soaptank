@@ -50,6 +50,7 @@ export class ShotDropView {
   private light = 1;
   private resolution = 1;
   private reducedMotion = false;
+  private wobble = true;
   private readonly drops: Partial<Record<BubbleSide, DropFrames<Texture>>> = {};
   private readonly styles: Partial<Record<BubbleSide, ShotStyle>> = {};
   private film?: DewdropFrames<Texture>;
@@ -87,6 +88,11 @@ export class ShotDropView {
   /** Reduced motion: a heavy shot neither wobbles nor leaves a trail (art plan budgets). */
   setReducedMotion(on: boolean) {
     this.reducedMotion = on;
+  }
+
+  /** Efficiency mode: a heavy shot does not wobble, but keeps its trail (art plan budgets). */
+  setWobble(on: boolean) {
+    this.wobble = on;
   }
 
   /** Hides every shot, as when the look goes back to classic. */
@@ -259,7 +265,7 @@ export class ShotDropView {
         );
       }
     }
-    const k = this.reducedMotion ? 0 : heavyWobble(b.uid, renderTimeMs());
+    const k = this.reducedMotion || !this.wobble ? 0 : heavyWobble(b.uid, renderTimeMs());
     // Squash and stretch: x half axis grows as the y half axis shrinks; the film keeps the true radius.
     this.layer.ellipse(
       drops,

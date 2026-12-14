@@ -2319,10 +2319,19 @@ p {
   line-height: 1.9;
   margin-bottom: 27px;
 }
+/* Reduced motion follows the effective setting (game-shell sets html[data-reduced-motion]): the
+   player's choice, else the device's. Before the attribute exists the device's setting rules. */
+html[data-reduced-motion='on'] *,
+html[data-reduced-motion='on'] *:before,
+html[data-reduced-motion='on'] *:after {
+  transition: none !important;
+  animation: none !important;
+  scroll-behavior: auto !important;
+}
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *:before,
-  *:after {
+  html:not([data-reduced-motion='off']) *,
+  html:not([data-reduced-motion='off']) *:before,
+  html:not([data-reduced-motion='off']) *:after {
     transition: none !important;
     animation: none !important;
     scroll-behavior: auto !important;
