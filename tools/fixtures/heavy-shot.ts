@@ -15,12 +15,20 @@ import { createTank } from '../../src/game/simulation/tank';
 import { World } from '../../src/game/simulation/world';
 
 const WIDTH = 1280;
-const HEIGHT = 800;
+const GRID_HEIGHT = 800;
+/** `?view=shot` is four wide, tall-enough rows: the whole trail fits beside a big shot. */
+const SHOT_HEIGHT = 960;
 /** Field units across one cell: the flight cells show the big 3008 shot whole, the endings are magnified. */
 const FLIGHT_VIEW_W = 170;
 const ENDING_VIEW_W = 80;
 /** The zoomed views (`?view=shot` and `?view=endings`): units across a cell, and the label size (px). */
-const SHOT_VIEW_W = 104;
+const SHOT_VIEW_W = 200;
+/**
+ * The drawn drop reaches this many times `shotRadius` at its outer edge (its dark rim included),
+ * measured from the picture: the reference circle of `?view=shot` uses it, so it is the unwobbled
+ * outline as drawn.
+ */
+const DROP_EDGE = 1.088;
 const ZOOM_ENDING_VIEW_W = 50;
 const ZOOM_FONT = 24;
 
@@ -35,8 +43,13 @@ function parseAges(raw: string | null): number[] {
   return ages.length > 0 ? ages : [0.3, 0.6];
 }
 
-/** Frames of flight drawn before a capture, so the trail has its history. */
-const FLIGHT_FRAMES = 18;
+/**
+ * Frames of flight drawn before a capture, so the trail has its history. The heavy trail holds 10
+ * points 0.8 radii apart and hides the two nearest the shot; at 4 px a frame a point is recorded
+ * every 3 frames, so 38 frames (38 mod 3 = 2) leave the newest point 8 px behind the shot and show
+ * all 9 droplets.
+ */
+const FLIGHT_FRAMES = 38;
 /** Pixels per frame, and ms per frame of the pinned clock. */
 const SPEED = 4;
 const FRAME_MS = 16;
@@ -123,10 +136,10 @@ const ENDINGS: Ending[] = [
  * and a singularity orb, which look as they did before step 9. The returned data names each cell
  * and what is in it.
  *
- * `?view=shot` shows only the player's 2002 shot, zoomed, in four cells (the four frozen times),
- * each with a thin circle of the shot's true radius (no wobble) on it, so the squash and stretch
- * read. `?view=endings` shows the three endings as columns and `?ages=0.25,0.5` (shares of the
- * burst's life) as rows, at `?size=` (default 5) shot radii.
+ * `?view=shot` shows only the player's 2002 shot, zoomed, in four rows (the four frozen times, a
+ * longer flight so the whole trail shows), each with a thin circle of the shot's outer edge as
+ * drawn without the wobble on it, so the squash and stretch read. `?view=endings` shows the three
+ * endings as columns and `?ages=0.25,0.5` (shares of the burst's life) as rows, at `?size=` (default 5) shot radii.
  */
 export async function showHeavyShotProof(pack: AssetPack, host: HTMLElement) {
   const params = new URLSearchParams(location.search),
@@ -136,8 +149,9 @@ export async function showHeavyShotProof(pack: AssetPack, host: HTMLElement) {
         : 'grid',
     ages = parseAges(params.get('ages')),
     zoomSize = Number(params.get('size')) > 0 ? Number(params.get('size')) : 5,
-    COLUMNS = view === 'shot' ? 2 : view === 'endings' ? 3 : 4,
-    ROWS = view === 'shot' ? 2 : view === 'endings' ? ages.length : 3,
+    HEIGHT = view === 'shot' ? SHOT_HEIGHT : GRID_HEIGHT,
+    COLUMNS = view === 'shot' ? 1 : view === 'endings' ? 3 : 4,
+    ROWS = view === 'shot' ? 4 : view === 'endings' ? ages.length : 3,
     CELL_W = WIDTH / COLUMNS,
     CELL_H = HEIGHT / ROWS,
     FONT = view === 'grid' ? 16 : ZOOM_FONT;
@@ -247,8 +261,8 @@ export async function showHeavyShotProof(pack: AssetPack, host: HTMLElement) {
           `+${offset} ms`,
           index,
           SHOT_VIEW_W,
-          { x: FLIGHT_X - 30, y: PLAYER_SHOT.y! },
-          { x: FLIGHT_X, y: PLAYER_SHOT.y!, radius: shotRadius(world.bullets[0]!) },
+          { x: FLIGHT_X - 50, y: PLAYER_SHOT.y! },
+          { x: FLIGHT_X, y: PLAYER_SHOT.y!, radius: shotRadius(world.bullets[0]!) * DROP_EDGE },
         );
       else paint(`Flight · heavy 2002 / 3008 · +${offset} ms`, index, FLIGHT_VIEW_W);
       flight.push({ label: `+${offset} ms`, timeMs: end, shots: world.bullets.length });
