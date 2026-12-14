@@ -260,13 +260,17 @@ export class ShotDropView {
       }
     }
     const k = this.reducedMotion ? 0 : heavyWobble(b.uid, renderTimeMs());
-    this.layer.drop(
+    // Squash and stretch: x half axis grows as the y half axis shrinks; the film keeps the true radius.
+    this.layer.ellipse(
       drops,
       film,
       transform.x + s * ox,
       transform.y + s * oy,
       r * s * (1 + k),
+      0,
+      0,
       r * s * (1 - k),
+      r * s,
       alpha,
       this.resolution,
     );
