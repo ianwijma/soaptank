@@ -1028,6 +1028,8 @@ export default function GameShell() {
   }
   function enterRun(next: World, saves: RunSaves | null) {
     if (!profile) return;
+    // The browser draws effects from the sim's render-only FX records (decision 149).
+    next.fxEnabled = true;
     startingWorld.current = next;
     keeper.current =
       slot.current === null || !saves ? null : new RunKeeper(next, slot.current, profile.id, saves);
@@ -1127,6 +1129,7 @@ export default function GameShell() {
       const at = design && arenaSpawnPoint(design, next.player, next.field, ARENA_SPAWN_DISTANCE);
       if (at) next.command({ type: 'arena-spawn-enemy', id: builtin, at });
     }
+    next.fxEnabled = true;
     startingWorld.current = next;
     keeper.current = null;
     setPace(1);
