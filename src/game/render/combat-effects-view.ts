@@ -1,11 +1,6 @@
 import { Container, Graphics } from 'pixi.js';
 import type { Effect, Field, Look } from '../core/types';
-import {
-  PALE_AQUA,
-  collapseRingStroke,
-  hintColor,
-  newRingStroke,
-} from './fx/hit-sequence';
+import { PALE_AQUA, collapseRingStroke, hintColor, newRingStroke } from './fx/hit-sequence';
 import { FieldLowerEffectsView, type LowerEffectMaskPaint } from './field-lower-effects-view';
 import { readEffectPlayback } from '../simulation/effect-playback';
 import {

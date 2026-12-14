@@ -317,9 +317,7 @@ test('the classic view has no bubble sprites and draws as before', () => {
 
 /** The visible body sprites' placement, flattened: x, y, scale x, scale y of each. */
 const placement = (view: TankView) =>
-  view.bodyLayer.children
-    .filter((c) => c.visible)
-    .flatMap((c) => [c.x, c.y, c.scale.x, c.scale.y]);
+  view.bodyLayer.children.filter((c) => c.visible).flatMap((c) => [c.x, c.y, c.scale.x, c.scale.y]);
 
 test('a struck part squashes for one hit and is itself again after 0.75 of it (new look)', () => {
   const { look } = makeLook();

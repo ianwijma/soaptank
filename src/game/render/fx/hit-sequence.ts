@@ -42,9 +42,9 @@ export const newSquash = (): Squash => ({ sx: 1, sy: 1, off: 0 });
 
 /** Keyframes: age, along-axis scale, across scale, offset along the hit direction (in part radii). */
 export const SQUASH_KEYS = [
-  [0, 0.92, 1.05, -0.03],
-  [0.25, 0.68, 1.16, 0.18],
-  [0.5, 1.1, 0.93, 0.1],
+  [0, 0.88, 1.08, -0.05],
+  [0.25, 0.5, 1.28, 0.3],
+  [0.5, 1.18, 0.9, 0.14],
   [0.75, 1, 1, 0],
 ] as const;
 
@@ -145,6 +145,10 @@ export const BLOW_ANGLE = [-2.55, -2.05, -1.62, 2.6, 2.15, 1.7, -2.95] as const;
 export const BLOW_D3 = [56, 66, 54, 50, 64, 56, 40] as const;
 export const BLOW_D4 = [84, 105, 100, 78, 100, 96, 55] as const;
 export const BLOW_R = [14, 8, 11, 6, 13, 8, 5] as const;
+/** A blown-off bubble is drawn this much bigger than the mock's scale and flies this much further, with a floor radius (px). */
+export const BLOW_GROW = 2.6;
+export const BLOW_REACH = 1.5;
+export const BLOW_MIN_R = 4;
 /** The bubbles (indices) that pop at 0.6..0.75. */
 export const POPPED = [1, 3, 6] as const;
 export const isPopped = (i: number): boolean => i === 1 || i === 3 || i === 6;
@@ -201,9 +205,7 @@ export function hslColor(h: number, s: number, l: number): number {
     k = (n: number) => (n + h / 30) % 12,
     a = S * Math.min(L, 1 - L),
     f = (n: number) => L - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
-  return (
-    (Math.round(f(0) * 255) << 16) | (Math.round(f(8) * 255) << 8) | Math.round(f(4) * 255)
-  );
+  return (Math.round(f(0) * 255) << 16) | (Math.round(f(8) * 255) << 8) | Math.round(f(4) * 255);
 }
 /** Droplet / dot hues (mock `pHues`) for dark and light water. */
 export const P_HUES_DARK = [195, 250, 44, 300] as const;

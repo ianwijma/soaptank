@@ -235,12 +235,12 @@ export class TankView {
   private effective(i: number, lt: Matrix, now: number): Matrix {
     let slot = -1;
     for (let s = 0; s < SQUASH_SLOTS; s++) if (this.sqPart[s] === i) slot = s;
-    const k = this.drawn[i]!;
     if (slot >= 0 && hitAge(now, this.sqT0[slot]!) >= FLASH_END) {
       this.sqPart[slot] = -1;
       slot = -1;
     }
-    if (slot < 0 && k === 1) return lt;
+    // The shrink is already in `lt`: the part's root is scaled by it in `update`.
+    if (slot < 0) return lt;
     const sq = this.squash;
     sq.sx = sq.sy = 1;
     sq.off = 0;
@@ -260,10 +260,10 @@ export class TankView {
     const part = this.design.parts[i]!,
       shift = sq.off * part.radius * part.scale,
       m = this.squashMatrix;
-    m.a = k * (s00 * lt.a + s01 * lt.b);
-    m.b = k * (s01 * lt.a + s11 * lt.b);
-    m.c = k * (s00 * lt.c + s01 * lt.d);
-    m.d = k * (s01 * lt.c + s11 * lt.d);
+    m.a = s00 * lt.a + s01 * lt.b;
+    m.b = s01 * lt.a + s11 * lt.b;
+    m.c = s00 * lt.c + s01 * lt.d;
+    m.d = s01 * lt.c + s11 * lt.d;
     m.tx = lt.tx + shift * c;
     m.ty = lt.ty + shift * s;
     return m;
@@ -321,6 +321,8 @@ export class TankView {
         )
           view.root.visible = true;
         else if (!view.root.visible) this.drawn[i] = 0;
+        // The shrink scales the whole part (its raster art as well as its bubbles) about its origin.
+        view.root.scale.set(part.scale * this.drawn[i]!);
       }
       view.root.angle =
         angles?.[i + 1] ?? t.guns.find((g) => g.part.key === part.key)?.angle ?? part.rotation;

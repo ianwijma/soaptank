@@ -32,23 +32,23 @@ import {
 test('squash keyframes at the four fixture ages', () => {
   const s = newSquash();
   squashAt(0, s);
-  expect([s.sx, s.sy, s.off]).toEqual([0.92, 1.05, -0.03]);
+  expect([s.sx, s.sy, s.off]).toEqual([0.88, 1.08, -0.05]);
   squashAt(0.25, s);
-  expect(s.sx).toBeCloseTo(0.68);
-  expect(s.sy).toBeCloseTo(1.16);
-  expect(s.off).toBeCloseTo(0.18);
+  expect(s.sx).toBeCloseTo(0.5);
+  expect(s.sy).toBeCloseTo(1.28);
+  expect(s.off).toBeCloseTo(0.3);
   squashAt(0.5, s);
-  expect(s.sx).toBeCloseTo(1.1);
-  expect(s.sy).toBeCloseTo(0.93);
-  expect(s.off).toBeCloseTo(0.1);
+  expect(s.sx).toBeCloseTo(1.18);
+  expect(s.sy).toBeCloseTo(0.9);
+  expect(s.off).toBeCloseTo(0.14);
   squashAt(0.75, s);
   expect([s.sx, s.sy, s.off]).toEqual([1, 1, 0]);
   squashAt(0.9, s);
   expect([s.sx, s.sy, s.off]).toEqual([1, 1, 0]);
   // between keys it stays between them
   squashAt(0.125, s);
-  expect(s.sx).toBeLessThan(0.92);
-  expect(s.sx).toBeGreaterThan(0.68);
+  expect(s.sx).toBeLessThan(0.88);
+  expect(s.sx).toBeGreaterThan(0.5);
 });
 
 test('shrink eases from 0 to 1 over the first 0.75', () => {
@@ -256,6 +256,71 @@ test('a blow-off with no angle follows the last hit of that part', () => {
     const xs = (f: FxSystem) => nodes(f).reduce((s, c) => s + c.x + c.y, 0);
     expect(xs(fx)).not.toBe(xs(fx2));
     expect(PALE_AQUA).toBe(0xeefbff);
+  });
+});
+
+/** The sorted positions of every effect node: equal lists mean the same fan. */
+const layout = (f: FxSystem) =>
+  nodes(f)
+    .map((c) => `${c.x.toFixed(3)},${c.y.toFixed(3)}`)
+    .sort();
+
+test('a degrade of another part follows the last hit of the same tank, in this drain', () => {
+  withCanvas(() => {
+    const viaHit = new FxSystem();
+    burst(viaHit).ingest(
+      [rec('hit', { part: 'other', angle: 40 }), rec('degrade', { angle: 0 })],
+      0,
+      env(0),
+    );
+    // The same blow-off with the heading given on the record itself (degrees), no hit before it.
+    const direct = new FxSystem();
+    burst(direct).ingest([rec('degrade', { angle: 40 })], 0, env(0));
+    for (const s of layout(direct)) expect(layout(viaHit)).toContain(s);
+    // Not the fan away from the tank centre, which is what a lost heading falls back to.
+    const away = new FxSystem();
+    burst(away).ingest([rec('degrade', { angle: 0 })], 0, env(0));
+    expect(layout(away).some((s) => !layout(viaHit).includes(s))).toBe(true);
+  });
+});
+
+test('a hit of an earlier drain is not a heading for a later blow-off', () => {
+  withCanvas(() => {
+    const fx = new FxSystem(),
+      b = burst(fx);
+    b.ingest([rec('hit', { part: 'p1', angle: 90 })], 0, env(0));
+    const afterHit = layout(fx);
+    b.ingest([rec('degrade', { angle: 0 })], 0, env(0));
+    // A burst that never saw the hit: the same fan (away from the tank centre).
+    const fresh = new FxSystem();
+    burst(fresh).ingest([rec('degrade', { angle: 0 })], 0, env(0));
+    const added = layout(fx).filter((s) => !afterHit.includes(s));
+    expect(added.length).toBeGreaterThan(5);
+    for (const s of layout(fresh)) expect(layout(fx)).toContain(s);
+  });
+});
+
+test('the same tank and part degraded again in one drain blows off once', () => {
+  withCanvas(() => {
+    const once = new FxSystem();
+    burst(once).ingest([rec('degrade', { angle: 0 })], 0, env(0));
+    const twice = new FxSystem();
+    burst(twice).ingest([rec('degrade', { angle: 0 }), rec('remove', { angle: 0 })], 0, env(0));
+    expect(twice.liveSprites).toBe(once.liveSprites);
+    // Another part of the tank, or another tank, still blows off.
+    const other = new FxSystem();
+    burst(other).ingest(
+      [rec('degrade', { angle: 0 }), rec('degrade', { part: 'p2', angle: 0 })],
+      0,
+      env(0),
+    );
+    expect(other.liveSprites).toBeGreaterThan(once.liveSprites);
+    // A later drain blows the same part off again.
+    const later = new FxSystem(),
+      b = burst(later);
+    b.ingest([rec('degrade', { angle: 0 })], 0, env(0));
+    b.ingest([rec('degrade', { angle: 0 })], 0, env(0));
+    expect(later.liveSprites).toBeGreaterThan(once.liveSprites);
   });
 });
 

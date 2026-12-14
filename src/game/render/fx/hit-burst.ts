@@ -17,7 +17,10 @@ import {
   BLOW_COUNT,
   BLOW_D3,
   BLOW_D4,
+  BLOW_GROW,
   BLOW_MID,
+  BLOW_MIN_R,
+  BLOW_REACH,
   BLOW_R,
   BLOW_START,
   DROP_COUNT,
@@ -68,6 +71,7 @@ export interface HitFxEnv {
 const TAU = Math.PI * 2;
 const DROP_TEX = 16;
 const LAST_HITS = 8;
+const BLOWN_MAX = 32;
 
 /** Spawns the hit effects of the new look into an FxSystem. */
 export class HitBurst {
@@ -78,6 +82,10 @@ export class HitBurst {
   private readonly hitPart = new Array<string>(LAST_HITS).fill('');
   private readonly hitAngle = new Array<number>(LAST_HITS).fill(0);
   private hitNext = 0;
+  /** The tank + part pairs already blown off in this drain: the sim may degrade one several times. */
+  private readonly blownTank = new Array<number>(BLOWN_MAX).fill(-1);
+  private readonly blownPart = new Array<string>(BLOWN_MAX).fill('');
+  private blownCount = 0;
   private readonly centre = { x: 0, y: 0 };
   private readonly scratch: SpriteSpec = {
     texture: Texture.EMPTY,
@@ -101,6 +109,10 @@ export class HitBurst {
   ) {}
 
   ingest(records: FxRecord[], now: number, env: HitFxEnv): void {
+    // Headings and blown-off parts are per drain: nothing of an earlier drain is reused.
+    this.hitTank.fill(-1);
+    this.hitNext = 0;
+    this.blownCount = 0;
     for (let i = 0; i < records.length; i++) {
       const rec = records[i]!;
       if (rec.kind === 'hit') this.noteHit(rec);
@@ -176,10 +188,15 @@ export class HitBurst {
   private heading(rec: FxRecord, env: HitFxEnv): number {
     if (rec.angle !== 0) return (rec.angle * Math.PI) / 180;
     const part = rec.part ?? '';
+    // Newest first: a hit on the same part, else the last hit on any part of the same tank.
+    let tankHit = -1;
     for (let n = 0; n < LAST_HITS; n++) {
       const at = (this.hitNext - 1 - n + 2 * LAST_HITS) % LAST_HITS;
-      if (this.hitTank[at] === rec.tankId && this.hitPart[at] === part) return this.hitAngle[at]!;
+      if (this.hitTank[at] !== rec.tankId) continue;
+      if (this.hitPart[at] === part) return this.hitAngle[at]!;
+      if (tankHit < 0) tankHit = at;
     }
+    if (tankHit >= 0) return this.hitAngle[tankHit]!;
     if (env.center(rec.tankId, this.centre)) {
       const dx = rec.x - this.centre.x,
         dy = rec.y - this.centre.y;
@@ -190,14 +207,25 @@ export class HitBurst {
 
   /** Items 3 and 4: seven bubbles blown off, fine droplets, and pop rings for three of the bubbles. */
   private blowOff(rec: FxRecord, now: number, env: HitFxEnv) {
+    // A repeat degrade of the same part in one drain blows off once.
+    const part = rec.part ?? '';
+    for (let n = 0; n < this.blownCount; n++)
+      if (this.blownTank[n] === rec.tankId && this.blownPart[n] === part) return;
+    if (this.blownCount < BLOWN_MAX) {
+      this.blownTank[this.blownCount] = rec.tankId;
+      this.blownPart[this.blownCount++] = part;
+    }
     const R = rec.size > 0 ? rec.size : 12,
       unit = R / MOCK_RADIUS,
+      // The mock's tank is 62 px; a degraded part is far smaller, so the bubbles are drawn bigger and
+      // travel further than a plain scale gives, or they read as specks.
+      reach = unit * BLOW_REACH,
       heading = this.heading(rec, env),
       frames = env.frames(rec.tankId);
     if (frames) {
       for (let i = 0; i < BLOW_COUNT; i++) {
         const ang = heading + BLOW_ANGLE[i]!,
-          r = Math.max(2, BLOW_R[i]! * unit),
+          r = Math.max(BLOW_MIN_R, BLOW_R[i]! * unit * BLOW_GROW),
           sizeClass = sizeClassFor(r * 1.1),
           body = frames.body[sizeClass];
         if (!body) continue;
@@ -207,7 +235,7 @@ export class HitBurst {
           d3 = BLOW_D3[i]!,
           d4 = BLOW_D4[i]!,
           popped = isPopped(i);
-        this.bubbleSegment(body, rec, now, cos, sin, BLOW_START, BLOW_MID, d3, d4, unit, r / bake);
+        this.bubbleSegment(body, rec, now, cos, sin, BLOW_START, BLOW_MID, d3, d4, reach, r / bake);
         this.bubbleSegment(
           body,
           rec,
@@ -218,13 +246,13 @@ export class HitBurst {
           popped ? POP_START : POP_END,
           d3,
           d4,
-          unit,
+          reach,
           r / bake,
         );
         if (popped) {
-          const d = blowDistance(POP_START, d3, d4, unit);
+          const d = blowDistance(POP_START, d3, d4, reach);
           this.popRing(rec, rec.x + cos * d, rec.y + sin * d, r, POP_START * HIT_MS, now, env);
-        } else this.bubbleSegment(body, rec, now, cos, sin, POP_END, 1, d3, d4, unit, r / bake);
+        } else this.bubbleSegment(body, rec, now, cos, sin, POP_END, 1, d3, d4, reach, r / bake);
       }
     }
     this.droplets(rec, now, env, heading + Math.PI, DROP_SPREAD, unit);
