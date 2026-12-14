@@ -8,7 +8,7 @@ import { encodeFixtureBuild } from './helpers/tank-code';
 import { withWorld } from './helpers/wide-window';
 import type { TankDesign } from '../src/game/core/types';
 import { DEFAULT_SETTINGS } from '../src/game/core/constants';
-import { PROFILE_VERSION } from '../src/game/core/profile-upgrade';
+import { PROFILE_VERSION } from '../src/game/core/profile-version';
 
 // The upgrade screen (plan, workstream H; mockup variant 3B): four suggested cards, the favorites,
 // one Browse button and the list of every tank the player can use. The in-run Edit menu is that list.

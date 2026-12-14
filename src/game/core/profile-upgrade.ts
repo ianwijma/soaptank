@@ -5,10 +5,10 @@
 
 import { canonicalBuild, marksOfDesign } from './tank-build';
 import { encodeBuildCode, isBuildCode } from './tank-code-v2';
+import { PROFILE_VERSION } from './profile-version';
 import type { TankPart } from './types';
 
-/** The profile version this game writes. The storage key keeps `.v1` whatever this is. */
-export const PROFILE_VERSION = 13;
+export { PROFILE_VERSION };
 
 /** Turns a stored profile of version N into version N + 1. Never mutates its input. */
 export type ProfileUpgradeStep = (stored: Record<string, unknown>) => Record<string, unknown>;

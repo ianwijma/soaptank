@@ -7,7 +7,7 @@ import { dimmedAndUndimmed, meanColor } from './helpers/brightness';
 import { gamePicture } from './helpers/game-picture';
 import { setStageScale } from './helpers/stage-scale';
 import { DEFAULT_SETTINGS } from '../src/game/core/constants';
-import { PROFILE_VERSION } from '../src/game/core/profile-upgrade';
+import { PROFILE_VERSION } from '../src/game/core/profile-version';
 import type { TankDesign } from '../src/game/core/types';
 
 const avatars: TankDesign[] = builtInTanks.avatar_defaults;

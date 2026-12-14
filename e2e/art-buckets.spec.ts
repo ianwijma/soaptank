@@ -4,7 +4,7 @@ import { visitAdjacentFieldAndReturn } from './helpers/field-travel';
 import { openGame, reloadGame, watchForPageErrors } from './helpers/journey/app';
 import { continueWithSavedAvatars, pauseGame, startNewGame } from './helpers/journey/play';
 import { DEFAULT_SETTINGS } from '../src/game/core/constants';
-import { PROFILE_VERSION } from '../src/game/core/profile-upgrade';
+import { PROFILE_VERSION } from '../src/game/core/profile-version';
 import type { TankDesign } from '../src/game/core/types';
 import { ARTWORK_BUCKETS, ARTWORK_SCALE, ARTWORK_SETTLE_MS } from '../src/game/render/sharpness';
 

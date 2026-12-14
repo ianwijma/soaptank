@@ -4,7 +4,7 @@ import { expect, test } from '@playwright/test';
 import { builtInTanks } from './helpers/built-in-tanks';
 import type { TankDesign } from '../src/game/core/types';
 import { DEFAULT_SETTINGS } from '../src/game/core/constants';
-import { PROFILE_VERSION } from '../src/game/core/profile-upgrade';
+import { PROFILE_VERSION } from '../src/game/core/profile-version';
 const STARTER: TankDesign = builtInTanks.avatar_defaults[0];
 
 test(`field readouts follow summoning, arrival, pause and draw size`, async ({ page }) => {

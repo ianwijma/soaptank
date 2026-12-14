@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 import { waitForMainMenu } from '../main-menu';
 import { DEFAULT_SETTINGS } from '../../../src/game/core/constants';
-import { PROFILE_VERSION } from '../../../src/game/core/profile-upgrade';
+import { PROFILE_VERSION } from '../../../src/game/core/profile-version';
 
 /**
  * Show the classic look to a new visitor: a profile that holds only the look setting, stored before

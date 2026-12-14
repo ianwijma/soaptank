@@ -9,7 +9,7 @@ import { visitAdjacentFieldAndReturn } from './helpers/field-travel';
 import { builtInTanks } from './helpers/built-in-tanks';
 import type { TankDesign } from '../src/game/core/types';
 import { DEFAULT_SETTINGS } from '../src/game/core/constants';
-import { PROFILE_VERSION } from '../src/game/core/profile-upgrade';
+import { PROFILE_VERSION } from '../src/game/core/profile-version';
 
 // Each test is its own group, so CI's slices (cut by group) can cut inside this file.
 test.describe.configure({ mode: 'parallel' });

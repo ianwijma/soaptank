@@ -1,7 +1,7 @@
 import { builtInTanks } from './helpers/built-in-tanks';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { DEFAULT_SETTINGS } from '../src/game/core/constants';
-import { PROFILE_VERSION } from '../src/game/core/profile-upgrade';
+import { PROFILE_VERSION } from '../src/game/core/profile-version';
 import type { TankDesign } from '../src/game/core/types';
 import { stageResolution } from '../src/game/render/sharpness';
 import { watchForPageErrors } from './helpers/journey/app';

@@ -6,7 +6,7 @@ import { waitForMainMenu } from './helpers/main-menu';
 import { setStageScale } from './helpers/stage-scale';
 import { withWorld } from './helpers/wide-window';
 import { DEFAULT_SETTINGS } from '../src/game/core/constants';
-import { PROFILE_VERSION } from '../src/game/core/profile-upgrade';
+import { PROFILE_VERSION } from '../src/game/core/profile-version';
 
 // Workstream G, G9 (client half): a run tells the workshop which of its tanks it used. The enemy
 // sources switched on count when the run starts, the player's tank when it is taken on an upgrade
