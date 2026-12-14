@@ -1,4 +1,6 @@
+import { Rectangle } from 'pixi.js';
 import { importAvatarFixture } from './avatar-attachments';
+import { captureCanvas } from './pixi-capture';
 import { importPickupFixtures } from './pickup-attachments';
 import type { AssetPack } from '../../src/game/assets/asset-pack';
 import { hitTest } from '../../src/game/core/art/tank-shapes';
@@ -46,24 +48,23 @@ export async function showPickupProof(pack: AssetPack, host: HTMLElement) {
   canvas.height = 450;
   const ctx = canvas.getContext('2d')!;
   await renderer.init(host, DEFAULT_SETTINGS);
-  const snapshots = [];
+  const snapshots = [],
+    start = pickup.x;
   try {
     for (let index = 0; index < 3; index++) {
       if (index) world.step(emptyInput());
       renderer.draw(world, DEFAULT_SETTINGS);
       ctx.drawImage(renderer.app.canvas, 0, index * 150, 550 / 3, 150);
-      // Magnified crop makes the contact progression easy to inspect alongside each scene.
-      ctx.drawImage(
-        renderer.app.canvas,
-        210 * 2,
-        187.5 * 2,
-        175 * 2,
-        75 * 2,
-        200,
-        index * 150,
-        350,
-        150,
-      );
+      // A magnified crop round the pickup's first position makes the contact progression easy to
+      // inspect alongside each scene: the real scene and light, the same crop in both looks.
+      const from = renderer.pickupArt.toGlobal({ x: start - 50, y: -21.5 }),
+        to = renderer.pickupArt.toGlobal({ x: start + 50, y: 21.5 });
+      const picture = captureCanvas(renderer.app.renderer, {
+        target: renderer.app.stage,
+        frame: new Rectangle(from.x, from.y, to.x - from.x, to.y - from.y),
+        resolution: 4,
+      }) as HTMLCanvasElement;
+      ctx.drawImage(picture, 200, index * 150, 350, 150);
       snapshots.push({
         life: world.player.life,
         count: world.pickups.length,

@@ -167,3 +167,6 @@ Append only. Feedback items refer to `docs/feedback-plan.md` section 12.
 | 161 | Weapon bubbles in the new look are a "gold ring": a thick gold ring around a clear, gold-tinted centre, baked into the Dewdrop atlas as its own set. Not classic flat gold, not the tank's side colour (user, 2026-12-14). | docs/art-direction-plan.md |
 | 162 | The new-look hit sequence (contact, squash/shrink, blow-off, pop ring) keeps the squash and blow-off strength as built in PR #430; the plan gave no amounts (user, 2026-12-14). | src/game/render/fx/hit-sequence.ts, src/game/render/fx/hit-burst.ts |
 | 163 | The new-look hit sequence lasts 480 ms (user, 2026-12-14). | src/game/render/fx/hit-sequence.ts |
+| 164 | In the new look, pierce and leech shots stay ellipses: a stretched Dewdrop drop with the classic proportions, not a round drop (user, 2026-12-14). | docs/art-direction-plan.md |
+| 165 | Shaped shots (rockets, mines, seekers, whips and the like) get the Dewdrop look in step 6 too; they do not keep the classic art in the new look (user, 2026-12-14). | docs/art-direction-plan.md |
+| 166 | Pickups in the new look are green Dewdrop drops, the same green as classic; not gold and not the pinata set (user, 2026-12-14). | docs/art-direction-plan.md |

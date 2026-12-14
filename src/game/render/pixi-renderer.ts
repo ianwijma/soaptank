@@ -36,7 +36,11 @@ import { ArtTextures } from './art-textures';
 import { MinimapView } from './minimap-view';
 import { HudView } from './hud-view';
 import { hudSkinFor } from './hud-skin';
-import { DewdropAtlas } from './dewdrop-atlas';
+import { DewdropAtlas, type DewdropFrames } from './dewdrop-atlas';
+import { DropAtlas, type DropFrames } from './dewdrop-drops';
+import { DewdropSpriteLayer } from './dewdrop-sprites';
+import { ShotDropView } from './dewdrop-shot-view';
+import { drawsAsDrops, pickupRadius } from './dewdrop-shots';
 import { bubbleColor, bubbleSide, type TankLook } from './dewdrop-tank';
 import type { HitFxEnv } from './fx/fx-system';
 import { EditSliderView } from './edit-slider-view';
@@ -435,6 +439,31 @@ export class GameRenderer {
       resolution: () => this.appliedResolution,
     });
   }
+  private shotAtlas() {
+    return (this.dewdropAtlas ??= new DewdropAtlas());
+  }
+  /** The baked drops of shots and growth bubbles (`dewdrop-drops.ts`); made at the first need. */
+  private drops?: DropAtlas;
+  private dropAtlas() {
+    return (this.drops ??= new DropAtlas());
+  }
+  /** The new look's shots, their trails and their drops, above the per-field shot Graphics. */
+  private shotBubbles?: ShotDropView;
+  private shotSprites() {
+    return (this.shotBubbles ??= new ShotDropView(
+      { drops: () => this.dropAtlas(), film: () => this.shotAtlas() },
+      this.projectiles,
+    ));
+  }
+  /** The new look's growth bubbles. */
+  private pickupBubbles?: DewdropSpriteLayer;
+  private pickupSprites() {
+    if (!this.pickupBubbles) {
+      this.pickupBubbles = new DewdropSpriteLayer();
+      this.pickupArt.addChild(this.pickupBubbles.container);
+    }
+    return this.pickupBubbles;
+  }
   /** What the new look's hit effects ask of the world: the tank's colour set, a part's size, a tank's centre. */
   private hitTankOf(id: number): Tank | undefined {
     for (const tank of this.tankNodes.keys()) if (tank.uid === id) return tank;
@@ -716,6 +745,12 @@ export class GameRenderer {
     for (const graphics of this.shotLayers.values()) graphics.clear();
     const newLook = this.appliedLook === 'new',
       light = newLook ? fieldLight(world) : 0;
+    // The new look's shot bubbles, one frame set per colour and frame; classic keeps no layer.
+    const shots = newLook ? this.shotSprites() : undefined;
+    // The atlas film of this frame for the pickups: it is never tinted.
+    let film: DewdropFrames<Texture> | undefined;
+    if (shots) shots.begin(light, this.appliedResolution);
+    else this.shotBubbles?.clear();
     for (const { runtime, field } of states) {
       const transform = motion.layer(field, 'bullet');
       let drawing = this.shotLayers.get(field);
@@ -746,6 +781,11 @@ export class GameRenderer {
         }
         const target =
           owner && tetherTarget(b, moved, motion.tank(owner.tank, owner.field) ?? owner.tank);
+        if (shots && drawsAsDrops(b)) {
+          // Every shot but the heavy ones is drawn as Dewdrop drops of its classic silhouette.
+          shots.draw(b, moved, transform, field, drawing, target);
+          continue;
+        }
         if (moved) blendProjectile(drawing, b, moved);
         try {
           if (drawProjectile(drawing, b, target)) continue;
@@ -801,14 +841,55 @@ export class GameRenderer {
         }
       }
     }
+    if (shots) {
+      shots.end();
+      // The drops lie over the per-field shot Graphics whatever order the session made them in:
+      // a session that starts in the new look adds the layer first, one that starts in classic
+      // adds the Graphics first. Only the layer moves, so classic's own order is untouched.
+      const layer = shots.layer.container;
+      let top = -1;
+      for (const drawing of this.shotLayers.values())
+        top = Math.max(top, this.projectiles.getChildIndex(drawing));
+      if (top > this.projectiles.getChildIndex(layer)) this.projectiles.setChildIndex(layer, top);
+    }
     this.beamView.endFrame();
     const displayedPickups = new Set<Pickup>();
+    // The new look draws growth bubbles as green drop sprites; classic keeps its Graphics.
+    const pickups = newLook ? this.pickupSprites() : undefined;
+    let pickupDrops: DropFrames<Texture> | undefined;
+    if (pickups) pickups.begin();
+    else this.pickupBubbles?.clear();
     let pickupIndex = 0;
     for (const { field } of states) {
       const transform = motion.field(field, 'life');
       for (const b of world.pickupDisplays.owned(field)) {
         const clip = world.pickupDisplays.read(b)!.clip;
         displayedPickups.add(b);
+        const moved = motion.pickup(b, field);
+        const point = fieldPoint(moved ? { x: moved.x, y: moved.y } : b, transform);
+        const authoredScale =
+          clip.symbol === 1820 ? 2.2500152587890625 : clip.symbol === 1817 ? 1.6759185791015625 : 1;
+        const pulse = (clip.pose.placements[0]?.matrix.a ?? authoredScale) / authoredScale;
+        const r = pickupRadius(clip.symbol);
+        if (pickups) {
+          // Growth bubbles are green drops, the classic green at every light (#166), at the
+          // classic size, pulse and alpha.
+          pickupDrops ??= this.dropAtlas().frames(light, 'pickup', GROWTH_BUBBLE.body);
+          film ??= this.shotAtlas().frames(light, bubbleColor('player', light));
+          const size = r * transform.scale * pulse;
+          // The mock's growth bubble: the film sits on a body 1.25 times the pickup's radius.
+          pickups.drop(
+            pickupDrops,
+            film,
+            point.x,
+            point.y,
+            size,
+            size * 1.25,
+            transform.alpha ?? 1,
+            this.appliedResolution,
+          );
+          continue;
+        }
         let drawing = this.pickupNodes.get(b);
         if (!drawing) {
           drawing = new Graphics();
@@ -817,15 +898,9 @@ export class GameRenderer {
         }
         this.pickupArt.setChildIndex(drawing, pickupIndex++);
         drawing.clear();
-        const moved = motion.pickup(b, field);
-        const point = fieldPoint(moved ? { x: moved.x, y: moved.y } : b, transform);
         drawing.position.set(point.x, point.y);
-        const authoredScale =
-          clip.symbol === 1820 ? 2.2500152587890625 : clip.symbol === 1817 ? 1.6759185791015625 : 1;
-        const pulse = (clip.pose.placements[0]?.matrix.a ?? authoredScale) / authoredScale;
         drawing.scale.set(transform.scale * pulse);
         drawing.alpha = transform.alpha ?? 1;
-        const r = clip.symbol === 1820 ? 8 : clip.symbol === 1817 ? 4 : 2;
         drawing.circle(0, 0, r + 2).fill({ color: GROWTH_BUBBLE.glow, alpha: 0.08 });
         drawing
           .circle(0, 0, r)
@@ -834,8 +909,10 @@ export class GameRenderer {
         drawing.circle(-r * 0.35, -r * 0.35, Math.max(0.5, r * 0.18)).fill(GROWTH_BUBBLE.highlight);
       }
     }
+    pickups?.end();
     for (const [pickup, drawing] of this.pickupNodes)
-      if (!displayedPickups.has(pickup)) {
+      // The new look has no Graphics per pickup: what classic drew goes when the look changes.
+      if (newLook || !displayedPickups.has(pickup)) {
         drawing.destroy();
         this.pickupNodes.delete(pickup);
       }
@@ -887,8 +964,11 @@ export class GameRenderer {
     this.combatEffects?.destroy();
     this.beamView.destroy();
     this.fxSystem.destroy();
+    this.shotBubbles?.destroy();
+    this.pickupBubbles?.destroy();
     for (const tank of this.tankNodes.values()) tank.destroy();
     this.dewdropAtlas?.destroy();
+    this.drops?.destroy();
     this.app.canvas.removeEventListener('webglcontextrestored', this.contextRestored);
     this.app.destroy({ removeView: true }, { children: true });
     this.buckets?.dispose();
