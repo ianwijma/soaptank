@@ -33,6 +33,7 @@ import { drawProjectile } from './projectile-view';
 import { ArtTextures } from './art-textures';
 import { MinimapView } from './minimap-view';
 import { HudView } from './hud-view';
+import { hudSkinFor } from './hud-skin';
 import { EditSliderView } from './edit-slider-view';
 import { FieldCaptions } from './field-captions';
 import { FieldGates } from './field-gates';
@@ -721,9 +722,11 @@ export class GameRenderer {
       projectEffects(world, correction, motion),
       projectLowerEffectMasks(world, motion),
     );
-    this.tacticalHud?.update(world.tacticalHud, motion.hudShifts(1), this.view);
-    this.minimap?.update(world, this.hudLayout.offsets.minimap, this.hudLayout.largeMapWidth);
-    this.hud?.update(world, this.hudLayout);
+    // The new look's glass capsules, in the light of the field; classic draws the flat panels.
+    const skin = hudSkinFor(this.appliedLook, world);
+    this.tacticalHud?.update(world.tacticalHud, motion.hudShifts(1), this.view, skin);
+    this.minimap?.update(world, this.hudLayout.offsets.minimap, this.hudLayout.largeMapWidth, skin);
+    this.hud?.update(world, this.hudLayout, skin);
     this.editSlider?.update(world.editSlider, this.hudLayout.offsets.editSlider);
     // A paused picture includes the flashes of its moment, under whatever covers the game.
     if (!this.externalMainEffects || (held && screenHoldsFlashes(world.mode))) {

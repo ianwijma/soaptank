@@ -145,7 +145,9 @@ export function showHudLayoutFixture(pack: AssetPack, host: HTMLElement) {
     let hash = 2166136261;
     for (const byte of read()) hash = Math.imul(hash ^ byte, 16777619);
     const [minimap, bars, slider] = renderer.mapArt.children as Container[];
-    const [life, fire] = bars.children as Container[];
+    // By label: the new look's glass layers are children of the HUD root too, sorted under the bars.
+    const life = bars.getChildByLabel('life-bar') as Container;
+    const fire = bars.getChildByLabel('fire-bar') as Container;
     const nodes = { minimap, life, fire, slider };
     const alone = (name: keyof typeof nodes) => {
       const before = Object.values(nodes).map((node) => node.visible);
