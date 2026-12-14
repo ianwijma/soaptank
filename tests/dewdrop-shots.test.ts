@@ -2,12 +2,16 @@ import { expect, test } from 'bun:test';
 import { projectilePolygons } from '../src/game/core/art/projectile-art';
 import type { Projectile } from '../src/game/core/types';
 import {
+  HEAVY_TRAIL,
+  HEAVY_WOBBLE,
   SHOT_TRAIL,
   ShotTrails,
   drawsAsDrops,
   ellipseRadius,
   fitEllipse,
   hasTrail,
+  heavyWobble,
+  isHeavyShot,
   pickupRadius,
   shotRadius,
   shotSide,
@@ -220,6 +224,61 @@ test('a shot that stands still records one point', () => {
     trails.end();
   }
   expect(trails.droplets(1, 50, 50, 2, [])).toBe(1);
+});
+
+test('the heavy rule: radius 5 and up, never a beam', () => {
+  expect(isHeavyShot(shot({ radius: 5 }))).toBe(true);
+  expect(isHeavyShot(shot({ radius: 4.9 }))).toBe(false);
+  expect(isHeavyShot(shot({ radius: 8, kind: 'beam' }))).toBe(false);
+  // exactly one of the two looks draws a non-beam shot
+  for (const radius of [1, 4.9, 5, 9])
+    expect(isHeavyShot(shot({ radius })) !== drawsAsDrops(shot({ radius }))).toBe(true);
+});
+
+test('the heavy wobble: x and y in counter-phase, inside the amplitude, with a period', () => {
+  const { amplitude, periodMs } = HEAVY_WOBBLE;
+  for (let t = 0; t < 2000; t += 37) {
+    const w = heavyWobble(3, t);
+    expect(w.sx + w.sy).toBeCloseTo(2, 9);
+    expect(Math.abs(w.sx - 1)).toBeLessThanOrEqual(amplitude + 1e-9);
+    const again = heavyWobble(3, t + periodMs);
+    expect(again.sx).toBeCloseTo(w.sx, 9);
+  }
+  // it really moves, and two shots are not in step
+  const seen = [0, 50, 100, 150, 200].map((t) => heavyWobble(1, t).sx);
+  expect(Math.max(...seen) - Math.min(...seen)).toBeGreaterThan(0.02);
+  expect(heavyWobble(1, 0).sx).not.toBeCloseTo(heavyWobble(2, 0).sx, 3);
+  expect(amplitude).toBeGreaterThanOrEqual(0.06);
+  expect(amplitude).toBeLessThanOrEqual(0.08);
+  expect(periodMs).toBeGreaterThanOrEqual(350);
+  expect(periodMs).toBeLessThanOrEqual(500);
+});
+
+test('the heavy trail: more points, droplets from 0.45 down to 0.15, fading', () => {
+  expect(HEAVY_TRAIL.points).toBeGreaterThan(SHOT_TRAIL.points);
+  // the newest point lies under the shot, so one droplet fewer than points is drawn
+  const shown = HEAVY_TRAIL.points - 1;
+  expect(HEAVY_TRAIL.radius.length).toBe(shown);
+  expect(HEAVY_TRAIL.alpha.length).toBe(shown);
+  expect(HEAVY_TRAIL.radius[0]).toBeCloseTo(0.45, 9);
+  expect(HEAVY_TRAIL.radius[shown - 1]).toBeCloseTo(0.15, 9);
+  for (let i = 1; i < shown; i++) {
+    expect(HEAVY_TRAIL.radius[i]).toBeLessThan(HEAVY_TRAIL.radius[i - 1]!);
+    expect(HEAVY_TRAIL.alpha[i]).toBeLessThan(HEAVY_TRAIL.alpha[i - 1]!);
+  }
+  const trails = new ShotTrails(),
+    out: ShotDroplet[] = [],
+    field = {};
+  for (let i = 0; i < 30; i++) {
+    trails.begin();
+    trails.record(1, field, i * 8, 0, 6, HEAVY_TRAIL);
+    trails.end();
+  }
+  const n = trails.droplets(1, 29 * 8, 0, 6, out, HEAVY_TRAIL);
+  expect(n).toBe(shown);
+  expect(out[0]!.r).toBeCloseTo(0.45 * 6, 9);
+  expect(out[n - 1]!.r).toBeCloseTo(0.15 * 6, 9);
+  expect(out[0]!.x).toBeGreaterThan(out[n - 1]!.x);
 });
 
 test('pickup radii are the classic 8, 4 and 2', () => {
