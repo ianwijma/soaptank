@@ -170,3 +170,4 @@ Append only. Feedback items refer to `docs/feedback-plan.md` section 12.
 | 164 | In the new look, pierce and leech shots stay ellipses: a stretched Dewdrop drop with the classic proportions, not a round drop (user, 2026-12-14). | docs/art-direction-plan.md |
 | 165 | Shaped shots (rockets, mines, seekers, whips and the like) get the Dewdrop look in step 6 too; they do not keep the classic art in the new look (user, 2026-12-14). | docs/art-direction-plan.md |
 | 166 | Pickups in the new look are green Dewdrop drops, the same green as classic; not gold and not the pinata set (user, 2026-12-14). | docs/art-direction-plan.md |
+| 167 | Heavy shot end effect per cause: full burst on a hit, small fizzle when neutralised, nothing when it leaves the field. Confirmed by the user on 2026-12-14. | docs/art-direction-plan.md, src/game/core/types.ts, src/game/render/fx/heavy-burst.ts |
