@@ -15,11 +15,11 @@ const PAGES_AND_ICONS = [
   '/terms',
   '/privacy',
   '/manifest.webmanifest',
-  '/icon.svg',
-  '/apple-icon',
-  '/icons/icon-192.png',
-  '/icons/icon-512.png',
-  '/icons/maskable-512.png',
+  '/favicon.ico',
+  '/apple-icon.png',
+  '/icons/soaptank-192.png',
+  '/icons/soaptank-512.png',
+  '/icons/soaptank-maskable-512.png',
 ];
 
 // `next dev` has no build to store. A worker left over from a built game on the same address

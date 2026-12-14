@@ -13,10 +13,16 @@ export default function manifest(): MetadataRoute.Manifest {
     // The page's own background colour (globals.css).
     background_color: '#08171e',
     theme_color: '#08171e',
+    // New art needs new file names, so installed apps and caches fetch it (tools/app-icons.ts).
     icons: [
-      { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
-      { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
-      { src: '/icons/maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+      { src: '/icons/soaptank-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+      { src: '/icons/soaptank-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+      {
+        src: '/icons/soaptank-maskable-512.png',
+        sizes: '512x512',
+        type: 'image/png',
+        purpose: 'maskable',
+      },
     ],
   };
 }

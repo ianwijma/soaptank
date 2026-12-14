@@ -102,8 +102,8 @@ test('the manifest is served, parses and its icons load', async ({ page, request
     expect(file.headers()['content-type']).toBe(icon.type);
     const image = await decode(page, icon.src);
     expect(image.size).toBe(icon.sizes);
-    // A launcher cuts its own shape out of a maskable icon, so that one has no empty corners.
-    expect(image.cornerAlpha).toBe(icon.purpose === 'maskable' ? 255 : 0);
+    // Every manifest icon is a full opaque square (the branding art has its own background).
+    expect(image.cornerAlpha).toBe(255);
   }
 
   // iOS rounds the corners itself and would show empty ones as black.
