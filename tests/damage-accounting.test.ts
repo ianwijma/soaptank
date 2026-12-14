@@ -68,6 +68,25 @@ test('contacts record nominal damage before shield, forcefield, weaken or overki
   }
 });
 
+test('a hit FX record names the struck part, and nothing is scanned with the channel off', () => {
+  const { world, target } = setup();
+  const struck = target.design.parts[1].key;
+  let scans = 0;
+  world.hitPart = (_tank, part) => {
+    scans++;
+    return part.key === struck;
+  };
+  projectileTankCallback(world, shot(world), target);
+  expect(scans).toBe(0);
+  world.fxEnabled = true;
+  projectileTankCallback(world, shot(world), target);
+  const hits = world.drainFx().filter((r) => r.kind === 'hit');
+  expect(hits.map((r) => r.part)).toEqual([struck]);
+  world.hitPart = () => false;
+  projectileTankCallback(world, shot(world), target);
+  expect(world.drainFx().find((r) => r.kind === 'hit')?.part).toBeNull();
+});
+
 test('recursive forcefield overflow does not add a second counter entry', () => {
   const { world, target } = setup(true);
   target.status.weaken = 10;
