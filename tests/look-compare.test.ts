@@ -1,5 +1,11 @@
 import { expect, test } from 'bun:test';
-import { LABEL_BAR, compareLayout, countChangedPixels, parseArgs } from '../tools/look-compare';
+import {
+  LABEL_BAR,
+  checkFixtureNames,
+  compareLayout,
+  countChangedPixels,
+  parseArgs,
+} from '../tools/look-compare';
 
 const image = (pixels: number[][], width: number, height: number) => ({
   data: Uint8Array.from(pixels.flat()),
@@ -29,6 +35,14 @@ test('rejects a missing out, a bad size, a missing value and an unknown flag', (
   expect(() => parseArgs(['--out', 'o', '--size', '10'])).toThrow('WxH');
   expect(() => parseArgs(['--out'])).toThrow('needs a value');
   expect(() => parseArgs(['--out', 'o', '--nope', 'x'])).toThrow('Unknown');
+});
+
+test('an unknown fixture name fails with the name and the valid ones', () => {
+  expect(() => checkFixtureNames(['healing', 'parts'], ['healing', 'parts'])).not.toThrow();
+  expect(() => checkFixtureNames([], ['healing'])).not.toThrow();
+  expect(() => checkFixtureNames(['nope'], ['healing', 'parts'])).toThrow(
+    'Unknown fixture nope. Valid fixtures: healing, parts',
+  );
 });
 
 test('counts the pixels that differ in any channel', () => {

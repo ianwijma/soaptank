@@ -434,9 +434,14 @@ document.querySelector('#start')!.addEventListener('click', async () => {
   renderer = undefined;
   unmountScreen?.();
   unmountScreen = undefined;
-  pack?.dispose();
-  pack = await AssetPack.build();
-  await reset();
+  try {
+    pack?.dispose();
+    pack = await AssetPack.build();
+    await reset();
+  } catch (error) {
+    // The look compare tool waits for a status that starts with "Error" and fails on it.
+    status.textContent = `Error: ${error instanceof Error ? error.message : String(error)}`;
+  }
 });
 // `?fixture=<name>` picks the fixture on load; the Start button still runs it.
 const requested = parseFixtureQuery(location.search).fixture;

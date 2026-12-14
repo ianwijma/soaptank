@@ -48,6 +48,13 @@ export function parseArgs(argv: string[]): CompareArgs {
   return { fixtures, out, size, ...(url ? { url } : {}), ...(baseline ? { baseline } : {}) };
 }
 
+/** Throws a message that names each unknown fixture and lists the valid ones. */
+export function checkFixtureNames(names: string[], valid: string[]) {
+  const unknown = names.filter((name) => !valid.includes(name));
+  if (unknown.length > 0)
+    throw new Error(`Unknown fixture ${unknown.join(', ')}. Valid fixtures: ${valid.join(', ')}`);
+}
+
 export type RawImage = { data: Uint8Array; width: number; height: number };
 
 /** How many pixels differ in any channel. Images of different size differ in every pixel of the larger. */
@@ -147,21 +154,23 @@ async function main() {
       await page.goto(`${base}/?fixture=${encodeURIComponent(fixture)}&look=${look}`);
       await page.click('#start');
       await page.waitForFunction(
-        () => document.querySelector('#status')?.textContent?.startsWith('Ready'),
+        () => /^(Ready|Error)/.test(document.querySelector('#status')?.textContent ?? ''),
         undefined,
         { timeout: 120000 },
       );
+      const status = (await page.textContent('#status')) ?? '';
+      if (status.startsWith('Error'))
+        throw new Error(`Fixture ${fixture} (${look}) failed: ${status}`);
       // A last frame to settle after the page says it is ready.
       await page.waitForTimeout(250);
       return page.screenshot();
     };
-    let names = args.fixtures;
-    if (names.length === 0) {
-      await page.goto(base);
-      names = await page.$$eval('#fixture option', (options) =>
-        options.map((option) => (option as HTMLOptionElement).value),
-      );
-    }
+    await page.goto(base);
+    const valid = await page.$$eval('#fixture option', (options) =>
+      options.map((option) => (option as HTMLOptionElement).value),
+    );
+    checkFixtureNames(args.fixtures, valid);
+    const names = args.fixtures.length > 0 ? args.fixtures : valid;
     for (const name of names) {
       const classic = await shoot(name, 'classic');
       const other = await shoot(name, 'new');
