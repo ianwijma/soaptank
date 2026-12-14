@@ -142,7 +142,7 @@ import {
   PROFILE_NAME_MAX,
 } from '@/game/core/profile-validation';
 import type { UsableTank } from '@/game/simulation/usable-tanks';
-import { heardVolumes, unsetKeysNotice } from '@/game/core/settings-screen';
+import { heardVolumes, unsetKeysNotice, type SettingControl } from '@/game/core/settings-screen';
 import { AssetGate } from './asset-gate';
 import { FeedbackDialog, FeedbackPill } from './feedback-dialog';
 import { buildInfo } from './build-info';
@@ -906,13 +906,16 @@ export default function GameShell() {
     setWorkshopPlace(null);
     showScreen('workshop');
   }
-  function settingsChange(settings: Settings, control?: 'shake' | 'efficiency') {
+  function settingsChange(settings: Settings, control?: SettingControl) {
     if (control === 'efficiency') stage.background.efficient = settings.efficient;
-    // Efficiency saves the game data. Normal settings stay live until the settings close
-    // (or another save); a chosen draw size saves immediately.
+    // Efficiency, the look and reduced motion save the game data at once. Normal settings stay live
+    // until the settings close (or another save); a chosen draw size saves immediately.
     updateProfile(
       (p) => ({ ...p, settings }),
-      control === 'efficiency' || settings.drawSize !== profile?.settings.drawSize,
+      control === 'efficiency' ||
+        control === 'look' ||
+        control === 'reducedMotion' ||
+        settings.drawSize !== profile?.settings.drawSize,
     );
   }
   useEffect(() => {

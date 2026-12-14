@@ -2796,17 +2796,13 @@ html[data-reduced-motion='on'] *:after {
   .sources-pane + .sources-pane {
     margin-top: 12px;
   }
-  /* Settings, from the menu (`.settings-screen`) and from pause: one column. */
+  /* Settings, from the menu (`.settings-screen`) and from pause: one column. The rows now start
+     right under the title (decision 169), so the draw size box stands in the room left of them
+     (stage pixels 95 to 201) instead of above them. */
   .authored-settings .draw-size {
-    left: 209px;
-  }
-  /* Over pause the first row starts higher: a lower box between it and the title. */
-  .pause-screen .authored-settings .draw-size {
-    top: 78px;
-    padding-block: 4px 6px;
-  }
-  .pause-screen .authored-settings .draw-size > label {
-    margin: 0 0 4px;
+    left: 97px;
+    width: 100px;
+    padding-inline: 6px;
   }
   /* `.settings-volume`: a volume slider takes the place of a row's two options. */
   .settings-screen :is(.authored-option, .settings-copy, .settings-volume) {
