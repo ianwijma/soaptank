@@ -21,7 +21,7 @@ export function projectileCallback(
     world.explode(bullet, bullet.explode, bullet.splashDamage ?? bullet.damage, target);
 }
 /**
- * The key of the part a contact struck, for the hit FX record only (decision 155). Read-only: it
+ * The key of the part a contact struck, for the hit FX record only (decision 156). Read-only: it
  * uses the same per-part geometry as hitTest, in the same points, and changes nothing. Null when
  * no single part is touched (shield, forcefield, or no parts).
  */

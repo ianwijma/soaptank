@@ -64,7 +64,7 @@ test('FX records never change an outcome: every step fingerprint matches with th
   }
   console.log(`fx outcome: ${total} records, kinds`, Object.fromEntries(seen));
   expect(total).toBeGreaterThan(0);
-  // Decision 155: hit records carry the struck part.
+  // Decision 156: hit records carry the struck part.
   expect(namedHits).toBeGreaterThan(0);
   for (const kind of ALL_KINDS) expect([kind, seen.get(kind) ?? 0]).not.toEqual([kind, 0]);
 }, 300_000);
