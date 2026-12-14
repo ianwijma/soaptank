@@ -20,6 +20,7 @@ import { showActorBehaviors } from './actor-behaviors';
 import { showPhasing } from './phasing';
 import { showSvgMasks } from './svg-masks';
 import { showMainMenuFlow } from './main-menu';
+import { showWorldLight } from './world-light';
 import { showHotkeyInput } from './hotkey-input';
 import { FieldVisit } from '../../src/game/core/field-visit';
 import { AssetPack } from '../../src/game/assets/asset-pack';
@@ -196,6 +197,11 @@ async function reset() {
   if (fixture.value === 'main-menu') {
     unmountScreen = showMainMenuFlow(stage);
     status.textContent = 'Ready · manually clocked production main-menu flow';
+    return;
+  }
+  if (fixture.value === 'world-light') {
+    unmountScreen = showWorldLight(stage);
+    status.textContent = 'Ready · main background at a world light';
     return;
   }
   if (fixture.value === 'pause-flow') {

@@ -23,7 +23,10 @@ export function MainBackground({
     host.current!.appendChild(view.canvas);
     stage.background.setArea(view.size);
     // Without an alpha (the first paint) the particles are where they are now.
-    const draw = (alpha = 1) => view.draw(stage.background, stage.cameraLag(alpha));
+    const draw = (alpha = 1) => {
+      view.setLook(stage.look(), stage.backgroundLight(alpha));
+      view.draw(stage.background, stage.cameraLag(alpha));
+    };
     draw();
     const unsubscribe = stage.subscribe({ draw });
     // The particles are born and die over the new area, and the picture is drawn at once: no frame

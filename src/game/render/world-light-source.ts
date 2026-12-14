@@ -5,7 +5,7 @@
  * it here. The pure curve is `core/world-light.ts`.
  */
 import { fieldRadius } from '../core/field-radius';
-import { transitLight, worldLight } from '../core/world-light';
+import { NO_FIELD_LIGHT, transitLight, worldLight } from '../core/world-light';
 import type { World } from '../simulation/world';
 
 let pinned: number | null = null;
@@ -30,9 +30,14 @@ export function transitProgress(world: World): number {
   return Math.max(0, Math.min(1, (along(world.player) - start) / (end - start)));
 }
 
-/** The world light at the player now. */
-export function fieldLight(world: World): number {
+/**
+ * The world light at the player now: a pinned value first; no world (menus, editor, workshop,
+ * library) or the test arena is `NO_FIELD_LIGHT` (decision 148); else the field's light, blended
+ * into the next field's during a transit.
+ */
+export function fieldLight(world: World | null | undefined): number {
   if (pinned !== null) return pinned;
+  if (!world || world.arena) return NO_FIELD_LIGHT;
   const here = worldLight(world.currentWrapper.col, world.currentWrapper.row);
   const transit = world.transit;
   if (!transit) return here;
