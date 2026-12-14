@@ -41,6 +41,7 @@ import { TacticalHudView } from './tactical-hud-view';
 import { TankView } from './tank-view';
 import { GROWTH_BUBBLE } from './growth-colors';
 import { CombatEffectsView } from './combat-effects-view';
+import { FxSystem } from './fx/fx-system';
 import { fieldPoint, type FieldTransform } from './field-transform';
 import { MotionHistory } from './motion-history';
 import { blendProjectile, MotionView, recordWorld, tetherTarget } from './motion-view';
@@ -61,6 +62,7 @@ export class GameRenderer {
   private shotLayers = new Map<Field, Graphics>();
   private pickupNodes = new Map<Pickup, Graphics>();
   private combatEffects?: CombatEffectsView;
+  private readonly fxSystem = new FxSystem();
   mapArt = new Container();
   private minimap?: MinimapView;
   private hud?: HudView;
@@ -228,6 +230,7 @@ export class GameRenderer {
       this.entities,
       this.projectiles,
       this.combatEffects.top,
+      this.fxSystem.container,
     );
     this.fieldDisc = new FieldDisc();
     const gl = (this.app.renderer as WebGLRenderer).gl;
@@ -448,6 +451,10 @@ export class GameRenderer {
     this.followArt(settings);
     this.player = world.player;
     this.appliedLook = settings.look;
+    // The one drain of the sim's FX records, every frame in both looks.
+    const now = performance.now();
+    this.fxSystem.ingest(world.drainFx(), this.appliedLook, now);
+    this.fxSystem.update(now);
     if (settings.efficient !== this.appliedEfficient) {
       this.appliedEfficient = settings.efficient;
       this.app.canvas.style.imageRendering = settings.efficient ? 'pixelated' : 'auto';
@@ -762,6 +769,7 @@ export class GameRenderer {
     this.underAvatarNodes.clear();
     this.tacticalHud?.destroy();
     this.combatEffects?.destroy();
+    this.fxSystem.destroy();
     for (const tank of this.tankNodes.values()) tank.destroy();
     this.app.canvas.removeEventListener('webglcontextrestored', this.contextRestored);
     this.app.destroy({ removeView: true }, { children: true });

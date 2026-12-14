@@ -22,6 +22,7 @@ export function projectileCallback(
 }
 export function projectileTankCallback(world: World, bullet: Projectile, tank: Tank) {
   projectileCallback(world, bullet, tank);
+  world.fxAt('hit', tank, bullet, null, bullet.angle, bullet.radius);
   if (bullet.status) applyProjectileStatus(world, tank, bullet.status);
   if (bullet.symbol === 1802) collisionSound(world, bullet);
   // The friendly branch counts nominal contact damage, before shields.

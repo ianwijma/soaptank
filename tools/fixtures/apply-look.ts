@@ -10,5 +10,8 @@ import { pinWorldLight } from '../../src/game/render/world-light-source';
 import { parseFixtureQuery } from './look';
 
 const query = parseFixtureQuery(location.search);
-(DEFAULT_SETTINGS as { look: Look }).look = query.look;
+const look: Look = query.look;
+(DEFAULT_SETTINGS as { look: Look }).look = look;
+// The DOM styles (`html[data-look='new']`) follow the same value.
+document.documentElement.dataset.look = look;
 if (query.light !== undefined) pinWorldLight(query.light);

@@ -4,6 +4,7 @@ import type { Container } from 'pixi.js';
 import { GameHud } from '../../src/components/game-hud';
 import { SecondaryHelpPanel } from '../../src/components/game-panels';
 import { TankInfoPanel } from '../../src/components/tank-info-panel';
+import { Dialog } from '../../src/components/ui';
 import type { AssetPack } from '../../src/game/assets/asset-pack';
 import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
 import { HUD, LIFE_REST_Y, firePanelHeight } from '../../src/game/core/hud';
@@ -26,7 +27,7 @@ export interface HudShow {
   revealed?: boolean;
   /** Leave the renderer and the overlays on their own default layout. */
   defaultLayout?: boolean;
-  screen?: 'help' | 'info';
+  screen?: 'help' | 'info' | 'dialog';
   /** The tank's name, in place of the fixture design's. */
   name?: string;
 }
@@ -185,6 +186,15 @@ export function showHudLayoutFixture(pack: AssetPack, host: HTMLElement) {
           />
           {shown.screen === 'help' ? (
             <SecondaryHelpPanel layout={given} onClose={() => calls.helpClosed++} />
+          ) : null}
+          {shown.screen === 'dialog' ? (
+            <Dialog title="Share your tank" onClose={() => calls.helpClosed++}>
+              <p>Copy this code to send your tank to a friend.</p>
+              <div className="dialog-actions">
+                <button className="text-button">Back</button>
+                <button className="game-button">Copy</button>
+              </div>
+            </Dialog>
           ) : null}
           {shown.screen === 'info' ? (
             <TankInfoPanel
