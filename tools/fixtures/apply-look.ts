@@ -6,6 +6,9 @@
  */
 import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
 import type { Look } from '../../src/game/core/types';
-import { parseFixtureQuery } from './look';
+import { backgroundLightOverride } from '../../src/game/render/background-light';
+import { parseFixtureLight, parseFixtureQuery } from './look';
 
 (DEFAULT_SETTINGS as { look: Look }).look = parseFixtureQuery(location.search).look;
+// `?light=` fixes the background's world light for every fixture.
+backgroundLightOverride.value = parseFixtureLight(location.search);

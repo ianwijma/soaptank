@@ -30,6 +30,14 @@ test('parses the flags, with repeatable fixtures and a default size', () => {
   });
 });
 
+test('--query is kept without a leading ? or &', () => {
+  expect(parseArgs(['--out', 'o', '--query', 'light=0.5&field=60,0']).query).toBe(
+    'light=0.5&field=60,0',
+  );
+  expect(parseArgs(['--out', 'o', '--query', '?light=1']).query).toBe('light=1');
+  expect(parseArgs(['--out', 'o']).query).toBeUndefined();
+});
+
 test('rejects a missing out, a bad size, a missing value and an unknown flag', () => {
   expect(() => parseArgs([])).toThrow('--out');
   expect(() => parseArgs(['--out', 'o', '--size', '10'])).toThrow('WxH');

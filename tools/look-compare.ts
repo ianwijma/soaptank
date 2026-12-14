@@ -2,7 +2,8 @@
  * Renders every visual fixture with the classic and the new look and writes a side by side PNG
  * (left classic, right new) plus the raw halves.
  *   bun tools/look-compare.ts --out <dir> [--fixture <name>]... [--size 1280x800] [--url <base>]
- *     [--baseline <dir>]
+ *     [--baseline <dir>] [--query <k=v&...>]
+ * `--query` is added to every fixture address, e.g. `--query "light=0.5"` or `field=60,0`.
  * `--baseline <dir>` also compares each classic half with `<dir>/<fixture>-classic.png` and exits 1
  * when any differ: the guard that the classic look stays pixel-identical.
  */
@@ -17,6 +18,8 @@ export type CompareArgs = {
   size: { width: number; height: number };
   url?: string;
   baseline?: string;
+  /** Extra query parameters for every fixture address, such as `light=0.5&field=60,0`. */
+  query?: string;
 };
 
 /** Reads the command line; throws a message that names the problem. */
@@ -25,11 +28,12 @@ export function parseArgs(argv: string[]): CompareArgs {
   let out: string | undefined;
   let url: string | undefined;
   let baseline: string | undefined;
+  let query: string | undefined;
   let size = { width: 1280, height: 800 };
   for (let i = 0; i < argv.length; i++) {
     const flag = argv[i];
     const value = argv[i + 1];
-    if (!['--fixture', '--out', '--size', '--url', '--baseline'].includes(flag))
+    if (!['--fixture', '--out', '--size', '--url', '--baseline', '--query'].includes(flag))
       throw new Error(`Unknown argument ${flag}`);
     if (value === undefined || value.startsWith('--')) throw new Error(`${flag} needs a value`);
     i++;
@@ -37,6 +41,7 @@ export function parseArgs(argv: string[]): CompareArgs {
     else if (flag === '--out') out = value;
     else if (flag === '--url') url = value;
     else if (flag === '--baseline') baseline = value;
+    else if (flag === '--query') query = value.replace(/^[?&]/, '');
     else {
       const match = /^(\d+)x(\d+)$/.exec(value);
       if (!match || +match[1] < 1 || +match[2] < 1)
@@ -45,7 +50,14 @@ export function parseArgs(argv: string[]): CompareArgs {
     }
   }
   if (!out) throw new Error('--out <dir> is required');
-  return { fixtures, out, size, ...(url ? { url } : {}), ...(baseline ? { baseline } : {}) };
+  return {
+    fixtures,
+    out,
+    size,
+    ...(url ? { url } : {}),
+    ...(baseline ? { baseline } : {}),
+    ...(query ? { query } : {}),
+  };
 }
 
 /** Throws a message that names each unknown fixture and lists the valid ones. */
@@ -151,7 +163,9 @@ async function main() {
     const page = await browser.newPage({ viewport: args.size });
     page.on('pageerror', (error) => console.error(`page error: ${error.message}`));
     const shoot = async (fixture: string, look: 'classic' | 'new') => {
-      await page.goto(`${base}/?fixture=${encodeURIComponent(fixture)}&look=${look}`);
+      await page.goto(
+        `${base}/?fixture=${encodeURIComponent(fixture)}&look=${look}${args.query ? `&${args.query}` : ''}`,
+      );
       await page.click('#start');
       await page.waitForFunction(
         () => /^(Ready|Error)/.test(document.querySelector('#status')?.textContent ?? ''),
