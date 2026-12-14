@@ -17,6 +17,7 @@
     "test:e2e": "bun run build && playwright test",
     "test:e2e:smoke": "bun run test:e2e e2e/game.spec.ts --grep 'smoke path:'",
     "fixtures": "bun tools/visual-fixtures.ts",
+    "look:compare": "bun tools/look-compare.ts",
     "convert-builtin-tanks": "bun tools/builtin-tanks/convert.ts",
     "tank:render": "bun tools/tank-design/render.ts",
     "tank:fit": "bun tools/tank-design/fit.ts",

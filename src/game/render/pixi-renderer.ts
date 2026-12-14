@@ -26,7 +26,7 @@ import {
 } from './sharpness';
 import { FieldDisc, type FieldDiscMesh } from './field-disc';
 import { MainBackgroundView } from './main-background-view';
-import type { Field, Pickup, Settings, Tank } from '../core/types';
+import type { Field, Look, Pickup, Settings, Tank } from '../core/types';
 import type { World } from '../simulation/world';
 import { whipSamples } from '../simulation/whip';
 import { drawProjectile } from './projectile-view';
@@ -90,6 +90,11 @@ export class GameRenderer {
   private appliedResolution = 0;
   private appliedSize = { width: 0, height: 0 };
   private appliedEfficient: boolean | null = null;
+  private appliedLook: Look = 'classic';
+  /** The look the last `init` or `draw` was given. Later steps branch on it; nothing does yet. */
+  get look(): Look {
+    return this.appliedLook;
+  }
   private heldPicture = new HeldPicture();
   /**
    * Set by whoever shows the game to the player: the picture holds behind the screens that cover
@@ -189,6 +194,7 @@ export class GameRenderer {
     this.appliedResolution = resolution;
     this.keepViewSize();
     this.appliedEfficient = settings.efficient;
+    this.appliedLook = settings.look;
     this.app.canvas.style.imageRendering = settings.efficient ? 'pixelated' : 'auto';
     if (!this.externalMainEffects) {
       // The fixtures' own background (the game draws it as a separate canvas).
@@ -440,6 +446,7 @@ export class GameRenderer {
     }
     this.followArt(settings);
     this.player = world.player;
+    this.appliedLook = settings.look;
     if (settings.efficient !== this.appliedEfficient) {
       this.appliedEfficient = settings.efficient;
       this.app.canvas.style.imageRendering = settings.efficient ? 'pixelated' : 'auto';

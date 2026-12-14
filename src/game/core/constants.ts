@@ -37,6 +37,7 @@ export const DEFAULT_SETTINGS = {
   musicVolume: 1,
   shake: true,
   efficient: false,
+  look: 'classic',
   swapSticks: false,
   aimAssist: true,
   h1: 'KeyW',

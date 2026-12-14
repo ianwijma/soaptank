@@ -420,6 +420,8 @@ export interface Progression {
   level: number;
   history: TankDesign[];
 }
+/** The two looks of the game, both kept (decision 147). Classic is the default (decision 153). */
+export type Look = 'classic' | 'new';
 export interface Settings {
   /** The chosen draw size (`core/draw-size.ts`), or null: not chosen, the device's default. */
   drawSize: number | null;
@@ -428,6 +430,8 @@ export interface Settings {
   musicVolume: number;
   shake: boolean;
   efficient: boolean;
+  /** Render-only: the renderer reads it, the simulation never does. Hidden until the settings entry exists. */
+  look: Look;
   /** The touch sticks swapped: the right half of the screen moves, the left one aims. */
   swapSticks: boolean;
   /** Aim assist for touch and gamepad aim. It never touches the mouse's. */

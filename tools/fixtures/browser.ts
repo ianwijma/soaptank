@@ -1,3 +1,4 @@
+import './apply-look';
 import { showLowerEffectPaint } from './lower-effect-paint';
 import { showUnderAvatarPaint } from './under-avatar-paint';
 import { showEffectOwnershipProof } from './effect-ownership';
@@ -60,6 +61,7 @@ import { showForcefieldOrder } from './forcefield-order';
 import { showShapeContact } from './shape-contact';
 import { showForcefieldLifecycle } from './forcefield-lifecycle';
 import { showPartMotion } from './part-motion';
+import { parseFixtureQuery } from './look';
 
 const fixture = document.querySelector<HTMLSelectElement>('#fixture')!;
 const stage = document.querySelector<HTMLDivElement>('#stage')!;
@@ -432,10 +434,19 @@ document.querySelector('#start')!.addEventListener('click', async () => {
   renderer = undefined;
   unmountScreen?.();
   unmountScreen = undefined;
-  pack?.dispose();
-  pack = await AssetPack.build();
-  await reset();
+  try {
+    pack?.dispose();
+    pack = await AssetPack.build();
+    await reset();
+  } catch (error) {
+    // The look compare tool waits for a status that starts with "Error" and fails on it.
+    status.textContent = `Error: ${error instanceof Error ? error.message : String(error)}`;
+  }
 });
+// `?fixture=<name>` picks the fixture on load; the Start button still runs it.
+const requested = parseFixtureQuery(location.search).fixture;
+if (requested && [...fixture.options].some((option) => option.value === requested))
+  fixture.value = requested;
 fixture.addEventListener('change', () => {
   void reset().catch((error) => {
     status.textContent = String(error);

@@ -63,6 +63,13 @@ test('settings migrate safely without accepting unknown fields or arbitrary hotk
   expect(validateSettings({ fps: 10000 })).not.toHaveProperty('fps');
   expect(validateSettings({ h1: 'ArrowUp' }).h1).toBe('ArrowUp');
 });
+test('the look is only classic or new, and anything else is classic', () => {
+  expect(validateSettings({}).look).toBe('classic');
+  expect(validateSettings({ look: 'new' }).look).toBe('new');
+  expect(validateSettings({ look: 'classic' }).look).toBe('classic');
+  for (const bad of ['Classic', 'neon', '', 1, null, true, {}])
+    expect(validateSettings({ look: bad }).look).toBe('classic');
+});
 test('the draw size is a valid step or not chosen, and an old zoom value is dropped', () => {
   const read = (stored: unknown) => validateSettings(stored).drawSize;
   expect(read({})).toBe(null);
