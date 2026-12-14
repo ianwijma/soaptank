@@ -1,5 +1,6 @@
 import { ImageResponse } from 'next/og';
-import { iconDataUri } from '../../app-icon';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { STARTUP_IMAGES } from '../../startup-images';
 
 // Drifting bubbles as portrait fractions of the screen: x and y of the screen, radius of its short
@@ -31,6 +32,15 @@ const GLINTS: [x: number, y: number, r: number][] = [
   [0.191, 0.722, 0.009],
   [0.072, 0.55, 0.006],
 ];
+/**
+ * The transparent branding icon (`tank.png`, made by `bun tools/app-icons.ts`) as a data URI. Not
+ * named `icon.png`: Next.js would serve that as the tab icon of this folder.
+ */
+async function iconDataUri() {
+  const png = await readFile(join(process.cwd(), 'src/app/startup/tank.png'), 'base64');
+  return `data:image/png;base64,${png}`;
+}
+
 /** The icon's width as a fraction of the short side, and (portrait) the height of its middle. */
 const ICON = { width: 0.22, centerY: 0.442 };
 
