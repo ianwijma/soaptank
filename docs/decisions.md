@@ -172,3 +172,7 @@ Append only. Feedback items refer to `docs/feedback-plan.md` section 12.
 | 166 | Pickups in the new look are green Dewdrop drops, the same green as classic; not gold and not the pinata set (user, 2026-12-14). | docs/art-direction-plan.md |
 | 167 | Heavy shot end effect per cause: full burst on a hit, small fizzle when neutralised, nothing when it leaves the field. Confirmed by the user on 2026-12-14. | docs/art-direction-plan.md, src/game/core/types.ts, src/game/render/fx/heavy-burst.ts |
 | 168 | Pierce shot 3008 is fully heavy in the new look: round wobbling drop, trail and end effect like 2002. Replaces #164 for weapon 3008 in the new look only. Confirmed by the user on 2026-12-14. | docs/art-direction-plan.md, src/game/render/dewdrop-shots.ts, tests/dewdrop-shots.test.ts, tools/fixtures/heavy-shot.ts |
+| 169 | The "Look" and "Reduced motion" entries are two rows under Efficiency Mode on the Settings page, in the same Off/On pair style; the existing rows move up to make room (user, 2026-12-14). | docs/art-direction-plan.md |
+| 170 | The reduced-motion control has three choices: Device / Off / On. Device is selected at the start and follows the device setting (user, 2026-12-14). | docs/art-direction-plan.md |
+| 171 | Profiles saved with the classic look before the look could be chosen are moved to the new look once; a look chosen in settings after that is kept (user, 2026-12-14). | docs/art-direction-plan.md |
+| 172 | Wording of the settings entries: "Look: Classic / New" and "Reduced motion" (user, 2026-12-14). | docs/art-direction-plan.md |

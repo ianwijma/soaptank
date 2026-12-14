@@ -1,6 +1,6 @@
 # New art direction (Dewdrop and world light): plan
 
-Status: build started, steps 1, 2, 4, 5, 6 and 12 done, the rest not started (2026-12-14). Look approved in decisions #137 to #144; open questions answered in #145 to #152 (see "Decided"); bubble colour sets in #159 to #161. Source of truth: `design/style-lab/README.md` and the round-7 boards `design/style-lab/out/23-dewdrop-start.png`, `24-dewdrop-mid.png`, `25-dewdrop-far.png`. Mock code: `design/style-lab/styles/_film-kit.js` (`shellFilm` shell `D`, `glassCapsule`, effects) and `_world-film.js` (`worldConfig(light)`).
+Status: build started, steps 1, 2, 4, 5, 6, 12 and 13 done, the rest not started (2026-12-14). Look approved in decisions #137 to #144; open questions answered in #145 to #152 (see "Decided"); bubble colour sets in #159 to #161. Source of truth: `design/style-lab/README.md` and the round-7 boards `design/style-lab/out/23-dewdrop-start.png`, `24-dewdrop-mid.png`, `25-dewdrop-far.png`. Mock code: `design/style-lab/styles/_film-kit.js` (`shellFilm` shell `D`, `glassCapsule`, effects) and `_world-film.js` (`worldConfig(light)`).
 
 ## 1. Goal and limits
 
@@ -99,7 +99,7 @@ Budgets (proposal):
 | Efficiency Mode | 120 | 8 | yes | trail only |
 | Reduced motion | 0 (fade only) | 8, no growth | no | no |
 
-Reduced motion (#150): follow `prefers-reduced-motion` (read in JS) by default, plus a toggle in the game settings that overrides it.
+Reduced motion (#150): follow `prefers-reduced-motion` (read in JS) by default, plus a control in the game settings that overrides it: Device (default, follows the device) / Off / On (#170).
 
 ## 6. Beam and heavy projectile
 
@@ -121,7 +121,7 @@ Reduced motion (#150): follow `prefers-reduced-motion` (read in JS) by default, 
 | Minimap, tactical HUD | Pixi | capsule plate, light-aware ink |
 | DOM HUD (world map, pause button) | DOM/CSS | same CSS tokens as the menu |
 | Menu background | Pixi | world light 1 (start look) |
-| Settings screen | DOM | new "Look" entry (classic / new) and "Reduced motion" toggle, in the existing settings UI (#147, #150) |
+| Settings screen | DOM | new "Look" (Classic / New) and "Reduced motion" (Device / Off / On) rows under Efficiency Mode, in the existing settings UI; the other rows move up (#147, #150, #169, #170, #172) |
 
 Shared CSS custom properties (`--glass-*`, `--bubble-*`) in `globals.css`; no new framework.
 
@@ -143,7 +143,7 @@ The look is a player setting `look: 'classic' | 'new'` and both looks are kept f
 | 10 | **Done on branch `t3/beam-art-direction-step-10` (2026-12-14), not merged yet.** Beam: core, sheath, splash | new `render/beam-view.ts`, `pixi-renderer.ts` | fixture `beam-contracts` + new `beam-look` | M | 4, 7 |
 | 11 | Pixi HUD glass capsules | `hud-view.ts`, `minimap-view.ts`, `tactical-hud-view.ts` | fixture HUD frames at 3 lights; e2e HUD specs | M | 2 |
 | 12 | **Done on branch `t3/menu-dom-hud-restyle` (2026-12-14), not merged yet.** Menu and DOM HUD restyle | `main-menu.tsx`, `game-hud.tsx`, `globals.css` | fixture `main-menu`; e2e menu specs; keyboard focus ring still visible | M | - |
-| 13 | Settings UI: "Look" entry (classic / new) and "Reduced motion" toggle (device setting by default); efficiency and reduced-motion budgets; show the setting; classic stays the default while the new look is built; flip the default to the new look when it is finished (#153). Classic is not removed | `settings-screen.ts`, `render/fx/*`, renderer | e2e: switch look in settings and reload; e2e with `reducedMotion: 'reduce'`; full fixture sweep under both looks; new baselines for the new look, classic baselines kept | M | 8-12 |
+| 13 | **Done on branch `t3/settings-ui-default-flip` (2026-12-14), not merged yet.** Settings UI: "Look" entry (classic / new) and "Reduced motion" toggle (device setting by default); efficiency and reduced-motion budgets; show the setting; classic stays the default while the new look is built; flip the default to the new look when it is finished (#153). Classic is not removed | `settings-screen.ts`, `render/fx/*`, renderer | e2e: switch look in settings and reload; e2e with `reducedMotion: 'reduce'`; full fixture sweep under both looks; new baselines for the new look, classic baselines kept | M | 8-12 |
 
 Order: 1-2, then 3/4/7/12 can run in parallel; 5 before 6; 8-10 after 7.
 
@@ -178,3 +178,7 @@ Order: 1-2, then 3/4/7/12 can run in parallel; 5 before 6; 8-10 after 7.
 | 156 | Hit FX records carry the struck part | Section 5, step 7 |
 | 157 | Atlas bakes the bubble colour in (player, enemy); no runtime tint | Section 3, steps 4 and 5 |
 | 158 | Light 0 rim keeps the atlas look; the mock's brighter rim (board 25) is a blend leak, not copied | Section 3, step 4 |
+| 169 | Look and Reduced motion are two rows under Efficiency Mode, Off/On pair style; existing rows move up | Section 7, step 13 |
+| 170 | Reduced motion has three choices: Device / Off / On; Device is the start value | Section 5, step 13 |
+| 171 | Profiles saved with the classic look before the look was choosable move to the new look once | Step 13 |
+| 172 | Wording: "Look: Classic / New" and "Reduced motion" | Section 7, step 13 |
