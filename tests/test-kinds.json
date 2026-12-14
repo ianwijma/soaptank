@@ -113,6 +113,7 @@
     "forcefield-lifecycle.test.ts": "engine",
     "fx-channel.test.ts": "engine",
     "fx-outcome.test.ts": "engine",
+    "fx-system.test.ts": "presentation",
     "gamepad-device.test.ts": "engine",
     "glow-filter.test.ts": "presentation",
     "grow-flak.test.ts": "engine",
