@@ -284,7 +284,7 @@ test('missing, unreadable, invalid or other-version records reset to the default
       storage.items.set(KEY, raw);
       expect(loadProfile()).toEqual(withId(defaultProfile()));
     }
-    // Any version other than 1 to 12 gives the default profile in memory (the stored text stays).
+    // Any version other than 1 to 13 gives the default profile in memory (the stored text stays).
     for (const version of [0, 14, '1', undefined]) {
       storage.items.set(KEY, JSON.stringify({ ...filledProfile(), version }));
       expect(loadProfile()).toEqual(withId(defaultProfile()));
