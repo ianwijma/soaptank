@@ -38,6 +38,11 @@ const CONTACT_REACH = 8;
 export const DAMAGE_BEAM_COLOR = 0xff8fb8;
 /** The heal beam keeps the green of its classic line (plan: it keeps its green identity). */
 export const HEAL_BEAM_COLOR = 0x7dffad;
+/**
+ * The heal sheath's membrane, edge and halo use this deeper, fuller green: the identity colour is
+ * so pale that, mixed with the water and the white rim, it read as pale mint next to the pink.
+ */
+export const HEAL_SHEATH_COLOR = 0x2ee57a;
 /** Light below this uses the dark-water beam config, from it up the mid one. */
 export const BEAM_DARK_LIGHT = 0.35;
 /** The sheath texture covers this many half-widths either side of the centre. */
@@ -229,7 +234,8 @@ const FILL_ALPHA = 0.65;
 /** Bakes the cross-section of the core and sheath for one colour and water (mock `beam()`). */
 function bakeSheath(color: number, uiLight: boolean, style: BeamStyle): HTMLCanvasElement {
   const [canvas, g] = makeCanvas(TEX_W, TEX_H);
-  const col = uiLight ? lightWaterColor(color) : color;
+  const body = color === HEAL_BEAM_COLOR ? HEAL_SHEATH_COLOR : color;
+  const col = uiLight ? lightWaterColor(body) : body;
   const mid = TEX_H / 2,
     px = (v: number) => v * ROWS_PER_PX;
   const band = (half: number, fill: string | CanvasGradient) => {
