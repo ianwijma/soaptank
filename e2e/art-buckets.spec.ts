@@ -1,7 +1,7 @@
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
 import { builtInTanks } from './helpers/built-in-tanks';
 import { visitAdjacentFieldAndReturn } from './helpers/field-travel';
-import { openGame, reloadGame, watchForPageErrors } from './helpers/journey/app';
+import { openGame, reloadGame, useClassicLook, watchForPageErrors } from './helpers/journey/app';
 import { continueWithSavedAvatars, pauseGame, startNewGame } from './helpers/journey/play';
 import { DEFAULT_SETTINGS } from '../src/game/core/constants';
 import { PROFILE_VERSION } from '../src/game/core/profile-version';
@@ -24,6 +24,9 @@ interface Art {
 }
 // Each test is its own group, so CI's slices (cut by group) can cut inside this file.
 test.describe.configure({ mode: 'parallel' });
+// The textures counted here are the classic pictures'; the new look draws the tank as shapes. A
+// test that stores its own profile (startWithSavedAvatars) is not touched: this never writes over one.
+test.beforeEach(({ page }) => useClassicLook(page));
 
 const read = (page: Page): Promise<Art> =>
   page.locator('.game-canvas canvas').evaluate((node) => {
