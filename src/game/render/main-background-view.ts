@@ -1,7 +1,9 @@
 import paint from '../data/main-background.json';
 import type { BackgroundParticles, MainBackground } from '../core/main-background';
-import type { Vec } from '../core/types';
+import type { Look, Vec } from '../core/types';
 import { boxOrigin, viewGeometry, type ViewGeometry } from '../core/view-geometry';
+import { NO_FIELD_LIGHT } from '../core/world-light';
+import { paintWater } from './water-background';
 
 const STILL: Readonly<Vec> = { x: 0, y: 0 };
 /**
@@ -59,7 +61,13 @@ export class MainBackgroundView {
   private stageHeight = 0;
   /** `white at alpha a`, by alpha: a layer has a handful of distinct values. */
   private styles = new Map<number, string>();
+  /** The look and the (quantised) light of the bare picture; classic ignores the light. */
+  private look: Look = 'classic';
+  private light = NO_FIELD_LIGHT;
+  /** The view the picture was last laid out for. */
+  private laidOut: ViewGeometry;
   constructor(view: ViewGeometry = viewGeometry()) {
+    this.laidOut = view;
     // The gradient fills the whole canvas, so the picture is opaque: the browser need not blend it
     // with what is behind it, which matters for a layer that covers the window and changes often.
     // `willReadFrequently` keeps the canvas on the CPU: a particle is a one-pixel fill, hundreds a
@@ -95,6 +103,7 @@ export class MainBackgroundView {
     this.draw();
   }
   private layout(view: ViewGeometry) {
+    this.laidOut = view;
     this.stageWidth = Math.max(1, Math.ceil(view.visible.width));
     this.stageHeight = Math.max(1, Math.ceil(view.visible.height));
     this.scale = backgroundScale(view);
@@ -133,8 +142,33 @@ export class MainBackgroundView {
     // `willReadFrequently` here too: it is read by a 1x1 copy per changed pixel, which must not
     // read back from the GPU.
     const bare = this.bare.getContext('2d', { alpha: false, willReadFrequently: true })!;
+    if (this.look === 'new') {
+      // The new look's water is even per screen, not tied to the box: drawn from the canvas's
+      // top-left in stage pixels.
+      bare.save();
+      bare.scale(k, k);
+      paintWater(bare, this.stageWidth, this.stageHeight, this.light);
+      bare.restore();
+      return;
+    }
     bare.fillStyle = gradient;
     bare.fillRect(0, 0, this.width, this.height);
+  }
+  /**
+   * The look and the world light the picture is drawn at (`backgroundLightOf`). A new look or a new
+   * light (to 0.01) lays the bare picture out again; the next `draw` paints it whole. Returns
+   * whether anything changed.
+   */
+  setLook(look: Look, light: number): boolean {
+    const quantised = Math.round(light * 100) / 100;
+    // The classic picture has no light: a change of light alone leaves it as it is.
+    const same = look === this.look && (look === 'classic' || quantised === this.light);
+    this.look = look;
+    this.light = quantised;
+    if (same) return false;
+    this.layout(this.laidOut);
+    this.revision = -1;
+    return true;
   }
   /** A layer's pixels as `Map(pixel index, alpha)`: a later particle replaces an earlier one. */
   private pixelsOf(layer: BackgroundParticles, lagX: number, lagY: number): Pixels {

@@ -12,6 +12,7 @@ import {
 import type { Settings } from '@/game/core/types';
 import { toggleLargeMap, type MapMode } from '@/game/core/minimap';
 import { viewGeometry, type ViewGeometry, type WindowView } from '@/game/core/view-geometry';
+import { backgroundLightOf } from '@/game/render/background-light';
 import { drawnShake } from '@/game/render/drawn-shake';
 import { screenHoldsFlashes } from '@/game/render/held-picture';
 import { GameInput } from '@/game/services/game-input';
@@ -271,8 +272,11 @@ export function GameViewport({
         const still = stage.cameraLag;
         const slow = new SlowMotion();
         stage.cameraLag = (alpha) => drawing.cameraLag(world, slow.blend(alpha));
+        const stillLight = stage.backgroundLight;
+        stage.backgroundLight = () => backgroundLightOf(world);
         releaseCameraLag = () => {
           stage.cameraLag = still;
+          stage.backgroundLight = stillLight;
         };
         host.current.focus({ preventScroll: true });
         renderer.setHudLayout(layoutRef.current);

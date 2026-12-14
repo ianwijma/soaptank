@@ -11,7 +11,7 @@ import {
 } from 'react';
 import { firePanelHeight } from '@/game/core/hud';
 import type { AssetPack } from '@/game/assets/asset-pack';
-import type { Profile, Settings, TankDesign } from '@/game/core/types';
+import type { Look, Profile, Settings, TankDesign } from '@/game/core/types';
 import { ENEMIES, STARTER } from '@/game/data/catalog';
 import { builtInRemixDraft } from '@/game/core/remix-mark';
 import { newEnemyTank } from '@/game/simulation/new-tank';
@@ -616,6 +616,20 @@ export default function GameShell() {
     // The game loads its profile when Play is pressed (`startProfile`).
     stage.background.efficient = loadProfile().settings.efficient;
   }, [stage]);
+  // The look of the background (menu, editor and run alike): the start screen's profile first, the
+  // played profile's once there is one.
+  const stageLook = useRef<Look>('classic');
+  useEffect(() => {
+    stageLook.current = loadProfile().settings.look;
+    stage.look = () => stageLook.current;
+    return () => {
+      stage.look = () => 'classic';
+    };
+  }, [stage]);
+  const profileLook = profile?.settings.look;
+  useEffect(() => {
+    if (profileLook) stageLook.current = profileLook;
+  }, [profileLook]);
   useEffect(() => {
     // Cancels every right-click the page gets to see. Firefox's Shift + right-click opens its
     // native menu without a `contextmenu` event, so the browser still owns that one.

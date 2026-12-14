@@ -25,6 +25,7 @@ import {
   type RenderScale,
 } from './sharpness';
 import { FieldDisc, type FieldDiscMesh } from './field-disc';
+import { backgroundLightOf } from './background-light';
 import { MainBackgroundView } from './main-background-view';
 import type { Field, Look, Pickup, Settings, Tank } from '../core/types';
 import type { World } from '../simulation/world';
@@ -71,6 +72,9 @@ export class GameRenderer {
   screenEffects = new Container();
   private rasterTextures = new ArtTextures(true);
   private ownedTextures: Texture[] = [];
+  /** The fixtures' own background picture and its texture; null when the game supplies it. */
+  private backgroundView: MainBackgroundView | null = null;
+  private backgroundTexture: Texture | null = null;
   private tankNodes = new Map<Tank, TankView>();
   private actorLayers = new Map<Field, Container>();
   private fieldNodes = new Map<Field, FieldDiscMesh>();
@@ -198,7 +202,12 @@ export class GameRenderer {
     this.app.canvas.style.imageRendering = settings.efficient ? 'pixelated' : 'auto';
     if (!this.externalMainEffects) {
       // The fixtures' own background (the game draws it as a separate canvas).
-      const texture = Texture.from(new MainBackgroundView(this.view).canvas);
+      const backgroundView = new MainBackgroundView(this.view);
+      backgroundView.setLook(settings.look, backgroundLightOf(null));
+      backgroundView.draw();
+      const texture = Texture.from(backgroundView.canvas);
+      this.backgroundView = backgroundView;
+      this.backgroundTexture = texture;
       this.ownedTextures.push(texture);
       this.background = new Sprite(texture);
       const origin = this.origin();
@@ -447,6 +456,11 @@ export class GameRenderer {
     this.followArt(settings);
     this.player = world.player;
     this.appliedLook = settings.look;
+    if (this.backgroundView?.setLook(settings.look, backgroundLightOf(world))) {
+      // A new look or light: the picture is painted again and the texture reads it again.
+      this.backgroundView.draw();
+      this.backgroundTexture?.source.update();
+    }
     if (settings.efficient !== this.appliedEfficient) {
       this.appliedEfficient = settings.efficient;
       this.app.canvas.style.imageRendering = settings.efficient ? 'pixelated' : 'auto';
