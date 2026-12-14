@@ -406,6 +406,7 @@
     "lower-effect-paint.spec.ts": "presentation",
     "main-effects.spec.ts": "presentation",
     "main-menu.spec.ts": "presentation",
+    "menu-look.spec.ts": "presentation",
     "menu-new-pack.spec.ts": "presentation",
     "menu-pointer.spec.ts": "presentation",
     "mobile-page.spec.ts": "presentation",

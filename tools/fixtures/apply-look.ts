@@ -8,4 +8,7 @@ import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
 import type { Look } from '../../src/game/core/types';
 import { parseFixtureQuery } from './look';
 
-(DEFAULT_SETTINGS as { look: Look }).look = parseFixtureQuery(location.search).look;
+const look: Look = parseFixtureQuery(location.search).look;
+(DEFAULT_SETTINGS as { look: Look }).look = look;
+// The DOM styles (`html[data-look='new']`) follow the same value.
+document.documentElement.dataset.look = look;
