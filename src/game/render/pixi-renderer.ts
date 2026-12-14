@@ -37,7 +37,8 @@ import { MinimapView } from './minimap-view';
 import { HudView } from './hud-view';
 import { hudSkinFor } from './hud-skin';
 import { DewdropAtlas } from './dewdrop-atlas';
-import type { TankLook } from './dewdrop-tank';
+import { bubbleColor, bubbleSide, type TankLook } from './dewdrop-tank';
+import type { HitFxEnv } from './fx/fx-system';
 import { EditSliderView } from './edit-slider-view';
 import { FieldCaptions } from './field-captions';
 import { FieldGates } from './field-gates';
@@ -434,6 +435,40 @@ export class GameRenderer {
       resolution: () => this.appliedResolution,
     });
   }
+  /** What the new look's hit effects ask of the world: the tank's colour set, a part's size, a tank's centre. */
+  private hitTankOf(id: number): Tank | undefined {
+    for (const tank of this.tankNodes.keys()) if (tank.uid === id) return tank;
+    return undefined;
+  }
+  private hitEnvOf?: HitFxEnv;
+  private hitEnv(): HitFxEnv {
+    return (this.hitEnvOf ??= {
+      light: 1,
+      frames: (id) => {
+        const tank = this.hitTankOf(id);
+        if (!tank) return undefined;
+        const light = this.tankLight;
+        return (this.dewdropAtlas ??= new DewdropAtlas()).frames(
+          light,
+          bubbleColor(bubbleSide(tank), light),
+        );
+      },
+      partRadius: (id, key) => {
+        const tank = this.hitTankOf(id);
+        if (tank)
+          for (const part of tank.design.parts)
+            if (part.key === key) return part.radius * part.scale;
+        return 0;
+      },
+      center: (id, out) => {
+        const tank = this.hitTankOf(id);
+        if (!tank) return false;
+        out.x = tank.x;
+        out.y = tank.y;
+        return true;
+      },
+    });
+  }
   private tank(
     t: Tank,
     transform: FieldTransform,
@@ -499,7 +534,9 @@ export class GameRenderer {
     // The one drain of the sim's FX records, every frame in both looks.
     const now = renderTimeMs();
     const records = world.drainFx();
-    this.fxSystem.ingest(records, this.appliedLook, now);
+    const hitEnv = this.hitEnv();
+    hitEnv.light = this.tankLight;
+    this.fxSystem.ingest(records, this.appliedLook, now, hitEnv);
     this.beamView.noteContacts(records);
     this.fxSystem.update(now);
     if (settings.efficient !== this.appliedEfficient) {
@@ -792,6 +829,8 @@ export class GameRenderer {
     this.combatEffects?.update(
       projectEffects(world, correction, motion),
       projectLowerEffectMasks(world, motion),
+      this.appliedLook,
+      this.tankLight,
     );
     // The new look's glass capsules, in the light of the field; classic draws the flat panels.
     const skin = hudSkinFor(this.appliedLook, world);
