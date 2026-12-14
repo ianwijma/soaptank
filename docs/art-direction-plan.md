@@ -108,7 +108,7 @@ Reduced motion (#150): follow `prefers-reduced-motion` (read in JS) by default, 
 | Normal shot | the mock's solid drop (glow, dark outline, bright core) as one baked sprite, team colour baked in (#157, enemy orange #159), atlas film on top; pierce and leech are the same drop stretched to the classic ellipse (#164); short fading trail of small drops along the shot's real past positions (render-only history per shot) |
 | Shaped shot (rockets, mines, seekers, whip, orbital, sapper, flak, grow, infect, star, turret) | keeps the classic silhouette and size (#165): every ellipse of the classic art is a stretched drop sprite, a piece that is no whole ellipse is Graphics in the same body colour and outline |
 | Pickup | green drop, the classic growth green at every light (#166) |
-| Heavy shot (2002, 3008; rule: size >= 2.5) | big Dewdrop sprite; wobble = x/y scale sine by render time and id; trail of shrinking droplets; burst via FX on end |
+| Heavy shot (weapons 2002 and 3008, chosen by weapon, not by size; #168 makes 3008 round like 2002, replacing #164 for it) | big round Dewdrop sprite; wobble = x/y scale sine by render time and id; trail of shrinking droplets; end effect per cause (#167). Apocalypse, cluster, singularity and turrets are not heavy even though size >= 2.5 |
 | Beam | `MeshRope` along origin to end: bright core texture + 2-3 film sheath strands with vertex wobble (mock `beamDark`/`beamMid`, switch at light 0.35); additive core glow at the muzzle; splash FX at the end while in contact. Heal beam keeps its green identity |
 
 ## 7. Menu and HUD scope

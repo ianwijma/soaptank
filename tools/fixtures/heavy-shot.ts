@@ -80,8 +80,8 @@ const PLAYER_SHOT: Partial<Projectile> = {
   y: -45,
   partType: 2002,
 };
-// The pierce shot is heavy (it bursts when it ends) but, by decision 164, stays a stretched
-// ellipse in flight, with the normal trail of a shot.
+// The pierce shot is fully heavy in the new look (decision 168): the same round wobbling drop,
+// trail and ending as the 2002 shot.
 const ENEMY_SHOT: Partial<Projectile> = {
   symbol: 1794,
   kind: 'pierce',

@@ -269,16 +269,12 @@ test('the render path of every shot that is not heavy is the one of develop: rad
   }
 });
 
-test('a heavy shell is one round wobbling drop; the heavy pierce shot stays an ellipse (#164)', () => {
-  for (const id of [2002, 2014, 4016]) {
+test('a heavy shot, the pierce shot 3008 too, is one round wobbling drop (#168)', () => {
+  for (const id of [2002, 2014, 4016, 3008]) {
     const s = shot({ ...HEAVY_SHOTS[id as 2002], partType: id });
     expect(drawsAsHeavyDrop(s)).toBe(true);
     expect(drawsAsDrops(s)).toBe(false);
   }
-  const pierce = shot({ ...HEAVY_SHOTS[3008], partType: 3008 });
-  expect(drawsAsHeavyDrop(pierce)).toBe(false);
-  expect(drawsAsDrops(pierce)).toBe(true);
-  expect(hasTrail(pierce)).toBe(true);
 });
 
 test('the heavy wobble: x and y in counter-phase, inside the amplitude, with a period', () => {
@@ -336,6 +332,36 @@ test('the view draws a heavy shot wider and shorter, then taller and narrower, a
     ellipse: (...a: number[]) => seen.push({ ux: a[4]!, vy: a[7]! }),
   };
   const b = shot({ symbol: 1721, radius: 5, artScale: 2.5, partType: 2002 });
+  // the pierce shot 3008 takes the same path: it wobbles and draws a trail too
+  const dropCalls: number[] = [];
+  const pierceView = view as unknown as { layer: { drop: (...a: unknown[]) => void } };
+  pierceView.layer.drop = () => dropCalls.push(1);
+  const pierce = shot({ ...HEAVY_SHOTS[3008], partType: 3008, x: 0, y: 0 });
+  const pierceField = {};
+  const trails = (view as unknown as { trails: ShotTrails }).trails;
+  const drawPierce = (x: number) => {
+    pierce.x = x;
+    trails.begin();
+    (view as unknown as { heavy: (...args: unknown[]) => void }).heavy(
+      pierce,
+      pierceField,
+      x,
+      0,
+      { x: 0, y: 0, scale: 1 },
+      {},
+      {},
+      1,
+    );
+    trails.end();
+  };
+  for (let i = 0; i < 30; i++) drawPierce(i * 10);
+  expect(dropCalls.length).toBeGreaterThan(0);
+  const pierceRadius = shotRadius(pierce);
+  const lastPierce = seen[seen.length - 1]!;
+  expect(Math.abs(lastPierce.ux / pierceRadius - 1)).toBeLessThanOrEqual(
+    HEAVY_WOBBLE.amplitude + 1e-9,
+  );
+  seen.length = 0;
   const draw = (ms: number) => {
     pinRenderTime(ms);
     (view as unknown as { heavy: (...args: unknown[]) => void }).heavy(

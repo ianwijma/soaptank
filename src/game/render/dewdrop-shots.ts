@@ -3,8 +3,8 @@
  * drops, the ellipse of each piece of a shot's classic art, how big a shot is, and the trail it
  * leaves along its real past positions. No Pixi, no DOM: a test can run all of it. Render only;
  * nothing in core may import it. Decisions 157 (one atlas, colour baked in), 159 (enemy orange),
- * 162 (pierce and leech stay ellipses), 163 (shaped shots in the Dewdrop look too) and 164
- * (pickups are green drops).
+ * 162 (pierce and leech stay ellipses), 163 (shaped shots in the Dewdrop look too), 164
+ * (pickups are green drops) and 168 (the pierce shot 3008 is fully heavy).
  */
 import { projectilePolygons } from '../core/art/projectile-art';
 import { isHeavyShot } from '../core/heavy-shot';
@@ -21,21 +21,22 @@ type ShotId = Pick<Projectile, 'radius' | 'kind' | 'partType'>;
 
 /**
  * Whether the new look draws this shot as Dewdrop drops of its classic silhouette (an ellipse for a
- * pierce shot, #164): every shot under radius 5, and the heavy pierce shot (3008), which stays an
- * ellipse. Big shots that are not heavy (turret, apocalypse, cluster, singularity, grow) and the
- * beams keep the classic drawing. Shaped shots keep their classic silhouette (#165), made of drops.
+ * pierce shot, #164): every shot under radius 5. Big shots that are not heavy (turret, apocalypse,
+ * cluster, singularity, grow) and the beams keep the classic drawing. Heavy shots (2002 and 3008)
+ * are drawn by `drawsAsHeavyDrop` instead. Shaped shots keep their classic silhouette (#165), made
+ * of drops.
  */
 export function drawsAsDrops(b: ShotId): boolean {
   if (BEAM_KINDS.has(b.kind)) return false;
-  return b.radius < BIG_SHOT_RADIUS || (isHeavyShot(b) && b.kind === 'pierce');
+  return b.radius < BIG_SHOT_RADIUS;
 }
 
 /**
- * Whether the new look draws this shot as one big wobbling round drop (step 9): a heavy shot that
- * is not a pierce shot. The core rule `isHeavyShot` decides which shots are heavy.
+ * Whether the new look draws this shot as one big wobbling round drop (step 9, #168): a heavy
+ * shot, the pierce shot 3008 included. The core rule `isHeavyShot` decides which shots are heavy.
  */
 export function drawsAsHeavyDrop(b: Pick<Projectile, 'kind' | 'partType'>): boolean {
-  return isHeavyShot(b) && b.kind !== 'pierce';
+  return isHeavyShot(b);
 }
 
 /** The wobble of a heavy shot. Tune here. */
