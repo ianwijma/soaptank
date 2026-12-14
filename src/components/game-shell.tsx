@@ -647,8 +647,12 @@ export default function GameShell() {
   }, [views, chosenDrawSize]);
   // The look is on the page, so the menu and HUD styles can follow it (`html[data-look='new']`).
   const chosenLook = profile?.settings.look;
-  useEffect(() => {
-    if (chosenLook) document.documentElement.dataset.look = chosenLook;
+  useLayoutEffect(() => {
+    if (!chosenLook) return;
+    document.documentElement.dataset.look = chosenLook;
+    return () => {
+      delete document.documentElement.dataset.look;
+    };
   }, [chosenLook]);
   const subscribeViews = useCallback((onChange: () => void) => views.subscribe(onChange), [views]);
   const subscribeDevice = useCallback(
