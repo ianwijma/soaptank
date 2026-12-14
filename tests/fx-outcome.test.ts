@@ -17,6 +17,10 @@ const RUNS = [
   'downgrade',
 ];
 const FRAME_LIMIT = 2500;
+/** The healer's beam starts after the default limit, so that recording plays whole. */
+const FRAME_LIMITS: Record<string, number> = { 'weapon-healer': Infinity };
+/** Every kind a sim site can emit: each must show up in at least one recording. */
+const ALL_KINDS: FxKind[] = ['hit', 'degrade', 'remove', 'pop', 'burst', 'beam'];
 
 /** Every step's fingerprint, and what the FX channel saw, for one replay. */
 function play(name: string, fx: boolean) {
@@ -28,7 +32,7 @@ function play(name: string, fx: boolean) {
   const prints: string[] = [];
   const kinds = new Map<FxKind, number>();
   let records = 0;
-  for (const frame of recording.frames.slice(0, FRAME_LIMIT)) {
+  for (const frame of recording.frames.slice(0, FRAME_LIMITS[name] ?? FRAME_LIMIT)) {
     if (frame.kind === 'artwork') world.artworkFrame(frame.commands);
     else world.step(frame.input, frame.commands);
     world.drainEvents();
@@ -56,6 +60,5 @@ test('FX records never change an outcome: every step fingerprint matches with th
   }
   console.log(`fx outcome: ${total} records, kinds`, Object.fromEntries(seen));
   expect(total).toBeGreaterThan(0);
-  expect(seen.get('hit') ?? 0).toBeGreaterThan(0);
-  expect(seen.get('pop') ?? 0).toBeGreaterThan(0);
+  for (const kind of ALL_KINDS) expect([kind, seen.get(kind) ?? 0]).not.toEqual([kind, 0]);
 }, 300_000);

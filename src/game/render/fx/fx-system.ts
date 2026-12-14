@@ -51,8 +51,6 @@ export class FxSystem {
   private rings: Live<Graphics, RingSpec>[] = [];
   private freeParticles: Sprite[] = [];
   private freeRings: Graphics[] = [];
-  private madeParticles = 0;
-  private madeRings = 0;
 
   constructor(budget: FxBudget = FX_BUDGET_NORMAL, particleTexture: Texture = Texture.WHITE) {
     this.budget = { ...budget };
@@ -68,16 +66,15 @@ export class FxSystem {
 
   spawnParticle(spec: ParticleSpec, now: number): void {
     if (this.budget.particles <= 0) return;
+    // The budget holds on every spawn: the oldest live items give way first.
+    while (this.particles.length >= this.budget.particles)
+      this.release(this.particles.shift()!.node, this.freeParticles);
     let node = this.freeParticles.pop();
     if (!node) {
-      if (this.madeParticles < this.budget.particles) {
-        node = new Sprite(this.texture);
-        node.anchor.set(0.5);
-        this.container.addChild(node);
-        this.madeParticles++;
-      } else node = this.recycle(this.particles);
+      node = new Sprite(this.texture);
+      node.anchor.set(0.5);
+      this.container.addChild(node);
     }
-    if (!node) return;
     node.visible = true;
     this.particles.push({ node, spec: { ...spec }, born: now });
     this.placeParticle(this.particles[this.particles.length - 1], now);
@@ -85,16 +82,14 @@ export class FxSystem {
 
   spawnRing(spec: RingSpec, now: number): void {
     if (this.budget.rings <= 0) return;
+    while (this.rings.length >= this.budget.rings)
+      this.release(this.rings.shift()!.node, this.freeRings);
     let node = this.freeRings.pop();
     if (!node) {
-      if (this.madeRings < this.budget.rings) {
-        // Drawn once; the life only scales and fades it. Its line width is fixed in step 7.
-        node = new Graphics().circle(0, 0, RING_BASE).stroke({ width: 4, color: 0xffffff });
-        this.container.addChild(node);
-        this.madeRings++;
-      } else node = this.recycle(this.rings);
+      // Drawn once; the life only scales and fades it. Its line width is fixed in step 7.
+      node = new Graphics().circle(0, 0, RING_BASE).stroke({ width: 4, color: 0xffffff });
+      this.container.addChild(node);
     }
-    if (!node) return;
     node.visible = true;
     this.rings.push({ node, spec: { ...spec }, born: now });
     this.placeRing(this.rings[this.rings.length - 1], now);
@@ -139,10 +134,6 @@ export class FxSystem {
   private release<N extends { visible: boolean }>(node: N, free: N[]) {
     node.visible = false;
     free.push(node);
-  }
-  /** The oldest live item's node, taken back for a new item. */
-  private recycle<N, S>(live: Live<N, S>[]): N | undefined {
-    return live.shift()?.node;
   }
   private step<N extends { visible: boolean }, S extends { life: number }>(
     live: Live<N, S>[],

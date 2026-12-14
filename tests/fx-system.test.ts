@@ -75,6 +75,18 @@ test('setBudget trims the live items over the new budget, oldest first', () => {
   expect(fx.liveParticles).toBe(0);
 });
 
+test('the budget holds on every spawn after setBudget, not only once', () => {
+  const fx = new FxSystem();
+  for (let i = 0; i < 10; i++) fx.spawnParticle(particle(i), i);
+  for (let i = 0; i < 10; i++) fx.spawnRing(ring(), i);
+  fx.setBudget({ particles: 4, rings: 2 });
+  for (let i = 0; i < 6; i++) fx.spawnParticle(particle(i), 20 + i);
+  for (let i = 0; i < 6; i++) fx.spawnRing(ring(), 20 + i);
+  expect(fx.liveParticles).toBe(4);
+  expect(fx.liveRings).toBe(2);
+  expect(fx.container.children.filter((c) => c.visible).length).toBe(6);
+});
+
 test('fxRandom gives the same sequence for the same seed', () => {
   const a = fxRandom(fxSeed(7, 'p1', 12)),
     b = fxRandom(fxSeed(7, 'p1', 12)),

@@ -880,6 +880,8 @@ export class World {
     }
   }
   private beginFrame(commands: readonly WorldCommand[], kind: 'step' | 'artwork') {
+    // Each frame's FX cap starts here, so its commands and artwork emits count against it alone.
+    this.fxThisStep = 0;
     for (const command of commands) this.command(command);
     this.lastStepCommands = this.pendingCommands;
     this.lastFrameKind = kind;
@@ -893,7 +895,6 @@ export class World {
     for (const command of deferred) this.command(command);
   }
   private runStep(input: InputFrame) {
-    this.fxThisStep = 0;
     this.actorArtwork.enterFrame();
     this.effectEngine.enterFrame();
     this.pickupDisplays.enterFrame();

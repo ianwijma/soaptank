@@ -1,5 +1,6 @@
 import type { Projectile, Tank } from '../core/types';
 import { angleTo } from '../core/math';
+import * as exactMath from '../core/exact-math';
 import type { World } from './world';
 import { degradeTank } from './degradation';
 import { countTargetHit } from './arena';
@@ -63,8 +64,18 @@ export function damageTank(world: World, tank: Tank, amount: number, bullet?: Pr
     tank.life = 0;
     world.kill(tank);
   } else
-    degradeTank(tank, damage, (part) =>
-      // The part's tank-local spot stands in for its world spot; the tank's own position is used.
-      world.fxAt('degrade', tank, tank, part.key, 0, part.radius * part.scale),
-    );
+    degradeTank(tank, damage, (part) => {
+      // The part's tank-local spot turned into field space: a render hint, never read by a rule.
+      const turn = (tank.rotation * Math.PI) / 180,
+        cos = exactMath.cos(turn),
+        sin = exactMath.sin(turn);
+      world.fxAt(
+        'degrade',
+        tank,
+        { x: tank.x + part.x * cos - part.y * sin, y: tank.y + part.x * sin + part.y * cos },
+        part.key,
+        0,
+        part.radius * part.scale,
+      );
+    });
 }
