@@ -3,10 +3,11 @@
  * design/style-lab/styles/_world-film.js), ported 1:1 for one light value (1 = lightest,
  * 0 = darkest). Render only: nothing in core, simulation or rules may import this file.
  * Plan: docs/art-direction-plan.md section 4. Decisions 141, 142, 143.
- * Left out on purpose: per-tier enemy colours (decision 151), beam (step 10), arena, swatches,
- * title numbers.
+ * Enemies share one colour (decisions 151, 159) and piñata tanks have their own (decision 160).
+ * Left out on purpose: beam (step 10), arena, swatches, title numbers.
  */
 import { clamp } from '../core/math';
+import { PINATA_DEWDROP } from './growth-colors';
 
 /** From this light up the water is light and text switches to dark ink (mock `on`). */
 export const UI_LIGHT_SWITCH = 0.55;
@@ -18,6 +19,12 @@ export type DewdropPalette = {
   /** Light water: dark ink on the water (mock `light`). */
   uiLight: boolean;
   player: number;
+  /** The one enemy bubble colour (decision 159). */
+  enemy: number;
+  /** The piñata tank's bubble colour (decision 160). */
+  pinata: number;
+  /** The gold of the weapon bubble's ring (decision 161). */
+  weapon: number;
   ink: number;
   /** Film amount (decision 142). */
   shellIri: number;
@@ -137,6 +144,8 @@ const INK_RGB = rgbOf(3, 28, 50);
 /** Dark glass of the HUD plates (mock `plate`). */
 export const PANEL_RGB = rgbOf(3, 9, 18);
 
+export type BubbleSide = 'player' | 'enemy' | 'pinata' | 'weapon';
+
 /** The Dewdrop palette for one light value; light is clamped to 0..1. */
 export function dewdropPalette(light: number): DewdropPalette {
   const t = clamp(light, 0, 1);
@@ -150,6 +159,9 @@ export function dewdropPalette(light: number): DewdropPalette {
   return {
     uiLight: on,
     player: cm(0x5fd5ee, 0x0aa0c8),
+    enemy: cm(0xf0906c, 0xd85a28),
+    pinata: cm(PINATA_DEWDROP.dark, PINATA_DEWDROP.light),
+    weapon: cm(0xe8bb5a, 0xc08a0a),
     ink: cm(0x02050b, 0x62bcdc),
     shellIri: 0.65,
     lightMix: t <= 0 ? 0 : lw,

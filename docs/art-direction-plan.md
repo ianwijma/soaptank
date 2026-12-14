@@ -1,6 +1,6 @@
 # New art direction (Dewdrop and world light): plan
 
-Status: build started, steps 1, 2, 4 and 12 done, the rest not started (2026-12-14). Look approved in decisions #137 to #144; open questions answered in #145 to #152 (see "Decided"). Source of truth: `design/style-lab/README.md` and the round-7 boards `design/style-lab/out/23-dewdrop-start.png`, `24-dewdrop-mid.png`, `25-dewdrop-far.png`. Mock code: `design/style-lab/styles/_film-kit.js` (`shellFilm` shell `D`, `glassCapsule`, effects) and `_world-film.js` (`worldConfig(light)`).
+Status: build started, steps 1, 2, 4, 5 and 12 done, the rest not started (2026-12-14). Look approved in decisions #137 to #144; open questions answered in #145 to #152 (see "Decided"); bubble colour sets in #159 to #161. Source of truth: `design/style-lab/README.md` and the round-7 boards `design/style-lab/out/23-dewdrop-start.png`, `24-dewdrop-mid.png`, `25-dewdrop-far.png`. Mock code: `design/style-lab/styles/_film-kit.js` (`shellFilm` shell `D`, `glassCapsule`, effects) and `_world-film.js` (`worldConfig(light)`).
 
 ## 1. Goal and limits
 
@@ -33,15 +33,15 @@ Build the round-7 look in the real game (PixiJS 8). Shading, texture, effects an
 
 | Layer | Content | Transform |
 | --- | --- | --- |
-| Body | soft body, darker underside, fake lens (brighter background tone inside), thin crisp rim | follows the part (scale, ellipse, rotation); player or enemy colour (#151) baked in, no runtime tint (#157); at light 0 the rim keeps the normal blend, the mock's brighter rim on board 25 is a blend leak (#156) |
+| Body | soft body, darker underside, fake lens (brighter background tone inside), thin crisp rim | follows the part (scale, ellipse, rotation); colour baked in, no runtime tint (#157): player, enemy (#159), pinata (#160), and weapon bubbles as a gold ring on every side (thick gold ring around a clear, gold-tinted centre, #161); at light 0 the rim keeps the normal blend, the mock's brighter rim on board 25 is a blend leak (#156) |
 | Film + highlight | thin-film colour band and crescent highlight | position and scale follow the part, rotation counter-rotated so light stays fixed in the world (as `ctx.rot` in the mock) |
 
 - Baked on a 2D canvas by porting `shellFilm` shell `D` (the mock is already canvas-2D), so fidelity is near 1:1.
 - Size classes (e.g. radius 12, 24, 48, 96, 192 px, mipmapped) keep the rim hairline crisp; small classes bake lighter (mock: "small drops stay light").
-- Light buckets: bake per quantised light value (9 steps, 0 to 1) and bubble colour, lazily, LRU of 4 (2 colours x 2 crossfading buckets). Light only changes during transit, so a re-bake is rare; crossfade two buckets during transit.
+- Light buckets: bake per quantised light value (9 steps, 0 to 1) and bubble colour, lazily, LRU of 8 (4 sets x 2 crossfading buckets: player, enemy, pinata, weapon gold ring). Light only changes during transit, so a re-bake is rare; crossfade two buckets during transit.
 - Lensing: the background is one even tone per screen (#140), so a brightened copy of that tone inside the body reads as lensing. No backdrop sampling.
 - Dense tanks stay clean: each tank gets two child layers, all bodies first, then all rims/highlights, so a body never covers a neighbour's rim. Body alpha fades with size class.
-- Drop the per-part Glow filter for bubble leaves (big cost today). Non-bubble art (weapons, symbols) keeps its current path.
+- Drop the per-part Glow filter for bubble leaves (big cost today). Weapon bubbles use the gold-ring set (#161); symbols and other non-bubble art keep their current path.
 - Cost: 140 bubbles x 2 sprites = 280 sprites per tank, one atlas, one batch: about 3000 sprites for 10 high-tier tanks, a few draw calls. Fine on mobile.
 
 Rejected:
@@ -133,7 +133,7 @@ The look is a player setting `look: 'classic' | 'new'` and both looks are kept f
 | 2 | **Done on branch `t3/world-light-palette` (2026-12-14).** `world-light.ts` + `dewdrop-palette.ts`; the shared enemy colour (#151) is not in the palette yet, it needs a decision before step 5 | new `core/world-light.ts`, `render/dewdrop-palette.ts` | unit tests: curve, transit blend, palette at 0/0.5/1 against mock values | S | 1 |
 | 3 | **Done on branch `t3/world-light-background` (2026-12-14).** Background by world light: the mock water (`render/water-background.ts`) in the new look, light from `render/world-light-source.ts`; fixture override `light=`, `--query` in `look:compare` | `main-background-view.ts`, `data/main-background.json` | new fixture `world-light` (light 1, 0.5, 0; 0 at 60 fields); compare with boards 23-25 | M | 2 |
 | 4 | **Done on branch `t3/dewdrop-atlas-baker` (2026-12-14).** Dewdrop atlas baker + atlas fixture; body frame (colour baked in, #157) + film frame, additive film share composed into premultiplied pixels so 2 sprites match the mock; frame pad 1.4r for the contact shadow; light 0 rim kept as baked (#158) | new `render/dewdrop-atlas.ts` | fixture `dewdrop-atlas` (all sizes x 3 lights) vs mock bubble study | M | 2 |
-| 5 | Tank bubbles in Dewdrop, 2 baked colours (player, enemy; #157), counter-rotated highlight, body/rim layers; perf bench | `tank-view.ts`, `symbol-view.ts`, `growth-colors.ts` (pinata), `tools/tank-design/render.ts`, new fixture `perf-tanks` | fixtures `tank-art`, `dewdrop-tanks` (Striker, Hellbug, Maelstrom at 3 lights); bench: 10 tier-8 tanks, frame time at 4x CPU throttle within 10% of classic; `tests/tank-design-render.test.ts` | L | 4 |
+| 5 | **Done on branch `t3/dewdrop-tank-bubbles` (2026-12-14).** Tank bubbles in Dewdrop, 4 baked sets (player, enemy #159, pinata #160, weapon gold ring #161; #157), counter-rotated highlight, body/rim layers; perf bench | `tank-view.ts`, `symbol-view.ts`, `growth-colors.ts` (pinata), `tools/tank-design/render.ts`, new fixture `perf-tanks` | fixtures `tank-art`, `dewdrop-tanks` (Striker, Hellbug, Maelstrom at 3 lights); bench: 10 tier-8 tanks, frame time at 4x CPU throttle within 10% of classic; `tests/tank-design-render.test.ts`. Bench result (`bun run bench:tanks`): 10 tier-8 tanks, 4x CPU throttle, freeze+step minimum over 20 interleaved repeats: classic 23.83 ms, new 23.54 ms (-1.2%), classic-vs-classic control +1.6% | L | 4 |
 | 6 | Pickups and normal projectiles | `pixi-renderer.ts`, `projectile-view.ts` | fixtures `pickups`, new `projectiles` | M | 4 |
 | 7 | FX channel + pooled `FxSystem` | `simulation/world.ts`, `damage.ts`, hit sites, new `render/fx/*` | `bun run test:recorded` green; unit tests: pool caps, no rules reads of `world.fx`, hit records name the struck part (#156), burst on every heavy-shot removal (#155) | M | 1 |
 | 8 | Hit sequence: contact, squash/shrink, blow-off, pop ring; toned-down flash and collapse ring | `render/fx/*`, `tank-view.ts`, `combat-effects-view.ts`, `pixi-renderer.ts:721` | fixture `hit-effect` at frozen ages 0/0.25/0.5/0.75; short video only for squash timing | L | 5, 7 |
@@ -153,7 +153,7 @@ Order: 1-2, then 3/4/7/12 can run in parallel; 5 before 6; 8-10 after 7.
 | Player vs enemy less readable as soft colours, worst in light water; one enemy colour means tiers are not told apart by colour | 2 bubble colours only (player, enemy), both darker in light water via `worldConfig`; tier stays readable by size and shape; readability fixture (`design/style-lab/readability.ts` idea) per step 5 |
 | Determinism | FX channel write-only for rules, no RNG use, recorded runs on every step |
 | Overlap mud in dense tanks | body/rim two-layer order, size-faded body alpha |
-| Texture memory (sizes x lights) | lazy bake, LRU of 4 entries (2 colours x 2 light buckets); memory about 2x because each colour is baked separately |
+| Texture memory (sizes x lights) | lazy bake, LRU of 8 entries (4 sets x 2 light buckets); memory about 4x because each set is baked separately |
 | Existing e2e pixel reads (27 specs read pixels, e.g. `pause-backdrop.spec.ts`) and fixtures assume old colours | run full e2e per step under both looks; both looks stay in the suite for good (#147) |
 | Double upkeep of two looks | classic path is frozen: only render code behind `look`; shared logic untouched |
 | Views without a field | light = 1 (#148) |

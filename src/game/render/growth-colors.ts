@@ -7,6 +7,12 @@ export const GROWTH_BUBBLE = {
 } as const;
 
 /**
+ * The piñata's bubble colour in the new look (decision 160), as a pair like the palette's colour
+ * pairs: the growth bubble's rim colour in dark water, its body colour in light water.
+ */
+export const PINATA_DEWDROP = { dark: GROWTH_BUBBLE.rim, light: GROWTH_BUBBLE.body } as const;
+
+/**
  * The piñata's shimmer: the growth bubble's colours in the order the tint cycles through them,
  * back down again so the colour never jumps.
  */

@@ -162,3 +162,6 @@ Append only. Feedback items refer to `docs/feedback-plan.md` section 12.
 | 156 | Hit FX records carry the struck part, not only the position; the sim finds the part with a per-part scan on each hit, and outcomes stay identical (user, 2026-12-14). | docs/art-direction-plan.md |
 | 157 | The Dewdrop atlas bakes the bubble colour in (player, enemy); no runtime tint, because a tint only darkens and drifts from the mock (user, 2026-12-14). | docs/art-direction-plan.md, src/game/render/dewdrop-atlas.ts |
 | 158 | The light 0 rim keeps the atlas look (normal blend). The brighter rim in the mock and on board 25 is a blend leak and is not copied (user, 2026-12-14). | docs/art-direction-plan.md |
+| 159 | The shared enemy colour (#151) is the warm tier-6 orange: `#f0906c` in the dark, `#d85a28` in the light (user, 2026-12-14). | docs/art-direction-plan.md |
+| 160 | Pinata tanks get their own baked colour set in the Dewdrop atlas (a third set next to player and enemy); the runtime shimmer filter is not used in the new look (user, 2026-12-14). | docs/art-direction-plan.md |
+| 161 | Weapon bubbles in the new look are a "gold ring": a thick gold ring around a clear, gold-tinted centre, baked into the Dewdrop atlas as its own set. Not classic flat gold, not the tank's side colour (user, 2026-12-14). | docs/art-direction-plan.md |
