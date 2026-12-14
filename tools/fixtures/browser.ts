@@ -15,6 +15,7 @@ import { showWeaponTargets } from './weapon-targets';
 import { showHealerTargets } from './healer-targets';
 import { showHealerLifecycle } from './healer-lifecycle';
 import { showBeamContracts } from './beam-contracts';
+import { showBeamLook } from './beam-look';
 import { showActorBehaviors } from './actor-behaviors';
 import { showPhasing } from './phasing';
 import { showSvgMasks } from './svg-masks';
@@ -159,6 +160,13 @@ async function reset() {
   if (fixture.value === 'beam-contracts') {
     status.dataset.beamContracts = JSON.stringify(await showBeamContracts(pack, stage));
     status.textContent = 'Ready · Raw beam candidates and contact phases';
+    return;
+  }
+  if (fixture.value === 'beam-look') {
+    const run = await showBeamLook(pack, stage);
+    status.dataset.beamLook = JSON.stringify(run.proof);
+    unmountScreen = run.unmount;
+    status.textContent = 'Ready · Beam look: core, sheath, splash';
     return;
   }
   if (fixture.value === 'healer-targets') {

@@ -43,6 +43,7 @@ import { TankView } from './tank-view';
 import { GROWTH_BUBBLE } from './growth-colors';
 import { CombatEffectsView } from './combat-effects-view';
 import { FxSystem } from './fx/fx-system';
+import { BeamView } from './beam-view';
 import { fieldPoint, type FieldTransform } from './field-transform';
 import { MotionHistory } from './motion-history';
 import { blendProjectile, MotionView, recordWorld, tetherTarget } from './motion-view';
@@ -64,6 +65,11 @@ export class GameRenderer {
   private pickupNodes = new Map<Pickup, Graphics>();
   private combatEffects?: CombatEffectsView;
   private readonly fxSystem = new FxSystem();
+  private readonly beamView = new BeamView(this.projectiles);
+  /** Visible beams, rope meshes and whether a splash shows, as of the last draw. */
+  beamStats() {
+    return this.beamView.beamStats();
+  }
   mapArt = new Container();
   private minimap?: MinimapView;
   private hud?: HudView;
@@ -467,7 +473,9 @@ export class GameRenderer {
     }
     // The one drain of the sim's FX records, every frame in both looks.
     const now = performance.now();
-    this.fxSystem.ingest(world.drainFx(), this.appliedLook, now);
+    const records = world.drainFx();
+    this.fxSystem.ingest(records, this.appliedLook, now);
+    this.beamView.noteContacts(records);
     this.fxSystem.update(now);
     if (settings.efficient !== this.appliedEfficient) {
       this.appliedEfficient = settings.efficient;
@@ -629,7 +637,10 @@ export class GameRenderer {
           graphics.destroy();
           nodes.delete(field);
         }
+    this.beamView.prune(activeFields);
     for (const graphics of this.shotLayers.values()) graphics.clear();
+    const newLook = this.appliedLook === 'new',
+      light = newLook ? fieldLight(world) : 0;
     for (const { runtime, field } of states) {
       const transform = motion.layer(field, 'bullet');
       let drawing = this.shotLayers.get(field);
@@ -645,6 +656,12 @@ export class GameRenderer {
         const owner =
           b.kind === 'turret' ? tanks.find(({ tank }) => tank.uid === b.owner) : undefined;
         const moved = motion.bullet(b, field);
+        if (newLook && (b.kind === 'beam' || b.kind === 'healBeam')) {
+          // The Dewdrop beam replaces both the art and the plain line; it follows the same
+          // smoothed origin and heading as the classic line (`blendProjectile`).
+          this.beamView.draw(field, transform, b, moved, light);
+          continue;
+        }
         const target =
           owner && tetherTarget(b, moved, motion.tank(owner.tank, owner.field) ?? owner.tank);
         if (moved) blendProjectile(drawing, b, moved);
@@ -702,6 +719,7 @@ export class GameRenderer {
         }
       }
     }
+    this.beamView.endFrame();
     const displayedPickups = new Set<Pickup>();
     let pickupIndex = 0;
     for (const { field } of states) {
@@ -783,6 +801,7 @@ export class GameRenderer {
     this.underAvatarNodes.clear();
     this.tacticalHud?.destroy();
     this.combatEffects?.destroy();
+    this.beamView.destroy();
     this.fxSystem.destroy();
     for (const tank of this.tankNodes.values()) tank.destroy();
     this.app.canvas.removeEventListener('webglcontextrestored', this.contextRestored);
