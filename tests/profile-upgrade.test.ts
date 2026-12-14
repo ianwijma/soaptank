@@ -33,7 +33,7 @@ function chain(log: string[]): ProfileUpgradeStep[] {
 }
 
 test('the real chain has one step per version below the current one', () => {
-  expect(PROFILE_VERSION).toBe(12);
+  expect(PROFILE_VERSION).toBe(13);
   expect(PROFILE_UPGRADES).toHaveLength(PROFILE_VERSION - 1);
 });
 
@@ -340,6 +340,37 @@ test('a step that changes its argument and then throws does not reach the input'
   );
   expect(result.ok).toBe(false);
   expect(stored).toEqual({ version: 1, tanks: [{ id: 'L1' }] });
+});
+
+test('step 12 -> 13 moves a stored classic look to the new one, once (decision 171)', () => {
+  const profile = (version: number, look?: string) => ({
+    version,
+    name: 'Ada',
+    settings: look ? { look, shake: false } : { shake: false },
+  });
+  // A version 12 profile with classic: the move.
+  expect(upgradeProfile(profile(12, 'classic'))).toEqual({
+    ok: true,
+    value: { ...profile(13, 'new') },
+  });
+  // A version 12 profile with the new look stays, and so does one with no look at all.
+  expect(upgradeProfile(profile(12, 'new'))).toEqual({ ok: true, value: profile(13, 'new') });
+  expect(upgradeProfile(profile(12))).toEqual({ ok: true, value: profile(13) });
+  // A classic chosen later is saved at version 13: no step runs, and it is kept.
+  expect(upgradeProfile(profile(13, 'classic'))).toEqual({
+    ok: true,
+    value: profile(13, 'classic'),
+  });
+  // An old classic goes through the whole chain to the new look; the input is untouched.
+  const old = profile(1, 'classic');
+  const all = upgradeProfile(old);
+  expect(all.ok && (all.value.settings as { look: string }).look).toBe('new');
+  expect(old.settings.look).toBe('classic');
+  // Nothing but the look changes, and a profile without settings passes.
+  expect(upgradeProfile({ version: 12, tanks: [] })).toEqual({
+    ok: true,
+    value: { version: 13, tanks: [] },
+  });
 });
 
 test('a step that returns no object, or a missing step, counts as failed', () => {

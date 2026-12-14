@@ -6,6 +6,7 @@ import { waitForMainMenu } from './helpers/main-menu';
 import { setStageScale } from './helpers/stage-scale';
 import { withWorld } from './helpers/wide-window';
 import { DEFAULT_SETTINGS } from '../src/game/core/constants';
+import { PROFILE_VERSION } from '../src/game/core/profile-upgrade';
 
 // Workstream G, G9 (client half): a run tells the workshop which of its tanks it used. The enemy
 // sources switched on count when the run starts, the player's tank when it is taken on an upgrade
@@ -72,7 +73,8 @@ async function seed(page: Page, profile: object) {
         localStorage.setItem('soaptank.profile.v1', JSON.stringify(record));
     },
     {
-      version: 10,
+      // The current version: an older one would move the classic look to the new one (decision 171).
+      version: PROFILE_VERSION,
       creatorHelpSeen: true,
       tankViewerHelpSeen: true,
       secondaryHelpSeen: true,

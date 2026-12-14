@@ -4,6 +4,7 @@ import { visitAdjacentFieldAndReturn } from './helpers/field-travel';
 import { openGame, reloadGame, watchForPageErrors } from './helpers/journey/app';
 import { continueWithSavedAvatars, pauseGame, startNewGame } from './helpers/journey/play';
 import { DEFAULT_SETTINGS } from '../src/game/core/constants';
+import { PROFILE_VERSION } from '../src/game/core/profile-upgrade';
 import type { TankDesign } from '../src/game/core/types';
 import { ARTWORK_BUCKETS, ARTWORK_SCALE, ARTWORK_SETTLE_MS } from '../src/game/render/sharpness';
 
@@ -226,7 +227,8 @@ async function startWithSavedAvatars(page: Page) {
   await page.evaluate(
     (profile) => localStorage.setItem('soaptank.profile.v1', JSON.stringify(profile)),
     {
-      version: 1,
+      // The current version: an older one would move the classic look to the new one (decision 171).
+      version: PROFILE_VERSION,
       creatorHelpSeen: true,
       tankViewerHelpSeen: true,
       secondaryHelpSeen: true,

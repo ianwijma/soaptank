@@ -7,6 +7,7 @@ import { dimmedAndUndimmed, meanColor } from './helpers/brightness';
 import { gamePicture } from './helpers/game-picture';
 import { setStageScale } from './helpers/stage-scale';
 import { DEFAULT_SETTINGS } from '../src/game/core/constants';
+import { PROFILE_VERSION } from '../src/game/core/profile-upgrade';
 import type { TankDesign } from '../src/game/core/types';
 
 const avatars: TankDesign[] = builtInTanks.avatar_defaults;
@@ -23,7 +24,8 @@ test(`upgrade menu keeps the live game canvas visible under a dim layer and bloc
   await page.addInitScript(
     (profile) => localStorage.setItem('soaptank.profile.v1', JSON.stringify(profile)),
     {
-      version: 1,
+      // The current version: an older one would move the classic look to the new one (decision 171).
+      version: PROFILE_VERSION,
       creatorHelpSeen: true,
       tankViewerHelpSeen: true,
       secondaryHelpSeen: true,

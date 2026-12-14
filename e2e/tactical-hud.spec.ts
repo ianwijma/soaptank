@@ -4,6 +4,7 @@ import { expect, test } from '@playwright/test';
 import { builtInTanks } from './helpers/built-in-tanks';
 import type { TankDesign } from '../src/game/core/types';
 import { DEFAULT_SETTINGS } from '../src/game/core/constants';
+import { PROFILE_VERSION } from '../src/game/core/profile-upgrade';
 const STARTER: TankDesign = builtInTanks.avatar_defaults[0];
 
 test(`field readouts follow summoning, arrival, pause and draw size`, async ({ page }) => {
@@ -28,7 +29,8 @@ test(`field readouts follow summoning, arrival, pause and draw size`, async ({ p
   await page.addInitScript(
     (profile) => localStorage.setItem('soaptank.profile.v1', JSON.stringify(profile)),
     {
-      version: 1,
+      // The current version: an older one would move the classic look to the new one (decision 171).
+      version: PROFILE_VERSION,
       secondaryHelpSeen: true,
       tanks: [],
       achievements: [],
