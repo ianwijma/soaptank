@@ -150,6 +150,7 @@ export function tickDamageBeam(world: World, beam: Projectile, targets: Tank[]) 
               global.y - rawPoint.y + raw.y,
             ),
         );
+      world.fxAt('beam', tank, local, null, beam.angle, 0);
       if (carrier) world.releaseCarrier(raw, carrier);
       else if ((beam.contactFrames = (beam.contactFrames ?? 0) + 1) === tick) {
         world.damage(tank, beam.damage, beam);

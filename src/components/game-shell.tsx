@@ -645,6 +645,15 @@ export default function GameShell() {
   useLayoutEffect(() => {
     views.refresh();
   }, [views, chosenDrawSize]);
+  // The look is on the page, so the menu and HUD styles can follow it (`html[data-look='new']`).
+  const chosenLook = profile?.settings.look;
+  useLayoutEffect(() => {
+    if (!chosenLook) return;
+    document.documentElement.dataset.look = chosenLook;
+    return () => {
+      delete document.documentElement.dataset.look;
+    };
+  }, [chosenLook]);
   const subscribeViews = useCallback((onChange: () => void) => views.subscribe(onChange), [views]);
   const subscribeDevice = useCallback(
     (onChange: () => void) => hudEnvironment.subscribe(onChange),
@@ -1028,6 +1037,8 @@ export default function GameShell() {
   }
   function enterRun(next: World, saves: RunSaves | null) {
     if (!profile) return;
+    // The browser draws effects from the sim's render-only FX records (decision 149).
+    next.fxEnabled = true;
     startingWorld.current = next;
     keeper.current =
       slot.current === null || !saves ? null : new RunKeeper(next, slot.current, profile.id, saves);
@@ -1127,6 +1138,7 @@ export default function GameShell() {
       const at = design && arenaSpawnPoint(design, next.player, next.field, ARENA_SPAWN_DISTANCE);
       if (at) next.command({ type: 'arena-spawn-enemy', id: builtin, at });
     }
+    next.fxEnabled = true;
     startingWorld.current = next;
     keeper.current = null;
     setPace(1);

@@ -3,14 +3,14 @@
  * design/style-lab/styles/_film-kit.js) baked once per light bucket, size class and layer, so the
  * game can draw a bubble as two sprites instead of a dozen gradient fills. Render only: nothing in
  * core, simulation or rules may import this file. Plan: docs/art-direction-plan.md section 3.
- * Decisions 141, 142, 143, 147, 153, 154, 155.
+ * Decisions 141, 142, 143, 147, 153, 155, 156.
  *
  * Two layers per size class, drawn at the same centre:
  *  - body: contact shadow, lens, body colour, underside shade, fresnel rim, crisp edge. The bubble
- *    colour (player or enemy) is baked in; sprites are drawn untinted (#154).
+ *    colour (player or enemy) is baked in; sprites are drawn untinted (#155).
  *  - film: thin-film band, bounce blob, crescent and window blob. The runtime counter-rotates it so
  *    the light stays up and to the left.
- * At light 0 the rim keeps the normal blend; the mock's brighter rim there is a blend leak (#155).
+ * At light 0 the rim keeps the normal blend; the mock's brighter rim there is a blend leak (#156).
  */
 import { BufferImageSource, Rectangle, Texture } from 'pixi.js';
 import { clamp } from '../core/math';
@@ -190,7 +190,7 @@ function edgeOf(color: number, wL: number) {
   return mixColor(lighten(color, 0.3), darken(color, 0.38), smoothstep(0.45, 0.95, wL));
 }
 
-/** Body layer, centred on (x, y) with radius r at 1:1, in the bubble colour `color` (#154). */
+/** Body layer, centred on (x, y) with radius r at 1:1, in the bubble colour `color` (#155). */
 export function drawDewdropBody(
   g: Ctx,
   x: number,
@@ -434,7 +434,7 @@ function defaultCanvas(width: number, height: number): AtlasCanvas {
 }
 
 /**
- * Default LRU size: 2 colours (player, enemy; #151, #154) x 2 light buckets crossfading during
+ * Default LRU size: 2 colours (player, enemy; #151, #155) x 2 light buckets crossfading during
  * transit, so a crossfade never re-bakes.
  */
 export const DEWDROP_ATLAS_ENTRIES = 4;
@@ -495,7 +495,7 @@ export class DewdropAtlas<T extends AtlasTexture = Texture> {
     return this.cache.has(this.key(lightBucket(light), color));
   }
 
-  /** Frames of this light in the bubble colour `color` (player or enemy), baked in (#154). */
+  /** Frames of this light in the bubble colour `color` (player or enemy), baked in (#155). */
   frames(light: number, color: number): DewdropFrames<T> {
     const bucket = lightBucket(light);
     const key = this.key(bucket, color);

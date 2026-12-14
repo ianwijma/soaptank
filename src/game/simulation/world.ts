@@ -46,6 +46,8 @@ import type {
   TankPart,
   Vec,
   WorldEvent,
+  FxKind,
+  FxRecord,
   WorldMode,
 } from '../core/types';
 import { AVATARS, STARTER } from '../data/catalog';
@@ -145,6 +147,9 @@ export interface FieldConnection {
 export function fieldConnectionKey(from: FieldConnection['from'], to: FieldConnection['to']) {
   return [`${from.col},${from.row}`, `${to.col},${to.row}`].sort().join('|');
 }
+/** The most FX records one step may add, and the most the buffer holds before the oldest go. */
+export const FX_STEP_CAP = 32;
+export const FX_BUFFER_CAP = 256;
 export const emptyInput = (): InputFrame => ({
   move: { x: 0, y: 0 },
   held: { x: false, y: false },
@@ -337,6 +342,18 @@ export class World {
     if (index < 0) return false;
     forgetLayerMine(this, bullet);
     runtime.bullets.splice(index, 1);
+    // A heavy shot (size 2.5 and up) ends here, once, wherever it ended: the burst's render hook.
+    if (bullet.radius >= 5 && bullet.kind !== 'beam' && bullet.kind !== 'healBeam')
+      this.emitFx(() => ({
+        kind: 'burst',
+        x: bullet.x,
+        y: bullet.y,
+        field: `${field.col},${field.row}`,
+        tankId: bullet.owner,
+        part: null,
+        angle: bullet.angle,
+        size: bullet.radius,
+      }));
     if (this.projectileParents.get(bullet) === runtime) this.projectileParents.delete(bullet);
     return true;
   }
@@ -429,6 +446,13 @@ export class World {
     frames: 0,
   };
   events: WorldEvent[] = [];
+  /**
+   * Render-only FX records (decision 149). Off unless the browser game turns it on, so the server,
+   * recordings and tools emit nothing. Add-only: no rule reads it, and it is in no checkpoint.
+   */
+  fxEnabled = false;
+  private fx: FxRecord[] = [];
+  private fxThisStep = 0;
   /**
    * A save moment has passed and no save was taken for it yet (plan, workstream C): the start of
    * the run, the arrival in a field, a field clear and a pause set it. Whoever saves the run clears
@@ -633,6 +657,36 @@ export class World {
   drainEvents() {
     return this.events.splice(0);
   }
+  /** The factory is lazy and pure (reads only: no RNG, no mutation), so a disabled world pays nothing. */
+  emitFx(make: () => FxRecord): void {
+    if (!this.fxEnabled || this.fxThisStep >= FX_STEP_CAP) return;
+    this.fxThisStep++;
+    this.fx.push(make());
+    if (this.fx.length > FX_BUFFER_CAP) this.fx.shift();
+  }
+  /** A record at a tank's own position, in the current field's coordinates. */
+  fxAt(
+    kind: FxKind,
+    tank: Tank,
+    at: Vec = tank,
+    part: string | null = null,
+    angle = 0,
+    size = 0,
+  ): void {
+    this.emitFx(() => ({
+      kind,
+      x: at.x,
+      y: at.y,
+      field: `${this.field.col},${this.field.row}`,
+      tankId: tank.uid,
+      part,
+      angle,
+      size,
+    }));
+  }
+  drainFx(): FxRecord[] {
+    return this.fx.splice(0);
+  }
   allTanks() {
     return [this.player, ...this.field.enemies, ...this.allies].filter((t) => !t.dead);
   }
@@ -826,6 +880,8 @@ export class World {
     }
   }
   private beginFrame(commands: readonly WorldCommand[], kind: 'step' | 'artwork') {
+    // Each frame's FX cap starts here, so its commands and artwork emits count against it alone.
+    this.fxThisStep = 0;
     for (const command of commands) this.command(command);
     this.lastStepCommands = this.pendingCommands;
     this.lastFrameKind = kind;
@@ -1112,6 +1168,7 @@ export class World {
       tank.life = 0;
       this.dropBubbles(tank, tank.reward);
       this.emit('pop');
+      this.fxAt('pop', tank, tank, null, tank.rotation, tank.radius);
       this.deactivateNpc(tank);
     }
   }
@@ -1334,6 +1391,7 @@ export class World {
     const before = dropped.length;
     if (t.side === 'enemy') this.dropBubbles(t, t.reward, t.pinata === true);
     this.emit(t.side === 'ally' ? 'death' : 'pop');
+    this.fxAt('pop', t, t, null, t.rotation, t.radius);
     if (t.side === 'enemy' && t.status.infect > 0)
       for (let i = 0; i < 2; i++)
         this.addBullet({

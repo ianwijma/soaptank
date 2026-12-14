@@ -1,6 +1,6 @@
 # New art direction (Dewdrop and world light): plan
 
-Status: build started, steps 1, 2 and 4 done, the rest not started (2026-12-14). Look approved in decisions #137 to #144; open questions answered in #145 to #152 (see "Decided"). Source of truth: `design/style-lab/README.md` and the round-7 boards `design/style-lab/out/23-dewdrop-start.png`, `24-dewdrop-mid.png`, `25-dewdrop-far.png`. Mock code: `design/style-lab/styles/_film-kit.js` (`shellFilm` shell `D`, `glassCapsule`, effects) and `_world-film.js` (`worldConfig(light)`).
+Status: build started, steps 1, 2, 4 and 12 done, the rest not started (2026-12-14). Look approved in decisions #137 to #144; open questions answered in #145 to #152 (see "Decided"). Source of truth: `design/style-lab/README.md` and the round-7 boards `design/style-lab/out/23-dewdrop-start.png`, `24-dewdrop-mid.png`, `25-dewdrop-far.png`. Mock code: `design/style-lab/styles/_film-kit.js` (`shellFilm` shell `D`, `glassCapsule`, effects) and `_world-film.js` (`worldConfig(light)`).
 
 ## 1. Goal and limits
 
@@ -29,11 +29,11 @@ Build the round-7 look in the real game (PixiJS 8). Shading, texture, effects an
 
 ## 3. Dewdrop rendering in PixiJS
 
-**Recommended: pre-baked Dewdrop textures in one atlas, two sprites per bubble, bubble colour baked in (#154).**
+**Recommended: pre-baked Dewdrop textures in one atlas, two sprites per bubble, bubble colour baked in (#155).**
 
 | Layer | Content | Transform |
 | --- | --- | --- |
-| Body | soft body, darker underside, fake lens (brighter background tone inside), thin crisp rim | follows the part (scale, ellipse, rotation); player or enemy colour (#151) baked in, no runtime tint (#154); at light 0 the rim keeps the normal blend, the mock's brighter rim on board 25 is a blend leak (#155) |
+| Body | soft body, darker underside, fake lens (brighter background tone inside), thin crisp rim | follows the part (scale, ellipse, rotation); player or enemy colour (#151) baked in, no runtime tint (#155); at light 0 the rim keeps the normal blend, the mock's brighter rim on board 25 is a blend leak (#156) |
 | Film + highlight | thin-film colour band and crescent highlight | position and scale follow the part, rotation counter-rotated so light stays fixed in the world (as `ctx.rot` in the mock) |
 
 - Baked on a 2D canvas by porting `shellFilm` shell `D` (the mock is already canvas-2D), so fidelity is near 1:1.
@@ -103,7 +103,7 @@ Reduced motion (#150): follow `prefers-reduced-motion` (read in JS) by default, 
 
 | Item | Approach |
 | --- | --- |
-| Normal shot | small Dewdrop sprite, team colour baked in (#154), short fading trail (pooled sprites along last positions) |
+| Normal shot | small Dewdrop sprite, team colour baked in (#155), short fading trail (pooled sprites along last positions) |
 | Heavy shot (2002, 3008; rule: size >= 2.5) | big Dewdrop sprite; wobble = x/y scale sine by render time and id; trail of shrinking droplets; burst via FX on end |
 | Beam | `MeshRope` along origin to end: bright core texture + 2-3 film sheath strands with vertex wobble (mock `beamDark`/`beamMid`, switch at light 0.35); additive core glow at the muzzle; splash FX at the end while in contact. Heal beam keeps its green identity |
 
@@ -130,15 +130,15 @@ The look is a player setting `look: 'classic' | 'new'` and both looks are kept f
 | 1 | **Done, merged in PR #416 on 2026-12-14.** `look` setting (render-only field next to `shake`/`efficient` in `core/types.ts:423`, persisted with the other settings, default classic; fixture override `look=classic\|new`), side-by-side capture script; commit slim `design/style-lab/` (tool + boards 23-25 + `out/baseline/`; `design/style-lab/.gitignore` already ignores the other `out/` files, check with `git status --short --ignored design/`) | `core/types.ts`, settings load/save, `pixi-renderer.ts`, `tools/fixtures/browser.ts`, new `tools/look-compare.ts`, `design/style-lab/.gitignore` | `bun run check`; classic fixtures pixel-identical; setting survives reload | S | - |
 | 2 | **Done on branch `t3/world-light-palette` (2026-12-14).** `world-light.ts` + `dewdrop-palette.ts`; the shared enemy colour (#151) is not in the palette yet, it needs a decision before step 5 | new `core/world-light.ts`, `render/dewdrop-palette.ts` | unit tests: curve, transit blend, palette at 0/0.5/1 against mock values | S | 1 |
 | 3 | Background by world light | `main-background-view.ts`, `data/main-background.json` | new fixture `world-light` (light 1, 0.5, 0; 0 at 60 fields); compare with boards 23-25 | M | 2 |
-| 4 | **Done on branch `t3/dewdrop-atlas-baker` (2026-12-14).** Dewdrop atlas baker + atlas fixture; body frame (colour baked in, #154) + film frame, additive film share composed into premultiplied pixels so 2 sprites match the mock; frame pad 1.4r for the contact shadow; light 0 rim kept as baked (#155) | new `render/dewdrop-atlas.ts` | fixture `dewdrop-atlas` (all sizes x 3 lights) vs mock bubble study | M | 2 |
-| 5 | Tank bubbles in Dewdrop, 2 baked colours (player, enemy; #154), counter-rotated highlight, body/rim layers; perf bench | `tank-view.ts`, `symbol-view.ts`, `growth-colors.ts` (pinata), `tools/tank-design/render.ts`, new fixture `perf-tanks` | fixtures `tank-art`, `dewdrop-tanks` (Striker, Hellbug, Maelstrom at 3 lights); bench: 10 tier-8 tanks, frame time at 4x CPU throttle within 10% of classic; `tests/tank-design-render.test.ts` | L | 4 |
+| 4 | **Done on branch `t3/dewdrop-atlas-baker` (2026-12-14).** Dewdrop atlas baker + atlas fixture; body frame (colour baked in, #155) + film frame, additive film share composed into premultiplied pixels so 2 sprites match the mock; frame pad 1.4r for the contact shadow; light 0 rim kept as baked (#156) | new `render/dewdrop-atlas.ts` | fixture `dewdrop-atlas` (all sizes x 3 lights) vs mock bubble study | M | 2 |
+| 5 | Tank bubbles in Dewdrop, 2 baked colours (player, enemy; #155), counter-rotated highlight, body/rim layers; perf bench | `tank-view.ts`, `symbol-view.ts`, `growth-colors.ts` (pinata), `tools/tank-design/render.ts`, new fixture `perf-tanks` | fixtures `tank-art`, `dewdrop-tanks` (Striker, Hellbug, Maelstrom at 3 lights); bench: 10 tier-8 tanks, frame time at 4x CPU throttle within 10% of classic; `tests/tank-design-render.test.ts` | L | 4 |
 | 6 | Pickups and normal projectiles | `pixi-renderer.ts`, `projectile-view.ts` | fixtures `pickups`, new `projectiles` | M | 4 |
 | 7 | FX channel + pooled `FxSystem` | `simulation/world.ts`, `damage.ts`, hit sites, new `render/fx/*` | `bun run test:recorded` green; unit tests: pool caps, no rules reads of `world.fx` | M | 1 |
 | 8 | Hit sequence: contact, squash/shrink, blow-off, pop ring; toned-down flash and collapse ring | `render/fx/*`, `tank-view.ts`, `combat-effects-view.ts`, `pixi-renderer.ts:721` | fixture `hit-effect` at frozen ages 0/0.25/0.5/0.75; short video only for squash timing | L | 5, 7 |
 | 9 | Heavy shot: wobble, trail, burst | `projectile-view.ts`, `render/fx/*` | fixture `heavy-shot` (frozen time) | M | 6, 7 |
 | 10 | Beam: core, sheath, splash | new `render/beam-view.ts`, `pixi-renderer.ts` | fixture `beam-contracts` + new `beam-look` | M | 4, 7 |
 | 11 | Pixi HUD glass capsules | `hud-view.ts`, `minimap-view.ts`, `tactical-hud-view.ts` | fixture HUD frames at 3 lights; e2e HUD specs | M | 2 |
-| 12 | Menu and DOM HUD restyle | `main-menu.tsx`, `game-hud.tsx`, `globals.css` | fixture `main-menu`; e2e menu specs; keyboard focus ring still visible | M | - |
+| 12 | **Done on branch `t3/menu-dom-hud-restyle` (2026-12-14), not merged yet.** Menu and DOM HUD restyle | `main-menu.tsx`, `game-hud.tsx`, `globals.css` | fixture `main-menu`; e2e menu specs; keyboard focus ring still visible | M | - |
 | 13 | Settings UI: "Look" entry (classic / new) and "Reduced motion" toggle (device setting by default); efficiency and reduced-motion budgets; show the setting; classic stays the default while the new look is built; flip the default to the new look when it is finished (#153). Classic is not removed | `settings-screen.ts`, `render/fx/*`, renderer | e2e: switch look in settings and reload; e2e with `reducedMotion: 'reduce'`; full fixture sweep under both looks; new baselines for the new look, classic baselines kept | M | 8-12 |
 
 Order: 1-2, then 3/4/7/12 can run in parallel; 5 before 6; 8-10 after 7.
@@ -170,5 +170,5 @@ Order: 1-2, then 3/4/7/12 can run in parallel; 5 before 6; 8-10 after 7.
 | 151 | One enemy colour, only the player differs | 2 bubble colours; risk row in section 9 |
 | 152 | `design/style-lab/` committed slim | Step 1; `design/style-lab/.gitignore` |
 | 153 | Classic stays default while the new look is built; default flips to new when finished | Step 13 |
-| 154 | Atlas bakes the bubble colour in (player, enemy); no runtime tint | Section 3, steps 4 and 5 |
-| 155 | Light 0 rim keeps the atlas look; the mock's brighter rim (board 25) is a blend leak, not copied | Section 3, step 4 |
+| 155 | Atlas bakes the bubble colour in (player, enemy); no runtime tint | Section 3, steps 4 and 5 |
+| 156 | Light 0 rim keeps the atlas look; the mock's brighter rim (board 25) is a blend leak, not copied | Section 3, step 4 |
