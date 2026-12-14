@@ -43,6 +43,11 @@ export type DewdropPalette = {
   shellDeep: number;
   shellDark: number;
   tintK: number;
+  /** Film hue stops (mock `stops`): position, hue in degrees, lightness in percent, strength. */
+  filmStops: { at: number; hue: number; l: number; k: number }[];
+  /** Colour of a free bubble (mock `freeColor`). */
+  freeColor: number;
+  freeFill: [number, number, number];
   pHues: number[];
   /** Null when the light is 0.05 or lower (the mock gives undefined). */
   darkRim: { ink: number; rim: number; shadow: number; halo: number } | null;
@@ -107,6 +112,24 @@ function mixColorAlpha(
   };
 }
 
+/** Film hue stops at light 0 and light 1: [position, hue, lightness, strength]. */
+const DARK_STOPS = [
+  [0, 44, 62, 0.7],
+  [0.1, 300, 64, 0.55],
+  [0.22, 252, 70, 0.5],
+  [0.34, 195, 66, 0.65],
+  [0.46, 195, 60, 0.08],
+  [0.5, 195, 60, 0.06],
+] as const;
+const LIGHT_STOPS = [
+  [0, 48, 60, 1],
+  [0.1, 322, 62, 1],
+  [0.22, 272, 64, 1],
+  [0.34, 200, 60, 1],
+  [0.46, 150, 58, 0.6],
+  [0.5, 150, 58, 0.5],
+] as const;
+
 const rgbOf = (r: number, g: number, b: number) => pack(r, g, b);
 const INK_RGB = rgbOf(3, 28, 50);
 const PANEL_RGB = rgbOf(3, 9, 18);
@@ -148,6 +171,14 @@ export function dewdropPalette(light: number): DewdropPalette {
     shellDeep: cm(0x0b2c3a, 0x0a4a66),
     shellDark: n(1.1, 0.7),
     tintK: n(0.12, 0.2),
+    filmStops: DARK_STOPS.map((d, i) => ({
+      at: d[0],
+      hue: n(d[1], LIGHT_STOPS[i]![1]),
+      l: n(d[2], LIGHT_STOPS[i]![2]),
+      k: n(d[3], LIGHT_STOPS[i]![3]),
+    })),
+    freeColor: cm(0x9fc8ec, 0x2a8aa8),
+    freeFill: [n(0.02, 0.04), n(0.05, 0.1), n(0.18, 0.28)],
     pHues: on ? [190, 322, 44, 262] : [195, 250, 44, 300],
     darkRim:
       t > 0.05
