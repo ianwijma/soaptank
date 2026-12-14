@@ -45,6 +45,7 @@ import { showPickupProof } from './pickups';
 import { showDewdropAtlas } from './dewdrop-atlas';
 import { showDewdropTanks } from './dewdrop-tanks';
 import { showPerfTanks } from './perf-tanks';
+import { showHeavyShotProof } from './heavy-shot';
 import { showProjectilesProof } from './projectiles';
 import { showPickupOwnership } from './pickup-ownership';
 import { showPlayerClocks } from './player-clocks';
@@ -418,6 +419,12 @@ async function reset() {
     const proof = await showProjectilesProof(pack, stage);
     status.dataset.projectiles = JSON.stringify(proof);
     status.textContent = 'Ready · normal shots in the Dewdrop look';
+    return;
+  }
+  if (fixture.value === 'heavy-shot') {
+    const proof = await showHeavyShotProof(pack, stage);
+    status.dataset.heavyShot = JSON.stringify(proof);
+    status.textContent = 'Ready · heavy shot: wobble, trail, burst per cause';
     return;
   }
   if (fixture.value === 'pickups') {

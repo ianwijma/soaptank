@@ -129,8 +129,8 @@ const CELLS: Cell[] = [
  * at the page's light. The Basic Cannon shot of both sides, other round and elliptic shots, small
  * and faded shots, every shaped shot (rockets, seekers, mines, orbitals, sapper, flak, grow,
  * infect, whip, star, symbol 13, turret, spinner) as player and enemy, two trail cases fed
- * several frames, the growth bubbles, and a heavy shot as a classic control. Honours `?look=` and
- * `?light=`. The returned data names each cell and what is in it.
+ * several frames, the growth bubbles, and one heavy shot (its own look is the `heavy-shot`
+ * fixture). Honours `?look=` and `?light=`. The returned data names each cell and what is in it.
  */
 export async function showProjectilesProof(pack: AssetPack, host: HTMLElement) {
   const world = new World([], [], 47),
