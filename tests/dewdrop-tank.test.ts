@@ -205,9 +205,20 @@ test('the film of every bubble stays unturned in the world while the tank turns'
   const view = new TankView(tank.design, pack, textures, poses, look);
   tank.rotation = 40;
   view.update(tank);
-  for (const film of view.filmLayer.children.filter((c) => c.visible)) {
-    const world = view.container.rotation + film.rotation;
-    expect(Math.cos(world)).toBeCloseTo(1, 5);
+  // The film layer turns back by the tank's rotation; each film has none of its own.
+  expect(Math.cos(view.container.rotation + view.filmLayer.rotation)).toBeCloseTo(1, 5);
+  const films = view.filmLayer.children.filter((c) => c.visible);
+  expect(films.length).toBeGreaterThan(0);
+  for (const film of films) expect(film.rotation).toBe(0);
+  // A film sits where its body does once the tank's turn is applied: the body's tank-space
+  // centre turned forward by the tank's rotation.
+  const bodies = view.bodyLayer.children.filter((c) => c.visible);
+  const cos = Math.cos(view.container.rotation),
+    sin = Math.sin(view.container.rotation);
+  for (const [i, film] of films.entries()) {
+    const body = bodies[i]!;
+    expect(film.x).toBeCloseTo(cos * body.x - sin * body.y, 5);
+    expect(film.y).toBeCloseTo(sin * body.x + cos * body.y, 5);
   }
   view.destroy();
 });

@@ -29,6 +29,7 @@
     "audio.test.ts": "presentation",
     "beam-contracts.test.ts": "engine",
     "beams.test.ts": "engine",
+    "bench-tanks.test.ts": "presentation",
     "behavior-destinations.test.ts": "engine",
     "behavior-targets.test.ts": "engine",
     "body-size.test.ts": "engine",

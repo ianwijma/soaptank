@@ -5,16 +5,15 @@ import { tankProtectionRadius } from '../core/art/tank-shapes';
 import type { Look, Tank, TankChild, TankDesign } from '../core/types';
 import { partById } from '../data/catalog';
 import {
-  bubbleClass,
   bubbleColor,
+  bubbleBodyPlacement,
   bubbleScreenRadius,
   bubbleSide,
-  bubbleSpritePlacement,
   isWeaponPart,
   type Affine,
   type TankLook,
 } from './dewdrop-tank';
-import type { DewdropFrames } from './dewdrop-atlas';
+import { DEWDROP_SIZE_CLASSES, sizeClassFor, type DewdropFrames } from './dewdrop-atlas';
 import { GROWTH_BUBBLE, pinataMatrix, pinataTint } from './growth-colors';
 
 type ColorMatrix = ColorMatrixFilter['matrix'];
@@ -41,27 +40,69 @@ export class TankView {
   private weaponNow = false;
   private screenScale = 1;
   private readonly bodyMatrix = new Matrix();
-  private readonly filmMatrix = new Matrix();
+  /**
+   * The film layer is turned back by the tank's rotation, so the light stays fixed in the world
+   * whatever the tank does; the films sit in it at their tank-space centres turned forward again,
+   * with no rotation of their own. That costs a position and a scale per film, no trigonometry.
+   */
+  private filmCos = 1;
+  private filmSin = 0;
+  private lastRotation = NaN;
+  /** Per part: what the last bubble walk of it saw and where its sprites went (see `updateBubbles`). */
+  private readonly walks: { stamp: number; start: number; count: number; local: Float64Array }[] =
+    [];
+  private walkedFrames?: DewdropFrames<Texture>;
+  private walkedWeaponFrames?: DewdropFrames<Texture>;
+  private walkedScale = NaN;
+  /** What each bubble's sprites were last placed with (6 body numbers, then the film's 3), to skip unchanged ones. */
+  private placed = new Float64Array(0);
   private readonly visitBubble = (view: SymbolView, m: Affine, alpha: number) => {
     const bubble = view.bubble!;
-    for (const circle of bubble.circles) {
-      const { sizeClass, bake } = bubbleClass(bubbleScreenRadius(m, circle, this.screenScale));
-      bubbleSpritePlacement(
-        m,
-        circle,
-        bake,
-        this.container.rotation,
-        this.bodyMatrix,
-        this.filmMatrix,
-      );
+    const circles = bubble.circles;
+    for (let ci = 0; ci < circles.length; ci++) {
+      const circle = circles[ci]!;
+      const sizeClass = sizeClassFor(bubbleScreenRadius(m, circle, this.screenScale)),
+        bake = DEWDROP_SIZE_CLASSES[sizeClass]!;
+      const b = this.bodyMatrix,
+        filmScale = bubbleBodyPlacement(m, circle, bake, b);
       const k = this.used++;
       const body = (this.bodies[k] ??= this.newBubbleSprite(this.bodyLayer)),
         film = (this.films[k] ??= this.newBubbleSprite(this.filmLayer));
       const frames = (this.weaponNow ? this.weaponFrames : this.frames)!;
       if (body.texture !== frames.body[sizeClass]) body.texture = frames.body[sizeClass]!;
       if (film.texture !== frames.film[sizeClass]) film.texture = frames.film[sizeClass]!;
-      body.setFromMatrix(this.bodyMatrix);
-      film.setFromMatrix(this.filmMatrix);
+      if ((k + 1) * 9 > this.placed.length) {
+        const grown = new Float64Array(Math.max(256, this.placed.length * 2));
+        grown.set(this.placed);
+        this.placed = grown;
+      }
+      const p = this.placed,
+        at = k * 9;
+      if (
+        p[at] !== b.a ||
+        p[at + 1] !== b.b ||
+        p[at + 2] !== b.c ||
+        p[at + 3] !== b.d ||
+        p[at + 4] !== b.tx ||
+        p[at + 5] !== b.ty
+      ) {
+        p[at] = b.a;
+        p[at + 1] = b.b;
+        p[at + 2] = b.c;
+        p[at + 3] = b.d;
+        p[at + 4] = b.tx;
+        p[at + 5] = b.ty;
+        body.setFromMatrix(b);
+      }
+      const fx = this.filmCos * b.tx - this.filmSin * b.ty,
+        fy = this.filmSin * b.tx + this.filmCos * b.ty;
+      if (p[at + 6] !== fx || p[at + 7] !== fy || p[at + 8] !== filmScale) {
+        p[at + 6] = fx;
+        p[at + 7] = fy;
+        p[at + 8] = filmScale;
+        film.position.set(fx, fy);
+        film.scale.set(filmScale);
+      }
       body.alpha = film.alpha = alpha;
       body.visible = film.visible = true;
     }
@@ -242,15 +283,80 @@ export class TankView {
       (above ? Math.hypot(above.a, above.b) : 1) *
       Math.abs(this.container.scale.x) *
       look.resolution();
+    const rotation = this.container.rotation,
+      turned = rotation !== this.lastRotation;
+    this.lastRotation = rotation;
+    this.filmLayer.rotation = -rotation;
+    if (turned) {
+      this.filmCos = Math.cos(rotation);
+      this.filmSin = Math.sin(rotation);
+    }
+    // Everything a walk reads besides the part itself: when it changes, every part is walked again.
+    const same =
+      this.frames === this.walkedFrames &&
+      this.weaponFrames === this.walkedWeaponFrames &&
+      this.screenScale === this.walkedScale;
+    this.walkedFrames = this.frames;
+    this.walkedWeaponFrames = this.weaponFrames;
+    this.walkedScale = this.screenScale;
     const before = this.used;
     this.used = 0;
     for (const [i, part] of this.parts.entries()) {
-      if (!part.animation || !part.root.visible) continue;
-      this.weaponNow = isWeaponPart(this.design.parts[i].type);
+      const walk = (this.walks[i] ??= {
+        stamp: -1,
+        start: 0,
+        count: 0,
+        local: new Float64Array(6),
+      });
+      if (!part.animation || !part.root.visible) {
+        walk.stamp = -1;
+        continue;
+      }
       part.root.updateLocalTransform();
-      part.animation.walkBubbles(part.root.localTransform, 1, this.visitBubble);
+      const lt = part.root.localTransform,
+        local = walk.local;
+      // A part whose pictures, colours and matrix are what they were, and whose bubbles still sit
+      // in the same slots, keeps the sprites it placed last time: only the films follow the turn.
+      if (
+        same &&
+        walk.stamp === part.animation.stamp &&
+        walk.start === this.used &&
+        local[0] === lt.a &&
+        local[1] === lt.b &&
+        local[2] === lt.c &&
+        local[3] === lt.d &&
+        local[4] === lt.tx &&
+        local[5] === lt.ty
+      ) {
+        if (turned) this.turnFilms(walk.start, walk.count);
+        this.used += walk.count;
+        continue;
+      }
+      this.weaponNow = isWeaponPart(this.design.parts[i].type);
+      walk.start = this.used;
+      part.animation.walkBubbles(lt, 1, this.visitBubble);
+      walk.count = this.used - walk.start;
+      walk.stamp = part.animation.stamp;
+      local[0] = lt.a;
+      local[1] = lt.b;
+      local[2] = lt.c;
+      local[3] = lt.d;
+      local[4] = lt.tx;
+      local[5] = lt.ty;
     }
     for (let k = this.used; k < before; k++) this.bodies[k].visible = this.films[k].visible = false;
+  }
+  /** Moves the films of slots `start` to `start + count` to where the tank's turn puts them. */
+  private turnFilms(start: number, count: number) {
+    const p = this.placed;
+    for (let k = start; k < start + count; k++) {
+      const at = k * 9,
+        fx = this.filmCos * p[at + 4] - this.filmSin * p[at + 5],
+        fy = this.filmSin * p[at + 4] + this.filmCos * p[at + 5];
+      p[at + 6] = fx;
+      p[at + 7] = fy;
+      this.films[k].position.set(fx, fy);
+    }
   }
   /** The piñata shimmers in the growth bubble's colours: a wash over the body plus an additive halo. */
   private drawPinata(t: Tank) {

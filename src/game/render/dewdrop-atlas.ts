@@ -64,8 +64,10 @@ export function bucketLight(bucket: number): number {
 
 /** Smallest size class that is at least `radiusPx`, else the largest. */
 export function sizeClassFor(radiusPx: number): number {
-  const i = DEWDROP_SIZE_CLASSES.findIndex((r) => r >= radiusPx);
-  return i < 0 ? DEWDROP_SIZE_CLASSES.length - 1 : i;
+  // A plain loop: this runs for every bubble of every tank every frame, so it makes no closure.
+  const classes = DEWDROP_SIZE_CLASSES;
+  for (let i = 0; i < classes.length; i++) if (classes[i]! >= radiusPx) return i;
+  return classes.length - 1;
 }
 
 /** Side in px of the square frame of one size class. */
@@ -418,7 +420,14 @@ export type DewdropSet = 'bubble' | 'weapon';
 
 const BODY_PAINTERS: Record<
   DewdropSet,
-  (g: CanvasRenderingContext2D, x: number, y: number, r: number, light: number, color: number) => void
+  (
+    g: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    r: number,
+    light: number,
+    color: number,
+  ) => void
 > = { bubble: drawDewdropBody, weapon: drawWeaponRingBody };
 
 export type DewdropAtlasOptions<T extends AtlasTexture = Texture> = {

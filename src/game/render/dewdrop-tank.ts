@@ -76,6 +76,28 @@ export function transformAlpha(mult: number, add: number): number {
 }
 
 /**
+ * The body half of `bubbleSpritePlacement`: writes the body sprite's matrix into `body` and returns
+ * the film's size (the geometric mean of the body's two axes), so a caller that places the film
+ * with plain position, rotation and scale needs no second matrix.
+ */
+export function bubbleBodyPlacement(
+  m: Affine,
+  circle: { x: number; y: number; rx: number; ry: number },
+  bake: number,
+  body: Affine,
+): number {
+  const kx = circle.rx / bake,
+    ky = circle.ry / bake;
+  body.a = m.a * kx;
+  body.b = m.b * kx;
+  body.c = m.c * ky;
+  body.d = m.d * ky;
+  body.tx = m.a * circle.x + m.c * circle.y + m.tx;
+  body.ty = m.b * circle.x + m.d * circle.y + m.ty;
+  return Math.sqrt(Math.abs(body.a * body.d - body.b * body.c));
+}
+
+/**
  * Where the two sprites of one bubble go, in tank space. `m` takes the leaf's space into the
  * tank's; the circle is `(x, y, rx, ry)` in the leaf's space; sprites are centred (anchor 0.5) and
  * baked at `bake` px radius. `tankRotation` is the tank's rotation in radians in the world.
@@ -92,15 +114,7 @@ export function bubbleSpritePlacement(
   body: Affine,
   film: Affine,
 ) {
-  const kx = circle.rx / bake,
-    ky = circle.ry / bake;
-  body.a = m.a * kx;
-  body.b = m.b * kx;
-  body.c = m.c * ky;
-  body.d = m.d * ky;
-  body.tx = m.a * circle.x + m.c * circle.y + m.tx;
-  body.ty = m.b * circle.x + m.d * circle.y + m.ty;
-  const s = Math.sqrt(Math.abs(body.a * body.d - body.b * body.c)),
+  const s = bubbleBodyPlacement(m, circle, bake, body),
     cos = Math.cos(-tankRotation) * s,
     sin = Math.sin(-tankRotation) * s;
   film.a = cos;

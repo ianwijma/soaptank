@@ -28,6 +28,9 @@ export interface ClipPlayback {
   random: () => number;
 }
 
+/** The latest `stamp` handed out. */
+let stampClock = 0;
+
 /** Display list: matrices advance once per game frame; leaf textures are shared. */
 export class SymbolView {
   root = new Container();
@@ -37,6 +40,8 @@ export class SymbolView {
       id: number;
       view: SymbolView;
       pose?: ArtClipView;
+      /** The last placement matrix applied to the child (a, b, c, d, tx, ty). */
+      placed: Float64Array;
     }
   >();
   private lastFrame = -1;
@@ -67,7 +72,16 @@ export class SymbolView {
    * `root` is the anchor whose transform places the tank's Dewdrop sprites (`walkBubbles`).
    */
   readonly bubble?: LeafFacts;
-  private byRoot = new Map<Container, SymbolView>();
+  /** The child views in draw order (back to front) as of the last paint; what `walkBubbles` follows. */
+  private ordered: SymbolView[] = [];
+  /** The alpha the combined colour leaves, kept so the bubble walk does not work it out per node. */
+  private combinedAlpha = 1;
+  /**
+   * New look: a number that grows whenever anything the bubble walk reads changed in this view or
+   * below it (a child came, went or moved, or a colour or alpha changed). A caller whose stamp
+   * and own matrix are the same as at its last walk may keep the bubbles it placed then.
+   */
+  stamp = 0;
   /** This view's matrix in the space of the walk's start; only meaningful during `walkBubbles`. */
   private walked = newAffine();
   constructor(
@@ -111,14 +125,14 @@ export class SymbolView {
     if (!this.root.visible) return;
     this.root.updateLocalTransform();
     const m = composeAffine(parent, this.root.localTransform, this.walked),
-      { mult, add } = this.combinedColor,
-      own = alpha * transformAlpha(mult[3], add[3]);
+      own = alpha * this.combinedAlpha;
     if (this.bubble) {
       visit(this, m, own);
       return;
     }
-    const next = this.glows.length > 0 || this.bitmapCache ? own : alpha;
-    for (const child of this.root.children) this.byRoot.get(child)?.walkBubbles(m, next, visit);
+    const next = this.glows.length > 0 || this.bitmapCache ? own : alpha,
+      ordered = this.ordered;
+    for (let i = 0; i < ordered.length; i++) ordered[i].walkBubbles(m, next, visit);
   }
   /** The pack's pictures changed scale: take the new ones, here and in every child. */
   retexture() {
@@ -174,43 +188,70 @@ export class SymbolView {
       active = new Set(placements.map((p) => p.depth));
     for (const [depth, child] of this.children)
       if (!active.has(depth)) {
-        this.byRoot.delete(child.view.root);
         child.view.destroy();
         this.children.delete(depth);
       }
     const masks: { depth: number; end: number; view: SymbolView }[] = [];
+    // New look: has anything the bubble walk reads changed below? (`stamp`)
+    let changed = placements.length !== this.ordered.length,
+      stamp = this.stamp,
+      at = 0;
     for (const p of placements) {
       const childPose = pose?.children.get(p.depth)?.clip;
       let node = this.children.get(p.depth);
       if (!node || node.id !== p.charId || (pose && node.pose !== childPose)) {
-        if (node) this.byRoot.delete(node.view.root);
         node?.view.destroy();
         const view = new SymbolView(p.charId, this.assets, this.textures, undefined, this.dewdrop);
-        node = { id: p.charId, view, pose: childPose };
+        node = { id: p.charId, view, pose: childPose, placed: new Float64Array(6).fill(NaN) };
         this.children.set(p.depth, node);
-        this.byRoot.set(view.root, view);
         this.root.addChild(view.root);
       }
+      if (this.ordered[at] !== node.view) changed = true;
+      this.ordered[at++] = node.view;
       const m = p.matrix;
-      node.view.root.setFromMatrix(this.matrix.set(m.a, m.b, m.c, m.d, m.tx / 20, m.ty / 20));
+      // The new look moves a child only when its matrix really changed, and says so in `stamp`.
+      const placed = node.placed;
+      if (
+        !this.dewdrop ||
+        placed[0] !== m.a ||
+        placed[1] !== m.b ||
+        placed[2] !== m.c ||
+        placed[3] !== m.d ||
+        placed[4] !== m.tx ||
+        placed[5] !== m.ty
+      ) {
+        placed[0] = m.a;
+        placed[1] = m.b;
+        placed[2] = m.c;
+        placed[3] = m.d;
+        placed[4] = m.tx;
+        placed[5] = m.ty;
+        changed = true;
+        node.view.root.setFromMatrix(this.matrix.set(m.a, m.b, m.c, m.d, m.tx / 20, m.ty / 20));
+      }
       node.view.setPlacementFilters(p);
       node.view.setColor(
         p.color ?? IDENTITY_COLOR,
         this.glows.length || this.bitmapCache ? IDENTITY_COLOR : this.combinedColor,
       );
-      node.view.setBlendMode(
-        p.blendMode ?? 1,
-        this.root.filters?.length ? 'normal' : this.effectiveBlend,
-      );
+      // A bubble leaf of the new look has nothing of its own to blend, isolate or filter.
+      if (!node.view.bubble)
+        node.view.setBlendMode(
+          p.blendMode ?? 1,
+          this.root.filters?.length ? 'normal' : this.effectiveBlend,
+        );
       this.root.setChildIndex(node.view.root, this.root.children.length - 1);
       if (childPose) node.view.updatePose(childPose);
       else if (node.view.root.visible)
         node.view.update(held ? Math.max(1, age) : this.assets.childAge(this.id, age, p));
+      if (node.view.stamp > stamp) stamp = node.view.stamp;
       node.view.root.mask =
         masks.findLast((mask) => p.depth > mask.depth && p.depth <= mask.end)?.view.root ?? null;
       if (p.clipDepth !== undefined)
         masks.push({ depth: p.depth, end: p.clipDepth, view: node.view });
     }
+    this.ordered.length = at;
+    this.stamp = changed ? ++stampClock : stamp;
   }
   gotoAndPlay(frame: number, y = this.root.y) {
     if (!this.ownedPose) return;
@@ -270,6 +311,8 @@ export class SymbolView {
     if (key === this.colorKey) return;
     this.colorKey = key;
     this.combinedColor = combined;
+    this.combinedAlpha = transformAlpha(combined.mult[3], combined.add[3]);
+    this.stamp = ++stampClock;
     this.lastFrame = -1;
     this.colorFilter?.destroy();
     this.colorFilter = null;
@@ -356,7 +399,7 @@ export class SymbolView {
   destroy() {
     for (const child of this.children.values()) child.view.destroy();
     this.children.clear();
-    this.byRoot.clear();
+    this.ordered.length = 0;
     this.colorFilter?.destroy();
     this.isolation?.destroy();
     this.bitmapCache?.destroy();
