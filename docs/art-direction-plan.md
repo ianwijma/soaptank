@@ -151,7 +151,7 @@ Order: 1-2, then 3/4/7/12 can run in parallel; 5 before 6; 8-10 after 7.
 | Player vs enemy less readable as soft colours, worst in light water; one enemy colour means tiers are not told apart by colour | 2 bubble colours only (player, enemy), both darker in light water via `worldConfig`; tier stays readable by size and shape; readability fixture (`design/style-lab/readability.ts` idea) per step 5 |
 | Determinism | FX channel write-only for rules, no RNG use, recorded runs on every step |
 | Overlap mud in dense tanks | body/rim two-layer order, size-faded body alpha |
-| Texture memory (sizes x lights) | lazy bake, LRU of 3 light buckets |
+| Texture memory (sizes x lights) | lazy bake, LRU of 4 entries (2 colours x 2 light buckets); memory about 2x because each colour is baked separately |
 | Existing e2e pixel reads (27 specs read pixels, e.g. `pause-backdrop.spec.ts`) and fixtures assume old colours | run full e2e per step under both looks; both looks stay in the suite for good (#147) |
 | Double upkeep of two looks | classic path is frozen: only render code behind `look`; shared logic untouched |
 | Views without a field | light = 1 (#148) |
