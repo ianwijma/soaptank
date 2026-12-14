@@ -350,6 +350,7 @@
     "audio-volume.spec.ts": "presentation",
     "audio-windows.spec.ts": "presentation",
     "beam-contracts.spec.ts": "engine",
+    "beam-look.spec.ts": "presentation",
     "bindings-layout.spec.ts": "presentation",
     "body-motion.spec.ts": "presentation",
     "bubble-buster.spec.ts": "engine",
