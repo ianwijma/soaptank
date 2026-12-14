@@ -47,7 +47,7 @@ export class StageRuntime {
   backgroundLight: (alpha: number) => number = () => fieldLight(null);
   /**
    * The look the stage is drawn in. The shell supplies it from the settings; without a shell it is
-   * the default settings' look (classic, or the fixtures page's `look=`).
+   * the default settings' look (the new look, or the fixtures page's `look=`).
    */
   look: () => Look = () => DEFAULT_SETTINGS.look;
   /**
