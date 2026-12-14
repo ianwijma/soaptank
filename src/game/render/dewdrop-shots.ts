@@ -93,6 +93,7 @@ export function ellipseRadius(e: Ellipse): number {
 const fallbackRadius = (b: Pick<Projectile, 'radius'>) => Math.max(0.9, b.radius * 0.65);
 
 const radii = new Map<string, number>();
+const NO_ART = -1;
 
 /**
  * The radius of a shot in field units: that of the biggest ellipse of its classic art, which is
@@ -108,10 +109,12 @@ export function shotRadius(b: Projectile): number {
       const e = fitEllipse(polygon.points);
       if (e) r = Math.max(r, ellipseRadius(e));
     }
-    if (r === 0) r = fallbackRadius(b);
-    radii.set(key, r);
+    // A shot without art is sized by its own radius, which the symbol does not fix: cache it as
+    // "no art" (NO_ART) and read the radius of each shot.
+    radii.set(key, r === 0 ? NO_ART : r);
+    if (r === 0) return fallbackRadius(b);
   }
-  return r;
+  return r === NO_ART ? fallbackRadius(b) : r;
 }
 
 /** One droplet of a trail: a point of the shot's path, its radius and its alpha. */
@@ -161,6 +164,10 @@ export class ShotTrails {
       const n = SHOT_TRAIL.points;
       path = { owner, x: new Float64Array(n), y: new Float64Array(n), count: 0, head: 0, seen: 0 };
       this.paths.set(uid, path);
+    } else if (path.seen !== this.frame - 1 && path.seen !== this.frame) {
+      // Frames went by without this shot being recorded: the history is stale, start again.
+      path.count = 0;
+      path.head = 0;
     }
     path.seen = this.frame;
     const n = SHOT_TRAIL.points;
@@ -196,6 +203,11 @@ export class ShotTrails {
       used++;
     }
     return used;
+  }
+
+  /** Forgets every path, as when the look goes back to classic. */
+  clear() {
+    this.paths.clear();
   }
 
   /** Forgets the shots not recorded in the frame that just ended. */

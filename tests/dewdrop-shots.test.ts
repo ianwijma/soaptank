@@ -176,6 +176,42 @@ test('a shot that is gone, or in another field, loses its path', () => {
   expect(trails.droplets(1, 100, 100, 2, [])).toBe(0);
 });
 
+test('a gap of frames, or a clear, leaves no old points in the next trail', () => {
+  const field = {},
+    out: ShotDroplet[] = [];
+  const run = (trails: ShotTrails, from: number) => {
+    for (let x = from; x < from + 30; x += 2) {
+      trails.begin();
+      trails.record(1, field, x, 0, 2);
+      trails.end();
+    }
+  };
+  // Frames pass without the shot recorded (and without `end`, as classic frames do).
+  const gap = new ShotTrails();
+  run(gap, 0);
+  gap.begin();
+  gap.begin();
+  gap.begin();
+  gap.record(1, field, 500, 500, 2);
+  expect(gap.droplets(1, 500, 500, 2, out)).toBe(0);
+  // A clear, then the next point: only the new point exists.
+  const cleared = new ShotTrails();
+  run(cleared, 0);
+  cleared.clear();
+  cleared.begin();
+  cleared.record(1, field, 500, 500, 2);
+  expect(cleared.droplets(1, 520, 500, 2, out)).toBe(1);
+  expect(out[0].x).toBe(500);
+});
+
+test('shots without art are sized by their own radius, not by their symbol', () => {
+  const a = shotRadius(shot({ symbol: 99999, radius: 2 })),
+    b = shotRadius(shot({ symbol: 99999, radius: 4 }));
+  expect(b).toBeGreaterThan(a);
+  expect(a).toBeCloseTo(Math.max(0.9, 2 * 0.65), 9);
+  expect(b).toBeCloseTo(4 * 0.65, 9);
+});
+
 test('a shot that stands still records one point', () => {
   const trails = new ShotTrails();
   for (let i = 0; i < 10; i++) {
