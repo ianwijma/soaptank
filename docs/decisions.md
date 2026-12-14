@@ -160,3 +160,5 @@ Append only. Feedback items refer to `docs/feedback-plan.md` section 12.
 | 154 | In the new look the menu title, version and icons stay white for now; dark text on light water is revisited once the light background (step 3) and world light (step 2) are in (user, 2026-12-14). | docs/decisions.md |
 | 155 | A heavy shot emits a render-only burst FX record on every removal (impact, leaving the field, neutralised); step 9 decides per cause what to draw (user, 2026-12-14). | docs/art-direction-plan.md |
 | 156 | Hit FX records carry the struck part, not only the position; the sim finds the part with a per-part scan on each hit, and outcomes stay identical (user, 2026-12-14). | docs/art-direction-plan.md |
+| 157 | The Dewdrop atlas bakes the bubble colour in (player, enemy); no runtime tint, because a tint only darkens and drifts from the mock (user, 2026-12-14). | docs/art-direction-plan.md, src/game/render/dewdrop-atlas.ts |
+| 158 | The light 0 rim keeps the atlas look (normal blend). The brighter rim in the mock and on board 25 is a blend leak and is not copied (user, 2026-12-14). | docs/art-direction-plan.md |

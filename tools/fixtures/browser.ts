@@ -39,6 +39,7 @@ import { showWinScreen } from './screens';
 import { showDegradationProof } from './degradation';
 import { showCrossingProof, showNestedCrossingProof } from './crossing';
 import { showPickupProof } from './pickups';
+import { showDewdropAtlas } from './dewdrop-atlas';
 import { showPickupOwnership } from './pickup-ownership';
 import { showPlayerClocks } from './player-clocks';
 import { showCombatEffectsProof } from './combat-effects';
@@ -101,7 +102,7 @@ async function reset() {
   renderer = undefined;
   world = undefined;
   stage.replaceChildren();
-  stage.style.height = '';
+  stage.style.cssText = '';
   if (fixture.value === 'homing-projectiles') {
     status.dataset.homingProjectiles = JSON.stringify(await showHomingProjectiles(pack, stage));
     status.textContent = 'Ready · homing projectile states';
@@ -368,6 +369,12 @@ async function reset() {
     status.textContent = 'Rendering pickup ownership…';
     status.dataset.pickupOwnership = JSON.stringify(await showPickupOwnership(pack, stage));
     status.textContent = 'Ready · retained pickup ownership';
+    return;
+  }
+  if (fixture.value === 'dewdrop-atlas') {
+    status.textContent = 'Baking dewdrop atlas…';
+    status.dataset.dewdropAtlas = JSON.stringify(await showDewdropAtlas(stage));
+    status.textContent = 'Ready · dewdrop atlas against the mock';
     return;
   }
   if (fixture.value === 'pickups') {
