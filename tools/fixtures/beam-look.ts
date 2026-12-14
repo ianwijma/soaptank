@@ -77,6 +77,13 @@ export async function showBeamLook(pack: AssetPack, host: HTMLElement) {
     tick();
     if (world.bullets.filter((b) => isBeam(b.kind)).length >= 3 && everInContact) break;
   }
+  // The flag alternates 1/0, so the first picture is drawn on a tick that has contact.
+  for (
+    let i = 0;
+    i < 4 && !world.bullets.some((b) => b.kind === 'beam' && (b.contactFrames ?? 0) > 0);
+    i++
+  )
+    tick();
   renderer.draw(world, DEFAULT_SETTINGS);
   const stats = () => {
     const read = (renderer as unknown as { beamStats?: BeamStats }).beamStats;

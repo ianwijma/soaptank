@@ -34,4 +34,9 @@ for (const [name, query, look, light] of [
     if (light !== undefined) expect(proof.light).toBe(light);
     expect(proof.beams).toBe(3);
     expect(proof.contact).toBe(true);
+    if (look === 'new') {
+      expect(proof.beamView?.beams).toBe(3);
+      expect(proof.beamView?.ropes).toBeGreaterThanOrEqual(12);
+      expect(proof.beamView?.splash).toBe(true);
+    } else expect(proof.beamView?.beams ?? 0).toBe(0);
   });

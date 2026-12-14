@@ -28,6 +28,7 @@
     "attachment-poses.test.ts": "engine",
     "audio.test.ts": "presentation",
     "beam-contracts.test.ts": "engine",
+    "beam-view.test.ts": "presentation",
     "beams.test.ts": "engine",
     "behavior-destinations.test.ts": "engine",
     "behavior-targets.test.ts": "engine",
