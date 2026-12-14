@@ -66,7 +66,7 @@ const makeCanvas = (
 /** Circle outline texture: its drawn radius, so a sprite scale is radius / this. */
 export const RING_TEX_R = 45;
 export function bakeRing(): HTMLCanvasElement {
-  const size = 96,
+  const size = 112,
     [canvas, g] = makeCanvas(size, size);
   g.strokeStyle = 'rgba(255,255,255,1)';
   g.lineWidth = 5;
@@ -78,9 +78,12 @@ export function bakeRing(): HTMLCanvasElement {
 
 /** The torn ring's centre line radius in texels. */
 export const TEAR_TEX_R = 54;
+/** The torn ring's canvas size in texels (texture scale depends on radii only, not on this). */
+export const TEAR_TEX_SIZE = 160;
 /** The mock's `tearRing`: a wobbling ring with gaps and small ticks at the broken ends. */
-function bakeTear(): HTMLCanvasElement {
-  const size = 128,
+export function bakeTear(): HTMLCanvasElement {
+  // The canvas is wider than the ring: its wobble and end ticks reach ~69 texels from the centre.
+  const size = TEAR_TEX_SIZE,
     [canvas, g] = makeCanvas(size, size),
     c = size / 2,
     R = TEAR_TEX_R,
@@ -137,9 +140,12 @@ function bakeTear(): HTMLCanvasElement {
 
 /** Radius of the fan texture's longest spoke tip, in texels. */
 export const FAN_TEX_R = 60;
+/** The fan's canvas size in texels. */
+export const FAN_TEX_SIZE = 160;
 /** Short white spokes fanning along +x (the sprite is rotated to point backwards). */
-function bakeFan(): HTMLCanvasElement {
-  const size = 128,
+export function bakeFan(): HTMLCanvasElement {
+  // The longest spoke tips reach ~70.6 texels from the centre, so the canvas is wider than 128.
+  const size = FAN_TEX_SIZE,
     [canvas, g] = makeCanvas(size, size),
     c = size / 2;
   g.strokeStyle = 'rgba(255,255,255,1)';
@@ -269,18 +275,18 @@ export class BeamSplash {
       glowScale = (R * 1.5) / 64;
     // The glow: a hot white core and a soft body in the beam's colour, both refreshed every frame
     // (two keys per beam), so they hold while it touches and fade out when it lets go.
-    this.emit(tex.glowSoft, 'rings', spec.key * 2 + 1, field, x, y, 0, 0, 0);
+    this.emit(tex.glowSoft, 'rings', spec.key * 2 + 1, field, x, y, 0, 0, 0, 'glow');
     this.size(glowScale, glowScale, glowScale, glowScale);
     this.fade(1, 0, GLOW_LIFE_MS, 'add', splashColor(spec.color, lm), true);
     this.fx.spawnSprite(this.scratch, now);
-    this.emit(tex.glowCore, 'rings', spec.key * 2, field, x, y, 0, 0, 0);
+    this.emit(tex.glowCore, 'rings', spec.key * 2, field, x, y, 0, 0, 0, 'glow');
     this.size(glowScale, glowScale, glowScale, glowScale);
     this.fade(1, 0, GLOW_LIFE_MS, 'add', 0xffffff, true);
     this.fx.spawnSprite(this.scratch, now);
     // Rings squashed along the beam, growing outward; one every 150 ms, three alive at once.
     if (due(now, c.ring, RING_EVERY_MS)) {
       c.ring = now;
-      this.emit(tex.ring, 'rings', undefined, field, x, y, 0, 0, angle);
+      this.emit(tex.ring, 'rings', undefined, field, x, y, 0, 0, angle, 'ring');
       this.size(
         (0.25 * R * RING_SQUASH) / RING_TEX_R,
         (0.9 * R * RING_SQUASH) / RING_TEX_R,
@@ -294,7 +300,7 @@ export class BeamSplash {
     if (due(now, c.tear, TEAR_LIFE_MS)) {
       c.tear = now;
       const s = (R * TEAR_RADIUS) / TEAR_TEX_R;
-      this.emit(tex.tear, 'rings', undefined, field, x, y, 0, 0, angle);
+      this.emit(tex.tear, 'rings', undefined, field, x, y, 0, 0, angle, 'ring');
       this.size(s * RING_SQUASH, s * RING_SQUASH, s, s);
       this.fade(1 - 0.4 * lm, 0, TEAR_LIFE_MS, 'add', pale, true);
       this.fx.spawnSprite(this.scratch, now);
@@ -361,8 +367,10 @@ export class BeamSplash {
     vx: number,
     vy: number,
     rotation: number,
+    splash?: 'glow' | 'ring',
   ) {
     const s = this.scratch;
+    s.splash = splash;
     s.texture = texture;
     s.pool = pool;
     s.key = key;
