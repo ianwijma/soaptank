@@ -1,6 +1,6 @@
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
 import type { Insets, Rect } from '../src/game/core/hud-layout';
-import { watchForPageErrors } from './helpers/journey/app';
+import { useClassicLook, watchForPageErrors } from './helpers/journey/app';
 import { waitForMainMenu } from './helpers/main-menu';
 import {
   beginRun,
@@ -627,6 +627,8 @@ test.describe('tablet', () => {
     const tablet = { name: 'tablet', width: 1180, height: 820, phone: false },
       { rects } = layoutOf(tablet),
       scale = gameScaleOf(tablet);
+    // The minimap's painted outline (MAP_STROKE) is the classic look's.
+    await useClassicLook(page);
     await beginRun(page);
     const without = await waitForHud(page);
     // The layout of a window with no insets.
