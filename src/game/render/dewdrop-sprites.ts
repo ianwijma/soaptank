@@ -1,12 +1,13 @@
 /**
- * A pooled layer of Dewdrop bubbles for things that are not tanks (art plan step 6): normal shots,
- * their trails and growth bubbles. Every bubble is a body sprite and, when asked, a film sprite
- * from the shared atlas. All bodies are drawn first, then all films (plan section 3), so the
+ * A pooled layer of Dewdrop drops for things that are not tanks (art plan step 6): normal shots,
+ * their trails and growth bubbles. Every drop is a baked drop sprite (`dewdrop-drops.ts`) and, when
+ * asked, a film sprite from the shared atlas. All drops are drawn first, then all films (plan section 3), so the
  * whole layer batches. The films are never rotated: the light is fixed in the world. Plain
  * Sprites, no filters. New look only.
  */
 import { Container, Sprite, Texture } from 'pixi.js';
 import type { DewdropFrames } from './dewdrop-atlas';
+import { DROP_SIZE_CLASSES, dropClassFor, type DropFrames } from './dewdrop-drops';
 import { bubbleClass } from './dewdrop-tank';
 
 export class DewdropSpriteLayer {
@@ -45,33 +46,36 @@ export class DewdropSpriteLayer {
   }
 
   /**
-   * One bubble of `radius` in this layer's space at (x, y). The size class follows what the screen
-   * shows: the radius, this layer's matrix on the stage and the stage's `resolution`. The sprites
-   * are baked at the class's radius, so the scale is the ratio of the two.
+   * One drop of `radius` in this layer's space at (x, y): a baked drop sprite and, with `film`, the
+   * atlas film sprite on top at `filmRadius`. Each size class follows what the screen shows: the
+   * radius, this layer's matrix on the stage and the stage's `resolution`. A sprite is baked at its
+   * class's radius, so its scale is the ratio of the two.
    */
-  bubble(
-    frames: DewdropFrames<Texture>,
+  drop(
+    drops: DropFrames<Texture>,
+    film: DewdropFrames<Texture> | null,
     x: number,
     y: number,
     radius: number,
+    filmRadius: number,
     alpha: number,
-    withFilm: boolean,
     resolution: number,
   ) {
-    const above = this.container.worldTransform;
-    const { sizeClass, bake } = bubbleClass(radius * Math.hypot(above.a, above.b) * resolution);
-    const scale = radius / bake;
+    const above = this.container.worldTransform,
+      pixels = Math.hypot(above.a, above.b) * resolution;
+    const dropClass = dropClassFor(radius * pixels);
     const body = this.take(this.bodyPool, this.bodiesUsed++, this.bodies);
-    body.texture = frames.body[sizeClass]!;
+    body.texture = drops.drop[dropClass]!;
     body.position.set(x, y);
-    body.scale.set(scale);
+    body.scale.set(radius / DROP_SIZE_CLASSES[dropClass]!);
     body.alpha = alpha;
-    if (!withFilm) return;
-    const film = this.take(this.filmPool, this.filmsUsed++, this.films);
-    film.texture = frames.film[sizeClass]!;
-    film.position.set(x, y);
-    film.scale.set(scale);
-    film.alpha = alpha;
+    if (!film) return;
+    const { sizeClass, bake } = bubbleClass(filmRadius * pixels);
+    const sprite = this.take(this.filmPool, this.filmsUsed++, this.films);
+    sprite.texture = film.film[sizeClass]!;
+    sprite.position.set(x, y);
+    sprite.scale.set(filmRadius / bake);
+    sprite.alpha = alpha;
   }
 
   /** Ends a frame: sprites this frame did not use are hidden. */

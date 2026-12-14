@@ -38,6 +38,7 @@ import { HudView } from './hud-view';
 import { hudSkinFor } from './hud-skin';
 import { DewdropAtlas, type DewdropFrames } from './dewdrop-atlas';
 import type { BubbleSide } from './dewdrop-palette';
+import { DropAtlas, type DropFrames } from './dewdrop-drops';
 import { DewdropSpriteLayer } from './dewdrop-sprites';
 import { isDewdropShot, pickupRadius, shotRadius, shotSide, shotTrail } from './dewdrop-shots';
 import { bubbleColor, type TankLook } from './dewdrop-tank';
@@ -440,6 +441,11 @@ export class GameRenderer {
   private shotAtlas() {
     return (this.dewdropAtlas ??= new DewdropAtlas());
   }
+  /** The baked drops of shots and growth bubbles (`dewdrop-drops.ts`); made at the first need. */
+  private drops?: DropAtlas;
+  private dropAtlas() {
+    return (this.drops ??= new DropAtlas());
+  }
   /** The new look's normal shots and their trails, above the per-field shot Graphics. */
   private shotBubbles?: DewdropSpriteLayer;
   private shotSprites() {
@@ -692,7 +698,9 @@ export class GameRenderer {
       light = newLook ? fieldLight(world) : 0;
     // The new look's shot bubbles, one frame set per colour and frame; classic keeps no layer.
     const shots = newLook ? this.shotSprites() : undefined;
-    const shotFrames: Partial<Record<BubbleSide, DewdropFrames<Texture>>> = {};
+    const shotDrops: Partial<Record<BubbleSide, DropFrames<Texture>>> = {};
+    // The atlas film of this frame, shared by the shots and the pickups: it is never tinted.
+    let film: DewdropFrames<Texture> | undefined;
     if (shots) shots.begin();
     else this.shotBubbles?.clear();
     for (const { runtime, field } of states) {
@@ -726,29 +734,19 @@ export class GameRenderer {
         if (shots && isDewdropShot(b)) {
           // A normal shot is a small bubble with a short trail; the colour is baked in (#157).
           const side = shotSide(b);
-          const frames = (shotFrames[side] ??= this.shotAtlas().frames(
+          const drops = (shotDrops[side] ??= this.dropAtlas().frames(
             light,
+            'shot',
             bubbleColor(side, light),
           ));
+          film ??= this.shotAtlas().frames(light, bubbleColor('player', light));
           const at = fieldPoint(moved ?? b, transform),
-            r = shotRadius(b),
+            r = shotRadius(b) * transform.scale,
             alpha = b.artAlpha ?? 1;
-          shots.bubble(
-            frames,
-            at.x,
-            at.y,
-            r * transform.scale,
-            alpha,
-            true,
-            this.appliedResolution,
-          );
-          for (const d of shotTrail(
-            at.x,
-            at.y,
-            moved ? moved.angles[0] : drawnAngle(b),
-            r * transform.scale,
-          ))
-            shots.bubble(frames, d.x, d.y, d.r, d.alpha * alpha, false, this.appliedResolution);
+          // The trail first, so the shot lies over its own tail: drops only, fading.
+          for (const d of shotTrail(at.x, at.y, moved ? moved.angles[0] : drawnAngle(b), r))
+            shots.drop(drops, null, d.x, d.y, d.r, 0, d.alpha * alpha, this.appliedResolution);
+          shots.drop(drops, film, at.x, at.y, r, r, alpha, this.appliedResolution);
           continue;
         }
         const target =
@@ -813,7 +811,7 @@ export class GameRenderer {
     const displayedPickups = new Set<Pickup>();
     // The new look draws growth bubbles as piñata-coloured sprites; classic keeps its Graphics.
     const pickups = newLook ? this.pickupSprites() : undefined;
-    let pickupFrames: DewdropFrames<Texture> | undefined;
+    let pickupDrops: DropFrames<Texture> | undefined;
     if (pickups) pickups.begin();
     else this.pickupBubbles?.clear();
     let pickupIndex = 0;
@@ -830,14 +828,18 @@ export class GameRenderer {
         const r = pickupRadius(clip.symbol);
         if (pickups) {
           // Growth bubbles take the piñata colour (#160), at the classic size, pulse and alpha.
-          pickupFrames ??= this.shotAtlas().frames(light, bubbleColor('pinata', light));
-          pickups.bubble(
-            pickupFrames,
+          pickupDrops ??= this.dropAtlas().frames(light, 'pickup', bubbleColor('pinata', light));
+          film ??= this.shotAtlas().frames(light, bubbleColor('player', light));
+          const size = r * transform.scale * pulse;
+          // The mock's growth bubble: the film sits on a body 1.25 times the pickup's radius.
+          pickups.drop(
+            pickupDrops,
+            film,
             point.x,
             point.y,
-            r * transform.scale * pulse,
+            size,
+            size * 1.25,
             transform.alpha ?? 1,
-            true,
             this.appliedResolution,
           );
           continue;
@@ -918,6 +920,7 @@ export class GameRenderer {
     this.pickupBubbles?.destroy();
     for (const tank of this.tankNodes.values()) tank.destroy();
     this.dewdropAtlas?.destroy();
+    this.drops?.destroy();
     this.app.canvas.removeEventListener('webglcontextrestored', this.contextRestored);
     this.app.destroy({ removeView: true }, { children: true });
     this.buckets?.dispose();
