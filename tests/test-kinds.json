@@ -58,6 +58,7 @@
     "damage.test.ts": "engine",
     "default-draw-size.test.ts": "presentation",
     "dewdrop-atlas.test.ts": "presentation",
+    "dewdrop-drops.test.ts": "presentation",
     "dewdrop-palette.test.ts": "presentation",
     "dewdrop-shots.test.ts": "presentation",
     "dewdrop-tank.test.ts": "presentation",

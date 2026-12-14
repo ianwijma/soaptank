@@ -448,7 +448,7 @@ export type DewdropFrames<T> = {
 
 type Baked<T> = { frames: DewdropFrames<T>; textures: T[] };
 
-function defaultCanvas(width: number, height: number): AtlasCanvas {
+export function defaultCanvas(width: number, height: number): AtlasCanvas {
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
@@ -464,7 +464,7 @@ export const DEWDROP_ATLAS_ENTRIES = 8;
 const sources = new WeakMap<AtlasPixels, BufferImageSource>();
 
 /** One texture per frame over one shared, already premultiplied source. */
-function pixiTexture(pixels: AtlasPixels, frame: DewdropFrame, mipmaps: boolean): Texture {
+export function pixiTexture(pixels: AtlasPixels, frame: DewdropFrame, mipmaps: boolean): Texture {
   let source = sources.get(pixels);
   if (!source) {
     source = new BufferImageSource({
