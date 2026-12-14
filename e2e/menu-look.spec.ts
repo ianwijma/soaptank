@@ -52,7 +52,12 @@ test(`the new look paints the menu orbs as bubbles, with a visible focus ring`, 
   });
   const orb = await focusedOrb(page);
   expect(orb.backgroundImage).toContain('data:image/svg+xml');
-  expect(orb.boxShadow).toContain('rgba(0, 30, 45, 0.18) 0px 2px 8px');
+  // Focus also hovers the orb and buttons fade their shadow for 0.15s: wait for it to settle.
+  await expect
+    .poll(() =>
+      page.locator('.menu-orb:focus-visible').evaluate((node) => getComputedStyle(node).boxShadow),
+    )
+    .toContain('rgba(0, 30, 45, 0.18) 0px 2px 8px');
   expect(errors).toEqual([]);
 });
 
