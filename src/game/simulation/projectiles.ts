@@ -97,8 +97,7 @@ export function tickBullet(world: World, b: Projectile, _input: InputFrame) {
       ) {
         b.endCause = 'leave';
         b.dead = true;
-      }
-      else {
+      } else {
         world.runtimeFor(world.field).apocalypse = true;
         b.detonating = 1;
         b.artFrame = 2;

@@ -181,7 +181,14 @@ export class HeavyBurst {
         const s = (r * 2.4) / DROP_TEX;
         this.put(t.drop, rec, rec.x, rec.y, vx, vy);
         this.size(s, s * 0.7);
-        this.look(look.dropAlpha * 0.6, 0, look.ms, 'add', particleColor(i, env.light), 'particles');
+        this.look(
+          look.dropAlpha * 0.6,
+          0,
+          look.ms,
+          'add',
+          particleColor(i, env.light),
+          'particles',
+        );
       }
       this.fx.spawnSprite(this.scratch, now);
     }
