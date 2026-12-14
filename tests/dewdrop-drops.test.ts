@@ -9,6 +9,8 @@ import {
   dropFrameSide,
   glowIsAdditive,
   layoutDrops,
+  SOLID_FLOOR,
+  shotStyle,
 } from '../src/game/render/dewdrop-drops';
 
 // A context that accepts every call; the real drawing needs a browser.
@@ -42,8 +44,9 @@ function makeAtlas(maxBuckets?: number) {
 
 test('a drop class is the smallest that covers the radius', () => {
   expect(dropClassFor(1)).toBe(0);
-  expect(dropClassFor(6)).toBe(0);
-  expect(dropClassFor(7)).toBe(1);
+  expect(dropClassFor(3)).toBe(0);
+  expect(dropClassFor(4)).toBe(1);
+  expect(dropClassFor(7)).toBe(2);
   expect(dropClassFor(900)).toBe(DROP_SIZE_CLASSES.length - 1);
 });
 
@@ -66,6 +69,17 @@ test('the layout packs one frame per class without overlap inside the canvas', (
       for (const b of frames.slice(i + 1)) expect(a.x + a.w + 2 <= b.x).toBe(true);
     });
   }
+});
+
+test('a shot keeps a solid body and a ring at every light, darker in the light water', () => {
+  for (const light of [0, 0.25, 0.5, 1]) {
+    const style = shotStyle(light, 0x0aa0c8);
+    expect(style.fillAlpha).toBeGreaterThanOrEqual(0.75 * SOLID_FLOOR);
+    expect(style.ringAlpha).toBeGreaterThanOrEqual(0.8 * SOLID_FLOOR);
+  }
+  const lum = (c: number) => ((c >> 16) & 255) + ((c >> 8) & 255) + (c & 255);
+  expect(lum(shotStyle(1, 0x0aa0c8).col)).toBeLessThan(lum(0x0aa0c8));
+  expect(shotStyle(0, 0x0aa0c8).col).toBe(0x0aa0c8);
 });
 
 test('the glow is additive in the dark water only', () => {

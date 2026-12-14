@@ -5,10 +5,13 @@
  * whole layer batches. The films are never rotated: the light is fixed in the world. Plain
  * Sprites, no filters. New look only.
  */
-import { Container, Sprite, Texture } from 'pixi.js';
+import { Container, Matrix, Sprite, Texture } from 'pixi.js';
 import type { DewdropFrames } from './dewdrop-atlas';
 import { DROP_SIZE_CLASSES, dropClassFor, type DropFrames } from './dewdrop-drops';
 import { bubbleClass } from './dewdrop-tank';
+
+/** The least size in device pixels (radius) a drop is drawn at. */
+export const MIN_DROP_PX = 1.5;
 
 export class DewdropSpriteLayer {
   /** The bodies of this layer, under its films. */
@@ -61,20 +64,58 @@ export class DewdropSpriteLayer {
     alpha: number,
     resolution: number,
   ) {
+    this.ellipse(drops, film, x, y, radius, 0, 0, radius, filmRadius, alpha, resolution);
+  }
+
+  private readonly matrix = new Matrix();
+
+  /**
+   * One drop stretched to an ellipse (#162): the baked drop's two axes go to the half axes
+   * (ux, uy) and (vx, vy) in this layer's space, so the turn and skew of the classic ellipse show.
+   * The film stays round and unrotated, `filmRadius` big (0: the geometric mean of the two axes),
+   * as the films of tank bubbles do. A drop under `MIN_DROP_PX` device pixels is drawn that big.
+   */
+  ellipse(
+    drops: DropFrames<Texture>,
+    film: DewdropFrames<Texture> | null,
+    x: number,
+    y: number,
+    ux: number,
+    uy: number,
+    vx: number,
+    vy: number,
+    filmRadius: number,
+    alpha: number,
+    resolution: number,
+  ) {
     const above = this.container.worldTransform,
       pixels = Math.hypot(above.a, above.b) * resolution;
-    const dropClass = dropClassFor(radius * pixels);
+    let mean = Math.sqrt(Math.abs(ux * vy - uy * vx));
+    // The smallest drops stay visible: nothing is drawn under a pixel and a half across.
+    const grow = mean * pixels < MIN_DROP_PX && mean > 0 ? MIN_DROP_PX / (mean * pixels) : 1;
+    if (grow !== 1) {
+      ux *= grow;
+      uy *= grow;
+      vx *= grow;
+      vy *= grow;
+      mean *= grow;
+      filmRadius *= grow;
+    }
+    const dropClass = dropClassFor(mean * pixels),
+      bake = DROP_SIZE_CLASSES[dropClass]!;
     const body = this.take(this.bodyPool, this.bodiesUsed++, this.bodies);
     body.texture = drops.drop[dropClass]!;
-    body.position.set(x, y);
-    body.scale.set(radius / DROP_SIZE_CLASSES[dropClass]!);
+    body.setFromMatrix(this.matrix.set(ux / bake, uy / bake, vx / bake, vy / bake, x, y));
     body.alpha = alpha;
     if (!film) return;
-    const { sizeClass, bake } = bubbleClass(filmRadius * pixels);
+    const round = filmRadius > 0 ? filmRadius : mean,
+      { sizeClass, bake: filmBake } = bubbleClass(round * pixels);
     const sprite = this.take(this.filmPool, this.filmsUsed++, this.films);
     sprite.texture = film.film[sizeClass]!;
+    sprite.rotation = 0;
+    sprite.skew.set(0);
     sprite.position.set(x, y);
-    sprite.scale.set(filmRadius / bake);
+    sprite.scale.set(round / filmBake);
     sprite.alpha = alpha;
   }
 

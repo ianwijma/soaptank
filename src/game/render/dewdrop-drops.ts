@@ -5,7 +5,7 @@
  * parts of that code: the glow, the solid body, the dark outline and the core or centre dot. The
  * mock's trail and its `film` call are not baked: the trail is drawn from drop sprites and the film
  * is the atlas film sprite placed on top at runtime. The colour is baked in, no tint (#157).
- * Render only: nothing in core may import it. Decisions 157, 160.
+ * Render only: nothing in core may import it. Decisions 157, 164 (pickups are green drops).
  *
  * The additive parts ('lighter' in the dark water, the shot core always) go to a second canvas and
  * are composed exactly as `DewdropAtlas` composes its film.
@@ -25,8 +25,8 @@ import {
 import { dewdropPalette, mixColor } from './dewdrop-palette';
 
 /** Bake radius in px of each drop size class: the shot's radius, or the pickup's (mock `p.r`). */
-export const DROP_SIZE_CLASSES = [6, 12, 24, 48] as const;
-/** The two kinds of drop: a normal shot (#157) and a growth bubble (#160). */
+export const DROP_SIZE_CLASSES = [3, 6, 12, 24, 48] as const;
+/** The two kinds of drop: a normal shot (#157) and a growth bubble (#164). */
 export type DropKind = 'shot' | 'pickup';
 /** A frame reaches this many radii from the centre: where the glow ends (mock 2.6r and 3.2r). */
 export const DROP_PAD: Record<DropKind, number> = { shot: 2.6, pickup: 3.2 };
@@ -64,6 +64,41 @@ export function layoutDrops(kind: DropKind): {
   const up4 = (n: number) => Math.ceil(n / 4) * 4;
   const side = dropFrameSide(kind, DROP_SIZE_CLASSES[DROP_SIZE_CLASSES.length - 1]!);
   return { width: up4(x - GAP), height: up4(side), frames };
+}
+
+/**
+ * The least share of the mock's solid body and outline (`projOutline`, `pickupSolid`: 0 in the
+ * darkest water) a drop keeps, so it stays a coloured drop with a ring at every light.
+ */
+export const SOLID_FLOOR = 0.6;
+/** The thinnest outline of a baked drop in px: the smallest classes keep a visible ring. */
+export const MIN_RING_PX = 1.4;
+/** The ink of a drop's outline in the light water. */
+const INK = 0x041e34;
+
+/** How a shot's body is painted at a light: the same for the baked drop and for Graphics pieces. */
+export type ShotStyle = {
+  /** The side colour after the mock's darkening in the light water. */
+  col: number;
+  fill: number;
+  fillAlpha: number;
+  ring: number;
+  ringAlpha: number;
+};
+
+/** The body and outline of a shot of side colour `color` at `light` (mock `projectile()`). */
+export function shotStyle(light: number, color: number): ShotStyle {
+  const p = dewdropPalette(light);
+  const col = p.uiLight ? darken(color, 0.15) : color;
+  const po = Math.max(p.projOutline, SOLID_FLOOR);
+  return {
+    col,
+    fill: darken(col, 0.1),
+    fillAlpha: 0.75 * po,
+    // Dark ink on light water; on dark water a lighter ring of the colour is what shows.
+    ring: p.uiLight ? INK : lighten(col, 0.4),
+    ringAlpha: 0.8 * po,
+  };
 }
 
 /** Whether the glow of a drop is drawn additively: in the dark water ('lighter'), not in the light. */
@@ -108,18 +143,16 @@ export function drawShotDrop(
   color: number,
 ) {
   const p = dewdropPalette(light);
-  const col = p.uiLight ? darken(color, 0.15) : color;
+  const style = shotStyle(light, color);
+  const col = style.col;
   glow(glowIsAdditive(p.uiLight) ? add : normal, x, y, r * 2.6, col, 0.5 * p.trailK);
-  const po = p.projOutline;
-  if (po) {
-    normal.fillStyle = rgba(darken(col, 0.1), 0.75 * po);
-    disc(normal, x, y, r * 1.02);
-    normal.fill();
-    normal.lineWidth = Math.max(1.4, r * 0.14);
-    normal.strokeStyle = `rgba(4,30,52,${0.8 * po})`;
-    disc(normal, x, y, r * 1.05);
-    normal.stroke();
-  }
+  normal.fillStyle = rgba(style.fill, style.fillAlpha);
+  disc(normal, x, y, r * 1.02);
+  normal.fill();
+  normal.lineWidth = Math.max(MIN_RING_PX, r * 0.14);
+  normal.strokeStyle = rgba(style.ring, style.ringAlpha);
+  disc(normal, x, y, r * 1.05);
+  normal.stroke();
   const core = add.createRadialGradient(x, y, 0, x, y, r * 0.6);
   core.addColorStop(0, 'rgba(255,240,248,.9)');
   core.addColorStop(1, rgba(col, 0));
@@ -143,16 +176,16 @@ export function drawPickupDrop(
 ) {
   const p = dewdropPalette(light);
   glow(glowIsAdditive(p.uiLight) ? add : normal, x, y, r * 3.2, color, p.uiLight ? 0.35 : 0.25);
-  const ps = p.pickupSolid;
-  if (ps) {
-    normal.fillStyle = rgba(darken(color, 0.12), 0.62 * ps);
-    disc(normal, x, y, r * 1.25);
-    normal.fill();
-    normal.lineWidth = Math.max(1.4, r * 0.13);
-    normal.strokeStyle = `rgba(4,34,56,${0.8 * ps})`;
-    disc(normal, x, y, r * 1.27);
-    normal.stroke();
-  }
+  // As in the mock, but the solid share never drops below SOLID_FLOOR: in the dark water the
+  // pickup keeps its green body and a ring instead of only a glow.
+  const ps = Math.max(p.pickupSolid, SOLID_FLOOR);
+  normal.fillStyle = rgba(darken(color, 0.12), 0.62 * ps);
+  disc(normal, x, y, r * 1.25);
+  normal.fill();
+  normal.lineWidth = Math.max(MIN_RING_PX, r * 0.13);
+  normal.strokeStyle = rgba(p.uiLight ? INK : lighten(color, 0.4), 0.8 * ps);
+  disc(normal, x, y, r * 1.27);
+  normal.stroke();
   normal.fillStyle = rgba(p.uiLight ? 0xffffff : lighten(color, 0.6), 0.9);
   disc(normal, x, y, r * 0.28);
   normal.fill();
