@@ -8,6 +8,8 @@
  */
 import { Container, Mesh, MeshGeometry, Sprite, Texture } from 'pixi.js';
 import type { Field, FxRecord, Projectile } from '../core/types';
+import type { BeamSplashSpec } from './fx/beam-splash';
+import type { FxSystem } from './fx/fx-system';
 import { dewdropPalette, mixColor, type DewdropPalette } from './dewdrop-palette';
 import type { FieldTransform } from './field-transform';
 import { shortestAngle } from './motion-history';
@@ -40,11 +42,7 @@ export const HEAL_BEAM_COLOR = 0x7dffad;
 export const BEAM_DARK_LIGHT = 0.35;
 /** The sheath texture covers this many half-widths either side of the centre. */
 const SHEATH_REACH = 2.4;
-const RING_LIFE_MS = 460;
-const DROP_LIFE_MS = 400;
 const MAX_CONTACTS = 32;
-/** The ring that tints every splash ring: the beam's colour washed toward pale aqua (decision 145). */
-const RING_WASH = 0xeefbff;
 
 export type BeamStyle = {
   name: 'dark' | 'mid';
@@ -82,7 +80,8 @@ const STYLE_DARK: BeamStyle = {
   over: false,
   twist: 11,
   speed: 2.4,
-  amp: 0.66,
+  // The mock's 0.66 / 0.7, pulled in (0.5) so the bolder strands stay inside the sheath edges.
+  amp: 0.5,
   sw: 2.2,
   sa: 1 * 0.5,
   core: 1,
@@ -97,7 +96,7 @@ const STYLE_MID: BeamStyle = {
   over: true,
   twist: 10,
   speed: 2.4,
-  amp: 0.7,
+  amp: 0.5,
   sw: 2.5,
   sa: 1 * 0.5,
   core: 1,
@@ -175,20 +174,11 @@ export function contactMatch(
 export const contactHeld = (lastMs: number, nowMs: number): boolean =>
   nowMs - lastMs <= CONTACT_HOLD_MS;
 
-/** The time the beam's geometry animates on, in seconds: frozen at 0 in reduced motion. */
+/**
+ * The time the beam's geometry animates on, in seconds: frozen at 0 in reduced motion. (The splash's
+ * own reduced motion, no droplets and rings that only fade, belongs to the FxSystem.)
+ */
 export const motionTime = (nowMs: number, reduced: boolean): number => (reduced ? 0 : nowMs / 1000);
-/** A splash ring's radius as a share of R at phase p (0..1): it grows, unless motion is reduced. */
-export const ringRadius = (p: number, reduced: boolean): number =>
-  reduced ? 0.6 : 0.25 + 0.65 * p;
-/** Droplets spray unless motion is reduced. */
-export const dropsShown = (reduced: boolean): boolean => !reduced;
-
-/** The splash colour: the beam's, washed toward pale aqua in light water (decision 145). */
-export const splashColor = (color: number, lightMix: number): number =>
-  mixColor(color, 0xcdeef7, 0.62 * lightMix);
-
-/** The splash rings' tint: pale aqua with a hint of the beam's colour, in every light. */
-export const ringColor = (color: number): number => mixColor(color, RING_WASH, 0.75);
 
 /** The mock's `hsl()` as a Pixi colour. */
 export function hslColor(hue: number, sat: number, lightness: number): number {
@@ -226,11 +216,15 @@ const NOMINAL_H = (BEAM_W / 2) * 0.78;
 const ROWS_PER_PX = TEX_H / (2 * SHEATH_REACH * NOMINAL_H);
 
 /**
- * The mock's halo and tint alphas are tuned for additive light on a mock-size beam; at game size
- * the film strands and the white core drown them, so the beam's own colour (pink, green) gets this
- * factor to stay readable as the colour of the ribbon.
+ * The mock's halo alphas are tuned for additive light on a mock-size beam; at game size the beam's
+ * own colour gets this factor in the outer halo bands, which stay tight so the sheath reads as a
+ * film, not a haze.
  */
-const COLOUR_CARRY = 2.5;
+const HALO_CARRY = 1.4;
+/** The sheath's edge line in game px (the mock's 1.4 px rim, a touch bolder at this size). */
+const EDGE_PX = 2;
+/** Opacity of the sheath's membrane fill in the beam colour. */
+const FILL_ALPHA = 0.65;
 
 /** Bakes the cross-section of the core and sheath for one colour and water (mock `beam()`). */
 function bakeSheath(color: number, uiLight: boolean, style: BeamStyle): HTMLCanvasElement {
@@ -252,29 +246,33 @@ function bakeSheath(color: number, uiLight: boolean, style: BeamStyle): HTMLCanv
   if (uiLight) band(px(W * 0.45), 'rgba(8,52,76,.1)');
   g.globalCompositeOperation = add;
   for (const [k, a] of [
-    [2.4, 0.05],
-    [1.8, 0.08],
-    [1.35, 0.1],
+    [1.9, 0.05],
+    [1.55, 0.08],
+    [1.25, 0.1],
   ])
-    band(hRows * k, rgbaCss(col, a * style.halo * COLOUR_CARRY));
+    band(hRows * k, rgbaCss(col, a * style.halo * HALO_CARRY));
   // The film membrane: the mock's rainbow along the beam, then the colour tint.
   const gr = g.createLinearGradient(0, 0, TEX_W, 0);
   [322, 268, 190, 150, 48, 322].forEach((hue, i) =>
     gr.addColorStop(i / 5, rgbaCss(hslColor(hue, 70, 70), style.membrane)),
   );
   band(hRows, gr);
-  band(hRows, rgbaCss(col, style.tint * COLOUR_CARRY));
   g.globalCompositeOperation = 'source-over';
+  // F4: a visible membrane fill in the beam colour (drawn over, so pink and green read on the water).
+  band(hRows, rgbaCss(col, FILL_ALPHA));
   // Sheath: a pale falloff inward and outward from each edge, then a thin bright rim.
   // The pale falloff and rim lean toward the beam's colour, so the whole ribbon carries it.
-  const soft = mixColor(col, 0xffffff, 0.45),
-    rim = mixColor(col, uiLight ? 0x083c5a : 0xd2f0ff, 0.5);
+  // F4: the edges are clear lines on both sides, tinted by the beam colour mixed with pale.
+  const soft = mixColor(col, 0xffffff, 0.3),
+    rim = mixColor(col, 0xffffff, 0.55);
   for (const side of [-1, 1]) {
     const at = side * hRows;
-    line(px(W * 0.2), rgbaCss(soft, 0.06), at);
-    line(px(W * 0.1), rgbaCss(soft, 0.1), at);
-    line(px(3 * SCALE), rgbaCss(soft, 0.2), at);
-    line(px(1.4), rgbaCss(rim, uiLight ? 0.45 : 0.7), at);
+    // Light water: a dark ink hairline just outside the pale rim, as the mock's dark rim.
+    if (uiLight) line(px(1.4), 'rgba(8,60,90,.45)', at + side * px(EDGE_PX));
+    line(px(W * 0.2), rgbaCss(soft, 0.1), at);
+    line(px(W * 0.1), rgbaCss(soft, 0.16), at);
+    line(px(3 * SCALE), rgbaCss(soft, 0.3), at);
+    line(px(EDGE_PX), rgbaCss(rim, 0.95), at);
   }
   // The hot core: a coloured halo, then white.
   if (uiLight) line(px(W * 0.16), 'rgba(10,60,90,.35)');
@@ -282,77 +280,6 @@ function bakeSheath(color: number, uiLight: boolean, style: BeamStyle): HTMLCanv
   line(px(W * 0.26), rgbaCss(col, 0.12 * style.halo));
   g.globalCompositeOperation = 'source-over';
   line(px(Math.max(1.8, W * 0.07)), `rgba(255,248,252,${style.core})`);
-  return canvas;
-}
-
-/** A thin white circle outline; scaled and tinted into the squashed splash rings. */
-function bakeRing(): HTMLCanvasElement {
-  const size = 128,
-    [canvas, g] = makeCanvas(size, size);
-  g.strokeStyle = 'rgba(255,255,255,1)';
-  g.lineWidth = 3;
-  g.beginPath();
-  g.arc(size / 2, size / 2, size / 2 - 3, 0, Math.PI * 2);
-  g.stroke();
-  return canvas;
-}
-
-/** Radius of the baked tear ring's centre line, as a share of the texture's half size. */
-const TEAR_R = 54 / 64;
-/** The mock's `tearRing`: a wobbling ring with gaps and small tick marks at the broken ends. */
-function bakeTear(): HTMLCanvasElement {
-  const size = 128,
-    [canvas, g] = makeCanvas(size, size),
-    c = size / 2,
-    R = TEAR_R * c,
-    seed = 3,
-    n = 84;
-  const rnd = (a: number, b: number) => {
-    const s = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453;
-    return s - Math.floor(s);
-  };
-  const point = (j: number) => {
-    const an = (j / n) * Math.PI * 2,
-      rr =
-        R *
-        (1 +
-          0.07 * Math.sin(an * 5 + seed) +
-          0.05 * Math.sin(an * 11 + seed * 2) +
-          (rnd(j, seed) - 0.5) * 0.06);
-    return [c + Math.cos(an) * rr, c + Math.sin(an) * rr, an];
-  };
-  g.lineCap = 'round';
-  g.lineJoin = 'round';
-  g.lineWidth = 3;
-  g.strokeStyle = 'rgba(255,255,255,1)';
-  const ends: number[][] = [];
-  let pen = false;
-  for (let j = 0; j <= n; j++) {
-    const p = point(j);
-    if (rnd(Math.floor(j / 4), seed) < 0.28) {
-      if (pen) {
-        g.stroke();
-        pen = false;
-        ends.push(point(j - 1));
-      }
-      continue;
-    }
-    if (!pen) {
-      g.beginPath();
-      g.moveTo(p[0], p[1]);
-      pen = true;
-      ends.push(p);
-    } else g.lineTo(p[0], p[1]);
-  }
-  if (pen) g.stroke();
-  g.lineWidth = 1.6;
-  for (const e of ends) {
-    const an = e[2] + 0.35;
-    g.beginPath();
-    g.moveTo(e[0], e[1]);
-    g.lineTo(e[0] + Math.cos(an) * R * 0.09, e[1] + Math.sin(an) * R * 0.09);
-    g.stroke();
-  }
   return canvas;
 }
 
@@ -371,13 +298,12 @@ function bakeStrand(): HTMLCanvasElement {
   return canvas;
 }
 
-/** A white radial: alpha `inner` flat to `flat` of the radius, then linearly to 0 at the edge. */
-function bakeRadial(inner: number, flat: number): HTMLCanvasElement {
+/** A white radial, solid at the centre and fading to nothing at the edge (the muzzle glow, tinted). */
+function bakeRadial(): HTMLCanvasElement {
   const size = 64,
     [canvas, g] = makeCanvas(size, size);
   const gr = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
-  gr.addColorStop(0, `rgba(255,255,255,${inner})`);
-  gr.addColorStop(flat, `rgba(255,255,255,${inner})`);
+  gr.addColorStop(0, 'rgba(255,255,255,1)');
   gr.addColorStop(1, 'rgba(255,255,255,0)');
   g.fillStyle = gr;
   g.fillRect(0, 0, size, size);
@@ -431,34 +357,22 @@ class Ribbon {
 }
 
 const STRAND_MAX = 4;
+/** A film strand's line width in game px: bold enough to read beside the 17 px beam. */
+const STRAND_PX = 2.5;
 
 interface BeamNode {
   root: Container;
   sheath: Ribbon;
   strands: Ribbon[];
   muzzle: Sprite;
-  splashGlow: Sprite;
-  splashHot: Sprite;
-  /** The splash's container: placed at the beam's end point. */
-  splash: Container;
-  rings: Sprite[];
-  tear: Sprite;
-  spokes: Sprite[];
-  drops: Sprite[];
   /** Render time of the last contact match. */
   lastContact: number;
   /** What the colour fields below were made for. */
   colorFor: number;
   lightFor: number;
   muzzleTint: number;
-  glowTint: number;
-  ringTint: number;
-}
-
-/** A stable pseudo-random number in [0, 1) for a droplet and its cycle (render only). */
-function hash01(a: number, b: number, c: number, d: number): number {
-  const s = Math.sin(a * 12.9898 + b * 78.233 + c * 37.719 + d * 4.581) * 43758.5453;
-  return s - Math.floor(s);
+  /** The beam colour for this water (darkened in light water): the splash's colour. */
+  splashBase: number;
 }
 
 export type BeamStats = { beams: number; ropes: number; splash: boolean };
@@ -476,9 +390,16 @@ export class BeamView {
   private readonly sheaths = new Map<number, Texture>();
   private strandTexture?: Texture;
   private hotTexture?: Texture;
-  private glowTexture?: Texture;
-  private ringTexture?: Texture;
-  private tearTexture?: Texture;
+  private readonly splashSpec: BeamSplashSpec = {
+    key: 0,
+    field: '',
+    x: 0,
+    y: 0,
+    angle: 0,
+    color: 0,
+    lightMix: 0,
+    radius: SPLASH_R,
+  };
   private readonly seen = new Set<number>();
   private readonly stats: BeamStats = { beams: 0, ropes: 0, splash: false };
   private ropes = 0;
@@ -490,13 +411,16 @@ export class BeamView {
   private readonly contacts: FxRecord[] = [];
   private contactCount = 0;
 
-  constructor(private readonly parent: Container) {}
+  constructor(
+    private readonly parent: Container,
+    private readonly fx: FxSystem,
+  ) {}
 
   beamStats(): BeamStats {
     return { ...this.stats };
   }
 
-  /** Reduced motion (step 13 wires the setting): no wobble, rings only fade, no droplets. */
+  /** Reduced motion (step 13 wires the setting): no wobble. The splash's part is the FxSystem's. */
   setReducedMotion(on: boolean): void {
     this.reduced = on;
   }
@@ -560,7 +484,7 @@ export class BeamView {
       W = BEAM_W,
       n = BEAM_POINTS,
       nStrands = style.strands.length,
-      lw = Math.max(1.3, style.sw * SCALE),
+      lw = STRAND_PX,
       sh = (lw * STRAND_SPAN) / 2;
     for (let i = 0; i <= n; i++) {
       const u = i / n,
@@ -598,16 +522,18 @@ export class BeamView {
     node.muzzle.width = node.muzzle.height = W * 3;
     node.muzzle.tint = node.muzzleTint;
     node.muzzle.alpha = 0.8;
-    // Splash while the beam touches.
-    const held = contactHeld(node.lastContact, now);
-    node.splash.visible = held;
-    if (held) {
-      node.splash.position.set(ox + dx * length, oy + dy * length);
-      node.splashGlow.width = node.splashGlow.height = SPLASH_R * 1.5;
-      node.splashGlow.tint = node.glowTint;
-      node.splashHot.width = node.splashHot.height = SPLASH_R * 0.5;
+    // Splash while the beam touches: the FxSystem draws it in this field's layer.
+    if (contactHeld(node.lastContact, now)) {
+      const spec = this.splashSpec;
+      spec.key = b.uid;
+      spec.field = layer.key;
+      spec.x = ox + dx * length;
+      spec.y = oy + dy * length;
+      spec.angle = angle * DEG;
+      spec.color = node.splashBase;
+      spec.lightMix = palette.lightMix;
+      this.fx.spawnBeamSplash(spec, now);
       this.splashNow = true;
-      this.spray(node, b.uid, angle * DEG, palette, now);
     }
   }
 
@@ -654,20 +580,8 @@ export class BeamView {
     this.layers.clear();
     for (const texture of this.sheaths.values()) texture.destroy(true);
     this.sheaths.clear();
-    for (const texture of [
-      this.strandTexture,
-      this.hotTexture,
-      this.glowTexture,
-      this.ringTexture,
-      this.tearTexture,
-    ])
-      texture?.destroy(true);
-    this.strandTexture =
-      this.hotTexture =
-      this.glowTexture =
-      this.ringTexture =
-      this.tearTexture =
-        undefined;
+    for (const texture of [this.strandTexture, this.hotTexture]) texture?.destroy(true);
+    this.strandTexture = this.hotTexture = undefined;
   }
 
   /** The tints that only change with the beam's colour or the light (not per frame). */
@@ -676,62 +590,7 @@ export class BeamView {
     node.colorFor = color;
     node.lightFor = light;
     node.muzzleTint = mixColor(col, 0xffebf8, 0.5);
-    node.glowTint = splashColor(col, palette.lightMix);
-    node.ringTint = ringColor(col);
-  }
-
-  /**
-   * Rings, tear ring, spokes and droplets at the end point. They live in the beam's own container
-   * (children of `node.splash`, which sits at the end point), so they share its coordinate
-   * space; their state is a pure function of time.
-   */
-  private spray(node: BeamNode, uid: number, angle: number, palette: DewdropPalette, now: number) {
-    const R = SPLASH_R,
-      back = angle + Math.PI,
-      lm = palette.lightMix,
-      still = this.reduced;
-    // Rings squashed along the beam, growing outward (when still, only fading).
-    for (let n = 0; n < node.rings.length; n++) {
-      const ring = node.rings[n],
-        p = (now / RING_LIFE_MS + n / node.rings.length) % 1,
-        r = R * ringRadius(p, still);
-      ring.rotation = angle;
-      ring.width = 2 * r * 0.55;
-      ring.height = 2 * r;
-      ring.alpha = 0.7 * (1 - p) * (1 - 0.6 * lm);
-      ring.tint = node.ringTint;
-    }
-    // The torn ring: a broken arc around the core, fading over its own cycle.
-    const tp = (now / (RING_LIFE_MS * 1.6)) % 1;
-    node.tear.width = node.tear.height = (R * 0.7 * 2) / TEAR_R;
-    node.tear.alpha = (0.8 * Math.pow(1 - tp, 1.1) + 0.1) * (1 - 0.7 * lm);
-    node.tear.tint = node.ringTint;
-    // Short white spokes fanning backwards.
-    for (let n = 0; n < node.spokes.length; n++) {
-      const spoke = node.spokes[n],
-        a = back + (n - 4) * 0.34,
-        l0 = R * 0.3,
-        l1 = R * (0.62 + 0.18 * ((n * 7) % 3));
-      spoke.position.set(Math.cos(a) * l0, Math.sin(a) * l0);
-      spoke.rotation = a;
-      spoke.width = l1 - l0;
-      spoke.height = 1.3 * SCALE + 0.4;
-    }
-    // Droplets spraying back, in the film hues.
-    for (let i = 0; i < node.drops.length; i++) {
-      const drop = node.drops[i];
-      drop.visible = dropsShown(still);
-      if (still) continue;
-      const cycle = now / DROP_LIFE_MS + i / node.drops.length,
-        p = cycle % 1,
-        c = Math.floor(cycle),
-        a = back + (hash01(uid, i, c, 1) * 2 - 1) * 1.3,
-        dist = (8 + 72 * hash01(uid, i, c, 2)) * SCALE * p;
-      drop.position.set(Math.cos(a) * dist, Math.sin(a) * dist);
-      drop.width = drop.height = 2.4 * (0.6 + 0.6 * hash01(uid, i, c, 3)) * Math.max(SCALE, 0.8);
-      drop.alpha = (0.9 - 0.3 * lm) * (1 - p);
-      drop.tint = hslColor(palette.pHues[(i + c) % palette.pHues.length], 75, 78);
-    }
+    node.splashBase = col;
   }
 
   private layer(field: Field): FieldLayer {
@@ -750,46 +609,25 @@ export class BeamView {
     node = this.free.pop();
     if (!node) {
       const root = new Container(),
-        splash = new Container(),
         sheath = new Ribbon(BEAM_POINTS + 1, Texture.WHITE),
         strands = Array.from(
           { length: STRAND_MAX },
           () => new Ribbon(BEAM_POINTS + 1, this.strand()),
         ),
-        muzzle = new Sprite(this.hot()),
-        splashGlow = new Sprite(this.glow()),
-        splashHot = new Sprite(this.hot()),
-        rings = [0, 1, 2].map(() => new Sprite(this.ring())),
-        tear = new Sprite(this.tearRing()),
-        spokes = Array.from({ length: 9 }, () => new Sprite(Texture.WHITE)),
-        drops = Array.from({ length: 10 }, () => new Sprite(this.hot()));
-      for (const s of [muzzle, splashGlow, splashHot, ...rings, tear, ...drops]) s.anchor.set(0.5);
-      for (const s of [muzzle, splashGlow, splashHot, ...rings, tear, ...spokes, ...drops])
-        s.blendMode = 'add';
-      for (const s of spokes) {
-        s.anchor.set(0, 0.5);
-        s.alpha = 0.75;
-      }
-      splash.addChild(splashGlow, splashHot, ...rings, tear, ...spokes, ...drops);
-      root.addChild(sheath.mesh, ...strands.map((s) => s.mesh), muzzle, splash);
+        muzzle = new Sprite(this.hot());
+      muzzle.anchor.set(0.5);
+      muzzle.blendMode = 'add';
+      root.addChild(sheath.mesh, ...strands.map((s) => s.mesh), muzzle);
       node = {
         root,
-        splash,
         sheath,
         strands,
         muzzle,
-        splashGlow,
-        splashHot,
-        rings,
-        tear,
-        spokes,
-        drops,
         lastContact: -Infinity,
         colorFor: -1,
         lightFor: NaN,
         muzzleTint: 0xffffff,
-        glowTint: 0xffffff,
-        ringTint: 0xffffff,
+        splashBase: 0xffffff,
       };
     }
     node.lastContact = -Infinity;
@@ -812,15 +650,6 @@ export class BeamView {
     return (this.strandTexture ??= Texture.from(bakeStrand()));
   }
   private hot() {
-    return (this.hotTexture ??= Texture.from(bakeRadial(1, 0)));
-  }
-  private glow() {
-    return (this.glowTexture ??= Texture.from(bakeRadial(0.6, 0.3)));
-  }
-  private ring() {
-    return (this.ringTexture ??= Texture.from(bakeRing()));
-  }
-  private tearRing() {
-    return (this.tearTexture ??= Texture.from(bakeTear()));
+    return (this.hotTexture ??= Texture.from(bakeRadial()));
   }
 }

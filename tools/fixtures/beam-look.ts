@@ -75,23 +75,36 @@ export async function showBeamLook(pack: AssetPack, host: HTMLElement) {
   // very step just taken (the contact records of one step are drawn together).
   let frames = 0,
     contact = false;
-  for (let i = 0; i < 240 && !contact; i++) {
-    world.drainFx();
-    world.step(fire);
-    frames++;
-    contact =
-      world.bullets.filter((b) => isBeam(b.kind)).length >= 3 &&
-      contactOn(target) &&
-      contactOn(patient);
+  const stepToContact = (limit: number) => {
+    contact = false;
+    for (let i = 0; i < limit && !contact; i++) {
+      // Drained before every step: the buffer then holds only the last step's records, which is
+      // what the contact check reads and what the renderer's next draw receives.
+      world.drainFx();
+      world.step(fire);
+      frames++;
+      contact =
+        world.bullets.filter((b) => isBeam(b.kind)).length >= 3 &&
+        contactOn(target) &&
+        contactOn(patient);
+    }
+  };
+  stepToContact(240);
+  // A frozen render clock makes every capture the same. The picture is rendered at three pinned
+  // times, each right after a sim step with both beams touching (the drained records carry the
+  // contact), so the splash rings are caught mid-life.
+  const FRAME_MS = [2000, 2160, 2320];
+  for (let f = 0; f < FRAME_MS.length; f++) {
+    if (f > 0) stepToContact(8);
+    pinRenderTime(FRAME_MS[f]);
+    if (f < FRAME_MS.length - 1) renderer.draw(world, DEFAULT_SETTINGS);
   }
   // The headings of the damage beams that touched the target on that step.
   const touching = buffer()
     .filter((r) => r.kind === 'beam' && r.tankId === target.uid)
     .map((r) => r.angle);
   const healing = contactOn(patient);
-  // A frozen render clock makes every capture the same; the picture is rendered a few times on it.
-  pinRenderTime(2000);
-  for (let i = 0; i < 3; i++) renderer.draw(world, DEFAULT_SETTINGS);
+  renderer.draw(world, DEFAULT_SETTINGS);
   // Field points in stage px: the shot layer carries the field's transform and the view's.
   const shotLayer = renderer.projectiles.children[0];
   const toStage = (x: number, y: number) => {
