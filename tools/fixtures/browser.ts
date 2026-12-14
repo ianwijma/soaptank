@@ -44,6 +44,7 @@ import { showPickupProof } from './pickups';
 import { showDewdropAtlas } from './dewdrop-atlas';
 import { showDewdropTanks } from './dewdrop-tanks';
 import { showPerfTanks } from './perf-tanks';
+import { showProjectilesProof } from './projectiles';
 import { showPickupOwnership } from './pickup-ownership';
 import { showPlayerClocks } from './player-clocks';
 import { showCombatEffectsProof } from './combat-effects';
@@ -403,6 +404,12 @@ async function reset() {
     status.textContent = 'Starting perf tanks…';
     unmountScreen = await showPerfTanks(pack, stage);
     status.textContent = 'Ready · ten tier 8 tanks running live, window.__perfTanks';
+    return;
+  }
+  if (fixture.value === 'projectiles') {
+    const proof = await showProjectilesProof(pack, stage);
+    status.dataset.projectiles = JSON.stringify(proof);
+    status.textContent = 'Ready · normal shots in the Dewdrop look';
     return;
   }
   if (fixture.value === 'pickups') {
