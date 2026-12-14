@@ -12,6 +12,7 @@
     "actor-parents.test.ts": "engine",
     "aim-assist.test.ts": "engine",
     "app-frame.test.ts": "engine",
+    "app-icons.test.ts": "engine",
     "app-history.test.ts": "engine",
     "apply-save.test.ts": "engine",
     "arena-opponent.test.ts": "engine",
