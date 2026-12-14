@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { defaultDrawSize } from '../src/game/core/draw-size';
 import { stageScale } from '../src/game/core/view-geometry';
 import { stageResolution } from '../src/game/render/sharpness';
-import { openGame, watchForPageErrors } from './helpers/journey/app';
+import { openGame, useClassicLook, watchForPageErrors } from './helpers/journey/app';
 import { startNewGame } from './helpers/journey/play';
 import { waitForMainMenu } from './helpers/main-menu';
 
@@ -11,6 +11,8 @@ import { waitForMainMenu } from './helpers/main-menu';
 // start screen and the menu show the background over the whole window, with no box in it.
 // Each test is its own group, so CI's slices (cut by group) can cut inside this file.
 test.describe.configure({ mode: 'parallel' });
+// The gradient colours below are the classic look's.
+test.beforeEach(({ page }) => useClassicLook(page));
 
 const devices = [
   { name: '1920x1080', width: 1920, height: 1080, phone: false },
