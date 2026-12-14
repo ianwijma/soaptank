@@ -214,4 +214,12 @@ test('the settings pages stand six rows high inside the box, in order, never ove
   const hot = pause.find((p) => p.name === 'btnHotkeys_mc')!;
   expect(ys[5] - 11.2 + 28).toBeLessThan(hot.y + hot.bounds.y);
   expect(pause.find((p) => p.name === 'Look_mc')!.children.map((c) => c.name)).toContain('l2');
+  // Each row's background reaches the right edge of its last button (a button is 74.4 px wide).
+  for (const name of ['EfficientMode_mc', 'Look_mc', 'ReducedMotion_mc']) {
+    const row = pause.find((p) => p.name === name)!,
+      background = row.children.find((c) => c.name === 'depth1')!,
+      last = row.children.filter((c) => c.frames === 3).at(-1)!;
+    const edge = background.x + (background.bounds.x + background.bounds.width) * background.scaleX;
+    expect(edge).toBeGreaterThanOrEqual(last.x + 74.4 - 0.1);
+  }
 });

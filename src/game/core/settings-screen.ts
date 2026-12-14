@@ -90,12 +90,20 @@ function pauseSettings(base: SettingsLayout): SettingsLayout {
     const background = authored.children.find((c) => c.name === 'depth1')!,
       button = authored.children.find((c) => c.name === 'v2')!,
       heading = authored.children.find((c) => c.name === 'depth8')!;
+    // The authored background spans the two buttons of the Efficiency row; a longer row stretches it
+    // so that its left edge stays and its right edge meets the last button's.
+    const reach = button.x + names.length * BUTTON_STEP - background.bounds.x,
+      scaleX = Math.max(1, reach / background.bounds.width);
     return {
       ...structuredClone(authored),
       name,
       y: PAUSE_ROW_Y[name as keyof typeof PAUSE_ROW_Y],
       children: [
-        structuredClone(background),
+        {
+          ...structuredClone(background),
+          scaleX,
+          x: round2(-background.bounds.x * (scaleX - 1)),
+        },
         ...names.map((child, i) => ({
           ...structuredClone(button),
           name: child,
