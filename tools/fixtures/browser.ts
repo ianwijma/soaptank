@@ -40,6 +40,7 @@ import { showDegradationProof } from './degradation';
 import { showCrossingProof, showNestedCrossingProof } from './crossing';
 import { showPickupProof } from './pickups';
 import { showDewdropAtlas } from './dewdrop-atlas';
+import { showDewdropTanks } from './dewdrop-tanks';
 import { showPickupOwnership } from './pickup-ownership';
 import { showPlayerClocks } from './player-clocks';
 import { showCombatEffectsProof } from './combat-effects';
@@ -375,6 +376,12 @@ async function reset() {
     status.textContent = 'Baking dewdrop atlas…';
     status.dataset.dewdropAtlas = JSON.stringify(await showDewdropAtlas(stage));
     status.textContent = 'Ready · dewdrop atlas against the mock';
+    return;
+  }
+  if (fixture.value === 'dewdrop-tanks') {
+    status.textContent = 'Baking dewdrop tanks…';
+    status.dataset.dewdropTanks = JSON.stringify(await showDewdropTanks(pack, stage));
+    status.textContent = 'Ready · tanks in the dewdrop look at three lights';
     return;
   }
   if (fixture.value === 'pickups') {

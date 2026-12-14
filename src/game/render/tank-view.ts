@@ -1,9 +1,20 @@
-import { ColorMatrixFilter, Container, Graphics, Sprite } from 'pixi.js';
+import { ColorMatrixFilter, Container, Graphics, Matrix, Sprite, Texture } from 'pixi.js';
 import type { AssetPack } from '../assets/asset-pack';
 import type { PoseReader } from '../core/art/pose-store';
 import { tankProtectionRadius } from '../core/art/tank-shapes';
-import type { Tank, TankChild, TankDesign } from '../core/types';
+import type { Look, Tank, TankChild, TankDesign } from '../core/types';
 import { partById } from '../data/catalog';
+import {
+  bubbleClass,
+  bubbleColor,
+  bubbleScreenRadius,
+  bubbleSide,
+  bubbleSpritePlacement,
+  isWeaponPart,
+  type Affine,
+  type TankLook,
+} from './dewdrop-tank';
+import type { DewdropFrames } from './dewdrop-atlas';
 import { GROWTH_BUBBLE, pinataMatrix, pinataTint } from './growth-colors';
 
 type ColorMatrix = ColorMatrixFilter['matrix'];
@@ -13,12 +24,59 @@ import { SymbolView, type RasterTextures } from './symbol-view';
 export class TankView {
   container = new Container();
   private parts: { root: Container; animation?: SymbolView; sprite?: Sprite }[];
+  /**
+   * New look only: every bubble of the tank is two sprites from the Dewdrop atlas. All bodies are
+   * drawn first and all films after them, so no body covers a neighbour's rim. The layers sit in
+   * the tank right after the last part, so shields and marks stay above them.
+   */
+  readonly bodyLayer = new Container();
+  readonly filmLayer = new Container();
+  private readonly bodies: Sprite[] = [];
+  private readonly films: Sprite[] = [];
+  private used = 0;
+  private readonly bubbles?: TankLook;
+  private frames?: DewdropFrames<Texture>;
+  /** Gold-ring frames of the weapon set (#161), used by weapon parts on every side. */
+  private weaponFrames?: DewdropFrames<Texture>;
+  private weaponNow = false;
+  private screenScale = 1;
+  private readonly bodyMatrix = new Matrix();
+  private readonly filmMatrix = new Matrix();
+  private readonly visitBubble = (view: SymbolView, m: Affine, alpha: number) => {
+    const bubble = view.bubble!;
+    for (const circle of bubble.circles) {
+      const { sizeClass, bake } = bubbleClass(bubbleScreenRadius(m, circle, this.screenScale));
+      bubbleSpritePlacement(
+        m,
+        circle,
+        bake,
+        this.container.rotation,
+        this.bodyMatrix,
+        this.filmMatrix,
+      );
+      const k = this.used++;
+      const body = (this.bodies[k] ??= this.newBubbleSprite(this.bodyLayer)),
+        film = (this.films[k] ??= this.newBubbleSprite(this.filmLayer));
+      const frames = (this.weaponNow ? this.weaponFrames : this.frames)!;
+      if (body.texture !== frames.body[sizeClass]) body.texture = frames.body[sizeClass]!;
+      if (film.texture !== frames.film[sizeClass]) film.texture = frames.film[sizeClass]!;
+      body.setFromMatrix(this.bodyMatrix);
+      film.setFromMatrix(this.filmMatrix);
+      body.alpha = film.alpha = alpha;
+      body.visible = film.visible = true;
+    }
+  };
+  /** The look this view draws in. */
+  get look(): Look {
+    return this.bubbles ? 'new' : 'classic';
+  }
   private shield = new Graphics();
   private statusMark = new Graphics();
   private halo = new Graphics({ blendMode: 'add' });
   // The filter's own texture holds the whole tank and the halo ring. Left at its default of 1 it
   // is smaller than the screen on any sharper stage and the ring is stretched soft.
-  private washFilter = new ColorMatrixFilter({ resolution: 'inherit' });
+  // Made at the first piñata: the new look never needs one.
+  private washFilter?: ColorMatrixFilter;
   private mountedShields = new Map<TankChild, Graphics>();
   constructor(
     readonly design: TankDesign,
@@ -26,13 +84,16 @@ export class TankView {
     private textures: RasterTextures,
     /** The world's poses. Reading a pose creates and moves nothing; the pack holds none. */
     private poses: PoseReader,
+    /** Given only in the new look: where the bubbles come from. The classic look passes nothing. */
+    dewdrop?: TankLook,
   ) {
+    if (dewdrop?.look === 'new') this.bubbles = dewdrop;
     this.parts = design.parts.map((p) => {
       const root = new Container(),
         symbol = partById(p.type)?.symbol;
       let animation: SymbolView | undefined, sprite: Sprite | undefined;
       if (assets.hasPartTimeline(p.type) && symbol) {
-        animation = new SymbolView(symbol, assets, textures);
+        animation = new SymbolView(symbol, assets, textures, undefined, !!this.bubbles);
         root.addChild(animation.root);
       } else {
         const raster = assets.part(p.type);
@@ -102,9 +163,12 @@ export class TankView {
           view.sprite.height = raster.height;
         }
         // Editor leaves keep the shared gold; hostile live mounts get a mild warm tint.
-        view.root.tint = t.side === 'enemy' && part.type >= 2000 ? 0xffe6cc : 0xffffff;
+        // The new look bakes the side's colour into the bubbles and draws them untinted (#157).
+        view.root.tint =
+          !this.bubbles && t.side === 'enemy' && part.type >= 2000 ? 0xffe6cc : 0xffffff;
       }
     }
+    if (this.bubbles) this.updateBubbles(t, this.bubbles);
     this.shield.clear();
     const shieldFilm = t.displayChildren.includes('shield-film');
     const films = t.shieldClips.filter((clip) => clip.kind === 'film');
@@ -155,15 +219,50 @@ export class TankView {
       this.container.tint = 0xbbb0ff;
     else this.container.tint = 0xffffff;
   }
+  private newBubbleSprite(layer: Container) {
+    const sprite = new Sprite(Texture.EMPTY);
+    sprite.anchor.set(0.5);
+    layer.addChild(sprite);
+    return sprite;
+  }
+  /**
+   * Places the two Dewdrop sprites of every visible bubble leaf of every visible part. Walks the
+   * parts in order, so bubbles keep the draw order of the classic leaves inside their layer.
+   */
+  private updateBubbles(t: Tank, look: TankLook) {
+    const light = look.light();
+    // The atlas keeps its newest entries alive; asking every frame keeps this tank's in them.
+    this.frames = look.atlas.frames(light, bubbleColor(bubbleSide(t), light));
+    // Weapons are gold rings on every side, piñata included (#161).
+    this.weaponFrames = look.atlas.frames(light, bubbleColor('weapon', light), 'weapon');
+    // Pixels on the screen per tank unit: the stage above and this tank's own scale. The stage
+    // matrix is the one of the last render, which is as close as this frame can know.
+    const above = this.container.parent?.worldTransform;
+    this.screenScale =
+      (above ? Math.hypot(above.a, above.b) : 1) *
+      Math.abs(this.container.scale.x) *
+      look.resolution();
+    const before = this.used;
+    this.used = 0;
+    for (const [i, part] of this.parts.entries()) {
+      if (!part.animation || !part.root.visible) continue;
+      this.weaponNow = isWeaponPart(this.design.parts[i].type);
+      part.root.updateLocalTransform();
+      part.animation.walkBubbles(part.root.localTransform, 1, this.visitBubble);
+    }
+    for (let k = this.used; k < before; k++) this.bodies[k].visible = this.films[k].visible = false;
+  }
   /** The piñata shimmers in the growth bubble's colours: a wash over the body plus an additive halo. */
   private drawPinata(t: Tank) {
-    const shimmer = t.pinata ? pinataTint(t.age) : undefined;
+    // The new look has its own piñata colour baked into the bubbles: no wash, no halo (#160).
+    const shimmer = t.pinata && !this.bubbles ? pinataTint(t.age) : undefined;
     this.halo.clear();
     if (shimmer === undefined) {
       this.container.filters = null;
       if (this.halo.parent) this.container.removeChild(this.halo);
       return;
     }
+    this.washFilter ??= new ColorMatrixFilter({ resolution: 'inherit' });
     this.washFilter.matrix = pinataMatrix(shimmer) as ColorMatrix;
     this.container.filters = [this.washFilter];
     const r = t.radius;
@@ -191,7 +290,11 @@ export class TankView {
     for (const [key, child] of entries)
       if (!attached.has(key) && child.parent === this.container) this.container.removeChild(child);
     let index = 0;
-    for (const key of tank.displayChildren)
+    // New look: the two bubble layers follow the last part that is shown.
+    const lastPart = this.bubbles
+      ? tank.displayChildren.findLastIndex((k) => /^part:/.test(k))
+      : -1;
+    for (const [i, key] of tank.displayChildren.entries()) {
       for (const [entryKey, child] of entries) {
         if (key !== entryKey) continue;
         child.label = key;
@@ -200,6 +303,19 @@ export class TankView {
           this.container.setChildIndex(child, index);
         index++;
       }
+      if (i === lastPart) index = this.placeBubbleLayers(index);
+    }
+    if (this.bubbles && lastPart < 0) this.placeBubbleLayers(index);
+  }
+  /** Puts body then film layer at `index`; returns the next free index. */
+  private placeBubbleLayers(index: number) {
+    for (const layer of [this.bodyLayer, this.filmLayer]) {
+      if (layer.parent !== this.container) this.container.addChildAt(layer, index);
+      else if (this.container.getChildIndex(layer) !== index)
+        this.container.setChildIndex(layer, index);
+      index++;
+    }
+    return index;
   }
   destroy() {
     this.container.filters = null;
@@ -210,7 +326,9 @@ export class TankView {
     this.shield.destroy();
     this.statusMark.destroy();
     this.halo.destroy();
-    this.washFilter.destroy();
+    this.washFilter?.destroy();
+    this.bodyLayer.destroy({ children: true });
+    this.filmLayer.destroy({ children: true });
     for (const view of this.mountedShields.values()) view.destroy();
     this.mountedShields.clear();
     this.container.destroy({ children: true });

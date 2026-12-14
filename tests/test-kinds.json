@@ -57,6 +57,7 @@
     "default-draw-size.test.ts": "presentation",
     "dewdrop-atlas.test.ts": "presentation",
     "dewdrop-palette.test.ts": "presentation",
+    "dewdrop-tank.test.ts": "presentation",
     "dim-layer.test.ts": "presentation",
     "display-geometry.test.ts": "presentation",
     "display-mask.test.ts": "presentation",

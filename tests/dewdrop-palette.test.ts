@@ -106,6 +106,16 @@ test('the UI text switches to dark ink at the light switch', () => {
   expect(dewdropPalette(0.55).uiLight).toBe(true);
 });
 
+test('the enemy colour is #f0906c in the dark and #d85a28 in the light (decision 159)', () => {
+  expect(dewdropPalette(0).enemy).toBe(0xf0906c);
+  expect(dewdropPalette(1).enemy).toBe(0xd85a28);
+});
+
+test('the pinata colour is the growth bubble rim in the dark and its body in the light (#160)', () => {
+  expect(dewdropPalette(0).pinata).toBe(0xb6ff63);
+  expect(dewdropPalette(1).pinata).toBe(0x5bc52e);
+});
+
 test('light outside 0..1 is clamped', () => {
   expect(dewdropPalette(-2)).toEqual(dewdropPalette(0));
   expect(dewdropPalette(5)).toEqual(dewdropPalette(1));

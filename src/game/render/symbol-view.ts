@@ -18,6 +18,8 @@ import {
   type ColorTransform,
 } from '../assets/color-transform';
 import { GlowFilter } from './glow-filter';
+import { composeAffine, newAffine, transformAlpha, type Affine } from './dewdrop-tank';
+import { LEAVES, type LeafFacts } from './tank-shapes';
 import { ColorFilter } from './color-filter';
 export interface RasterTextures {
   get(raster: Raster): Texture;
@@ -60,15 +62,27 @@ export class SymbolView {
   private drawnLines?: readonly ClipLine[];
   private drawing?: Graphics;
   private leaf?: Sprite;
+  /**
+   * New look only: the leaf shape of a bubble leaf. Such a view draws no raster and no glow; its
+   * `root` is the anchor whose transform places the tank's Dewdrop sprites (`walkBubbles`).
+   */
+  readonly bubble?: LeafFacts;
+  private byRoot = new Map<Container, SymbolView>();
+  /** This view's matrix in the space of the walk's start; only meaningful during `walkBubbles`. */
+  private walked = newAffine();
   constructor(
     readonly id: number,
     private assets: AssetPack,
     private textures: RasterTextures,
     playback?: ClipPlayback,
+    /** Bubble leaves become anchors for Dewdrop sprites (new look) instead of raster sprites. */
+    private dewdrop = false,
   ) {
     this.terminal = !assets.spriteInfo(id)?.placements.some((p) => p.charId !== undefined);
     if (playback) this.ownedPose = new ArtClip(id, assets, playback.random);
-    const r = assets.leaves.get(id);
+    const facts = dewdrop ? LEAVES[id] : undefined;
+    if (facts?.circles.length) this.bubble = facts;
+    const r = this.bubble ? undefined : assets.leaves.get(id);
     if (r) {
       this.leaf = new Sprite(textures.get(r));
       this.leaf.position.set(r.x, r.y);
@@ -83,6 +97,28 @@ export class SymbolView {
       ...(this.leaf ? [this.leaf] : []),
       ...[...this.children.values()].flatMap((c) => c.view.sprites()),
     ];
+  }
+  /**
+   * New look: visits every visible bubble leaf below (and including) this view, back to front, with
+   * its matrix in the space `parent` is given in and the alpha it is drawn with. Subtrees that are
+   * hidden are skipped. `alpha` is what captured ancestors (glow or cached groups) still apply.
+   */
+  walkBubbles(
+    parent: Affine,
+    alpha: number,
+    visit: (view: SymbolView, matrix: Affine, alpha: number) => void,
+  ) {
+    if (!this.root.visible) return;
+    this.root.updateLocalTransform();
+    const m = composeAffine(parent, this.root.localTransform, this.walked),
+      { mult, add } = this.combinedColor,
+      own = alpha * transformAlpha(mult[3], add[3]);
+    if (this.bubble) {
+      visit(this, m, own);
+      return;
+    }
+    const next = this.glows.length > 0 || this.bitmapCache ? own : alpha;
+    for (const child of this.root.children) this.byRoot.get(child)?.walkBubbles(m, next, visit);
   }
   /** The pack's pictures changed scale: take the new ones, here and in every child. */
   retexture() {
@@ -138,6 +174,7 @@ export class SymbolView {
       active = new Set(placements.map((p) => p.depth));
     for (const [depth, child] of this.children)
       if (!active.has(depth)) {
+        this.byRoot.delete(child.view.root);
         child.view.destroy();
         this.children.delete(depth);
       }
@@ -146,10 +183,12 @@ export class SymbolView {
       const childPose = pose?.children.get(p.depth)?.clip;
       let node = this.children.get(p.depth);
       if (!node || node.id !== p.charId || (pose && node.pose !== childPose)) {
+        if (node) this.byRoot.delete(node.view.root);
         node?.view.destroy();
-        const view = new SymbolView(p.charId, this.assets, this.textures);
+        const view = new SymbolView(p.charId, this.assets, this.textures, undefined, this.dewdrop);
         node = { id: p.charId, view, pose: childPose };
         this.children.set(p.depth, node);
+        this.byRoot.set(view.root, view);
         this.root.addChild(view.root);
       }
       const m = p.matrix;
@@ -239,7 +278,7 @@ export class SymbolView {
     this.root.visible = m[3] !== 0 || a[3] !== 0;
     // Unfiltered branches pass accumulated color to their leaves. A filtered object
     // captures with identity color, then applies its accumulated color AFTER the glows.
-    if (capture || this.terminal) {
+    if (!this.bubble && (capture || this.terminal)) {
       const identity = m.every((n) => n === 1) && a.every((n) => n === 0);
       if (!identity) {
         if (
@@ -284,6 +323,8 @@ export class SymbolView {
     this.root.blendMode = this.root.filters?.length ? 'normal' : local;
   }
   private setPlacementFilters(p: DisplayPlacement) {
+    // A bubble leaf in the new look has no picture to glow or cache (plan section 3).
+    if (this.bubble) return;
     const key = JSON.stringify([p.filters ?? [], p.cacheAsBitmap ?? 0]);
     if (key === this.filterKey) return;
     this.filterKey = key;
@@ -315,6 +356,7 @@ export class SymbolView {
   destroy() {
     for (const child of this.children.values()) child.view.destroy();
     this.children.clear();
+    this.byRoot.clear();
     this.colorFilter?.destroy();
     this.isolation?.destroy();
     this.bitmapCache?.destroy();

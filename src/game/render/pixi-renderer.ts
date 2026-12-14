@@ -34,6 +34,9 @@ import { ArtTextures } from './art-textures';
 import { MinimapView } from './minimap-view';
 import { HudView } from './hud-view';
 import { hudSkinFor } from './hud-skin';
+import { fieldLight } from './world-light-source';
+import { DewdropAtlas } from './dewdrop-atlas';
+import type { TankLook } from './dewdrop-tank';
 import { EditSliderView } from './edit-slider-view';
 import { FieldCaptions } from './field-captions';
 import { FieldGates } from './field-gates';
@@ -401,6 +404,19 @@ export class GameRenderer {
   cameraLag(world: World, alpha: number) {
     return this.motion(world, alpha).cameraLag();
   }
+  /** The one Dewdrop atlas of this renderer, shared by every tank view; made at the first need. */
+  private dewdropAtlas?: DewdropAtlas;
+  /** The world light of the last draw: what the new look's tank bubbles are baked for. */
+  private tankLight = 1;
+  private tankLookOf?: TankLook;
+  private tankLook(): TankLook {
+    return (this.tankLookOf ??= {
+      look: 'new',
+      atlas: (this.dewdropAtlas ??= new DewdropAtlas()),
+      light: () => this.tankLight,
+      resolution: () => this.appliedResolution,
+    });
+  }
   private tank(
     t: Tank,
     transform: FieldTransform,
@@ -411,13 +427,19 @@ export class GameRenderer {
     avatar = false,
   ) {
     let node = this.tankNodes.get(t);
-    if (node && node.design !== t.design) {
+    if (node && (node.design !== t.design || node.look !== this.appliedLook)) {
       node.destroy();
       this.tankNodes.delete(t);
       node = undefined;
     }
     if (!node) {
-      node = new TankView(t.design, this.art, this.rasterTextures, poses);
+      node = new TankView(
+        t.design,
+        this.art,
+        this.rasterTextures,
+        poses,
+        this.appliedLook === 'new' ? this.tankLook() : undefined,
+      );
       this.tankNodes.set(t, node);
     }
     if (node.container.parent !== parent) parent.addChild(node.container);
@@ -451,6 +473,7 @@ export class GameRenderer {
     this.followArt(settings);
     this.player = world.player;
     this.appliedLook = settings.look;
+    if (this.appliedLook === 'new') this.tankLight = fieldLight(world);
     // The one drain of the sim's FX records, every frame in both looks.
     const now = performance.now();
     this.fxSystem.ingest(world.drainFx(), this.appliedLook, now);
@@ -771,6 +794,7 @@ export class GameRenderer {
     this.combatEffects?.destroy();
     this.fxSystem.destroy();
     for (const tank of this.tankNodes.values()) tank.destroy();
+    this.dewdropAtlas?.destroy();
     this.app.canvas.removeEventListener('webglcontextrestored', this.contextRestored);
     this.app.destroy({ removeView: true }, { children: true });
     this.buckets?.dispose();

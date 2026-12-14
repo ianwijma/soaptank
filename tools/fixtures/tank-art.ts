@@ -1,5 +1,6 @@
 import { importAvatarFixture } from './avatar-attachments';
 import { captureCanvas } from './pixi-capture';
+import { fixtureTankLook } from './tank-look';
 import { Application, Container, Rectangle } from 'pixi.js';
 import type { AssetPack } from '../../src/game/assets/asset-pack';
 import { STARTER } from '../../src/game/data/catalog';
@@ -60,8 +61,10 @@ export async function showTankArtProof(pack: AssetPack, host: HTMLElement) {
     if (world.mode !== 'paused') world.pause();
     for (let i = 0; i < count; i++) world.step(emptyInput());
   };
+  const tankLook = fixtureTankLook(2);
+  dispose.push(() => tankLook.destroy());
   const tankView = (tank: Tank) => {
-    const view = new TankView(tank.design, pack, textures, world.poses);
+    const view = new TankView(tank.design, pack, textures, world.poses, tankLook.look);
     app.stage.addChild(view.container);
     dispose.push(() => view.destroy());
     return view;
@@ -74,6 +77,8 @@ export async function showTankArtProof(pack: AssetPack, host: HTMLElement) {
         view.update(tank);
         for (const child of view.container.children)
           if (child.label?.startsWith('part:')) child.visible = false;
+        // The new look's bubbles are part art too: only the protection shows.
+        view.bodyLayer.visible = view.filmLayer.visible = false;
       },
     };
   };
