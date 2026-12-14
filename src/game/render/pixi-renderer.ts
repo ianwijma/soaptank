@@ -791,7 +791,17 @@ export class GameRenderer {
         }
       }
     }
-    shots?.end();
+    if (shots) {
+      shots.end();
+      // The drops lie over the per-field shot Graphics whatever order the session made them in:
+      // a session that starts in the new look adds the layer first, one that starts in classic
+      // adds the Graphics first. Only the layer moves, so classic's own order is untouched.
+      const layer = shots.layer.container;
+      let top = -1;
+      for (const drawing of this.shotLayers.values())
+        top = Math.max(top, this.projectiles.getChildIndex(drawing));
+      if (top > this.projectiles.getChildIndex(layer)) this.projectiles.setChildIndex(layer, top);
+    }
     this.beamView.endFrame();
     const displayedPickups = new Set<Pickup>();
     // The new look draws growth bubbles as green drop sprites; classic keeps its Graphics.

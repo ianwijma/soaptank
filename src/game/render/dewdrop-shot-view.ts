@@ -48,6 +48,11 @@ export class ShotDropView {
   private readonly drops: Partial<Record<BubbleSide, DropFrames<Texture>>> = {};
   private readonly styles: Partial<Record<BubbleSide, ShotStyle>> = {};
   private film?: DewdropFrames<Texture>;
+  /** The placement of the shot being drawn, and scratch points: nothing is allocated per piece. */
+  private readonly frame = { bx: 0, by: 0, cos: 1, sin: 0, ox: 0, oy: 0, s: 1, tx: 0, ty: 0 };
+  private readonly centre: Vec = { x: 0, y: 0 };
+  private readonly axisU: Vec = { x: 0, y: 0 };
+  private readonly axisV: Vec = { x: 0, y: 0 };
 
   constructor(
     private readonly atlases: { drops(): DropAtlas; film(): DewdropAtlas },
@@ -77,6 +82,8 @@ export class ShotDropView {
   /** Hides every shot, as when the look goes back to classic. */
   clear() {
     this.layer.clear();
+    // The paths are stale once classic has drawn: a later new-look frame starts them again.
+    this.trails.clear();
   }
 
   destroy() {
@@ -115,33 +122,18 @@ export class ShotDropView {
       ox = moved ? moved.x : b.x,
       oy = moved ? moved.y : b.y;
     const s = transform.scale;
-    /** A field point of the classic art, on the stage. */
-    const at = (px: number, py: number) => {
-      const rx = px - b.x,
-        ry = py - b.y;
-      return {
-        x: transform.x + s * (ox + rx * cos - ry * sin),
-        y: transform.y + s * (oy + rx * sin + ry * cos),
-      };
-    };
-    /** A half axis of the classic art, turned and scaled to the stage. */
-    const axis = (vx: number, vy: number) => ({
-      x: s * (vx * cos - vy * sin),
-      y: s * (vx * sin + vy * cos),
-    });
-    const round = (x: number, y: number, r: number, pieceAlpha: number, withFilm = true) => {
-      const p = at(x, y);
-      this.layer.drop(
-        drops,
-        withFilm ? film : null,
-        p.x,
-        p.y,
-        r * s,
-        r * s,
-        pieceAlpha * alpha,
-        this.resolution,
-      );
-    };
+    // What `at` and `axis` need, set once per shot: they write into scratch points, so a piece
+    // costs no allocation.
+    const frame = this.frame;
+    frame.bx = b.x;
+    frame.by = b.y;
+    frame.cos = cos;
+    frame.sin = sin;
+    frame.ox = ox;
+    frame.oy = oy;
+    frame.s = s;
+    frame.tx = transform.x;
+    frame.ty = transform.y;
 
     // The trail first, so the shot lies over its own tail.
     if (hasTrail(b)) {
@@ -170,9 +162,9 @@ export class ShotDropView {
           const pieceAlpha = Math.min(1, polygon.fillAlpha);
           const e = fitEllipse(polygon.points);
           if (e) {
-            const c = at(e.cx, e.cy),
-              u = axis(e.ux, e.uy),
-              v = axis(e.vx, e.vy);
+            const c = this.at(e.cx, e.cy, this.centre),
+              u = this.axis(e.ux, e.uy, this.axisU),
+              v = this.axis(e.vx, e.vy, this.axisV);
             this.layer.ellipse(
               drops,
               pieceAlpha >= FILM_MIN_ALPHA ? film : null,
@@ -209,11 +201,45 @@ export class ShotDropView {
       return;
     }
     // No art: the classic fallback shapes, as drops.
+    const round = (x: number, y: number, r: number, pieceAlpha: number, withFilm = true) =>
+      this.round(drops, withFilm ? film : null, x, y, r, pieceAlpha * alpha);
     if (b.kind === 'whip') for (const p of whipSamples(b)) round(p.x, p.y, 5, 0.8);
     else if (b.kind === 'turret') {
       round(b.x, b.y, 8, 0.45);
       round(b.x, b.y, Math.max(1, (b.build ?? 1) * 1.4), 0.7, false);
     } else if (b.kind === 'mine' || b.kind === 'seekerMine') round(b.x, b.y, 4, 0.8);
     else round(b.x, b.y, shotRadius(b), 1);
+  }
+
+  /** One round drop of the classic art at a field point, `r` field units big. */
+  private round(
+    drops: DropFrames<Texture>,
+    film: DewdropFrames<Texture> | null,
+    x: number,
+    y: number,
+    r: number,
+    alpha: number,
+  ) {
+    const f = this.frame,
+      p = this.at(x, y, this.centre);
+    this.layer.drop(drops, film, p.x, p.y, r * f.s, r * f.s, alpha, this.resolution);
+  }
+
+  /** A field point of the classic art, on the stage, written into `out`. */
+  private at(px: number, py: number, out: Vec) {
+    const f = this.frame,
+      rx = px - f.bx,
+      ry = py - f.by;
+    out.x = f.tx + f.s * (f.ox + rx * f.cos - ry * f.sin);
+    out.y = f.ty + f.s * (f.oy + rx * f.sin + ry * f.cos);
+    return out;
+  }
+
+  /** A half axis of the classic art, turned and scaled to the stage, written into `out`. */
+  private axis(vx: number, vy: number, out: Vec) {
+    const f = this.frame;
+    out.x = f.s * (vx * f.cos - vy * f.sin);
+    out.y = f.s * (vx * f.sin + vy * f.cos);
+    return out;
   }
 }
