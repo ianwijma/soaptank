@@ -168,7 +168,7 @@ export function bakeFan(): HTMLCanvasElement {
  * baked once as two white layers: a hot core and a soft body. The soft body is tinted with the
  * beam's colour by its sprite, so no texture depends on the colour.
  */
-function bakeGlowCore(): HTMLCanvasElement {
+export function bakeGlowCore(): HTMLCanvasElement {
   const size = 64,
     [canvas, g] = makeCanvas(size, size),
     gr = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
@@ -179,7 +179,7 @@ function bakeGlowCore(): HTMLCanvasElement {
   g.fillRect(0, 0, size, size);
   return canvas;
 }
-function bakeGlowSoft(): HTMLCanvasElement {
+export function bakeGlowSoft(): HTMLCanvasElement {
   const size = 64,
     [canvas, g] = makeCanvas(size, size),
     gr = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
@@ -192,7 +192,7 @@ function bakeGlowSoft(): HTMLCanvasElement {
 }
 
 /** A small round droplet: a white disc with a soft edge. */
-function bakeDrop(): HTMLCanvasElement {
+export function bakeDrop(): HTMLCanvasElement {
   const size = 16,
     [canvas, g] = makeCanvas(size, size),
     gr = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);

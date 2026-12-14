@@ -1,6 +1,9 @@
 import { Container, Graphics, Sprite, Texture } from 'pixi.js';
 import type { FxRecord, Look } from '../../core/types';
 import { BeamSplash, type BeamSplashSpec } from './beam-splash';
+import { HitBurst, type HitFxEnv } from './hit-burst';
+
+export type { HitFxEnv } from './hit-burst';
 
 export interface FxBudget {
   particles: number;
@@ -57,6 +60,8 @@ export interface SpriteSpec {
   key?: number;
   /** Alpha follows a smooth ease-out (fast first, soft tail) instead of a straight line. */
   easeAlpha?: boolean;
+  /** Invisible until this many ms after the spawn; its life starts then. */
+  delayMs?: number;
   /**
    * Part of a beam splash, which may hold at most half of the ring budget: 'glow' sprites are never
    * dropped for the cap, 'ring' sprites are (oldest first).
@@ -112,6 +117,7 @@ export class FxSystem {
   private readonly layers = new Map<string, FieldLayer>();
   private reduced = false;
   private splash?: BeamSplash;
+  private hits?: HitBurst;
   private readonly stepParticle = (item: Live<Sprite, ParticleSpec>, now: number) =>
     this.placeParticle(item, now);
   private readonly stepRing = (item: Live<Graphics, RingSpec>, now: number) =>
@@ -229,7 +235,7 @@ export class FxSystem {
         // Refreshed in place: its life starts again, and it moves to the fresh end of the list,
         // so eviction takes the oldest effect that nobody refreshes first.
         this.copySprite(same.spec, spec);
-        same.born = now;
+        same.born = now + (spec.delayMs ?? 0);
         this.attach(same.node, spec.field);
         for (let j = i; j < this.sprites.length - 1; j++) this.sprites[j] = this.sprites[j + 1];
         this.sprites[this.sprites.length - 1] = same;
@@ -251,7 +257,7 @@ export class FxSystem {
       item = { node, spec: { ...spec }, born: now };
     }
     this.copySprite(item.spec, spec);
-    item.born = now;
+    item.born = now + (spec.delayMs ?? 0);
     this.attach(item.node, spec.field);
     item.node.visible = true;
     this.sprites.push(item);
@@ -263,11 +269,13 @@ export class FxSystem {
     (this.splash ??= new BeamSplash(this)).spawn(spec, now);
   }
 
-  /** Steps 8-10 add the handlers that turn records into particles and rings; step 7 drops them. */
-  ingest(records: FxRecord[], look: Look, now: number): void {
-    void records;
-    void look;
-    void now;
+  /**
+   * Turns the sim's records into effects. Classic (and a call without `env`) returns at once. The new
+   * look draws hits, degrades, removals and pops (step 8); beam and burst records are ignored here.
+   */
+  ingest(records: FxRecord[], look: Look, now: number, env?: HitFxEnv): void {
+    if (look !== 'new' || !env || records.length === 0) return;
+    (this.hits ??= new HitBurst(this)).ingest(records, now, env);
   }
 
   update(now: number): void {
@@ -295,6 +303,8 @@ export class FxSystem {
   destroy(): void {
     this.splash?.destroy();
     this.splash = undefined;
+    this.hits?.destroy();
+    this.hits = undefined;
     this.container.destroy({ children: true });
     this.layers.clear();
     this.particles = [];
@@ -377,6 +387,7 @@ export class FxSystem {
     to.pool = from.pool;
     to.key = from.key;
     to.easeAlpha = from.easeAlpha;
+    to.delayMs = from.delayMs;
     to.splash = from.splash;
   }
 
@@ -477,6 +488,8 @@ export class FxSystem {
       t = spec.life > 0 ? Math.min(1, Math.max(0, age / spec.life)) : 1,
       grow = this.reduced ? 0.5 : t,
       fade = spec.easeAlpha ? 1 - (1 - t) * (1 - t) : t;
+    // A delayed sprite (born in the future) waits hidden until its time.
+    node.visible = age >= 0;
     node.texture = spec.texture;
     node.position.set(
       spec.x + ((spec.vx ?? 0) * age) / 1000,

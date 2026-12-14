@@ -70,7 +70,7 @@ export class DewdropSpriteLayer {
   private readonly matrix = new Matrix();
 
   /**
-   * One drop stretched to an ellipse (#162): the baked drop's two axes go to the half axes
+   * One drop stretched to an ellipse (#164): the baked drop's two axes go to the half axes
    * (ux, uy) and (vx, vy) in this layer's space, so the turn and skew of the classic ellipse show.
    * The film stays round and unrotated, `filmRadius` big (0: the geometric mean of the two axes),
    * as the films of tank bubbles do. A drop under `MIN_DROP_PX` device pixels is drawn that big.

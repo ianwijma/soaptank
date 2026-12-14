@@ -26,7 +26,7 @@ import { dewdropPalette, mixColor } from './dewdrop-palette';
 
 /** Bake radius in px of each drop size class: the shot's radius, or the pickup's (mock `p.r`). */
 export const DROP_SIZE_CLASSES = [3, 6, 12, 24, 48] as const;
-/** The two kinds of drop: a normal shot (#157) and a growth bubble (#164). */
+/** The two kinds of drop: a normal shot (#157) and a growth bubble (#166). */
 export type DropKind = 'shot' | 'pickup';
 /** A frame reaches this many radii from the centre: where the glow ends (mock 2.6r and 3.2r). */
 export const DROP_PAD: Record<DropKind, number> = { shot: 2.6, pickup: 3.2 };

@@ -18,7 +18,7 @@ const BEAM_KINDS: ReadonlySet<Projectile['kind']> = new Set(['beam', 'healBeam']
 
 /**
  * Whether the new look draws this shot as Dewdrop drops: every shot but the heavy ones (step 9)
- * and the beams. Shaped shots keep their classic silhouette (#163), made of drops.
+ * and the beams. Shaped shots keep their classic silhouette (#165), made of drops.
  */
 export function drawsAsDrops(b: Pick<Projectile, 'radius' | 'kind'>): boolean {
   return b.radius < HEAVY_SHOT_RADIUS && !BEAM_KINDS.has(b.kind);

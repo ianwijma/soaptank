@@ -131,6 +131,7 @@
     "held-picture.test.ts": "presentation",
     "homing-projectiles.test.ts": "engine",
     "hit-size.test.ts": "engine",
+    "hit-sequence.test.ts": "presentation",
     "hotkeys.test.ts": "engine",
     "hud-layout.test.ts": "engine",
     "hud-panels.test.ts": "presentation",

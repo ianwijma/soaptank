@@ -2,7 +2,7 @@
  * The shots of the new look (art plan step 6): every shot that is not heavy and not a beam is
  * drawn as Dewdrop drops that keep the classic silhouette. Each ellipse of the classic art (the
  * polygons of `projectilePolygons`) becomes one baked drop sprite stretched and turned to that
- * ellipse (#162, #163), with a round film sprite on top; a piece that is not a whole ellipse is
+ * ellipse (#164, #165), with a round film sprite on top; a piece that is not a whole ellipse is
  * drawn as Graphics in the same body colour and outline. The colour is the team's, baked in
  * (#157, enemy orange #159). Shots that fly leave a trail of small drops along their past
  * positions. Plain Sprites in one pooled layer, no filters. Render only.
