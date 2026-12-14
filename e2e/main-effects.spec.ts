@@ -5,7 +5,7 @@ test(`Main moves canvas and interface together and flashes fade after viewport u
 }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto('http://127.0.0.1:3102');
+  await page.goto('http://127.0.0.1:3102/?look=classic');
   await page.getByLabel('Fixture').selectOption('main-effects');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   const status = page.getByRole('status');
@@ -110,7 +110,7 @@ test(`upgrade menu is born on the birth frame, then the world holds and only art
 }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto('http://127.0.0.1:3102');
+  await page.goto('http://127.0.0.1:3102/?look=classic');
   await page.getByLabel('Fixture').selectOption('main-effects');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   const status = page.getByRole('status');

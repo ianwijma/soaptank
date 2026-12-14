@@ -4,7 +4,7 @@ import { writeFileSync } from 'node:fs';
 test(`ready sounds play with their sample windows`, async ({ page }, testInfo) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto('http://127.0.0.1:3102');
+  await page.goto('http://127.0.0.1:3102/?look=classic');
   await page.getByLabel('Fixture').selectOption('audio-windows');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   const status = page.locator('#status');

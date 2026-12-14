@@ -30,7 +30,7 @@ test(`upgrade menu keeps the live game canvas visible under a dim layer and bloc
       tanks: [],
       achievements: [],
       nextTankId: 10000001,
-      settings: DEFAULT_SETTINGS,
+      settings: { ...DEFAULT_SETTINGS, look: 'classic' },
       progression: [starter, avatars.find((t) => t.name === 'Sturdy')!, starter],
     },
   );
@@ -203,7 +203,7 @@ test(`the automatic upgrade menu holds the picture, shows the chosen tank and le
   test.setTimeout(90000);
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto('http://127.0.0.1:3102');
+  await page.goto('http://127.0.0.1:3102/?look=classic');
   await page.getByLabel('Fixture').selectOption('main-effects');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   const status = page.getByRole('status');

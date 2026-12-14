@@ -33,7 +33,7 @@ export async function seedProgression(
       tanks: [],
       achievements: [],
       nextTankId: 10000001,
-      settings: DEFAULT_SETTINGS,
+      settings: { ...DEFAULT_SETTINGS, look: 'classic' },
       progression,
       ...more,
     },

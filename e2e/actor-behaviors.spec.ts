@@ -4,7 +4,7 @@ test(`live actor movement and ordered behaviors run through production drawing`,
 }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('http://127.0.0.1:3102');
+  await page.goto('http://127.0.0.1:3102/?look=classic');
   await page.getByLabel('Fixture').selectOption('actor-behaviors');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   const status = page.locator('#status');

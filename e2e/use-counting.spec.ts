@@ -80,7 +80,7 @@ async function seed(page: Page, profile: object) {
       achievements: [],
       progression: [],
       nextTankId: 10000100,
-      settings: DEFAULT_SETTINGS,
+      settings: { ...DEFAULT_SETTINGS, look: 'classic' },
       ...profile,
     },
   );

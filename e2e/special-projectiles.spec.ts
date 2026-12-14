@@ -4,7 +4,7 @@ test(`special projectiles use fresh shots, timeline phases and stopped state art
 }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto('http://127.0.0.1:3102');
+  await page.goto('http://127.0.0.1:3102/?look=classic');
   await page.getByLabel('Fixture').selectOption('special-projectiles');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   const status = page.getByRole('status');

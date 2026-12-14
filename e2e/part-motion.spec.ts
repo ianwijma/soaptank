@@ -3,7 +3,7 @@ import { writeFileSync } from 'node:fs';
 test(`all31 referenced parts keep their moving timelines`, async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('http://127.0.0.1:3102');
+  await page.goto('http://127.0.0.1:3102/?look=classic');
   await page.getByLabel('Fixture').selectOption('part-motion');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   const status = page.getByRole('status');

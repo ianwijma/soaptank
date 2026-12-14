@@ -43,7 +43,7 @@ const SLIDER = { x: 12, y: 112, width: 122, height: 24 };
 async function open(page: Page) {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto('http://127.0.0.1:3102');
+  await page.goto('http://127.0.0.1:3102/?look=classic');
   await page.getByLabel('Fixture').selectOption('hud-layout');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   await page.waitForFunction(() => 'hudLayoutFixture' in window, undefined, { timeout: 60000 });

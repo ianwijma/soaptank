@@ -38,7 +38,7 @@ const baseProfile = {
   creatorHelpSeen: true,
   tankViewerHelpSeen: true,
   secondaryHelpSeen: true,
-  settings: DEFAULT_SETTINGS,
+  settings: { ...DEFAULT_SETTINGS, look: 'classic' },
   achievements: [],
 };
 

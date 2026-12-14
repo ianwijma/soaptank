@@ -39,7 +39,7 @@ async function startGuardedRun(page: Page) {
       tanks: [],
       achievements: [],
       nextTankId: 10000001,
-      settings: DEFAULT_SETTINGS,
+      settings: { ...DEFAULT_SETTINGS, look: 'classic' },
       progression: [STARTER, ...Array(6).fill(guard)],
     },
   );

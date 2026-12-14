@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 test(`forcefield reorders existing artwork and preserves the arrival film`, async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('http://127.0.0.1:3102');
+  await page.goto('http://127.0.0.1:3102/?look=classic');
   await page.getByLabel('Fixture').selectOption('forcefield-order');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   const status = page.getByRole('status');

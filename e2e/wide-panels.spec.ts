@@ -213,7 +213,7 @@ test.describe('1920x1080: the chosen draw size', () => {
           tanks: [],
           achievements: [],
           nextTankId: 10000001,
-          settings: { ...DEFAULT_SETTINGS, drawSize },
+          settings: { ...DEFAULT_SETTINGS, look: 'classic', drawSize },
           progression: [starter],
         },
       );

@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 test(`forcefield detaches on crossing and reconstructs after passive Run`, async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('http://127.0.0.1:3102');
+  await page.goto('http://127.0.0.1:3102/?look=classic');
   await page.getByLabel('Fixture').selectOption('forcefield-lifecycle');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   const status = page.getByRole('status');

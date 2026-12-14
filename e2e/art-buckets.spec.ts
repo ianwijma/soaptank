@@ -233,7 +233,7 @@ async function startWithSavedAvatars(page: Page) {
       tanks: [],
       achievements: [],
       nextTankId: 10000001,
-      settings: DEFAULT_SETTINGS,
+      settings: { ...DEFAULT_SETTINGS, look: 'classic' },
       progression: [starter, avatars.find((t) => t.name === 'Sturdy')!, starter],
     },
   );

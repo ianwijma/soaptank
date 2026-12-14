@@ -33,7 +33,7 @@ test(`field readouts follow summoning, arrival, pause and draw size`, async ({ p
       tanks: [],
       achievements: [],
       nextTankId: 10000001,
-      settings: DEFAULT_SETTINGS,
+      settings: { ...DEFAULT_SETTINGS, look: 'classic' },
       progression: [STARTER, ...Array(6).fill(tank)],
     },
   );

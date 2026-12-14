@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 test(`turret shields follow owner polling and retain old hit instances`, async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto('http://127.0.0.1:3102');
+  await page.goto('http://127.0.0.1:3102/?look=classic');
   await page.getByLabel('Fixture').selectOption('turret-protection');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   const status = page.getByRole('status');
