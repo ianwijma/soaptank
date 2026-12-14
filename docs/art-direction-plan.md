@@ -1,6 +1,6 @@
 # New art direction (Dewdrop and world light): plan
 
-Status: plan, not started (2026-12-14). Look approved in decisions #137 to #144; open questions answered in #145 to #152 (see "Decided"). Source of truth: `design/style-lab/README.md` and the round-7 boards `design/style-lab/out/23-dewdrop-start.png`, `24-dewdrop-mid.png`, `25-dewdrop-far.png`. Mock code: `design/style-lab/styles/_film-kit.js` (`shellFilm` shell `D`, `glassCapsule`, effects) and `_world-film.js` (`worldConfig(light)`).
+Status: build started, step 1 done, the rest not started (2026-12-14). Look approved in decisions #137 to #144; open questions answered in #145 to #152 (see "Decided"). Source of truth: `design/style-lab/README.md` and the round-7 boards `design/style-lab/out/23-dewdrop-start.png`, `24-dewdrop-mid.png`, `25-dewdrop-far.png`. Mock code: `design/style-lab/styles/_film-kit.js` (`shellFilm` shell `D`, `glassCapsule`, effects) and `_world-film.js` (`worldConfig(light)`).
 
 ## 1. Goal and limits
 
@@ -127,7 +127,7 @@ The look is a player setting `look: 'classic' | 'new'` and both looks are kept f
 
 | # | Slice | Files | Verify | Size | Needs |
 | --- | --- | --- | --- | --- | --- |
-| 1 | `look` setting (render-only field next to `shake`/`efficient` in `core/types.ts:423`, persisted with the other settings, default classic; fixture override `look=classic\|new`), side-by-side capture script; commit slim `design/style-lab/` (tool + boards 23-25 + `out/baseline/`; `design/style-lab/.gitignore` already ignores the other `out/` files, check with `git status --short --ignored design/`) | `core/types.ts`, settings load/save, `pixi-renderer.ts`, `tools/fixtures/browser.ts`, new `tools/look-compare.ts`, `design/style-lab/.gitignore` | `bun run check`; classic fixtures pixel-identical; setting survives reload | S | - |
+| 1 | **Done, merged in PR #416 on 2026-12-14.** `look` setting (render-only field next to `shake`/`efficient` in `core/types.ts:423`, persisted with the other settings, default classic; fixture override `look=classic\|new`), side-by-side capture script; commit slim `design/style-lab/` (tool + boards 23-25 + `out/baseline/`; `design/style-lab/.gitignore` already ignores the other `out/` files, check with `git status --short --ignored design/`) | `core/types.ts`, settings load/save, `pixi-renderer.ts`, `tools/fixtures/browser.ts`, new `tools/look-compare.ts`, `design/style-lab/.gitignore` | `bun run check`; classic fixtures pixel-identical; setting survives reload | S | - |
 | 2 | `world-light.ts` + `dewdrop-palette.ts` | new `core/world-light.ts`, `render/dewdrop-palette.ts` | unit tests: curve, transit blend, palette at 0/0.5/1 against mock values | S | 1 |
 | 3 | Background by world light | `main-background-view.ts`, `data/main-background.json` | new fixture `world-light` (light 1, 0.5, 0; 0 at 60 fields); compare with boards 23-25 | M | 2 |
 | 4 | Dewdrop atlas baker + atlas fixture | new `render/dewdrop-atlas.ts` | fixture `dewdrop-atlas` (all sizes x 3 lights) vs mock bubble study | M | 2 |
