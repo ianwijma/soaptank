@@ -35,6 +35,7 @@ import { replayStoredRun } from './recorded-run';
 import { statReport } from './server-stats';
 import { showPauseFlow } from './pause-flow';
 import { showHudLayoutFixture } from './hud-layout';
+import { showHudGlass } from './hud-glass';
 import { showWinScreen } from './screens';
 import { showDegradationProof } from './degradation';
 import { showCrossingProof, showNestedCrossingProof } from './crossing';
@@ -409,6 +410,12 @@ async function reset() {
   if (fixture.value === 'hud-layout') {
     unmountScreen = showHudLayoutFixture(pack, stage);
     status.textContent = 'Ready · HUD layout, driven by window.hudLayoutFixture';
+    return;
+  }
+  if (fixture.value === 'hud-glass') {
+    const shown = await showHudGlass(stage);
+    status.dataset.hudGlass = JSON.stringify(shown);
+    status.textContent = `Ready · Pixi HUD ${JSON.stringify(shown)}`;
     return;
   }
   if (fixture.value === 'tactical-hud') {

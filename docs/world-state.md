@@ -113,6 +113,9 @@ Checked against the code on 2026-12-02; `growth`, `cameFrom` and `editMenu` adde
 | `mainEffects` | drawing | `MainEffects`: screen flashes | no |
 | `profileClass` | drawing | `ProfileClassAllowance`, owned by `GameShell` | no |
 | `visualRng` | drawing | Second seeded `Random` for collapse flash timing and effect rotation | no |
+| `fxEnabled` | drawing | The browser turns it on so rules record FX records; off in tests and headless runs | no |
+| `fx` | transient | FX records for the renderer, drained each frame | no |
+| `fxThisStep` | transient | How many FX records this step recorded; reset each step | no |
 
 Notes on the table:
 

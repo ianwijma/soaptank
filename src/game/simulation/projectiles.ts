@@ -190,6 +190,7 @@ export function releaseCarrier(world: World, t: Tank, gun: GunState) {
     );
   }
   t.removedParts.add(gun.part.key);
+  world.fxAt('remove', t, point, gun.part.key, 0, gun.part.radius * gun.part.scale);
   if (gun.targeting) gun.targeting.target = null;
   removeTankChild(t, `part:${gun.part.key}`);
   if (t.design.parts.every((p) => p.type === 4013) && !t.guns.some((g) => g.part.type === 4013))

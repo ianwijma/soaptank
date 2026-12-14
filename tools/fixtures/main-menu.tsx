@@ -67,6 +67,8 @@ function MenuFixture({
         stage={stage}
         motion={motion}
         covered={overlay !== null}
+        // `?main=continue`: a saved run, so that New game stands under the main button.
+        main={new URLSearchParams(location.search).get('main') === 'continue' ? 'continue' : 'play'}
         overlayRoot={overlayRoot}
         onAction={(name) => {
           reportAction(name);

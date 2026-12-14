@@ -34,6 +34,7 @@ import { drawProjectile } from './projectile-view';
 import { ArtTextures } from './art-textures';
 import { MinimapView } from './minimap-view';
 import { HudView } from './hud-view';
+import { hudSkinFor } from './hud-skin';
 import { EditSliderView } from './edit-slider-view';
 import { FieldCaptions } from './field-captions';
 import { FieldGates } from './field-gates';
@@ -41,6 +42,7 @@ import { TacticalHudView } from './tactical-hud-view';
 import { TankView } from './tank-view';
 import { GROWTH_BUBBLE } from './growth-colors';
 import { CombatEffectsView } from './combat-effects-view';
+import { FxSystem } from './fx/fx-system';
 import { fieldPoint, type FieldTransform } from './field-transform';
 import { MotionHistory } from './motion-history';
 import { blendProjectile, MotionView, recordWorld, tetherTarget } from './motion-view';
@@ -61,6 +63,7 @@ export class GameRenderer {
   private shotLayers = new Map<Field, Graphics>();
   private pickupNodes = new Map<Pickup, Graphics>();
   private combatEffects?: CombatEffectsView;
+  private readonly fxSystem = new FxSystem();
   mapArt = new Container();
   private minimap?: MinimapView;
   private hud?: HudView;
@@ -236,6 +239,7 @@ export class GameRenderer {
       this.entities,
       this.projectiles,
       this.combatEffects.top,
+      this.fxSystem.container,
     );
     this.fieldDisc = new FieldDisc();
     const gl = (this.app.renderer as WebGLRenderer).gl;
@@ -461,6 +465,10 @@ export class GameRenderer {
       this.backgroundView.draw();
       this.backgroundTexture?.source.update();
     }
+    // The one drain of the sim's FX records, every frame in both looks.
+    const now = performance.now();
+    this.fxSystem.ingest(world.drainFx(), this.appliedLook, now);
+    this.fxSystem.update(now);
     if (settings.efficient !== this.appliedEfficient) {
       this.appliedEfficient = settings.efficient;
       this.app.canvas.style.imageRendering = settings.efficient ? 'pixelated' : 'auto';
@@ -735,9 +743,11 @@ export class GameRenderer {
       projectEffects(world, correction, motion),
       projectLowerEffectMasks(world, motion),
     );
-    this.tacticalHud?.update(world.tacticalHud, motion.hudShifts(1), this.view);
-    this.minimap?.update(world, this.hudLayout.offsets.minimap, this.hudLayout.largeMapWidth);
-    this.hud?.update(world, this.hudLayout);
+    // The new look's glass capsules, in the light of the field; classic draws the flat panels.
+    const skin = hudSkinFor(this.appliedLook, world);
+    this.tacticalHud?.update(world.tacticalHud, motion.hudShifts(1), this.view, skin);
+    this.minimap?.update(world, this.hudLayout.offsets.minimap, this.hudLayout.largeMapWidth, skin);
+    this.hud?.update(world, this.hudLayout, skin);
     this.editSlider?.update(world.editSlider, this.hudLayout.offsets.editSlider);
     // A paused picture includes the flashes of its moment, under whatever covers the game.
     if (!this.externalMainEffects || (held && screenHoldsFlashes(world.mode))) {
@@ -773,6 +783,7 @@ export class GameRenderer {
     this.underAvatarNodes.clear();
     this.tacticalHud?.destroy();
     this.combatEffects?.destroy();
+    this.fxSystem.destroy();
     for (const tank of this.tankNodes.values()) tank.destroy();
     this.app.canvas.removeEventListener('webglcontextrestored', this.contextRestored);
     this.app.destroy({ removeView: true }, { children: true });

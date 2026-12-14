@@ -1,4 +1,4 @@
-import type { Tank, TankDesign } from '../core/types';
+import type { Tank, TankDesign, TankPart } from '../core/types';
 import { distance, length } from '../core/math';
 
 /** All mounted parts contribute to the total's divisor. */
@@ -34,7 +34,7 @@ export function createDegradation(design: TankDesign): Tank['degradation'] {
 
 /** Literal degrade selection: prefer the outermost visible body when affordable,
  * otherwise scan in mount order toward cheaper bodies. Debt persists across hits/heals. */
-export function degradeTank(tank: Tank, damage: number) {
+export function degradeTank(tank: Tank, damage: number, onHide?: (part: TankPart) => void) {
   const weights = bodyWeights(tank.design),
     byKey = new Map(weights.map((entry) => [entry.part.key, entry]));
   const visible = () =>
@@ -70,6 +70,7 @@ export function degradeTank(tank: Tank, damage: number) {
     }
     if (candidate && candidate.weight <= state.debt) {
       tank.hiddenParts.add(candidate.part.key);
+      onHide?.(candidate.part);
       state.debt -= candidate.weight;
       state.minimum = Math.min(999999, ...visible().map((entry) => entry.weight));
     }

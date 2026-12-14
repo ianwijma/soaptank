@@ -531,4 +531,21 @@ export interface WorldEvent {
     | 'achievement';
   value?: string;
 }
+/** What an FX record says happened: render-only, never read by a rule (decision 149). */
+export type FxKind = 'hit' | 'degrade' | 'remove' | 'pop' | 'burst' | 'beam';
+/**
+ * One render-only hit record the sim pushes for the renderer to draw from. x and y are in field
+ * coordinates; `field` is the field's `col,row` key; `part` is the stable part key or null; angle
+ * and size are 0 when not meaningful.
+ */
+export interface FxRecord {
+  kind: FxKind;
+  x: number;
+  y: number;
+  field: string;
+  tankId: number;
+  part: string | null;
+  angle: number;
+  size: number;
+}
 export type CollisionTest = (tank: Tank, x: number, y: number) => boolean;

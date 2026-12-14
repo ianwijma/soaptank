@@ -20,8 +20,34 @@ export function projectileCallback(
   if (bullet.explode && bullet.kind !== 'apocalypse')
     world.explode(bullet, bullet.explode, bullet.splashDamage ?? bullet.damage, target);
 }
+/**
+ * The key of the part a contact struck, for the hit FX record only (decision 156). Read-only: it
+ * uses the same per-part geometry as hitTest, in the same points, and changes nothing. Null when
+ * no single part is touched (shield, forcefield, or no parts).
+ */
+function struckPartKey(world: World, bullet: Projectile, tank: Tank): string | null {
+  const half = direction(bullet.angle, bullet.speed / 2);
+  const points = [
+    { x: bullet.x, y: bullet.y },
+    { x: bullet.x - half.x, y: bullet.y - half.y },
+  ];
+  if (bullet.symbol === 1794) {
+    const radius = world.projectileWidth(bullet) / 2;
+    points.push(
+      { x: bullet.x + radius, y: bullet.y },
+      { x: bullet.x - radius, y: bullet.y },
+      { x: bullet.x, y: bullet.y + radius },
+      { x: bullet.x, y: bullet.y - radius },
+    );
+  }
+  for (const p of points)
+    for (const part of tank.design.parts) if (world.hitPart(tank, part, p.x, p.y)) return part.key;
+  return null;
+}
 export function projectileTankCallback(world: World, bullet: Projectile, tank: Tank) {
   projectileCallback(world, bullet, tank);
+  const part = world.fxEnabled ? struckPartKey(world, bullet, tank) : null;
+  world.fxAt('hit', tank, bullet, part, bullet.angle, bullet.radius);
   if (bullet.status) applyProjectileStatus(world, tank, bullet.status);
   if (bullet.symbol === 1802) collisionSound(world, bullet);
   // The friendly branch counts nominal contact damage, before shields.

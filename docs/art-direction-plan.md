@@ -1,6 +1,6 @@
 # New art direction (Dewdrop and world light): plan
 
-Status: build started, steps 1 and 2 done, the rest not started (2026-12-14). Look approved in decisions #137 to #144; open questions answered in #145 to #152 (see "Decided"). Source of truth: `design/style-lab/README.md` and the round-7 boards `design/style-lab/out/23-dewdrop-start.png`, `24-dewdrop-mid.png`, `25-dewdrop-far.png`. Mock code: `design/style-lab/styles/_film-kit.js` (`shellFilm` shell `D`, `glassCapsule`, effects) and `_world-film.js` (`worldConfig(light)`).
+Status: build started, steps 1, 2 and 12 done, the rest not started (2026-12-14). Look approved in decisions #137 to #144; open questions answered in #145 to #152 (see "Decided"). Source of truth: `design/style-lab/README.md` and the round-7 boards `design/style-lab/out/23-dewdrop-start.png`, `24-dewdrop-mid.png`, `25-dewdrop-far.png`. Mock code: `design/style-lab/styles/_film-kit.js` (`shellFilm` shell `D`, `glassCapsule`, effects) and `_world-film.js` (`worldConfig(light)`).
 
 ## 1. Goal and limits
 
@@ -89,6 +89,8 @@ Consumers:
 
 Events (#149): today's `WorldEvent` has no position, so it does not cover this. Decided: an add-only render channel `world.fx` (plain records `{kind,x,y,field,tankId,part,angle,size}`), pushed at existing hit/degrade/pop sites, capped per step, drained by the renderer, never read by rules, not saved, off in headless runs. Outcomes stay identical; recorded runs guard it.
 
+Hit records carry the struck part (#156): on each hit, only while the channel is on, the sim finds the part with a read-only per-part scan (same geometry as the hit test) and puts its key in the record; `null` only when no single part is touched (shield, forcefield). A heavy shot emits a `burst` record on every removal (#155): impact, leaving the field, neutralised. Step 9 decides per cause what to draw.
+
 Budgets (proposal):
 
 | Setting | Particles | Rings | Squash | Wobble/trail |
@@ -133,12 +135,12 @@ The look is a player setting `look: 'classic' | 'new'` and both looks are kept f
 | 4 | Dewdrop atlas baker + atlas fixture | new `render/dewdrop-atlas.ts` | fixture `dewdrop-atlas` (all sizes x 3 lights) vs mock bubble study | M | 2 |
 | 5 | Tank bubbles in Dewdrop, 2 tints (player, enemy), counter-rotated highlight, body/rim layers; perf bench | `tank-view.ts`, `symbol-view.ts`, `growth-colors.ts` (pinata), `tools/tank-design/render.ts`, new fixture `perf-tanks` | fixtures `tank-art`, `dewdrop-tanks` (Striker, Hellbug, Maelstrom at 3 lights); bench: 10 tier-8 tanks, frame time at 4x CPU throttle within 10% of classic; `tests/tank-design-render.test.ts` | L | 4 |
 | 6 | Pickups and normal projectiles | `pixi-renderer.ts`, `projectile-view.ts` | fixtures `pickups`, new `projectiles` | M | 4 |
-| 7 | FX channel + pooled `FxSystem` | `simulation/world.ts`, `damage.ts`, hit sites, new `render/fx/*` | `bun run test:recorded` green; unit tests: pool caps, no rules reads of `world.fx` | M | 1 |
+| 7 | FX channel + pooled `FxSystem` | `simulation/world.ts`, `damage.ts`, hit sites, new `render/fx/*` | `bun run test:recorded` green; unit tests: pool caps, no rules reads of `world.fx`, hit records name the struck part (#156), burst on every heavy-shot removal (#155) | M | 1 |
 | 8 | Hit sequence: contact, squash/shrink, blow-off, pop ring; toned-down flash and collapse ring | `render/fx/*`, `tank-view.ts`, `combat-effects-view.ts`, `pixi-renderer.ts:721` | fixture `hit-effect` at frozen ages 0/0.25/0.5/0.75; short video only for squash timing | L | 5, 7 |
 | 9 | Heavy shot: wobble, trail, burst | `projectile-view.ts`, `render/fx/*` | fixture `heavy-shot` (frozen time) | M | 6, 7 |
 | 10 | Beam: core, sheath, splash | new `render/beam-view.ts`, `pixi-renderer.ts` | fixture `beam-contracts` + new `beam-look` | M | 4, 7 |
 | 11 | Pixi HUD glass capsules | `hud-view.ts`, `minimap-view.ts`, `tactical-hud-view.ts` | fixture HUD frames at 3 lights; e2e HUD specs | M | 2 |
-| 12 | Menu and DOM HUD restyle | `main-menu.tsx`, `game-hud.tsx`, `globals.css` | fixture `main-menu`; e2e menu specs; keyboard focus ring still visible | M | - |
+| 12 | **Done on branch `t3/menu-dom-hud-restyle` (2026-12-14), not merged yet.** Menu and DOM HUD restyle | `main-menu.tsx`, `game-hud.tsx`, `globals.css` | fixture `main-menu`; e2e menu specs; keyboard focus ring still visible | M | - |
 | 13 | Settings UI: "Look" entry (classic / new) and "Reduced motion" toggle (device setting by default); efficiency and reduced-motion budgets; show the setting; classic stays the default while the new look is built; flip the default to the new look when it is finished (#153). Classic is not removed | `settings-screen.ts`, `render/fx/*`, renderer | e2e: switch look in settings and reload; e2e with `reducedMotion: 'reduce'`; full fixture sweep under both looks; new baselines for the new look, classic baselines kept | M | 8-12 |
 
 Order: 1-2, then 3/4/7/12 can run in parallel; 5 before 6; 8-10 after 7.
@@ -170,3 +172,5 @@ Order: 1-2, then 3/4/7/12 can run in parallel; 5 before 6; 8-10 after 7.
 | 151 | One enemy colour, only the player differs | 2 tints; risk row in section 9 |
 | 152 | `design/style-lab/` committed slim | Step 1; `design/style-lab/.gitignore` |
 | 153 | Classic stays default while the new look is built; default flips to new when finished | Step 13 |
+| 155 | Heavy shot emits a burst record on every removal | Section 5, steps 7 and 9 |
+| 156 | Hit FX records carry the struck part | Section 5, step 7 |
