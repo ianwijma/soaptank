@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { worldLight } from '../src/game/core/world-light';
+import { NO_FIELD_LIGHT, worldLight } from '../src/game/core/world-light';
 import { fieldLight, pinWorldLight, transitProgress } from '../src/game/render/world-light-source';
 import { World, emptyInput } from '../src/game/simulation/world';
 
@@ -13,6 +13,26 @@ test('at the start field the light is 1, a pin overrides it and releasing restor
     pinWorldLight(null);
   }
   expect(fieldLight(world)).toBe(1);
+});
+
+test('no world (menus, arena, editor) is full light, a pin wins there too (decision 148)', () => {
+  expect(fieldLight(null)).toBe(NO_FIELD_LIGHT);
+  expect(fieldLight(undefined)).toBe(NO_FIELD_LIGHT);
+  // The arena is full light wherever its field is; the check comes before any field is read.
+  expect(fieldLight({ arena: true } as unknown as World)).toBe(NO_FIELD_LIGHT);
+  pinWorldLight(0.25);
+  try {
+    expect(fieldLight(null)).toBe(0.25);
+  } finally {
+    pinWorldLight(null);
+  }
+});
+
+test('a field gives its world light: 60 fields out is 0', () => {
+  const world = new World([], [], 1);
+  world.currentWrapper.col = 60;
+  world.currentWrapper.row = 0;
+  expect(fieldLight(world)).toBe(0);
 });
 
 test('a crossing blends the light from the old field to the new one without a jump', () => {

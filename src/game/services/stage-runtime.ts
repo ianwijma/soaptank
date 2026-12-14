@@ -1,8 +1,9 @@
-import type { Vec } from '../core/types';
+import type { Look, Vec } from '../core/types';
+import { fieldLight } from '../render/world-light-source';
 import { NO_SHAKE } from '../render/drawn-shake';
 import { MainEffects } from '../simulation/main-effects';
 import { MainBackground } from '../core/main-background';
-import { STEPS_PER_SECOND } from '../core/constants';
+import { DEFAULT_SETTINGS, STEPS_PER_SECOND } from '../core/constants';
 
 interface StageListener {
   elapsed?: (milliseconds: number) => void;
@@ -37,6 +38,18 @@ export class StageRuntime {
    * smooth motion. The viewport supplies it while a run is on screen.
    */
   cameraLag: (alpha: number) => Readonly<Vec> = () => NO_SHAKE;
+  /**
+   * The world light the background is drawn at (`fieldLight`): no field (menus, arena) is
+   * `NO_FIELD_LIGHT`. The viewport supplies it while a run is on screen. `alpha` is ignored on
+   * purpose: the light reads the latest step through `fieldLight`, the same value the HUD uses, so
+   * background and HUD never disagree; one step's change of light is far below the 0.01 repaint step.
+   */
+  backgroundLight: (alpha: number) => number = () => fieldLight(null);
+  /**
+   * The look the stage is drawn in. The shell supplies it from the settings; without a shell it is
+   * the default settings' look (classic, or the fixtures page's `look=`).
+   */
+  look: () => Look = () => DEFAULT_SETTINGS.look;
   /**
    * Renders the game's picture again as it stands, so its canvas can be read in this same task (a
    * WebGL canvas keeps no picture once it is shown): behind pause that is the picture held at the
