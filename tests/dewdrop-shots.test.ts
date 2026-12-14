@@ -20,6 +20,8 @@ import {
 import { isHeavyShot } from '../src/game/core/heavy-shot';
 import { bubbleColor } from '../src/game/render/dewdrop-tank';
 import { createProjectile } from '../src/game/simulation/create-projectile';
+import { ShotDropView } from '../src/game/render/dewdrop-shot-view';
+import { pinRenderTime } from '../src/game/render/render-clock';
 
 const shot = (options: Partial<Projectile> = {}) =>
   createProjectile(1, {
@@ -321,6 +323,58 @@ test('the heavy trail: more points, droplets from 0.45 down to 0.15, fading', ()
   expect(out[0]!.r).toBeCloseTo(0.45 * 6, 9);
   expect(out[n - 1]!.r).toBeCloseTo(0.15 * 6, 9);
   expect(out[0]!.x).toBeGreaterThan(out[n - 1]!.x);
+});
+
+test('the view draws a heavy shot wider and shorter, then taller and narrower, a quarter period on', () => {
+  const view = new ShotDropView({ drops: () => ({}) as never, film: () => ({}) as never }, {
+    addChild: () => {},
+  } as never);
+  const seen: { ux: number; vy: number }[] = [];
+  (view as unknown as { layer: object }).layer = {
+    drop: () => {},
+    // ellipse(drops, film, x, y, ux, uy, vx, vy, filmRadius, alpha, resolution)
+    ellipse: (...a: number[]) => seen.push({ ux: a[4]!, vy: a[7]! }),
+  };
+  const b = shot({ symbol: 1721, radius: 5, artScale: 2.5, partType: 2002 });
+  const draw = (ms: number) => {
+    pinRenderTime(ms);
+    (view as unknown as { heavy: (...args: unknown[]) => void }).heavy(
+      b,
+      {},
+      0,
+      0,
+      { x: 0, y: 0, scale: 1 },
+      {},
+      {},
+      1,
+    );
+  };
+  try {
+    const q = HEAVY_WOBBLE.periodMs / 4;
+    // Start where the wobble crosses zero, then a quarter period to its top and three to its bottom.
+    const zero = (-b.uid * 2.399963 * HEAVY_WOBBLE.periodMs) / (2 * Math.PI);
+    for (const ms of [zero, zero + q, zero + 2 * q, zero + 3 * q]) draw(ms);
+  } finally {
+    pinRenderTime(null);
+  }
+  const r = shotRadius(b);
+  const [a0, a1, a2, a3] = seen as [
+    (typeof seen)[0],
+    (typeof seen)[0],
+    (typeof seen)[0],
+    (typeof seen)[0],
+  ];
+  expect(a0.ux).toBeCloseTo(r, 6);
+  expect(a0.vy).toBeCloseTo(r, 6);
+  // a quarter period on: x grows and y shrinks by the amplitude
+  expect(a1.ux).toBeCloseTo(r * (1 + HEAVY_WOBBLE.amplitude), 6);
+  expect(a1.vy).toBeCloseTo(r * (1 - HEAVY_WOBBLE.amplitude), 6);
+  expect(a2.ux).toBeCloseTo(r, 6);
+  // three quarters on: the other way round
+  expect(a3.ux).toBeCloseTo(r * (1 - HEAVY_WOBBLE.amplitude), 6);
+  expect(a3.vy).toBeCloseTo(r * (1 + HEAVY_WOBBLE.amplitude), 6);
+  expect(a1.ux - a0.ux).toBeGreaterThan(0);
+  expect(a1.vy - a0.vy).toBeLessThan(0);
 });
 
 test('pickup radii are the classic 8, 4 and 2', () => {

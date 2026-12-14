@@ -6,7 +6,7 @@ import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
 import type { FxEndCause, FxRecord, Projectile } from '../../src/game/core/types';
 import { isHeavyShot } from '../../src/game/core/heavy-shot';
 import { STARTER } from '../../src/game/data/catalog';
-import { shotRadius } from '../../src/game/render/dewdrop-shots';
+import { HEAVY_WOBBLE, heavyWobble, shotRadius } from '../../src/game/render/dewdrop-shots';
 import { HIT_BURST, burstLook } from '../../src/game/render/fx/heavy-burst';
 import { GameRenderer } from '../../src/game/render/pixi-renderer';
 import { pinRenderTime } from '../../src/game/render/render-clock';
@@ -56,6 +56,15 @@ const FRAME_MS = 16;
 /** Where the shots are at the capture, and the four frozen times of the wobble (ms). */
 const FLIGHT_X = 25;
 const FLIGHT_TIMES = [0, 120, 240, 360];
+/** A squash as a label: two decimals, a sign, no "-0.00". */
+const signed = (k: number) => {
+  const r = Math.round(k * 100) / 100 + 0;
+  return `${r > 0 ? '+' : ''}${r.toFixed(2)}`;
+};
+/** `?view=shot`: a quarter of the wobble period apart (420 / 4 ms), so k is 0, +, 0, -. */
+const SHOT_TIMES = [0, 105, 210, 315];
+/** Radians of wobble phase per shot id (the constant of `heavyWobble`). */
+const WOBBLE_PHASE_PER_ID = 2.399963;
 /** The clock of the first flight capture; each ending gets a later, far apart one. */
 const FLIGHT_BASE_MS = 5000;
 const ENDING_BASE_MS = 100000;
@@ -168,8 +177,8 @@ export async function showHeavyShotProof(pack: AssetPack, host: HTMLElement) {
   );
   importAvatarFixture(world);
   world.fxEnabled = true;
-  const make = (options: Partial<Projectile>) =>
-    createProjectile(world.nextId(), {
+  const make = (options: Partial<Projectile>, uid = world.nextId()) =>
+    createProjectile(uid, {
       owner: world.player.uid,
       enemy: false,
       kind: 'shell',
@@ -242,14 +251,37 @@ export async function showHeavyShotProof(pack: AssetPack, host: HTMLElement) {
     ctx.fillStyle = '#f2fbff';
     ctx.fillText(label, x + 6, y + FONT + 2);
   };
-  const flight: { label: string; timeMs: number; shots: number }[] = [],
+  const flight: { label: string; timeMs: number; shots: number; uid: number; k: number }[] = [],
     endings: { label: string; cause: FxEndCause; age: number; drawn: boolean }[] = [],
     notHeavy: { label: string; heavy: boolean }[] = [];
   try {
     // Row one: the same flight at four frozen times.
-    for (const [index, offset] of (view === 'endings' ? [] : FLIGHT_TIMES).entries()) {
-      const end = FLIGHT_BASE_MS + index * 1000 + offset;
-      world.bullets = view === 'shot' ? [make(PLAYER_SHOT)] : [make(PLAYER_SHOT), make(ENEMY_SHOT)];
+    // `?view=shot`: ONE shot (one id, so one wobble phase) at four times a quarter period apart,
+    // starting where the wobble crosses zero: k goes 0, +amplitude, 0, -amplitude.
+    const shotUid = world.nextId(),
+      zeroMs =
+        (((((-shotUid * WOBBLE_PHASE_PER_ID) / (2 * Math.PI) -
+          FLIGHT_BASE_MS / HEAVY_WOBBLE.periodMs) %
+          1) +
+          1) %
+          1) *
+        HEAVY_WOBBLE.periodMs;
+    for (const [index, offset] of (view === 'endings'
+      ? []
+      : view === 'shot'
+        ? SHOT_TIMES
+        : FLIGHT_TIMES
+    ).entries()) {
+      const end =
+        view === 'shot' ? FLIGHT_BASE_MS + zeroMs + offset : FLIGHT_BASE_MS + index * 1000 + offset;
+      if (view === 'shot') {
+        // An empty frame, so the trail of the last capture is dropped as stale.
+        world.bullets = [];
+        pinRenderTime(end - (FLIGHT_FRAMES + 1) * FRAME_MS);
+        renderer.draw(world, DEFAULT_SETTINGS);
+      }
+      world.bullets =
+        view === 'shot' ? [make(PLAYER_SHOT, shotUid)] : [make(PLAYER_SHOT), make(ENEMY_SHOT)];
       for (const b of world.bullets) world.projectileTimelines.initialize(b);
       for (let step = 0; step <= FLIGHT_FRAMES; step++) {
         for (const b of world.bullets) b.x = FLIGHT_X - SPEED * (FLIGHT_FRAMES - step);
@@ -258,14 +290,20 @@ export async function showHeavyShotProof(pack: AssetPack, host: HTMLElement) {
       }
       if (view === 'shot')
         paint(
-          `+${offset} ms`,
+          `+${offset} ms · k ${signed(heavyWobble(shotUid, end))}`,
           index,
           SHOT_VIEW_W,
           { x: FLIGHT_X - 50, y: PLAYER_SHOT.y! },
           { x: FLIGHT_X, y: PLAYER_SHOT.y!, radius: shotRadius(world.bullets[0]!) * DROP_EDGE },
         );
       else paint(`Flight · heavy 2002 / 3008 · +${offset} ms`, index, FLIGHT_VIEW_W);
-      flight.push({ label: `+${offset} ms`, timeMs: end, shots: world.bullets.length });
+      flight.push({
+        label: `+${offset} ms`,
+        timeMs: end,
+        shots: world.bullets.length,
+        uid: world.bullets[0]!.uid,
+        k: heavyWobble(world.bullets[0]!.uid, end),
+      });
     }
     // Row two: the three endings, each a burst record put in the FX path by hand.
     world.bullets = [];
