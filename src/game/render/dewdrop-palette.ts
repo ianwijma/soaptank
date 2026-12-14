@@ -4,7 +4,7 @@
  * 0 = darkest). Render only: nothing in core, simulation or rules may import this file.
  * Plan: docs/art-direction-plan.md section 4. Decisions 141, 142, 143.
  * Left out on purpose: per-tier enemy colours (decision 151), beam (step 10), arena, swatches,
- * title numbers and lOff.
+ * title numbers.
  */
 import { clamp } from '../core/math';
 
@@ -22,6 +22,8 @@ export type DewdropPalette = {
   /** Film amount (decision 142). */
   shellIri: number;
   lightMix: number;
+  /** Lightness offset in percent added to every film stop (mock `lOff`, 0 to -8). */
+  lOff: number;
   st: number;
   stDebris: number;
   stFree: number;
@@ -86,7 +88,7 @@ const channels = (color: number) => [(color >> 16) & 255, (color >> 8) & 255, co
 const pack = (r: number, g: number, b: number) => (r << 16) | (g << 8) | b;
 
 /** Per-channel lerp with Math.round, like the mock's `mix`. */
-function mixColor(a: number, b: number, t: number): number {
+export function mixColor(a: number, b: number, t: number): number {
   const [ar, ag, ab] = channels(a);
   const [br, bg, bb] = channels(b);
   return pack(
@@ -151,6 +153,7 @@ export function dewdropPalette(light: number): DewdropPalette {
     ink: cm(0x02050b, 0x62bcdc),
     shellIri: 0.65,
     lightMix: t <= 0 ? 0 : lw,
+    lOff: -8 * clamp((t - 0.1) / 0.4, 0, 1),
     st: cu(1.05, 1.375) * (1 - 0.48 * lw),
     stDebris: cu(1.0, 1.25) * (1 - 0.48 * lw),
     stFree: cu(0.5, 0.75),

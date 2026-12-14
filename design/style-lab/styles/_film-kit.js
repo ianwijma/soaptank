@@ -518,6 +518,7 @@ export function makeFilm(C) {
   };
 
   return {
+    shellFilm,
     id: C.id,
     name: C.name,
     blurb: C.blurb,
