@@ -5,9 +5,11 @@ import { fixtureEnemy } from './fixture-enemy';
 import { parseFixtureQuery } from './look';
 import type { AssetPack } from '../../src/game/assets/asset-pack';
 import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
+import type { FxRecord, Tank } from '../../src/game/core/types';
 import { FieldVisit } from '../../src/game/core/field-visit';
 import { STARTER } from '../../src/game/data/catalog';
 import { GameRenderer } from '../../src/game/render/pixi-renderer';
+import { pinRenderTime } from '../../src/game/render/render-clock';
 import { fieldLight } from '../../src/game/render/world-light-source';
 import { createTank } from '../../src/game/simulation/tank';
 import { World, emptyInput } from '../../src/game/simulation/world';
@@ -18,10 +20,10 @@ type BeamStats = () => { beams: number; ropes: number; splash: boolean } | null;
 /**
  * One field with three beams at a readable size: a damage beam in contact with an enemy about 240
  * px away (the splash), a second damage beam that reaches the wall and hits nothing, and a heal
- * beam from a healer to a wounded ally. Honours `?look=` and `?light=`. The world keeps stepping
- * (the fire button held) and the renderer keeps drawing after the fixture returns, so the picture
- * moves the way it does in play; the returned proof is taken once the beams exist and the damage
- * beam is in contact.
+ * beam from a healer to a wounded ally. Honours `?look=` and `?light=`. The world is stepped to a
+ * state where both the damage and the heal beam touched on the last step, the render clock is
+ * pinned and the picture is drawn a few times on it, then everything stops: the capture is the
+ * same every run. `unmount` releases the clock and the renderer.
  */
 export async function showBeamLook(pack: AssetPack, host: HTMLElement) {
   const query = parseFixtureQuery(location.search),
@@ -64,27 +66,38 @@ export async function showBeamLook(pack: AssetPack, host: HTMLElement) {
   await renderer.init(host, DEFAULT_SETTINGS);
   const fire = { ...emptyInput(), fire: true },
     isBeam = (kind: string) => kind === 'beam' || kind === 'healBeam';
-  // The contact flag alternates 1/0 with the beam's tick, so contact is "seen at least once".
+  // The FX buffer is peeked at, not drained: the renderer's first draw must still receive the
+  // contact records of the last step.
+  const buffer = () => (world as unknown as { fx: FxRecord[] }).fx;
+  const contactOn = (tank: Tank) =>
+    buffer().some((r) => r.kind === 'beam' && r.tankId === tank.uid);
+  // Step until all three beams exist and the damage beam and the heal beam both touched on the
+  // very step just taken (the contact records of one step are drawn together).
   let frames = 0,
-    everInContact = false;
-  const tick = () => {
+    contact = false;
+  for (let i = 0; i < 240 && !contact; i++) {
+    world.drainFx();
     world.step(fire);
     frames++;
-    everInContact ||= world.bullets.some((b) => b.kind === 'beam' && (b.contactFrames ?? 0) > 0);
-  };
-  // Run until all three beams exist and the damage beam has touched the target.
-  for (let i = 0; i < 120; i++) {
-    tick();
-    if (world.bullets.filter((b) => isBeam(b.kind)).length >= 3 && everInContact) break;
+    contact =
+      world.bullets.filter((b) => isBeam(b.kind)).length >= 3 &&
+      contactOn(target) &&
+      contactOn(patient);
   }
-  // The flag alternates 1/0, so the first picture is drawn on a tick that has contact.
-  for (
-    let i = 0;
-    i < 4 && !world.bullets.some((b) => b.kind === 'beam' && (b.contactFrames ?? 0) > 0);
-    i++
-  )
-    tick();
-  renderer.draw(world, DEFAULT_SETTINGS);
+  // The headings of the damage beams that touched the target on that step.
+  const touching = buffer()
+    .filter((r) => r.kind === 'beam' && r.tankId === target.uid)
+    .map((r) => r.angle);
+  const healing = contactOn(patient);
+  // A frozen render clock makes every capture the same; the picture is rendered a few times on it.
+  pinRenderTime(2000);
+  for (let i = 0; i < 3; i++) renderer.draw(world, DEFAULT_SETTINGS);
+  // Field points in stage px: the shot layer carries the field's transform and the view's.
+  const shotLayer = renderer.projectiles.children[0];
+  const toStage = (x: number, y: number) => {
+    const p = shotLayer.toGlobal({ x, y });
+    return { x: p.x, y: p.y };
+  };
   const stats = () => {
     const read = (renderer as unknown as { beamStats?: BeamStats }).beamStats;
     return read ? read.call(renderer) : null;
@@ -93,17 +106,32 @@ export async function showBeamLook(pack: AssetPack, host: HTMLElement) {
     look: query.look,
     light: query.light ?? fieldLight(world),
     beams: world.bullets.filter((b) => isBeam(b.kind)).length,
-    contact: everInContact,
+    contact,
     frames,
     beamView: stats(),
+    // The beams, for the pixel checks: start and end in stage px, and whether the beam touches.
+    shots: world.bullets
+      .filter((b) => isBeam(b.kind))
+      .map((b) => {
+        const length = b.beamLength ?? 0,
+          rad = (b.angle * Math.PI) / 180;
+        return {
+          kind: b.kind,
+          start: toStage(b.x, b.y),
+          end: toStage(b.x + Math.cos(rad) * length, b.y + Math.sin(rad) * length),
+          touching:
+            b.kind === 'healBeam'
+              ? healing
+              : touching.some((angle) => Math.abs(angle - b.angle) < 0.01),
+        };
+      }),
+    stage: { width: renderer.app.screen.width, height: renderer.app.screen.height },
   };
-  // Keep the world stepping and drawing so the picture is alive for the compare tool and the eye.
-  const loop = () => {
-    if (!renderer.app.canvas.isConnected) return;
-    tick();
-    renderer.draw(world, DEFAULT_SETTINGS);
-    requestAnimationFrame(loop);
+  return {
+    proof,
+    unmount: () => {
+      pinRenderTime(null);
+      renderer.destroy();
+    },
   };
-  requestAnimationFrame(loop);
-  return proof;
 }

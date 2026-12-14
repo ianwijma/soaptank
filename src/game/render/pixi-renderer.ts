@@ -460,7 +460,9 @@ export class GameRenderer {
     this.appliedLook = settings.look;
     // The one drain of the sim's FX records, every frame in both looks.
     const now = performance.now();
-    this.fxSystem.ingest(world.drainFx(), this.appliedLook, now);
+    const records = world.drainFx();
+    this.fxSystem.ingest(records, this.appliedLook, now);
+    this.beamView.noteContacts(records);
     this.fxSystem.update(now);
     if (settings.efficient !== this.appliedEfficient) {
       this.appliedEfficient = settings.efficient;
@@ -622,6 +624,7 @@ export class GameRenderer {
           graphics.destroy();
           nodes.delete(field);
         }
+    this.beamView.prune(activeFields);
     for (const graphics of this.shotLayers.values()) graphics.clear();
     const newLook = this.appliedLook === 'new',
       light = newLook ? fieldLight(world) : 0;
@@ -639,12 +642,13 @@ export class GameRenderer {
         if (b.dead) continue;
         const owner =
           b.kind === 'turret' ? tanks.find(({ tank }) => tank.uid === b.owner) : undefined;
+        const moved = motion.bullet(b, field);
         if (newLook && (b.kind === 'beam' || b.kind === 'healBeam')) {
-          // The Dewdrop beam replaces both the art and the plain line.
-          this.beamView.draw(field, transform, b, performance.now() / 1000, light);
+          // The Dewdrop beam replaces both the art and the plain line; it follows the same
+          // smoothed origin and heading as the classic line (`blendProjectile`).
+          this.beamView.draw(field, transform, b, moved, light);
           continue;
         }
-        const moved = motion.bullet(b, field);
         const target =
           owner && tetherTarget(b, moved, motion.tank(owner.tank, owner.field) ?? owner.tank);
         if (moved) blendProjectile(drawing, b, moved);

@@ -162,7 +162,9 @@ async function reset() {
     return;
   }
   if (fixture.value === 'beam-look') {
-    status.dataset.beamLook = JSON.stringify(await showBeamLook(pack, stage));
+    const run = await showBeamLook(pack, stage);
+    status.dataset.beamLook = JSON.stringify(run.proof);
+    unmountScreen = run.unmount;
     status.textContent = 'Ready · Beam look: core, sheath, splash';
     return;
   }
