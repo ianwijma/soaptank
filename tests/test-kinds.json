@@ -128,6 +128,7 @@
     "healer-lifecycle.test.ts": "engine",
     "healer-target.test.ts": "engine",
     "heavy-burst-cause.test.ts": "engine",
+    "heavy-burst.test.ts": "presentation",
     "held-motion.test.ts": "presentation",
     "held-picture.test.ts": "presentation",
     "homing-projectiles.test.ts": "engine",

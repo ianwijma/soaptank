@@ -271,7 +271,7 @@ export class FxSystem {
 
   /**
    * Turns the sim's records into effects. Classic (and a call without `env`) returns at once. The new
-   * look draws hits, degrades, removals and pops (step 8); beam and burst records are ignored here.
+   * look draws hits, degrades, removals and pops (step 8) and the end of heavy shots (step 9); beam records are ignored here.
    */
   ingest(records: FxRecord[], look: Look, now: number, env?: HitFxEnv): void {
     if (look !== 'new' || !env || records.length === 0) return;

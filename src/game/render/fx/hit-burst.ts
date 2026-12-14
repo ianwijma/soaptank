@@ -12,6 +12,7 @@ import { RING_TEX_R, bakeDrop, bakeGlowCore, bakeGlowSoft, bakeRing } from './be
 import type { MakeTexture } from './beam-splash';
 import { fxRandom, fxSeed } from './fx-random';
 import type { FxSystem, SpriteSpec } from './fx-system';
+import { HeavyBurst } from './heavy-burst';
 import {
   BLOW_ANGLE,
   BLOW_COUNT,
@@ -103,10 +104,15 @@ export class HitBurst {
     tint: 0xffffff,
   };
 
+  /** The end of heavy shots (step 9): shares this class's baked textures. */
+  private readonly heavy: HeavyBurst;
+
   constructor(
     private readonly fx: FxSystem,
     private readonly makeTexture: MakeTexture = (canvas) => Texture.from(canvas),
-  ) {}
+  ) {
+    this.heavy = new HeavyBurst(fx, () => this.tex());
+  }
 
   ingest(records: FxRecord[], now: number, env: HitFxEnv): void {
     // Headings and blown-off parts are per drain: nothing of an earlier drain is reused.
@@ -118,7 +124,8 @@ export class HitBurst {
       if (rec.kind === 'hit') this.noteHit(rec);
       else if (rec.kind === 'degrade' || rec.kind === 'remove') this.blowOff(rec, now, env);
       else if (rec.kind === 'pop') this.popTank(rec, now, env);
-      // 'burst' and 'beam' belong to steps 6, 9 and 10.
+      else if (rec.kind === 'burst') this.heavy.burst(rec, now, env);
+      // 'beam' belongs to step 10.
     }
     // The flashes go last: they are the newest items of this frame, so the budget's
     // oldest-first eviction takes older effects before a fresh contact flash.
