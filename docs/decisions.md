@@ -165,3 +165,5 @@ Append only. Feedback items refer to `docs/feedback-plan.md` section 12.
 | 159 | The shared enemy colour (#151) is the warm tier-6 orange: `#f0906c` in the dark, `#d85a28` in the light (user, 2026-12-14). | docs/art-direction-plan.md |
 | 160 | Pinata tanks get their own baked colour set in the Dewdrop atlas (a third set next to player and enemy); the runtime shimmer filter is not used in the new look (user, 2026-12-14). | docs/art-direction-plan.md |
 | 161 | Weapon bubbles in the new look are a "gold ring": a thick gold ring around a clear, gold-tinted centre, baked into the Dewdrop atlas as its own set. Not classic flat gold, not the tank's side colour (user, 2026-12-14). | docs/art-direction-plan.md |
+| 162 | The new-look hit sequence (contact, squash/shrink, blow-off, pop ring) keeps the squash and blow-off strength as built in PR #430; the plan gave no amounts (user, 2026-12-14). | src/game/render/fx/hit-sequence.ts, src/game/render/fx/hit-burst.ts |
+| 163 | The new-look hit sequence lasts 480 ms (user, 2026-12-14). | src/game/render/fx/hit-sequence.ts |

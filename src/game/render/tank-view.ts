@@ -15,8 +15,14 @@ import {
 } from './dewdrop-tank';
 import { DEWDROP_SIZE_CLASSES, sizeClassFor, type DewdropFrames } from './dewdrop-atlas';
 import { GROWTH_BUBBLE, pinataMatrix, pinataTint } from './growth-colors';
+import { FLASH_END, hitAge, newSquash, shrinkEase, squashAt } from './fx/hit-sequence';
+import { renderTimeMs } from './render-clock';
 
 type ColorMatrix = ColorMatrixFilter['matrix'];
+
+/** At most this many parts of one tank squash at once (new look hit sequence). */
+const SQUASH_SLOTS = 4;
+const DEG = Math.PI / 180;
 import { SymbolView, type RasterTextures } from './symbol-view';
 
 /** Shared live pose for the world and tank-information portrait. No simulation clocks advance here. */
@@ -51,6 +57,17 @@ export class TankView {
   /** Per part: what the last bubble walk of it saw and where its sprites went (see `updateBubbles`). */
   private readonly walks: { stamp: number; start: number; count: number; local: Float64Array }[] =
     [];
+  /** Squash slots (new look): the part index (-1 free), when it was struck and the tank-local hit heading in radians. */
+  private readonly sqPart = new Int16Array(SQUASH_SLOTS).fill(-1);
+  private readonly sqT0 = new Float64Array(SQUASH_SLOTS);
+  private readonly sqAngle = new Float64Array(SQUASH_SLOTS);
+  /** Per part: the scale (1 = the sim's) drawn last frame, where a shrink began from and when (NaN = none). */
+  private readonly drawn: Float64Array;
+  private readonly shrinkFrom: Float64Array;
+  private readonly shrinkT0: Float64Array;
+  private readonly squash = newSquash();
+  private readonly squashMatrix = new Matrix();
+  private reducedMotion = false;
   private walkedFrames?: DewdropFrames<Texture>;
   private walkedWeaponFrames?: DewdropFrames<Texture>;
   private walkedScale = NaN;
@@ -148,6 +165,108 @@ export class TankView {
       root.scale.set(p.scale);
       return { root, animation, sprite };
     });
+    this.drawn = new Float64Array(this.parts.length).fill(1);
+    this.shrinkFrom = new Float64Array(this.parts.length);
+    this.shrinkT0 = new Float64Array(this.parts.length).fill(NaN);
+  }
+  /** Reduced motion: no squash (the shrink and everything else stays). */
+  setReducedMotion(on: boolean) {
+    this.reducedMotion = on;
+    if (on) this.sqPart.fill(-1);
+  }
+  private partIndex(key: string): number {
+    const parts = this.design.parts;
+    for (let i = 0; i < parts.length; i++) if (parts[i]!.key === key) return i;
+    return -1;
+  }
+  /**
+   * New look: the part `partKey` was struck. `angle` is the hit heading in degrees in the tank's own
+   * frame. The part squashes for one hit; a part already squashing starts again, and with all slots
+   * busy the oldest is taken. Allocates nothing.
+   */
+  noteHit(partKey: string, angle: number, now: number) {
+    if (!this.bubbles || this.reducedMotion) return;
+    const i = this.partIndex(partKey);
+    if (i < 0) return;
+    let same = -1,
+      free = -1,
+      oldest = 0;
+    for (let s = 0; s < SQUASH_SLOTS; s++) {
+      if (this.sqPart[s] === i) same = s;
+      else if (this.sqPart[s]! < 0) free = s;
+      else if (this.sqT0[s]! < this.sqT0[oldest]!) oldest = s;
+    }
+    const slot = same >= 0 ? same : free >= 0 ? free : oldest;
+    this.sqPart[slot] = i;
+    this.sqT0[slot] = now;
+    this.sqAngle[slot] = angle * DEG;
+  }
+  /** New look: the part `partKey` degrades; its drawn scale eases from what it is to the sim's new one. */
+  noteDegrade(partKey: string, now: number) {
+    if (!this.bubbles) return;
+    const i = this.partIndex(partKey);
+    if (i < 0) return;
+    this.shrinkFrom[i] = this.drawn[i]!;
+    this.shrinkT0[i] = now;
+  }
+  /** The ratio of the drawn scale of part `i` to the sim's, now; 1 when nothing eases. */
+  private shrinkRatio(i: number, simVisible: boolean, now: number): number {
+    const t0 = this.shrinkT0[i]!;
+    let r = 1;
+    if (t0 === t0) {
+      const a = hitAge(now, t0),
+        target = simVisible ? 1 : 0;
+      if (a >= FLASH_END) {
+        this.shrinkT0[i] = NaN;
+        r = target;
+      } else {
+        const from = this.shrinkFrom[i]!;
+        r = from + (target - from) * shrinkEase(a);
+      }
+    } else if (!simVisible) r = 0;
+    this.drawn[i] = r;
+    return r;
+  }
+  /**
+   * The part's matrix in the tank with its squash and shrink: the struck part is squashed along the
+   * hit axis about its centre and shifted along the hit direction; the shrink scales it about the
+   * centre. Returns `lt` itself when neither applies.
+   */
+  private effective(i: number, lt: Matrix, now: number): Matrix {
+    let slot = -1;
+    for (let s = 0; s < SQUASH_SLOTS; s++) if (this.sqPart[s] === i) slot = s;
+    if (slot >= 0 && hitAge(now, this.sqT0[slot]!) >= FLASH_END) {
+      this.sqPart[slot] = -1;
+      slot = -1;
+    }
+    // The shrink is already in `lt`: the part's root is scaled by it in `update`.
+    if (slot < 0) return lt;
+    const sq = this.squash;
+    sq.sx = sq.sy = 1;
+    sq.off = 0;
+    let c = 1,
+      s = 0;
+    if (slot >= 0) {
+      squashAt(hitAge(now, this.sqT0[slot]!), sq);
+      c = Math.cos(this.sqAngle[slot]!);
+      s = Math.sin(this.sqAngle[slot]!);
+    }
+    // The squash as a matrix: sx along the axis (c, s), sy across it.
+    const dx = sq.sx - 1,
+      dy = sq.sy - 1,
+      s00 = 1 + dx * c * c + dy * s * s,
+      s01 = (dx - dy) * c * s,
+      s11 = 1 + dx * s * s + dy * c * c;
+    const part = this.design.parts[i]!,
+      shift = sq.off * part.radius * part.scale,
+      m = this.squashMatrix;
+    m.a = s00 * lt.a + s01 * lt.b;
+    m.b = s01 * lt.a + s11 * lt.b;
+    m.c = s00 * lt.c + s01 * lt.d;
+    m.d = s01 * lt.c + s11 * lt.d;
+    m.tx = lt.tx + shift * c;
+    m.ty = lt.ty + shift * s;
+    return m;
   }
   /** The sprites of the visible parts that draw pictures, each with how many stage pixels one
    * authored pixel of its part covers now (the part's own scale and everything above it; not the
@@ -184,12 +303,27 @@ export class TankView {
     this.container.angle = angles ? angles[0] : t.rotation;
     this.container.alpha = 1;
     this.shield.alpha = t.alpha;
+    const now = this.bubbles ? renderTimeMs() : 0;
     for (const [i, part] of t.design.parts.entries()) {
       const view = this.parts[i];
       view.root.visible =
         t.displayChildren.includes(`part:${part.key}`) &&
         !t.hiddenParts.has(part.key) &&
         !t.removedParts.has(part.key);
+      if (this.bubbles) {
+        // A degraded part is hidden by the sim at once; its shrink keeps it drawn until it is gone.
+        const ratio = this.shrinkRatio(i, view.root.visible, now);
+        if (
+          !view.root.visible &&
+          ratio > 0.001 &&
+          t.displayChildren.includes(`part:${part.key}`) &&
+          !t.removedParts.has(part.key)
+        )
+          view.root.visible = true;
+        else if (!view.root.visible) this.drawn[i] = 0;
+        // The shrink scales the whole part (its raster art as well as its bubbles) about its origin.
+        view.root.scale.set(part.scale * this.drawn[i]!);
+      }
       view.root.angle =
         angles?.[i + 1] ?? t.guns.find((g) => g.part.key === part.key)?.angle ?? part.rotation;
       if (view.root.visible) {
@@ -299,7 +433,8 @@ export class TankView {
     this.walkedFrames = this.frames;
     this.walkedWeaponFrames = this.weaponFrames;
     this.walkedScale = this.screenScale;
-    const before = this.used;
+    const before = this.used,
+      now = renderTimeMs();
     this.used = 0;
     for (const [i, part] of this.parts.entries()) {
       const walk = (this.walks[i] ??= {
@@ -313,7 +448,8 @@ export class TankView {
         continue;
       }
       part.root.updateLocalTransform();
-      const lt = part.root.localTransform,
+      // The matrix the walk is given: the part's own, with its squash and shrink when it has them.
+      const lt = this.effective(i, part.root.localTransform, now),
         local = walk.local;
       // A part whose pictures, colours and matrix are what they were, and whose bubbles still sit
       // in the same slots, keeps the sprites it placed last time: only the films follow the turn.
