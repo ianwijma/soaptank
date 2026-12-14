@@ -32,22 +32,25 @@ function play(name: string, fx: boolean) {
   const prints: string[] = [];
   const kinds = new Map<FxKind, number>();
   let records = 0;
+  let hitParts = 0;
   for (const frame of recording.frames.slice(0, FRAME_LIMITS[name] ?? FRAME_LIMIT)) {
     if (frame.kind === 'artwork') world.artworkFrame(frame.commands);
     else world.step(frame.input, frame.commands);
     world.drainEvents();
     for (const record of world.drainFx()) {
       records++;
+      if (record.kind === 'hit' && record.part !== null) hitParts++;
       kinds.set(record.kind, (kinds.get(record.kind) ?? 0) + 1);
     }
     prints.push(fingerprint(world));
   }
-  return { prints, records, kinds };
+  return { prints, records, kinds, hitParts };
 }
 
 test('FX records never change an outcome: every step fingerprint matches with the channel on', () => {
   const seen = new Map<FxKind, number>();
   let total = 0;
+  let namedHits = 0;
   for (const name of RUNS) {
     const off = play(name, false),
       on = play(name, true);
@@ -56,9 +59,12 @@ test('FX records never change an outcome: every step fingerprint matches with th
     for (let i = 0; i < off.prints.length; i++)
       if (on.prints[i] !== off.prints[i]) throw new Error(`${name}: step ${i + 1} differs`);
     total += on.records;
+    namedHits += on.hitParts;
     for (const [kind, n] of on.kinds) seen.set(kind, (seen.get(kind) ?? 0) + n);
   }
   console.log(`fx outcome: ${total} records, kinds`, Object.fromEntries(seen));
   expect(total).toBeGreaterThan(0);
+  // Decision 155: hit records carry the struck part.
+  expect(namedHits).toBeGreaterThan(0);
   for (const kind of ALL_KINDS) expect([kind, seen.get(kind) ?? 0]).not.toEqual([kind, 0]);
 }, 300_000);
