@@ -157,3 +157,4 @@ Append only. Feedback items refer to `docs/feedback-plan.md` section 12.
 | 151 | All enemies share one colour in the new look; only the player differs. Not one colour per tier (user, 2026-12-14). | docs/art-direction-plan.md |
 | 152 | `design/style-lab/` is committed slim: the tool plus only the final boards (23-25) and the baseline images from `out/` (user, 2026-12-14). | docs/art-direction-plan.md |
 | 153 | Classic stays the default look while the new look is built step by step; the default flips to the new look when it is finished (user, 2026-12-14). | docs/art-direction-plan.md |
+| 154 | The shared enemy colour (#151) is the warm tier-6 orange: `#f0906c` in the dark, `#d85a28` in the light (user, 2026-12-14). | docs/art-direction-plan.md |
