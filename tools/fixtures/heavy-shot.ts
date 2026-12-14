@@ -4,6 +4,7 @@ import { Rectangle, type Container } from 'pixi.js';
 import type { AssetPack } from '../../src/game/assets/asset-pack';
 import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
 import type { FxEndCause, FxRecord, Projectile } from '../../src/game/core/types';
+import { isHeavyShot } from '../../src/game/core/heavy-shot';
 import { STARTER } from '../../src/game/data/catalog';
 import { HIT_BURST, burstLook } from '../../src/game/render/fx/heavy-burst';
 import { GameRenderer } from '../../src/game/render/pixi-renderer';
@@ -15,7 +16,7 @@ import { World } from '../../src/game/simulation/world';
 const WIDTH = 1280;
 const HEIGHT = 800;
 const COLUMNS = 4;
-const ROWS = 2;
+const ROWS = 3;
 const CELL_W = WIDTH / COLUMNS;
 const CELL_H = HEIGHT / ROWS;
 /** Field units across one cell: the flight cells show the big 3008 shot whole, the endings are magnified. */
@@ -36,7 +37,15 @@ const ENDING_BASE_MS = 100000;
 const ENDING_GAP_MS = 10000;
 
 /** What a heavy shot looks like: weapon 2002 (player) and weapon 3008 (enemy, a pierce shot). */
-const PLAYER_SHOT: Partial<Projectile> = { symbol: 1721, artScale: 2.5, radius: 5, y: -45 };
+const PLAYER_SHOT: Partial<Projectile> = {
+  symbol: 1721,
+  artScale: 2.5,
+  radius: 5,
+  y: -45,
+  partType: 2002,
+};
+// The pierce shot is heavy (it bursts when it ends) but, by decision 164, stays a stretched
+// ellipse in flight, with the normal trail of a shot.
 const ENEMY_SHOT: Partial<Projectile> = {
   symbol: 1794,
   kind: 'pierce',
@@ -44,7 +53,43 @@ const ENEMY_SHOT: Partial<Projectile> = {
   radius: 8,
   enemy: true,
   y: 40,
+  partType: 3008,
 };
+
+/**
+ * Big shots that are not heavy, as the game makes them: a built turret with its tether to the
+ * owner, the apocalypse, a cluster shell and a singularity orb. They keep their drawing from
+ * before step 9 and emit no burst. The bottom row of the proof.
+ */
+const NOT_HEAVY: { label: string; shot: Partial<Projectile> }[] = [
+  {
+    label: 'Not heavy · turret · radius 8',
+    shot: {
+      kind: 'turret',
+      symbol: 2444,
+      radius: 8,
+      enemy: true,
+      build: 4,
+      artFrame: 4,
+      health: 10,
+      stopped: true,
+      x: 45,
+    },
+  },
+  {
+    label: 'Not heavy · apocalypse 3017',
+    shot: { kind: 'apocalypse', symbol: 2058, radius: 12, speed: 3, artFrame: 1, partType: 3017 },
+  },
+  {
+    label: 'Not heavy · cluster 3018',
+    shot: { kind: 'cluster', symbol: 1811, artScale: 3, radius: 6, partType: 3018 },
+  },
+  {
+    label: 'Not heavy · singularity 3020',
+    shot: { kind: 'singularity', symbol: 1794, artScale: 1.5, radius: 6, partType: 3020 },
+  },
+];
+const NOT_HEAVY_MS = 200000;
 
 type Ending = { label: string; cause: FxEndCause; age: number; size: number };
 const ENDINGS: Ending[] = [
@@ -62,7 +107,9 @@ const ENDINGS: Ending[] = [
  * frames with pinned times first). Bottom row "endings": a burst record of each cause injected
  * straight into the renderer's FX path (no sim timing), frozen at a share of its life: a hit is a
  * full burst, a neutralised shot a small fizzle, a shot that leaves draws nothing. Honours
- * `?look=` and `?light=`. The returned data names each cell and what is in it.
+ * `?look=` and `?light=`. Bottom row "not heavy": a real-size turret, an apocalypse, a cluster shell
+ * and a singularity orb, which look as they did before step 9. The returned data names each cell
+ * and what is in it.
  */
 export async function showHeavyShotProof(pack: AssetPack, host: HTMLElement) {
   const world = new World([], [], 49),
@@ -128,7 +175,8 @@ export async function showHeavyShotProof(pack: AssetPack, host: HTMLElement) {
     ctx.fillText(label, x + 6, y + 14);
   };
   const flight: { label: string; timeMs: number; shots: number }[] = [],
-    endings: { label: string; cause: FxEndCause; age: number; drawn: boolean }[] = [];
+    endings: { label: string; cause: FxEndCause; age: number; drawn: boolean }[] = [],
+    notHeavy: { label: string; heavy: boolean }[] = [];
   try {
     // Row one: the same flight at four frozen times.
     for (const [index, offset] of FLIGHT_TIMES.entries()) {
@@ -173,7 +221,16 @@ export async function showHeavyShotProof(pack: AssetPack, host: HTMLElement) {
         drawn: burstLook(ending.cause) !== null,
       });
     }
-    return { flight, endings };
+    // Row three: big shots that are not heavy, one per cell, still, as before step 9.
+    for (const [index, cell] of NOT_HEAVY.entries()) {
+      world.bullets = [make(cell.shot)];
+      for (const b of world.bullets) world.projectileTimelines.initialize(b);
+      pinRenderTime(NOT_HEAVY_MS + index * 1000);
+      renderer.draw(world, DEFAULT_SETTINGS);
+      paint(cell.label, 2 * COLUMNS + index, FLIGHT_VIEW_W);
+      notHeavy.push({ label: cell.label, heavy: isHeavyShot(world.bullets[0]!) });
+    }
+    return { flight, endings, notHeavy };
   } finally {
     pinRenderTime(null);
     renderer.destroy();
