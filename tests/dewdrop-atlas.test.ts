@@ -94,41 +94,57 @@ function makeAtlas(maxBuckets?: number) {
   return { atlas, log };
 }
 
+const PLAYER = 0x0aa0c8;
+const ENEMY = 0xd85a28;
+
 test('atlas bakes lazily once per bucket and colour', () => {
   const { atlas, log } = makeAtlas();
   expect(atlas.bakeCount).toBe(0);
-  const first = atlas.frames(0.5);
+  const first = atlas.frames(0.5, PLAYER);
   expect(Object.keys(first.body).length).toBe(5);
   expect(Object.keys(first.film).length).toBe(5);
-  expect(atlas.frames(0.51)).toBe(first);
+  expect(atlas.frames(0.51, PLAYER)).toBe(first);
   expect(atlas.bakeCount).toBe(1);
   expect(log.canvases).toBe(2); // normal canvas and glow canvas
-  expect(atlas.has(1)).toBe(false);
-  atlas.frames(1);
+  expect(atlas.has(1, PLAYER)).toBe(false);
+  atlas.frames(1, PLAYER);
   expect(log.canvases).toBe(3); // full light has no glow share
-  expect(atlas.has(0.5)).toBe(true);
+  expect(atlas.has(0.5, PLAYER)).toBe(true);
 });
 
 test('colour is part of the key', () => {
   const { atlas } = makeAtlas();
-  const white = atlas.frames(0.5);
-  const blue = atlas.frames(0.5, 0x0aa0c8);
-  expect(blue).not.toBe(white);
+  const player = atlas.frames(0.5, PLAYER);
+  const enemy = atlas.frames(0.5, ENEMY);
+  expect(enemy).not.toBe(player);
   expect(atlas.bakeCount).toBe(2);
-  expect(atlas.has(0.5, 0x0aa0c8)).toBe(true);
+  expect(atlas.has(0.5, ENEMY)).toBe(true);
 });
 
-test('three buckets stay alive, the oldest is destroyed', () => {
-  const { atlas, log } = makeAtlas(3);
-  atlas.frames(0);
-  atlas.frames(0.25);
-  atlas.frames(0.5);
+test('default size holds 2 colours x 2 crossfading buckets without re-baking', () => {
+  const { atlas, log } = makeAtlas();
+  for (let i = 0; i < 3; i++) {
+    for (const light of [0.5, 0.625]) {
+      atlas.frames(light, PLAYER);
+      atlas.frames(light, ENEMY);
+    }
+  }
+  expect(atlas.bakeCount).toBe(4);
   expect(log.destroyed).toBe(0);
-  atlas.frames(0); // touch the oldest, so 0.25 is now the oldest
-  atlas.frames(1);
+  expect(atlas.size).toBe(4);
+});
+
+test('the oldest entry is destroyed past the limit', () => {
+  const { atlas, log } = makeAtlas(3);
+  atlas.frames(0, PLAYER);
+  atlas.frames(0.25, PLAYER);
+  atlas.frames(0.5, PLAYER);
+  expect(log.destroyed).toBe(0);
+  atlas.frames(0, PLAYER); // touch the oldest, so 0.25 is now the oldest
+  atlas.frames(1, PLAYER);
   expect(log.destroyed).toBe(10);
-  expect(atlas.has(0.25)).toBe(false);
-  expect(atlas.has(0)).toBe(true);
+  expect(atlas.has(0.25, PLAYER)).toBe(false);
+  expect(atlas.has(0, PLAYER)).toBe(true);
   expect(atlas.size).toBe(3);
   atlas.destroy();
   expect(log.destroyed).toBe(40);

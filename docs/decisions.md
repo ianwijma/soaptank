@@ -157,3 +157,5 @@ Append only. Feedback items refer to `docs/feedback-plan.md` section 12.
 | 151 | All enemies share one colour in the new look; only the player differs. Not one colour per tier (user, 2026-12-14). | docs/art-direction-plan.md |
 | 152 | `design/style-lab/` is committed slim: the tool plus only the final boards (23-25) and the baseline images from `out/` (user, 2026-12-14). | docs/art-direction-plan.md |
 | 153 | Classic stays the default look while the new look is built step by step; the default flips to the new look when it is finished (user, 2026-12-14). | docs/art-direction-plan.md |
+| 154 | The Dewdrop atlas bakes the bubble colour in (player, enemy); no runtime tint, because a tint only darkens and drifts from the mock (user, 2026-12-14). | docs/art-direction-plan.md, src/game/render/dewdrop-atlas.ts |
+| 155 | The light 0 rim keeps the atlas look (normal blend). The brighter rim in the mock and on board 25 is a blend leak and is not copied (user, 2026-12-14). | docs/art-direction-plan.md |

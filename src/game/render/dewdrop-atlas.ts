@@ -3,13 +3,14 @@
  * design/style-lab/styles/_film-kit.js) baked once per light bucket, size class and layer, so the
  * game can draw a bubble as two sprites instead of a dozen gradient fills. Render only: nothing in
  * core, simulation or rules may import this file. Plan: docs/art-direction-plan.md section 3.
- * Decisions 141, 142, 143, 147, 153.
+ * Decisions 141, 142, 143, 147, 153, 154, 155.
  *
  * Two layers per size class, drawn at the same centre:
- *  - body: contact shadow, lens, body colour, underside shade, fresnel rim, crisp edge. Baked white
- *    it can be tinted at runtime.
- *  - film: thin-film band, bounce blob, crescent and window blob. Never tinted; the runtime
- *    counter-rotates it so the light stays up and to the left.
+ *  - body: contact shadow, lens, body colour, underside shade, fresnel rim, crisp edge. The bubble
+ *    colour (player or enemy) is baked in; sprites are drawn untinted (#154).
+ *  - film: thin-film band, bounce blob, crescent and window blob. The runtime counter-rotates it so
+ *    the light stays up and to the left.
+ * At light 0 the rim keeps the normal blend; the mock's brighter rim there is a blend leak (#155).
  */
 import { BufferImageSource, Rectangle, Texture } from 'pixi.js';
 import { clamp } from '../core/math';
@@ -189,7 +190,7 @@ function edgeOf(color: number, wL: number) {
   return mixColor(lighten(color, 0.3), darken(color, 0.38), smoothstep(0.45, 0.95, wL));
 }
 
-/** Body layer, centred on (x, y) with radius r at 1:1. White `color` bakes for a runtime tint. */
+/** Body layer, centred on (x, y) with radius r at 1:1, in the bubble colour `color` (#154). */
 export function drawDewdropBody(
   g: Ctx,
   x: number,
@@ -412,7 +413,7 @@ export type DewdropAtlasOptions<T extends AtlasTexture = Texture> = {
   /** Makes the texture of one frame; all frames of one bake get the same `pixels` object. */
   makeTexture?: (pixels: AtlasPixels, frame: DewdropFrame, mipmaps: boolean) => T;
   mipmaps?: boolean;
-  /** How many (light bucket, colour) canvases stay alive. Default 3. */
+  /** How many (light bucket, colour) canvases stay alive. Default `DEWDROP_ATLAS_ENTRIES`. */
   maxBuckets?: number;
 };
 
@@ -431,6 +432,12 @@ function defaultCanvas(width: number, height: number): AtlasCanvas {
   canvas.height = height;
   return canvas;
 }
+
+/**
+ * Default LRU size: 2 colours (player, enemy; #151, #154) x 2 light buckets crossfading during
+ * transit, so a crossfade never re-bakes.
+ */
+export const DEWDROP_ATLAS_ENTRIES = 4;
 
 const sources = new WeakMap<AtlasPixels, BufferImageSource>();
 
@@ -468,7 +475,7 @@ export class DewdropAtlas<T extends AtlasTexture = Texture> {
     this.createCanvas = options.createCanvas ?? defaultCanvas;
     this.makeTexture = options.makeTexture ?? (pixiTexture as unknown as typeof this.makeTexture);
     this.mipmaps = options.mipmaps ?? false;
-    this.maxBuckets = options.maxBuckets ?? 3;
+    this.maxBuckets = options.maxBuckets ?? DEWDROP_ATLAS_ENTRIES;
   }
 
   private key(bucket: number, color: number) {
@@ -484,11 +491,12 @@ export class DewdropAtlas<T extends AtlasTexture = Texture> {
     return this.cache.size;
   }
   /** Whether the bucket of this light is baked in this colour now. */
-  has(light: number, color = 0xffffff) {
+  has(light: number, color: number) {
     return this.cache.has(this.key(lightBucket(light), color));
   }
 
-  frames(light: number, color = 0xffffff): DewdropFrames<T> {
+  /** Frames of this light in the bubble colour `color` (player or enemy), baked in (#154). */
+  frames(light: number, color: number): DewdropFrames<T> {
     const bucket = lightBucket(light);
     const key = this.key(bucket, color);
     const hit = this.cache.get(key);
