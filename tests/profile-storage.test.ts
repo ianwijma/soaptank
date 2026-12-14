@@ -141,7 +141,8 @@ test('saving writes one JSON record under soaptank.profile.v1 with these fields'
       musicVolume: 1,
       shake: true,
       efficient: false,
-      look: 'classic',
+      look: 'new',
+      reducedMotion: null,
       swapSticks: false,
       aimAssist: true,
       h1: 'ArrowUp',
@@ -180,32 +181,52 @@ test('a saved profile loads back with its tanks, progression, achievements and b
   });
 });
 
-test('the look is classic by default, survives a save and reload, and an invalid one is classic', () => {
-  expect(DEFAULT_SETTINGS.look).toBe('classic');
-  expect(defaultProfile().settings.look).toBe('classic');
+test('the look is new by default, survives a save and reload, and an invalid one is the default', () => {
+  expect(DEFAULT_SETTINGS.look).toBe('new');
+  expect(defaultProfile().settings.look).toBe('new');
   withStorage((storage) => {
     loadProfile();
-    const chosen = { ...filledProfile(), settings: { ...filledProfile().settings, look: 'new' } };
+    // A chosen classic look is kept: there is no migration of stored classic.
+    const chosen = {
+      ...filledProfile(),
+      settings: { ...filledProfile().settings, look: 'classic' },
+    };
     expect(saveProfile(chosen as Profile)).toBe(true);
-    expect(JSON.parse(storage.items.get(KEY)!).settings.look).toBe('new');
-    expect(loadProfile().settings.look).toBe('new');
+    expect(JSON.parse(storage.items.get(KEY)!).settings.look).toBe('classic');
+    expect(loadProfile().settings.look).toBe('classic');
     const stored = JSON.parse(storage.items.get(KEY)!);
     storage.items.set(
       KEY,
       JSON.stringify({ ...stored, settings: { ...stored.settings, look: 'neon' } }),
     );
-    expect(loadProfile().settings.look).toBe('classic');
+    expect(loadProfile().settings.look).toBe('new');
   });
 });
 
-test('a record from before the look setting loads as classic with every other setting intact', () => {
+test('reduced motion is null (the device) by default, and a chosen true or false survives a reload', () => {
+  expect(DEFAULT_SETTINGS.reducedMotion).toBeNull();
+  withStorage((storage) => {
+    loadProfile();
+    for (const chosen of [true, false]) {
+      const profile = {
+        ...filledProfile(),
+        settings: { ...filledProfile().settings, reducedMotion: chosen },
+      };
+      expect(saveProfile(profile as Profile)).toBe(true);
+      expect(JSON.parse(storage.items.get(KEY)!).settings.reducedMotion).toBe(chosen);
+      expect(loadProfile().settings.reducedMotion).toBe(chosen);
+    }
+  });
+});
+
+test('a record from before the look setting loads with the default look and every other setting intact', () => {
   withStorage((storage) => {
     const { look: _look, ...rest } = filledProfile().settings;
     storage.items.set(KEY, JSON.stringify({ ...withId(filledProfile()), settings: rest }));
     expect(loadProfile().settings).toEqual({
       ...filledProfile().settings,
       efficient: false,
-      look: 'classic',
+      look: 'new',
     });
   });
 });

@@ -63,12 +63,20 @@ test('settings migrate safely without accepting unknown fields or arbitrary hotk
   expect(validateSettings({ fps: 10000 })).not.toHaveProperty('fps');
   expect(validateSettings({ h1: 'ArrowUp' }).h1).toBe('ArrowUp');
 });
-test('the look is only classic or new, and anything else is classic', () => {
-  expect(validateSettings({}).look).toBe('classic');
+test('the look is only classic or new, and anything else is the default (new)', () => {
+  expect(validateSettings({}).look).toBe('new');
   expect(validateSettings({ look: 'new' }).look).toBe('new');
   expect(validateSettings({ look: 'classic' }).look).toBe('classic');
   for (const bad of ['Classic', 'neon', '', 1, null, true, {}])
-    expect(validateSettings({ look: bad }).look).toBe('classic');
+    expect(validateSettings({ look: bad }).look).toBe('new');
+});
+test('reduced motion is a boolean or null (follow the device)', () => {
+  expect(validateSettings({}).reducedMotion).toBeNull();
+  expect(validateSettings({ reducedMotion: true }).reducedMotion).toBe(true);
+  expect(validateSettings({ reducedMotion: false }).reducedMotion).toBe(false);
+  expect(validateSettings({ reducedMotion: null }).reducedMotion).toBeNull();
+  for (const bad of ['true', 1, 0, {}, undefined])
+    expect(validateSettings({ reducedMotion: bad }).reducedMotion).toBeNull();
 });
 test('the draw size is a valid step or not chosen, and an old zoom value is dropped', () => {
   const read = (stored: unknown) => validateSettings(stored).drawSize;
