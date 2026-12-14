@@ -4,7 +4,7 @@ test(`projectile contact uses the current alpha point before movement and preser
 }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('http://127.0.0.1:3102');
+  await page.goto('http://127.0.0.1:3102/?look=classic');
   await page.getByLabel('Fixture').selectOption('projectile-order');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   const status = page.getByRole('status');

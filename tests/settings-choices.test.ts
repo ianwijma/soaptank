@@ -1,6 +1,8 @@
 import { expect, test } from 'bun:test';
-import { DEFAULT_SETTINGS } from '../src/game/core/constants';
+import { DEFAULT_SETTINGS, VISIBLE_AREA } from '../src/game/core/constants';
 import {
+  SETTINGS_SCREEN,
+  SETTING_ROWS,
   HOTKEYS,
   bindHotkey,
   bindPadButton,
@@ -135,5 +137,89 @@ test('a choice keeps the draw size, chosen or not', () => {
     const before = { ...DEFAULT_SETTINGS, drawSize };
     for (const key of ['shake', 'efficient'] as const)
       expect(changeSetting(before, key, false).drawSize).toBe(drawSize);
+  }
+});
+
+test('Look and Reduced motion are the two rows after Efficiency, with their choices (169-172)', () => {
+  const keys = SETTING_ROWS.map((row) => row.key);
+  expect(keys.slice(keys.indexOf('efficient') + 1)).toEqual(['look', 'reducedMotion']);
+  const [look, motion] = SETTING_ROWS.slice(-2);
+  expect([look.label, motion.label]).toEqual(['Look', 'Reduced motion']);
+  expect(look.labels).toEqual(['Classic', 'New']);
+  expect(look.values).toEqual(['classic', 'new']);
+  expect(motion.labels).toEqual(['Device', 'Off', 'On']);
+  expect(motion.values).toEqual([null, false, true]);
+});
+
+test('choosing a look or a reduced motion writes only that setting', () => {
+  const before = { ...DEFAULT_SETTINGS, look: 'new' as const, reducedMotion: null };
+  expect(changeSetting(before, 'look', 'classic')).toEqual({ ...before, look: 'classic' });
+  for (const value of [true, false, null])
+    expect(changeSetting(before, 'reducedMotion', value)).toEqual({
+      ...before,
+      reducedMotion: value,
+    });
+  // Device is what a stored null shows as chosen: the row's first value.
+  const [, motion] = SETTING_ROWS.slice(-2);
+  expect(motion.values.findIndex((value) => value === before.reducedMotion)).toBe(0);
+});
+
+test('the settings pages stand six rows high inside the box, in order, never overlapping', () => {
+  // Music, Sound, Screen Shake, Efficiency, Look, Reduced motion: each row's buttons.
+  const rows = [
+    ['m1', 'm2'],
+    ['s1', 's2'],
+    ['v1', 'v2'],
+    ['e1', 'e2'],
+    ['l1', 'l2'],
+    ['r1', 'r2', 'r3'],
+  ];
+  const buttons = (names: readonly string[]) =>
+    names.map((name) => {
+      const p = SETTINGS_SCREEN.menu.settings.pieces.find((piece) => piece.name === name)!;
+      return { ...p, top: p.y + p.bounds.y * p.scaleY };
+    });
+  const tops = rows.map((names) => buttons(names)[0].top);
+  // The authored pitch is 47 (48 once, Shake to Efficiency).
+  for (let i = 1; i < tops.length; i++) {
+    expect(tops[i] - tops[i - 1]).toBeGreaterThanOrEqual(47 - 1e-9);
+    expect(tops[i] - tops[i - 1]).toBeLessThanOrEqual(48 + 1e-9);
+  }
+  for (const names of rows) {
+    const row = buttons(names);
+    expect(row.every((b) => b.top === row[0].top)).toBe(true);
+    // Side by side, the 3 buttons' last edge stays in the box.
+    const last = row[row.length - 1];
+    expect(
+      SETTINGS_SCREEN.menu.settings.origin.x + last.x + last.bounds.width * last.scaleX,
+    ).toBeLessThan(VISIBLE_AREA.width);
+  }
+  // Below the title, above HotKey Options.
+  const { origin, pieces } = SETTINGS_SCREEN.menu.settings;
+  const title = pieces.find((p) => p.name === 'depth63')!;
+  const hotkeys = pieces.find((p) => p.name === 'hotkeys')!;
+  expect(origin.y + tops[0] - 16).toBeGreaterThan(origin.y + title.y + title.bounds.height);
+  expect(tops[5] + 28).toBeLessThan(hotkeys.y + hotkeys.bounds.y);
+  // The pause page: the same order, 50 px apart, ending above its HotKey Options.
+  const pause = SETTINGS_SCREEN.pause.settings.pieces;
+  const ys = [
+    'Music_mc',
+    'Sounds_mc',
+    'ScreenShake_mc',
+    'EfficientMode_mc',
+    'Look_mc',
+    'ReducedMotion_mc',
+  ].map((name) => pause.find((p) => p.name === name)!.y);
+  for (let i = 1; i < ys.length; i++) expect(ys[i] - ys[i - 1]).toBe(50);
+  const hot = pause.find((p) => p.name === 'btnHotkeys_mc')!;
+  expect(ys[5] - 11.2 + 28).toBeLessThan(hot.y + hot.bounds.y);
+  expect(pause.find((p) => p.name === 'Look_mc')!.children.map((c) => c.name)).toContain('l2');
+  // Each row's background reaches the right edge of its last button (a button is 74.4 px wide).
+  for (const name of ['EfficientMode_mc', 'Look_mc', 'ReducedMotion_mc']) {
+    const row = pause.find((p) => p.name === name)!,
+      background = row.children.find((c) => c.name === 'depth1')!,
+      last = row.children.filter((c) => c.frames === 3).at(-1)!;
+    const edge = background.x + (background.bounds.x + background.bounds.width) * background.scaleX;
+    expect(edge).toBeGreaterThanOrEqual(last.x + 74.4 - 0.1);
   }
 });

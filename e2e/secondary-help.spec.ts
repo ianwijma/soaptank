@@ -6,6 +6,7 @@ import { visitAdjacentFieldAndReturn } from './helpers/field-travel';
 import { builtInTanks } from './helpers/built-in-tanks';
 import type { TankDesign } from '../src/game/core/types';
 import { DEFAULT_SETTINGS } from '../src/game/core/constants';
+import { PROFILE_VERSION } from '../src/game/core/profile-version';
 const STARTER: TankDesign = builtInTanks.avatar_defaults[0];
 
 /** A profile whose run continues with a tank that carries a secondary weapon (the shield). */
@@ -22,11 +23,12 @@ async function seedProfile(page: Page) {
         localStorage.setItem('soaptank.profile.v1', JSON.stringify(profile));
     },
     {
-      version: 1,
+      // The current version: an older one would move the classic look to the new one (decision 171).
+      version: PROFILE_VERSION,
       tanks: [],
       achievements: [],
       nextTankId: 10000001,
-      settings: DEFAULT_SETTINGS,
+      settings: { ...DEFAULT_SETTINGS, look: 'classic' },
       progression: [STARTER, ...Array(6).fill(guard)],
     },
   );

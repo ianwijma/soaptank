@@ -2319,10 +2319,19 @@ p {
   line-height: 1.9;
   margin-bottom: 27px;
 }
+/* Reduced motion follows the effective setting (game-shell sets html[data-reduced-motion]): the
+   player's choice, else the device's. Before the attribute exists the device's setting rules. */
+html[data-reduced-motion='on'] *,
+html[data-reduced-motion='on'] *:before,
+html[data-reduced-motion='on'] *:after {
+  transition: none !important;
+  animation: none !important;
+  scroll-behavior: auto !important;
+}
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *:before,
-  *:after {
+  html:not([data-reduced-motion='off']) *,
+  html:not([data-reduced-motion='off']) *:before,
+  html:not([data-reduced-motion='off']) *:after {
     transition: none !important;
     animation: none !important;
     scroll-behavior: auto !important;
@@ -2787,17 +2796,13 @@ p {
   .sources-pane + .sources-pane {
     margin-top: 12px;
   }
-  /* Settings, from the menu (`.settings-screen`) and from pause: one column. */
+  /* Settings, from the menu (`.settings-screen`) and from pause: one column. The rows now start
+     right under the title (decision 169), so the draw size box stands in the room left of them
+     (stage pixels 95 to 201) instead of above them. */
   .authored-settings .draw-size {
-    left: 209px;
-  }
-  /* Over pause the first row starts higher: a lower box between it and the title. */
-  .pause-screen .authored-settings .draw-size {
-    top: 78px;
-    padding-block: 4px 6px;
-  }
-  .pause-screen .authored-settings .draw-size > label {
-    margin: 0 0 4px;
+    left: 97px;
+    width: 100px;
+    padding-inline: 6px;
   }
   /* `.settings-volume`: a volume slider takes the place of a row's two options. */
   .settings-screen :is(.authored-option, .settings-copy, .settings-volume) {

@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
+import { PROFILE_VERSION } from '../../src/game/core/profile-version';
 import type { TankDesign } from '../../src/game/core/types';
 import { builtInTanks } from './built-in-tanks';
 import { visitAdjacentFieldAndReturn } from './field-travel';
@@ -26,14 +27,15 @@ export async function seedProgression(
   await page.addInitScript(
     (profile) => localStorage.setItem('soaptank.profile.v1', JSON.stringify(profile)),
     {
-      version: 1,
+      // The current version: an older one would move the classic look to the new one (decision 171).
+      version: PROFILE_VERSION,
       tankViewerHelpSeen: true,
       creatorHelpSeen: true,
       secondaryHelpSeen: true, // The dedicated help flow covers its first-time interruption.
       tanks: [],
       achievements: [],
       nextTankId: 10000001,
-      settings: DEFAULT_SETTINGS,
+      settings: { ...DEFAULT_SETTINGS, look: 'classic' },
       progression,
       ...more,
     },

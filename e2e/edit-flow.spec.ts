@@ -9,6 +9,7 @@ import { visitAdjacentFieldAndReturn } from './helpers/field-travel';
 import { builtInTanks } from './helpers/built-in-tanks';
 import type { TankDesign } from '../src/game/core/types';
 import { DEFAULT_SETTINGS } from '../src/game/core/constants';
+import { PROFILE_VERSION } from '../src/game/core/profile-version';
 
 // Each test is its own group, so CI's slices (cut by group) can cut inside this file.
 test.describe.configure({ mode: 'parallel' });
@@ -32,14 +33,15 @@ async function startGuardedRun(page: Page) {
   await page.addInitScript(
     (profile) => localStorage.setItem('soaptank.profile.v1', JSON.stringify(profile)),
     {
-      version: 1,
+      // The current version: an older one would move the classic look to the new one (decision 171).
+      version: PROFILE_VERSION,
       tankViewerHelpSeen: true,
       creatorHelpSeen: true,
       secondaryHelpSeen: true, // The dedicated help flow covers its first-time interruption.
       tanks: [],
       achievements: [],
       nextTankId: 10000001,
-      settings: DEFAULT_SETTINGS,
+      settings: { ...DEFAULT_SETTINGS, look: 'classic' },
       progression: [STARTER, ...Array(6).fill(guard)],
     },
   );

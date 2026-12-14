@@ -25,6 +25,8 @@ import {
   bindingsOf,
   changeSetting,
   leaveBindings,
+  type SettingControl,
+  type SettingKey,
   padSetting,
   refusedBinding,
   type Hotkey,
@@ -264,13 +266,6 @@ function volumeAt(layout: SettingsLayout, piece: SettingsElement) {
   return null;
 }
 
-/**
- * The player's tank stays in the middle of the view behind the pause screen's settings, right where
- * the authored Music row is: that row stands this much higher there, and the tank shows between
- * the two sliders. Enough at the default draw sizes, on a desktop and on a phone.
- */
-const PAUSE_MUSIC_RAISE = 26;
-
 /** A volume in percent; zero is off. It applies as the thumb moves. */
 function VolumeSlider({
   name,
@@ -315,7 +310,7 @@ export function SettingsPanel({
   onAccount,
 }: {
   settings: Settings;
-  onChange: (s: Settings, control?: 'shake' | 'efficiency') => void;
+  onChange: (s: Settings, control?: SettingControl) => void;
   onClose: () => void;
   overPause?: boolean;
   stage?: StageRuntime;
@@ -440,11 +435,8 @@ export function SettingsPanel({
   useLayoutEffect(() => {
     if (active) layer.current?.focus();
   }, [active, hotkeys]);
-  const choose = (key: (typeof SETTING_ROWS)[number]['key'], value: boolean) => {
-    onChange(
-      changeSetting(settings, key, value),
-      key === 'shake' ? 'shake' : key === 'efficient' ? 'efficiency' : undefined,
-    );
+  const choose = (key: SettingKey, value: Settings[SettingKey]) => {
+    onChange(changeSetting(settings, key, value), key === 'efficient' ? 'efficiency' : key);
   };
   const layouts = overPause ? SETTINGS_SCREEN.pause : SETTINGS_SCREEN.menu;
   // The settings page's back orb, which the hot keys page takes the place and look of.
@@ -467,12 +459,8 @@ export function SettingsPanel({
     screen: 'settings' | 'hotkeys',
     row?: (typeof SETTING_ROWS)[number],
   ) => {
-    const entry =
-      row ??
-      SETTING_ROWS.find((r) =>
-        (r.key === 'efficient' ? ['e1', 'e2'] : r.names).some((n) => n === p.name),
-      );
-    const names = entry?.key === 'efficient' && !overPause ? ['e1', 'e2'] : entry?.names;
+    const entry = row ?? SETTING_ROWS.find((r) => r.menuNames.some((n) => n === p.name));
+    const names: readonly string[] | undefined = overPause ? entry?.names : entry?.menuNames;
     const index = names?.findIndex((n) => n === p.name) ?? -1;
     if (entry && index >= 0) {
       const value = entry.values[index],
@@ -641,11 +629,7 @@ export function SettingsPanel({
                         else nodes.current.delete(id);
                       }}
                       // `top`, not the transform: the pause screen's motion writes the transform.
-                      style={{
-                        transform: `translate(${position.x}px,${position.y}px)`,
-                        top:
-                          overPause && piece.name === 'Music_mc' ? -PAUSE_MUSIC_RAISE : undefined,
-                      }}
+                      style={{ transform: `translate(${position.x}px,${position.y}px)` }}
                     >
                       {row ? (
                         <fieldset className="settings-row" aria-label={row.label}>

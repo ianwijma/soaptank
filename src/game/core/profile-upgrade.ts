@@ -5,10 +5,10 @@
 
 import { canonicalBuild, marksOfDesign } from './tank-build';
 import { encodeBuildCode, isBuildCode } from './tank-code-v2';
+import { PROFILE_VERSION } from './profile-version';
 import type { TankPart } from './types';
 
-/** The profile version this game writes. The storage key keeps `.v1` whatever this is. */
-export const PROFILE_VERSION = 12;
+export { PROFILE_VERSION };
 
 /** Turns a stored profile of version N into version N + 1. Never mutates its input. */
 export type ProfileUpgradeStep = (stored: Record<string, unknown>) => Record<string, unknown>;
@@ -119,6 +119,14 @@ export const PROFILE_UPGRADES: readonly ProfileUpgradeStep[] = [
   // entries. Every stored value stays valid as it is, so nothing changes; the version is the mark
   // that keeps an older game from reading a profile that may hold levels it does not know.
   (stored) => stored,
+  // 12 -> 13 (decision 171): the look can be chosen in the settings, and the new look is the default
+  // (decision 153). A profile saved with the classic look before that choice existed is moved to the
+  // new look, once; a classic chosen afterwards is saved at version 13 and kept. Nothing else changes.
+  (stored) => {
+    const settings = stored.settings as Record<string, unknown> | null | undefined;
+    if (!settings || typeof settings !== 'object' || settings.look !== 'classic') return stored;
+    return { ...stored, settings: { ...settings, look: 'new' } };
+  },
 ];
 
 /** The new code (`ST2.…`) of a stored design's parts and role, or null when they are no build. */

@@ -14,4 +14,6 @@ const look: Look = query.look;
 (DEFAULT_SETTINGS as { look: Look }).look = look;
 // The DOM styles (`html[data-look='new']`) follow the same value.
 document.documentElement.dataset.look = look;
+if (query.reducedMotion !== undefined)
+  (DEFAULT_SETTINGS as { reducedMotion: boolean | null }).reducedMotion = query.reducedMotion;
 if (query.light !== undefined) pinWorldLight(query.light);

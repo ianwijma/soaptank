@@ -1,9 +1,10 @@
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
 import { builtInTanks } from './helpers/built-in-tanks';
 import { visitAdjacentFieldAndReturn } from './helpers/field-travel';
-import { openGame, reloadGame, watchForPageErrors } from './helpers/journey/app';
+import { openGame, reloadGame, useClassicLook, watchForPageErrors } from './helpers/journey/app';
 import { continueWithSavedAvatars, pauseGame, startNewGame } from './helpers/journey/play';
 import { DEFAULT_SETTINGS } from '../src/game/core/constants';
+import { PROFILE_VERSION } from '../src/game/core/profile-version';
 import type { TankDesign } from '../src/game/core/types';
 import { ARTWORK_BUCKETS, ARTWORK_SCALE, ARTWORK_SETTLE_MS } from '../src/game/render/sharpness';
 
@@ -23,6 +24,9 @@ interface Art {
 }
 // Each test is its own group, so CI's slices (cut by group) can cut inside this file.
 test.describe.configure({ mode: 'parallel' });
+// The textures counted here are the classic pictures'; the new look draws the tank as shapes. A
+// test that stores its own profile (startWithSavedAvatars) is not touched: this never writes over one.
+test.beforeEach(({ page }) => useClassicLook(page));
 
 const read = (page: Page): Promise<Art> =>
   page.locator('.game-canvas canvas').evaluate((node) => {
@@ -226,14 +230,15 @@ async function startWithSavedAvatars(page: Page) {
   await page.evaluate(
     (profile) => localStorage.setItem('soaptank.profile.v1', JSON.stringify(profile)),
     {
-      version: 1,
+      // The current version: an older one would move the classic look to the new one (decision 171).
+      version: PROFILE_VERSION,
       creatorHelpSeen: true,
       tankViewerHelpSeen: true,
       secondaryHelpSeen: true,
       tanks: [],
       achievements: [],
       nextTankId: 10000001,
-      settings: DEFAULT_SETTINGS,
+      settings: { ...DEFAULT_SETTINGS, look: 'classic' },
       progression: [starter, avatars.find((t) => t.name === 'Sturdy')!, starter],
     },
   );

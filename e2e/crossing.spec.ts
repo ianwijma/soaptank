@@ -5,7 +5,7 @@ test(`crossing renders both live field populations and retains the destination`,
 }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto('http://127.0.0.1:3102');
+  await page.goto('http://127.0.0.1:3102/?look=classic');
   await page.getByLabel('Fixture').selectOption('crossing-combat');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   const status = page.getByRole('status');
@@ -35,7 +35,7 @@ test(`replaced next wrapper keeps its stage pose and artwork without combat Run`
 }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto('http://127.0.0.1:3102');
+  await page.goto('http://127.0.0.1:3102/?look=classic');
   await page.getByLabel('Fixture').selectOption('crossing-nested');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   const status = page.getByRole('status');

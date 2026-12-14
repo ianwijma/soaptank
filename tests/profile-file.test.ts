@@ -37,9 +37,9 @@ function filled(): Profile {
 
 test('the file is the stored record as 2-space indented JSON', () => {
   const text = profileToFile({ ...filled(), settings: { ...filled().settings, efficient: true } });
-  expect(text).toStartWith('{\n  "version": 12,\n  "id": "ada-id",\n  "name": "Ada",');
+  expect(text).toStartWith('{\n  "version": 13,\n  "id": "ada-id",\n  "name": "Ada",');
   const record = JSON.parse(text);
-  expect(record.version).toBe(12);
+  expect(record.version).toBe(13);
   expect(record.favoriteTanks).toEqual(['L10000001']);
   expect(record.settings.efficient).toBe(false);
   expect(Object.keys(record)).toContain('lastPlayed');
@@ -167,13 +167,13 @@ test('each bad input gives its reason', () => {
   expect(reason('')).toContain('not valid JSON');
   for (const text of ['null', '42', '[]', '"x"', '{}', '{"version":"2"}', '{"version":0}'])
     expect(reason(text)).toBe('This file is not a profile.');
-  expect(reason(JSON.stringify({ ...filled(), version: 13 }))).toContain('newer version');
+  expect(reason(JSON.stringify({ ...filled(), version: 14 }))).toContain('newer version');
 });
 
 test('version 12: a version 11 file upgrades unchanged, and levels 7 and 8 are kept', () => {
   const eleven = { ...JSON.parse(profileToFile(filled())), version: 11 };
   const read = profileFromFile(JSON.stringify(eleven));
-  expect(read.ok && read.profile).toEqual({ ...filled(), version: 12 });
+  expect(read.ok && read.profile).toEqual({ ...filled(), version: 13 });
   const high = JSON.parse(
     profileToFile({
       ...filled(),

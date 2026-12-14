@@ -89,7 +89,7 @@ test(`win screen fades in its controls and omits the parts-pack promotion`, asyn
   // The fixture mounts the production component; no test hooks enter the game.
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(`http://127.0.0.1:3102`);
+  await page.goto('http://127.0.0.1:3102/?look=classic');
   await page.getByLabel('Fixture').selectOption('win-screen');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   await expect(page.getByRole('status')).toContainText('Ready', { timeout: 60000 });

@@ -10,7 +10,8 @@ test('pause settings use sequential local-Y gates, same-frame setters and retain
   expect(m.settings.Music_mc.y).toBe(340.45);
   for (let i = 0; i < 3; i++) m.advance(true, false);
   expect(m.settings.Title_mc.y).toBe(164.85);
-  expect(m.settings.Music_mc.y).toBe(305);
+  // Music's target is -104 now (the six rows of decision 169), so it has come less far.
+  expect(m.settings.Music_mc.y).toBe(296);
   expect(m.settings.Sounds_mc.y).toBe(340.45);
   const before = JSON.stringify(m.settings);
   m.advance(false, false, true);

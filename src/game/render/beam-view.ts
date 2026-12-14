@@ -185,6 +185,12 @@ export const contactHeld = (lastMs: number, nowMs: number): boolean =>
  */
 export const motionTime = (nowMs: number, reduced: boolean): number => (reduced ? 0 : nowMs / 1000);
 
+/**
+ * The time the sheath's outline animates on: frozen at 0 without wobble (Efficiency Mode, decision
+ * 173). The strands and the splash keep `t`.
+ */
+export const sheathTime = (t: number, wobble: boolean): number => (wobble ? t : 0);
+
 /** The mock's `hsl()` as a Pixi colour. */
 export function hslColor(hue: number, sat: number, lightness: number): number {
   const h = (((hue % 360) + 360) % 360) / 360,
@@ -411,6 +417,7 @@ export class BeamView {
   private ropes = 0;
   private splashNow = false;
   private reduced = false;
+  private wobble = true;
   private paletteLight = NaN;
   private palette: DewdropPalette | undefined;
   // The beam contact records of this frame, in a fixed buffer.
@@ -429,6 +436,11 @@ export class BeamView {
   /** Reduced motion (step 13 wires the setting): no wobble. The splash's part is the FxSystem's. */
   setReducedMotion(on: boolean): void {
     this.reduced = on;
+  }
+
+  /** Whether the sheath wobbles: off in Efficiency Mode (decision 173). Reduced motion stays separate. */
+  setWobble(on: boolean): void {
+    this.wobble = on;
   }
 
   /** Keeps this frame's beam contact records: call once per frame, before the beams are drawn. */
@@ -492,10 +504,11 @@ export class BeamView {
       nStrands = style.strands.length,
       lw = STRAND_PX,
       sh = (lw * STRAND_SPAN) / 2;
+    const ts = sheathTime(t, this.wobble);
     for (let i = 0; i <= n; i++) {
       const u = i / n,
-        wob = centreOffset(u, t, W, style.wob),
-        h = halfWidth(u, t, W),
+        wob = centreOffset(u, ts, W, style.wob),
+        h = halfWidth(u, ts, W),
         cx = ox + dx * length * u + nx * wob,
         cy = oy + dy * length * u + ny * wob,
         reach = h * SHEATH_REACH;

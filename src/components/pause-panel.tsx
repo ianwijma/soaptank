@@ -3,6 +3,7 @@ import { useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from
 import type { AssetPack } from '@/game/assets/asset-pack';
 import type { PoseReader } from '@/game/core/art/pose-store';
 import type { Tank, Settings } from '@/game/core/types';
+import type { SettingControl } from '@/game/core/settings-screen';
 import type { StageRuntime } from '@/game/services/stage-runtime';
 import { PAUSE, PauseMotion } from '@/game/core/pause-motion';
 import { BubbleText, Dialog, Icon } from './ui';
@@ -95,7 +96,7 @@ export function PausePanel({
   onMenu: () => void;
   covered?: boolean;
   settings: Settings;
-  onSettingsChange: (settings: Settings, control?: 'shake' | 'efficiency') => void;
+  onSettingsChange: (settings: Settings, control?: SettingControl) => void;
   onSettingsClose: () => void;
   /** How big the stage is shown, for the tank portrait's sharpness. */
   renderScale?: RenderScaleSource;

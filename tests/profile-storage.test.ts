@@ -132,7 +132,7 @@ test('saving writes one JSON record under soaptank.profile.v1 with these fields'
         'nextTankId',
       ].sort(),
     );
-    expect(stored.version).toBe(12);
+    expect(stored.version).toBe(13);
     expect(stored.favoriteTanks).toEqual(['L10000001', 'avatar-2']);
     // No speed is stored, efficient is never stored on, and all nine bindings are kept.
     expect(stored.settings).toEqual({
@@ -141,7 +141,8 @@ test('saving writes one JSON record under soaptank.profile.v1 with these fields'
       musicVolume: 1,
       shake: true,
       efficient: false,
-      look: 'classic',
+      look: 'new',
+      reducedMotion: null,
       swapSticks: false,
       aimAssist: true,
       h1: 'ArrowUp',
@@ -180,32 +181,52 @@ test('a saved profile loads back with its tanks, progression, achievements and b
   });
 });
 
-test('the look is classic by default, survives a save and reload, and an invalid one is classic', () => {
-  expect(DEFAULT_SETTINGS.look).toBe('classic');
-  expect(defaultProfile().settings.look).toBe('classic');
+test('the look is new by default, survives a save and reload, and an invalid one is the default', () => {
+  expect(DEFAULT_SETTINGS.look).toBe('new');
+  expect(defaultProfile().settings.look).toBe('new');
   withStorage((storage) => {
     loadProfile();
-    const chosen = { ...filledProfile(), settings: { ...filledProfile().settings, look: 'new' } };
+    // A chosen classic look is kept: the one move to the new look is the 12 -> 13 step (decision 171).
+    const chosen = {
+      ...filledProfile(),
+      settings: { ...filledProfile().settings, look: 'classic' },
+    };
     expect(saveProfile(chosen as Profile)).toBe(true);
-    expect(JSON.parse(storage.items.get(KEY)!).settings.look).toBe('new');
-    expect(loadProfile().settings.look).toBe('new');
+    expect(JSON.parse(storage.items.get(KEY)!).settings.look).toBe('classic');
+    expect(loadProfile().settings.look).toBe('classic');
     const stored = JSON.parse(storage.items.get(KEY)!);
     storage.items.set(
       KEY,
       JSON.stringify({ ...stored, settings: { ...stored.settings, look: 'neon' } }),
     );
-    expect(loadProfile().settings.look).toBe('classic');
+    expect(loadProfile().settings.look).toBe('new');
   });
 });
 
-test('a record from before the look setting loads as classic with every other setting intact', () => {
+test('reduced motion is null (the device) by default, and a chosen true or false survives a reload', () => {
+  expect(DEFAULT_SETTINGS.reducedMotion).toBeNull();
+  withStorage((storage) => {
+    loadProfile();
+    for (const chosen of [true, false]) {
+      const profile = {
+        ...filledProfile(),
+        settings: { ...filledProfile().settings, reducedMotion: chosen },
+      };
+      expect(saveProfile(profile as Profile)).toBe(true);
+      expect(JSON.parse(storage.items.get(KEY)!).settings.reducedMotion).toBe(chosen);
+      expect(loadProfile().settings.reducedMotion).toBe(chosen);
+    }
+  });
+});
+
+test('a record from before the look setting loads with the default look and every other setting intact', () => {
   withStorage((storage) => {
     const { look: _look, ...rest } = filledProfile().settings;
     storage.items.set(KEY, JSON.stringify({ ...withId(filledProfile()), settings: rest }));
     expect(loadProfile().settings).toEqual({
       ...filledProfile().settings,
       efficient: false,
-      look: 'classic',
+      look: 'new',
     });
   });
 });
@@ -227,8 +248,8 @@ test('a record saved with the removed speed options keeps everything and saves w
     );
     expect(saveProfile(profile)).toBe(true);
     const stored = JSON.parse(storage.items.get(KEY)!);
-    // The version 1 save upgrades on load and is written as version 12.
-    expect(stored.version).toBe(12);
+    // The version 1 save upgrades on load and is written as version 13.
+    expect(stored.version).toBe(13);
     expect(stored.settings).not.toHaveProperty('fps');
     expect(stored.settings).not.toHaveProperty('mainFps');
   });
@@ -263,8 +284,8 @@ test('missing, unreadable, invalid or other-version records reset to the default
       storage.items.set(KEY, raw);
       expect(loadProfile()).toEqual(withId(defaultProfile()));
     }
-    // Any version other than 1 to 12 gives the default profile in memory (the stored text stays).
-    for (const version of [0, 13, '1', undefined]) {
+    // Any version other than 1 to 13 gives the default profile in memory (the stored text stays).
+    for (const version of [0, 14, '1', undefined]) {
       storage.items.set(KEY, JSON.stringify({ ...filledProfile(), version }));
       expect(loadProfile()).toEqual(withId(defaultProfile()));
     }
@@ -436,7 +457,7 @@ test('a failing step gives the default profile and leaves the stored record unto
 
 test('a record newer than the game knows loads as the default profile and is not written', () => {
   withStorage((storage) => {
-    const raw = JSON.stringify({ ...filledProfile(), version: 13 });
+    const raw = JSON.stringify({ ...filledProfile(), version: 14 });
     storage.items.set(KEY, raw);
     expect(loadProfile()).toEqual(withId(defaultProfile()));
     expect(storage.items.get(KEY)).toBe(raw);

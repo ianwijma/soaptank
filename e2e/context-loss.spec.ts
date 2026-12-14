@@ -1,12 +1,14 @@
 import { expect, test, type Page } from '@playwright/test';
 import { gamePicture } from './helpers/game-picture';
-import { openGame, watchForPageErrors } from './helpers/journey/app';
+import { openGame, useClassicLook, watchForPageErrors } from './helpers/journey/app';
 import { playedFrames } from './helpers/journey/pilot';
 import { startNewGame } from './helpers/journey/play';
 
 // A phone takes the graphics context away from a tab in the background. While it is gone nothing
 // is drawn or uploaded and the run stands still; both go on by themselves when it is back.
 test.describe.configure({ mode: 'parallel' });
+// The pixels read here are the classic look's.
+test.beforeEach(({ page }) => useClassicLook(page));
 
 interface Loss {
   extension: WEBGL_lose_context;

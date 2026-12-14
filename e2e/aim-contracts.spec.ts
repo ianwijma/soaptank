@@ -4,7 +4,7 @@ test(`aim flags preserve fixed secondaries while Spike uses all seven contact po
 }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('http://127.0.0.1:3102');
+  await page.goto('http://127.0.0.1:3102/?look=classic');
   await page.getByLabel('Fixture').selectOption('aim-contracts');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   const status = page.locator('#status');
@@ -29,7 +29,7 @@ test(`ally-health arcs leave the origin and inter-ring connectors transparent`, 
 }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('http://127.0.0.1:3102');
+  await page.goto('http://127.0.0.1:3102/?look=classic');
   await page.getByLabel('Fixture').selectOption('tactical-hud');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   const status = page.locator('#status');

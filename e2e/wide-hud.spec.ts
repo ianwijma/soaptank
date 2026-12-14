@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { ARTWORK_BUCKETS } from '../src/game/render/sharpness';
-import { watchForPageErrors } from './helpers/journey/app';
+import { useClassicLook, watchForPageErrors } from './helpers/journey/app';
 import {
   beginRun,
   boxOf,
@@ -24,6 +24,9 @@ const MAP_STROKE = 2.5;
 
 // Each test is its own group, so CI's slices (cut by group) can cut inside this file.
 test.describe.configure({ mode: 'parallel' });
+// The sharpness check reads the textures of the player's classic pictures (`data-art-density`); the
+// new look draws the tank as shapes, with none.
+test.beforeEach(({ page }) => useClassicLook(page));
 
 for (const device of DEVICES) {
   const { width, height } = device,

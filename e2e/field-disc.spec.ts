@@ -6,7 +6,7 @@ test('the field disc worked out per pixel matches its picture', async ({ page })
   page.on('console', (message) => {
     if (message.type() === 'error') errors.push(message.text());
   });
-  await page.goto('http://127.0.0.1:3102');
+  await page.goto('http://127.0.0.1:3102/?look=classic');
   await page.getByLabel('Fixture').selectOption('field-disc');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   const status = page.getByRole('status');

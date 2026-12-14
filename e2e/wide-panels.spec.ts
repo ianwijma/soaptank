@@ -1,6 +1,7 @@
 import { builtInTanks } from './helpers/built-in-tanks';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { DEFAULT_SETTINGS } from '../src/game/core/constants';
+import { PROFILE_VERSION } from '../src/game/core/profile-version';
 import type { TankDesign } from '../src/game/core/types';
 import { stageResolution } from '../src/game/render/sharpness';
 import { watchForPageErrors } from './helpers/journey/app';
@@ -206,14 +207,15 @@ test.describe('1920x1080: the chosen draw size', () => {
             localStorage.setItem('soaptank.profile.v1', JSON.stringify(profile));
         },
         {
-          version: 1,
+          // The current version: an older one would move the classic look to the new one (decision 171).
+          version: PROFILE_VERSION,
           creatorHelpSeen: true,
           tankViewerHelpSeen: true,
           secondaryHelpSeen: true,
           tanks: [],
           achievements: [],
           nextTankId: 10000001,
-          settings: { ...DEFAULT_SETTINGS, drawSize },
+          settings: { ...DEFAULT_SETTINGS, look: 'classic', drawSize },
           progression: [starter],
         },
       );

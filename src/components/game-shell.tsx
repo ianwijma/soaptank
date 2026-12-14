@@ -36,6 +36,11 @@ import type { Pace } from '@/game/services/slow-motion';
 import { ArenaPanel } from './arena-panel';
 import { AudioManager, AudioOutput } from '@/game/services/audio';
 import { StageRuntime } from '@/game/services/stage-runtime';
+import {
+  deviceReducedMotion,
+  onDeviceReducedMotionChange,
+  reducedMotionOn,
+} from '@/game/render/reduced-motion';
 import { RenderScaleSource } from '@/game/services/render-scale';
 import { WindowViewSource } from '@/game/services/window-view';
 import { HudEnvironmentSource, type HudEnvironment } from '@/game/services/hud-environment';
@@ -137,7 +142,7 @@ import {
   PROFILE_NAME_MAX,
 } from '@/game/core/profile-validation';
 import type { UsableTank } from '@/game/simulation/usable-tanks';
-import { heardVolumes, unsetKeysNotice } from '@/game/core/settings-screen';
+import { heardVolumes, unsetKeysNotice, type SettingControl } from '@/game/core/settings-screen';
 import { AssetGate } from './asset-gate';
 import { FeedbackDialog, FeedbackPill } from './feedback-dialog';
 import { buildInfo } from './build-info';
@@ -661,14 +666,34 @@ export default function GameShell() {
     views.refresh();
   }, [views, chosenDrawSize]);
   // The look is on the page, so the menu and HUD styles can follow it (`html[data-look='new']`).
+  // Before Play loads the profile into state, the stored one decides, so the menu and its dialogs
+  // already wear the look the player chose.
   const chosenLook = profile?.settings.look;
   useLayoutEffect(() => {
-    if (!chosenLook) return;
-    document.documentElement.dataset.look = chosenLook;
+    document.documentElement.dataset.look = chosenLook ?? loadProfile().settings.look;
     return () => {
       delete document.documentElement.dataset.look;
     };
   }, [chosenLook]);
+  // Reduced motion is on the page too: the player's choice, else the device's, live (decision 150).
+  const chosenReducedMotion = profile?.settings.reducedMotion;
+  useLayoutEffect(() => {
+    if (chosenReducedMotion === undefined) return;
+    const set = (device: boolean) => {
+      document.documentElement.dataset.reducedMotion = reducedMotionOn(
+        { reducedMotion: chosenReducedMotion },
+        device,
+      )
+        ? 'on'
+        : 'off';
+    };
+    set(deviceReducedMotion());
+    const stop = onDeviceReducedMotionChange(set);
+    return () => {
+      stop();
+      delete document.documentElement.dataset.reducedMotion;
+    };
+  }, [chosenReducedMotion]);
   const subscribeViews = useCallback((onChange: () => void) => views.subscribe(onChange), [views]);
   const subscribeDevice = useCallback(
     (onChange: () => void) => hudEnvironment.subscribe(onChange),
@@ -882,13 +907,16 @@ export default function GameShell() {
     setWorkshopPlace(null);
     showScreen('workshop');
   }
-  function settingsChange(settings: Settings, control?: 'shake' | 'efficiency') {
+  function settingsChange(settings: Settings, control?: SettingControl) {
     if (control === 'efficiency') stage.background.efficient = settings.efficient;
-    // Efficiency saves the game data. Normal settings stay live until the settings close
-    // (or another save); a chosen draw size saves immediately.
+    // Efficiency, the look and reduced motion save the game data at once. Normal settings stay live
+    // until the settings close (or another save); a chosen draw size saves immediately.
     updateProfile(
       (p) => ({ ...p, settings }),
-      control === 'efficiency' || settings.drawSize !== profile?.settings.drawSize,
+      control === 'efficiency' ||
+        control === 'look' ||
+        control === 'reducedMotion' ||
+        settings.drawSize !== profile?.settings.drawSize,
     );
   }
   useEffect(() => {

@@ -8,6 +8,7 @@ import { encodeFixtureBuild } from './helpers/tank-code';
 import { withWorld } from './helpers/wide-window';
 import type { TankDesign } from '../src/game/core/types';
 import { DEFAULT_SETTINGS } from '../src/game/core/constants';
+import { PROFILE_VERSION } from '../src/game/core/profile-version';
 
 // The upgrade screen (plan, workstream H; mockup variant 3B): four suggested cards, the favorites,
 // one Browse button and the list of every tank the player can use. The in-run Edit menu is that list.
@@ -33,12 +34,13 @@ async function startRun(page: import('@playwright/test').Page, profile: object) 
   await page.locator('.game-canvas').focus();
 }
 
+// The current version: an older one would move the classic look to the new one (decision 171).
 const baseProfile = {
-  version: 1,
+  version: PROFILE_VERSION,
   creatorHelpSeen: true,
   tankViewerHelpSeen: true,
   secondaryHelpSeen: true,
-  settings: DEFAULT_SETTINGS,
+  settings: { ...DEFAULT_SETTINGS, look: 'classic' },
   achievements: [],
 };
 
@@ -222,7 +224,7 @@ test.skip('a subscribed tank in the Browse list is labelled "Subscribed" and is 
   page.on('pageerror', (error) => errors.push(error.message));
   await startRun(page, {
     ...baseProfile,
-    version: 10,
+    version: PROFILE_VERSION,
     nextTankId: 10000001,
     tanks: [],
     progression: [starter],
