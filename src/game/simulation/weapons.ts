@@ -262,8 +262,10 @@ export function fireGun(world: World, t: Tank, gun: GunState, input: InputFrame)
     if (id === 3003) {
       for (const bullet of world.bullets.filter(
         (b) => b.enemy && projectileFlags(b).destroyable && distance(b, pos) <= 145,
-      ))
+      )) {
+        bullet.endCause = 'neutralised';
         world.removeBullet(bullet);
+      }
       world.flushEnemyRemovals();
     }
     return;
@@ -299,6 +301,7 @@ export function fireGun(world: World, t: Tank, gun: GunState, input: InputFrame)
     // Removing the bullet splices the live array, then the index is incremented.
     for (let i = 0; i < runtime.bullets.length; i++)
       if (runtime.bullets[i].kind === 'apocalypse') {
+        runtime.bullets[i].endCause = 'neutralised';
         runtime.bullets[i].dead = true;
         world.removeBullet(runtime.bullets[i], world.currentWrapper);
         world.addCombatEffect(

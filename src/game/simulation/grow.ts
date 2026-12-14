@@ -8,6 +8,7 @@ import type { World } from './world';
 /** An already transparent grow shot is removed before wall checks or this Run's fade. */
 export function tickGrow(world: World, bullet: Projectile) {
   if ((bullet.artAlpha ?? 1) <= 0) {
+    bullet.endCause = 'leave';
     bullet.dead = true;
     // Removing the bullet splices now: the live bullet iterator skips the shifted next entry.
     world.removeBullet(bullet);
@@ -15,6 +16,7 @@ export function tickGrow(world: World, bullet: Projectile) {
   }
   if (projectileOutside(world, bullet)) {
     world.addCombatEffect(bullet, 'impact');
+    bullet.endCause = 'leave';
     bullet.dead = true;
     return;
   }

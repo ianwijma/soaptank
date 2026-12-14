@@ -48,6 +48,8 @@ export function projectileTankCallback(world: World, bullet: Projectile, tank: T
   projectileCallback(world, bullet, tank);
   const part = world.fxEnabled ? struckPartKey(world, bullet, tank) : null;
   world.fxAt('hit', tank, bullet, part, bullet.angle, bullet.radius);
+  // Render-only (decision 167): a contact that touches no single part was stopped by a shield or forcefield.
+  bullet.endCause = part === null ? 'neutralised' : 'hit';
   if (bullet.status) applyProjectileStatus(world, tank, bullet.status);
   if (bullet.symbol === 1802) collisionSound(world, bullet);
   // The friendly branch counts nominal contact damage, before shields.

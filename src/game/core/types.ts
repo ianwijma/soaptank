@@ -285,6 +285,8 @@ export interface Projectile extends Vec {
   uid: number;
   owner: number;
   enemy: boolean;
+  /** Render-only: why this shot ended. Never read by rules and not part of the fingerprint. */
+  endCause?: FxEndCause;
   kind: ProjectileKind;
   angle: number;
   heading: number;
@@ -533,6 +535,8 @@ export interface WorldEvent {
 }
 /** What an FX record says happened: render-only, never read by a rule (decision 149). */
 export type FxKind = 'hit' | 'degrade' | 'remove' | 'pop' | 'burst' | 'beam';
+/** Why a heavy shot ended (decision 167): render-only, picks the burst that is drawn. */
+export type FxEndCause = 'hit' | 'neutralised' | 'leave';
 /**
  * One render-only hit record the sim pushes for the renderer to draw from. x and y are in field
  * coordinates; `field` is the field's `col,row` key; `part` is the stable part key or null; angle
@@ -547,5 +551,7 @@ export interface FxRecord {
   part: string | null;
   angle: number;
   size: number;
+  /** Set only on `burst` records: why the heavy shot ended. */
+  cause?: FxEndCause;
 }
 export type CollisionTest = (tank: Tank, x: number, y: number) => boolean;

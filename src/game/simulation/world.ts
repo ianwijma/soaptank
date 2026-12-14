@@ -353,6 +353,7 @@ export class World {
         part: null,
         angle: bullet.angle,
         size: bullet.radius,
+        cause: bullet.endCause ?? 'neutralised',
       }));
     if (this.projectileParents.get(bullet) === runtime) this.projectileParents.delete(bullet);
     return true;

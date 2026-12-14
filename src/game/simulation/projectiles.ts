@@ -36,6 +36,7 @@ export function tickBullet(world: World, b: Projectile, _input: InputFrame) {
   }
   b.age++;
   if (--b.life <= 0) {
+    b.endCause = 'leave';
     b.dead = true;
     return;
   }
@@ -83,6 +84,7 @@ export function tickBullet(world: World, b: Projectile, _input: InputFrame) {
       if (b.detonating >= 54) {
         const next = direction(b.angle, b.speed);
         world.beginCollapse(exactMath.atan2(b.y + next.y, b.x + next.x) / DEG);
+        b.endCause = 'leave';
         b.dead = true;
       }
       return;
@@ -92,8 +94,10 @@ export function tickBullet(world: World, b: Projectile, _input: InputFrame) {
         world.bullets.some(
           (other) => other !== b && !other.dead && other.kind === 'apocalypse' && other.detonating,
         )
-      )
+      ) {
+        b.endCause = 'leave';
         b.dead = true;
+      }
       else {
         world.runtimeFor(world.field).apocalypse = true;
         b.detonating = 1;
@@ -115,6 +119,7 @@ export function tickBullet(world: World, b: Projectile, _input: InputFrame) {
     } else {
       world.addCombatEffect(b, 'impact');
       if (b.kind === 'ricochet') reportProjectileMiss(world, b);
+      b.endCause = 'leave';
       b.dead = true;
       return;
     }
@@ -220,6 +225,7 @@ export function explode(
     for (let index = 0; index < world.bullets.length; index++) {
       const shot = world.bullets[index];
       if (shot.enemy !== b.enemy && projectileFlags(shot).destroyable && inRange(shot, center)) {
+        shot.endCause = 'neutralised';
         shot.dead = true;
         world.removeBullet(shot);
         index--;

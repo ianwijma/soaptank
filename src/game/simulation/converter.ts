@@ -31,6 +31,7 @@ export function convertDrones(world: World, owner: Tank) {
   // Includes failed replacement Setup and any earlier pending Setup removal.
   for (const bullet of world.bullets) if (bullet.removeAfterFrame) removed.push(bullet);
   for (const bullet of removed) {
+    bullet.endCause = 'neutralised';
     bullet.dead = true;
     world.removeBullet(bullet);
   }

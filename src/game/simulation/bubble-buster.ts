@@ -19,6 +19,7 @@ export function tickDeflected(world: World, bullet: Projectile) {
   // Turret is the only built-in subtype that switches the movement gate off.
   if (!(bullet.kind === 'turret' && bullet.stopped) && projectileOutside(world, bullet)) {
     world.addCombatEffect(bullet, 'impact');
+    bullet.endCause = 'leave';
     bullet.dead = true;
   }
 }

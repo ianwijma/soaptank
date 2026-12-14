@@ -127,6 +127,7 @@
     "gunship-singularity.test.ts": "engine",
     "healer-lifecycle.test.ts": "engine",
     "healer-target.test.ts": "engine",
+    "heavy-burst-cause.test.ts": "engine",
     "held-motion.test.ts": "presentation",
     "held-picture.test.ts": "presentation",
     "homing-projectiles.test.ts": "engine",
