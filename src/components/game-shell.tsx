@@ -9,6 +9,7 @@ import {
   useSyncExternalStore,
   type CSSProperties,
 } from 'react';
+import { DEFAULT_SETTINGS } from '@/game/core/constants';
 import { firePanelHeight } from '@/game/core/hud';
 import type { AssetPack } from '@/game/assets/asset-pack';
 import type { Look, Profile, Settings, TankDesign } from '@/game/core/types';
@@ -618,12 +619,12 @@ export default function GameShell() {
   }, [stage]);
   // The look of the background (menu, editor and run alike): the start screen's profile first, the
   // played profile's once there is one.
-  const stageLook = useRef<Look>('classic');
+  const stageLook = useRef<Look>(DEFAULT_SETTINGS.look);
   useEffect(() => {
     stageLook.current = loadProfile().settings.look;
     stage.look = () => stageLook.current;
     return () => {
-      stage.look = () => 'classic';
+      stage.look = () => DEFAULT_SETTINGS.look;
     };
   }, [stage]);
   const profileLook = profile?.settings.look;
