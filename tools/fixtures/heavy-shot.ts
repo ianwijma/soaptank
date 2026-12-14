@@ -15,7 +15,9 @@ import { createTank } from '../../src/game/simulation/tank';
 import { World } from '../../src/game/simulation/world';
 
 const WIDTH = 1280;
-const GRID_HEIGHT = 800;
+/** The grid is three rows of 360 px: the 2002 shot (about 80 units across) fits its cell whole. */
+const GRID_HEIGHT = 1080;
+const ENDINGS_HEIGHT = 800;
 /** `?view=shot` is four wide, tall-enough rows: the whole trail fits beside a big shot. */
 const SHOT_HEIGHT = 960;
 /** Field units across one cell: the flight cells show the big 3008 shot whole, the endings are magnified. */
@@ -158,12 +160,12 @@ export async function showHeavyShotProof(pack: AssetPack, host: HTMLElement) {
         : 'grid',
     ages = parseAges(params.get('ages')),
     zoomSize = Number(params.get('size')) > 0 ? Number(params.get('size')) : 5,
-    HEIGHT = view === 'shot' ? SHOT_HEIGHT : GRID_HEIGHT,
+    HEIGHT = view === 'shot' ? SHOT_HEIGHT : view === 'endings' ? ENDINGS_HEIGHT : GRID_HEIGHT,
     COLUMNS = view === 'shot' ? 1 : view === 'endings' ? 3 : 4,
     ROWS = view === 'shot' ? 4 : view === 'endings' ? ages.length : 3,
     CELL_W = WIDTH / COLUMNS,
     CELL_H = HEIGHT / ROWS,
-    FONT = view === 'grid' ? 16 : ZOOM_FONT;
+    FONT = view === 'grid' ? 20 : ZOOM_FONT;
   const world = new World([], [], 49),
     renderer = new GameRenderer(pack);
   world.field.tutorial = 0;
@@ -296,7 +298,7 @@ export async function showHeavyShotProof(pack: AssetPack, host: HTMLElement) {
           { x: FLIGHT_X - 50, y: PLAYER_SHOT.y! },
           { x: FLIGHT_X, y: PLAYER_SHOT.y!, radius: shotRadius(world.bullets[0]!) * DROP_EDGE },
         );
-      else paint(`Flight · heavy 2002 / 3008 · +${offset} ms`, index, FLIGHT_VIEW_W);
+      else paint(`Flight · +${offset} ms`, index, FLIGHT_VIEW_W);
       flight.push({
         label: `+${offset} ms`,
         timeMs: end,
