@@ -25,6 +25,7 @@ import {
   type RenderScale,
 } from './sharpness';
 import { FieldDisc, type FieldDiscMesh } from './field-disc';
+import { renderTimeMs } from './render-clock';
 import { fieldLight } from './world-light-source';
 import { MainBackgroundView } from './main-background-view';
 import type { Field, Look, Pickup, Settings, Tank } from '../core/types';
@@ -65,7 +66,7 @@ export class GameRenderer {
   private pickupNodes = new Map<Pickup, Graphics>();
   private combatEffects?: CombatEffectsView;
   private readonly fxSystem = new FxSystem();
-  private readonly beamView = new BeamView(this.projectiles);
+  private readonly beamView = new BeamView(this.projectiles, this.fxSystem);
   /** Visible beams, rope meshes and whether a splash shows, as of the last draw. */
   beamStats() {
     return this.beamView.beamStats();
@@ -472,7 +473,7 @@ export class GameRenderer {
       this.backgroundTexture?.source.update();
     }
     // The one drain of the sim's FX records, every frame in both looks.
-    const now = performance.now();
+    const now = renderTimeMs();
     const records = world.drainFx();
     this.fxSystem.ingest(records, this.appliedLook, now);
     this.beamView.noteContacts(records);
@@ -651,6 +652,13 @@ export class GameRenderer {
       }
       drawing.position.set(transform.x, transform.y);
       drawing.scale.set(transform.scale);
+      // The FX layer of this field sits where the shot layer does: records are field-local.
+      this.fxSystem.placeField(
+        `${field.col},${field.row}`,
+        transform.x,
+        transform.y,
+        transform.scale,
+      );
       for (const b of runtime.bullets) {
         if (b.dead) continue;
         const owner =

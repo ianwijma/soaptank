@@ -1,5 +1,13 @@
 import { expect, test } from 'bun:test';
-import { FxSystem, type ParticleSpec, type RingSpec } from '../src/game/render/fx/fx-system';
+import { Texture } from 'pixi.js';
+import { mixColor } from '../src/game/render/dewdrop-palette';
+import { ringColor, splashColor } from '../src/game/render/fx/beam-splash';
+import {
+  FxSystem,
+  type ParticleSpec,
+  type RingSpec,
+  type SpriteSpec,
+} from '../src/game/render/fx/fx-system';
 import { fxRandom, fxSeed } from '../src/game/render/fx/fx-random';
 
 const particle = (x = 0, life = 1000): ParticleSpec => ({
@@ -95,4 +103,113 @@ test('fxRandom gives the same sequence for the same seed', () => {
   expect([b(), b(), b()]).toEqual(first);
   expect([c(), c(), c()]).not.toEqual(first);
   for (const v of first) expect(v >= 0 && v < 1).toBe(true);
+});
+
+const sprite = (over: Partial<SpriteSpec> = {}): SpriteSpec => ({
+  texture: Texture.WHITE,
+  x: 0,
+  y: 0,
+  rotation: 0,
+  scaleX0: 1,
+  scaleX1: 2,
+  scaleY0: 1,
+  scaleY1: 2,
+  alpha0: 1,
+  alpha1: 0,
+  life: 1000,
+  blend: 'add',
+  tint: 0xffffff,
+  ...over,
+});
+
+test('a spawn with a field lands in that field layer, not the root', () => {
+  const fx = new FxSystem();
+  fx.placeField('0,0', 10, 20, 2);
+  fx.spawnParticle({ ...particle(5), field: '0,0' }, 0);
+  fx.spawnRing({ ...ring(), field: '0,0' }, 0);
+  fx.spawnSprite(sprite({ field: '0,0' }), 0);
+  fx.spawnParticle(particle(7), 0);
+  expect(fx.fieldCount).toBe(1);
+  const layer = fx.container.children.find((c) => c.children.length > 0 && c.x === 10)!;
+  expect(layer.children.length).toBe(3);
+  // the root particle stays in the root
+  expect(fx.container.children.filter((c) => c.x === 7).length).toBe(1);
+});
+
+test('placeField moves the layer, and with it everything in it', () => {
+  const fx = new FxSystem();
+  fx.placeField('1,0', 0, 0, 1);
+  fx.spawnSprite(sprite({ field: '1,0', x: 3 }), 0);
+  fx.placeField('1,0', 100, 50, 0.5);
+  const layer = fx.container.children[0];
+  expect([layer.x, layer.y, layer.scale.x]).toEqual([100, 50, 0.5]);
+  expect(layer.children[0].x).toBe(3);
+  expect(layer.children[0].getGlobalPosition().x).toBeCloseTo(101.5);
+});
+
+test('a field that is not placed again is pruned and its nodes return to the pool', () => {
+  const fx = new FxSystem();
+  fx.placeField('0,0', 0, 0, 1);
+  fx.spawnSprite(sprite({ field: '0,0' }), 0);
+  fx.spawnParticle({ ...particle(), field: '0,0' }, 0);
+  fx.update(10); // placed this frame: kept
+  expect(fx.fieldCount).toBe(1);
+  fx.update(20); // not placed since: gone
+  expect(fx.fieldCount).toBe(0);
+  expect(fx.liveSprites).toBe(0);
+  expect(fx.liveParticles).toBe(0);
+  // the nodes are pooled in the root, hidden, and are reused
+  expect(fx.container.children.length).toBe(2);
+  expect(fx.container.children.every((c) => !c.visible)).toBe(true);
+  fx.spawnSprite(sprite(), 30);
+  fx.spawnParticle(particle(), 30);
+  expect(fx.container.children.length).toBe(2);
+});
+
+test('sprite effects count against the ring or the particle budget and keep the caps', () => {
+  const fx = new FxSystem({ particles: 5, rings: 3 });
+  for (let i = 0; i < 10; i++) fx.spawnSprite(sprite(), i);
+  for (let i = 0; i < 10; i++) fx.spawnSprite(sprite({ pool: 'particles' }), i);
+  expect(fx.liveSprites).toBe(3 + 5);
+  // rings and ring-pool sprites share one budget
+  fx.spawnRing(ring(), 20);
+  expect(fx.liveRings + fx.liveSprites).toBeLessThanOrEqual(5 + 3 + 1);
+  expect(fx.liveRings).toBe(1);
+  fx.spawnSprite(sprite(), 21);
+  fx.spawnSprite(sprite(), 22);
+  expect(fx.liveRings).toBe(1);
+  expect(fx.liveSprites).toBe(5 + 2);
+});
+
+test('a keyed sprite is refreshed in place, not stacked', () => {
+  const fx = new FxSystem();
+  for (let i = 0; i < 30; i++) fx.spawnSprite(sprite({ key: 4, x: i }), i * 16);
+  expect(fx.liveSprites).toBe(1);
+  expect(fx.container.children[0].x).toBe(29);
+});
+
+test('reduced motion: no particles, rings and sprites only fade', () => {
+  const fx = new FxSystem();
+  fx.spawnParticle(particle(), 0);
+  fx.spawnSprite(sprite({ pool: 'particles' }), 0);
+  fx.setReducedMotion(true);
+  expect(fx.liveParticles + fx.liveSprites).toBe(0);
+  fx.spawnParticle(particle(), 1);
+  fx.spawnSprite(sprite({ pool: 'particles' }), 1);
+  expect(fx.liveParticles + fx.liveSprites).toBe(0);
+  fx.spawnSprite(sprite(), 2);
+  const node = fx.container.children.find((c) => c.visible)!;
+  const first = node.scale.x;
+  fx.update(502);
+  expect(node.scale.x).toBe(first);
+  expect(node.alpha).toBeCloseTo(0.5);
+});
+
+test('beam splash colours: rings pale aqua with a hint of the beam colour, glow washed in light water', () => {
+  for (const color of [0xff8fb8, 0x7dffad]) {
+    expect(ringColor(color)).toBe(mixColor(color, 0xeefbff, 0.6));
+    expect(ringColor(color)).not.toBe(color);
+  }
+  expect(splashColor(0xff8fb8, 0)).toBe(0xff8fb8);
+  expect(splashColor(0xff8fb8, 1)).toBe(mixColor(0xff8fb8, 0xcdeef7, 0.62));
 });

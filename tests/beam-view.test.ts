@@ -9,14 +9,10 @@ import {
   centreOffset,
   contactHeld,
   contactMatch,
-  dropsShown,
   halfWidth,
   hslColor,
   lightWaterColor,
   motionTime,
-  ringColor,
-  ringRadius,
-  splashColor,
   strandOffset,
 } from '../src/game/render/beam-view';
 import { mixColor } from '../src/game/render/dewdrop-palette';
@@ -116,34 +112,19 @@ test('contact holds for 60 ms of render time after the last match', () => {
   expect(contactHeld(-Infinity, 1000)).toBe(false);
 });
 
-test('light water darkens the colour by 0.2 and washes the splash', () => {
+test('light water darkens the colour by 0.2', () => {
   expect(lightWaterColor(0xff8fb8)).toBe(mixColor(0xff8fb8, 0, 0.2));
   expect(lightWaterColor(0xff8fb8) >> 16).toBeLessThan(0xff);
-  expect(splashColor(0xff8fb8, 0)).toBe(0xff8fb8);
-  expect(splashColor(0xff8fb8, 1)).toBe(mixColor(0xff8fb8, 0xcdeef7, 0.62));
-});
-
-test('splash rings are pale aqua with a hint of the beam colour in every light', () => {
-  for (const color of [DAMAGE_BEAM_COLOR, HEAL_BEAM_COLOR]) {
-    expect(ringColor(color)).toBe(mixColor(color, 0xeefbff, 0.75));
-    expect(ringColor(color)).not.toBe(color);
-  }
 });
 
 test('the beam is wider than the 11 px of mock scale', () => {
   expect(BEAM_W).toBeGreaterThan(11);
 });
 
-test('reduced motion: no wobble, rings only fade, no droplets', () => {
+test('reduced motion freezes the beam wobble (the splash part is the FxSystem)', () => {
   // geometry time freezes at 0
   expect(motionTime(5000, false)).toBeCloseTo(5);
   expect(motionTime(5000, true)).toBe(0);
-  // a ring grows from 0.25 R to 0.9 R, or sits still
-  expect(ringRadius(0, false)).toBeCloseTo(0.25);
-  expect(ringRadius(1, false)).toBeCloseTo(0.9);
-  expect(ringRadius(0, true)).toBe(ringRadius(0.9, true));
-  expect(dropsShown(false)).toBe(true);
-  expect(dropsShown(true)).toBe(false);
   // with t frozen the centre line does not move between frames
   const style = beamStyle(0.5);
   expect(centreOffset(0.4, motionTime(1000, true), BEAM_W, style.wob)).toBe(

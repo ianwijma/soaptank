@@ -152,7 +152,8 @@ for (const [name, query] of [
     expect(pink[0] - pink[1], `pink ${pink}`).toBeGreaterThanOrEqual(5);
     expect(pink[0], `pink ${pink}`).toBeGreaterThan(pink[2]);
     expect(green[1] - green[2], `green ${green}`).toBeGreaterThanOrEqual(15);
-    expect(green[1] - green[0], `green ${green}`).toBeGreaterThan(-20);
+    // (the pale sheath edges and the gold and pink strands add red to the water's red-poor teal)
+    expect(green[1] - green[0], `green ${green}`).toBeGreaterThan(-40);
     // (c) the sheath is wide: at least half the beam width of pixels differ from the water
     expect(widest(px, damage)).toBeGreaterThanOrEqual(8);
     expect(widest(px, heal)).toBeGreaterThanOrEqual(8);
