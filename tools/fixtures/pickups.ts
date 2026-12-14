@@ -55,31 +55,16 @@ export async function showPickupProof(pack: AssetPack, host: HTMLElement) {
       if (index) world.step(emptyInput());
       renderer.draw(world, DEFAULT_SETTINGS);
       ctx.drawImage(renderer.app.canvas, 0, index * 150, 550 / 3, 150);
-      if ((DEFAULT_SETTINGS.look as string) === 'new') {
-        // The fixed source rectangle below only holds water at this stage size, so in the new look
-        // the magnified crop is taken round the pickup's first position, real scene and light.
-        const from = renderer.pickupArt.toGlobal({ x: start - 50, y: -21.5 }),
-          to = renderer.pickupArt.toGlobal({ x: start + 50, y: 21.5 });
-        const picture = captureCanvas(renderer.app.renderer, {
-          target: renderer.app.stage,
-          frame: new Rectangle(from.x, from.y, to.x - from.x, to.y - from.y),
-          resolution: 4,
-        }) as HTMLCanvasElement;
-        ctx.drawImage(picture, 200, index * 150, 350, 150);
-      } else {
-        // Magnified crop makes the contact progression easy to inspect alongside each scene.
-        ctx.drawImage(
-          renderer.app.canvas,
-          210 * 2,
-          187.5 * 2,
-          175 * 2,
-          75 * 2,
-          200,
-          index * 150,
-          350,
-          150,
-        );
-      }
+      // A magnified crop round the pickup's first position makes the contact progression easy to
+      // inspect alongside each scene: the real scene and light, the same crop in both looks.
+      const from = renderer.pickupArt.toGlobal({ x: start - 50, y: -21.5 }),
+        to = renderer.pickupArt.toGlobal({ x: start + 50, y: 21.5 });
+      const picture = captureCanvas(renderer.app.renderer, {
+        target: renderer.app.stage,
+        frame: new Rectangle(from.x, from.y, to.x - from.x, to.y - from.y),
+        resolution: 4,
+      }) as HTMLCanvasElement;
+      ctx.drawImage(picture, 200, index * 150, 350, 150);
       snapshots.push({
         life: world.player.life,
         count: world.pickups.length,
