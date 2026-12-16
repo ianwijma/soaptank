@@ -229,20 +229,18 @@ export interface FeedbackSentItem {
   text: string;
 }
 
+/**
+ * The main groups, named in the "Game details" row. The row's text does not grow with the report
+ * (decisions 131 and 175: two lines on a desktop, a phone's dialog as tall as before), so the
+ * smaller groups are not listed one by one.
+ */
 const GROUP_WORDS: [keyof FeedbackDetails, string][] = [
   ['build', 'game version'],
-  ['page', 'page'],
   ['device', 'browser'],
   ['screen', 'screen'],
-  ['graphics', 'graphics'],
-  ['input', 'input'],
   ['settings', 'settings'],
   ['tank', 'tank'],
   ['run', 'run'],
-  ['library', 'library'],
-  ['upgrade', 'upgrade'],
-  ['app', 'app'],
-  ['profile', 'profile'],
 ];
 
 const capitalised = (words: string[]) => {
