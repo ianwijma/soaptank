@@ -22,6 +22,7 @@ import {
   rosterReports,
   subscriptionReports,
   type OwnTankReport,
+  type RunPool,
   type RosterReport,
   type SubscriptionReport,
 } from './feedback-tank-reasons';
@@ -288,6 +289,9 @@ export function buildFeedbackDiagnostics(input: DiagnosticsInput): FeedbackDiagn
   };
 
   const run = world && !world.arena ? world : null;
+  const runPool: RunPool | undefined = run
+    ? { enemySources: run.enemySources, localTanks: run.localTanks }
+    : undefined;
   const diagnostics: FeedbackDiagnostics = {
     format: 1,
     capturedAt: input.capturedAt,
@@ -318,11 +322,17 @@ export function buildFeedbackDiagnostics(input: DiagnosticsInput): FeedbackDiagn
     ),
     upgradePool: part('upgradePool', () => upgradePoolOf(input), []),
     library: {
-      own: part('library.own', () => ownTankReports(input.own, input.enemySources), []),
+      // A run holds the pool it began (or was restored) with, not today's library.
+      own: part('library.own', () => ownTankReports(input.own, input.enemySources, runPool), []),
       subscribed: part(
         'library.subscribed',
         () =>
-          subscriptionReports(input.subscriptions, input.enemySources, input.subscriptionDesign),
+          subscriptionReports(
+            input.subscriptions,
+            input.enemySources,
+            input.subscriptionDesign,
+            runPool,
+          ),
         [],
       ),
       roster: part('library.roster', () => (run ? rosterReports(run.roster) : []), []),

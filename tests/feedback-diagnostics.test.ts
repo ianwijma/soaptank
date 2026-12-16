@@ -16,7 +16,12 @@ import {
   feedbackTank,
   feedbackUpgradeOpened,
 } from '../src/game/core/feedback-world';
-import { DEFAULT_ENEMY_SOURCES } from '../src/game/core/enemy-sources';
+import {
+  DEFAULT_ENEMY_SOURCES,
+  LIBRARY_SOURCE,
+  SUBSCRIBED_SOURCE,
+  WEEKLY_PACK_SOURCE,
+} from '../src/game/core/enemy-sources';
 import type { Subscription } from '../src/game/core/subscriptions';
 import type { TankDesign } from '../src/game/core/types';
 import { ENEMIES, STARTER } from '../src/game/data/catalog';
@@ -57,8 +62,20 @@ function subscription(id: string, extra: Partial<Subscription> = {}): Subscripti
   };
 }
 
+// The run's pool is the library's enemy tank: the library verdicts follow the pool.
 function runningWorld(frames = 30) {
-  const world = new World([ENEMIES[0]], [], 5, undefined, undefined, [ownAvatar]);
+  const world = new World(
+    [ownEnemy],
+    [],
+    5,
+    undefined,
+    undefined,
+    [ownAvatar],
+    undefined,
+    false,
+    false,
+    { mix: 'mixed', sources: [LIBRARY_SOURCE, SUBSCRIBED_SOURCE, WEEKLY_PACK_SOURCE] },
+  );
   world.spawnEnemy(ENEMIES[0], { x: 120, y: -80 });
   world.spawnAlly(ENEMIES[1], { x: -60, y: 40 });
   for (let i = 0; i < frames; i++) world.step(emptyInput());
@@ -66,7 +83,7 @@ function runningWorld(frames = 30) {
 }
 
 function upgradeWorld() {
-  const world = new World([ENEMIES[0]], [], 5, undefined, undefined, [ownAvatar]);
+  const world = new World([ownEnemy], [], 5, undefined, undefined, [ownAvatar]);
   world.growth = world.growthLength;
   world.step(emptyInput());
   expect(world.mode).toBe('upgrade');
