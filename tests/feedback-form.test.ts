@@ -146,7 +146,9 @@ describe('files (level 2, decision 22)', () => {
     expect(FEEDBACK_SCREENSHOT_MAX_BYTES).toBe(MAX_SCREENSHOT_BYTES);
     expect(FEEDBACK_SAVE_MAX_BYTES).toBe(MAX_SAVE_BYTES);
     expect(FEEDBACK_SAVE_MAX_UNZIPPED_BYTES).toBe(MAX_SAVE_UNZIPPED_BYTES);
-    expect([...FEEDBACK_FILE_FIELDS]).toEqual([...ATTACHMENT_FIELDS]);
+    // A subset, not equal: the backend may accept more files than the game sends (the server
+    // ships before the client, decision 175).
+    for (const field of FEEDBACK_FILE_FIELDS) expect(ATTACHMENT_FIELDS).toContain(field);
   });
 
   test('a refused file is left out of the resend, with why; other answers are the outcome', () => {

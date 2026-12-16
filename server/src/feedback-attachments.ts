@@ -4,8 +4,8 @@
  * (decision 4) in one commit per report through GitHub's Git Data API, in the folder named after
  * the report's issue number (decision 122).
  *
- * A report may carry at most these three files, each under its own field, each at most once
- * (decision 22 for the caps). What a file is comes from its bytes, never from the type or name the
+ * A report may carry at most these four files, each under its own field, each at most once
+ * (decision 22 for the caps; the diagnostics file of decision 175 has the caps of a save). What a file is comes from its bytes, never from the type or name the
  * client sent: a screenshot's container is read far enough to find its size. Every file is
  * optional: a text-only report (level 1) sends none, and the client leaves out a file over its cap
  * (section 6).
@@ -20,8 +20,13 @@ export const ATTACHMENT_BRANCH = 'attachments';
 /** How often a write to the branch is tried when another report moved it first (decision 123). */
 export const MAX_REF_ATTEMPTS = 3;
 
-export type AttachmentField = 'screenshot' | 'profile' | 'run';
-export const ATTACHMENT_FIELDS: readonly AttachmentField[] = ['screenshot', 'profile', 'run'];
+export type AttachmentField = 'screenshot' | 'profile' | 'run' | 'diagnostics';
+export const ATTACHMENT_FIELDS: readonly AttachmentField[] = [
+  'screenshot',
+  'profile',
+  'run',
+  'diagnostics',
+];
 
 /** A checked file: its name on the branch and its bytes. */
 export interface Attachment {
@@ -226,8 +231,8 @@ async function checkSave(
 }
 
 /**
- * The report's files, checked: only the three known fields carry files, each at most once, within
- * its cap, of the kind its bytes show (a WebP or JPEG screenshot, gzipped JSON saves). A problem
+ * The report's files, checked: only the four known fields carry files, each at most once, within
+ * its cap, of the kind its bytes show (a WebP or JPEG screenshot, gzipped JSON files). A problem
  * is returned instead, before anything is counted or sent.
  */
 export async function readAttachments(form: FormData): Promise<Attachment[] | AttachmentProblem> {
@@ -236,7 +241,7 @@ export async function readAttachments(form: FormData): Promise<Attachment[] | At
   for (const [name, value] of form.entries()) {
     if (typeof value === 'string') continue;
     if (!ATTACHMENT_FIELDS.includes(name as AttachmentField))
-      return bad('Files go only in "screenshot", "profile" and "run".');
+      return bad('Files go only in "screenshot", "profile", "run" and "diagnostics".');
     if (seen.has(name)) return bad(`"${name}" is one file.`);
     seen.add(name);
   }
