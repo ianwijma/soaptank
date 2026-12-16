@@ -366,9 +366,10 @@ export class World {
     if (this.projectileParents.get(bullet) === runtime) this.projectileParents.delete(bullet);
     return true;
   }
-  /** Spawning an enemy on the current wrapper has no crossing birth gate. */
-  spawnEnemy(design: TankDesign, point: Vec) {
-    const field = this.currentWrapper;
+  /**
+   * Spawning an enemy on the current wrapper (or the given field) has no crossing birth gate.
+   */
+  spawnEnemy(design: TankDesign, point: Vec, field: Field = this.currentWrapper) {
     const enemy = createTank(this.nextId(), design, 'enemy', 0, 0, undefined, undefined, this);
     // Tank setup completes before the spawn assigns its display pose.
     enemy.x = point.x;
@@ -1171,7 +1172,8 @@ export class World {
     )
       return;
     if (tank.side === 'enemy') {
-      this.stats.sumo++;
+      // A bay minion is worth nothing (decision 186): it counts for no badge either.
+      if (tank.bayOwner === undefined) this.stats.sumo++;
       this.damage(tank, tank.life);
     } else {
       // The base outside check deactivates allies directly, bypassing shield/forcefield damage.

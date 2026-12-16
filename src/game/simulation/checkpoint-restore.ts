@@ -173,6 +173,9 @@ function rebuild(checkpoint: Checkpoint, options: RestoreOptions): World {
   return world;
 }
 
+/** The part categories a regular enemy fired up to v0.4.0, so the ones an older save has clocks for. */
+const OLD_ENEMY_CATEGORIES: readonly number[] = [4, 6];
+
 /** A tank as a new one of its design, with the saved values written over it. */
 function buildNpc(
   world: World,
@@ -215,7 +218,8 @@ function buildNpc(
   tank.forcefieldCounter = saved.forcefield.counter;
   tank.alpha = saved.alpha;
   // A part that has left the tank has no clocks any more; every other one must have them.
-  const unread = [...tank.guns];
+  const made = [...tank.guns],
+    unread = [...tank.guns];
   tank.guns = saved.guns.map((clocks) => {
     const index = unread.findIndex((gun) => gun.part.key === clocks.key);
     if (index < 0) throw new Error(`No part ${clocks.key} in ${design.id}`);
@@ -231,7 +235,18 @@ function buildNpc(
     if (spawnDesign) gun.spawnDesign = shared(spawnDesign);
     return gun;
   });
-  if (unread.some((gun) => !tank.removedParts.has(gun.part.key)))
+  // A save from before decisions 180 and 186 kept an enemy's clocks for its 4xxx and 6xxx parts
+  // only. The parts it fires since then start with fresh clocks, in the tank's own part order.
+  const fresh = unread.filter(
+    (gun) =>
+      side === 'enemy' &&
+      !boss &&
+      !OLD_ENEMY_CATEGORIES.includes(Math.floor(gun.part.type / 1000)) &&
+      !tank.removedParts.has(gun.part.key),
+  );
+  if (unread.some((gun) => !tank.removedParts.has(gun.part.key) && !fresh.includes(gun)))
     throw new Error(`Parts of ${design.id} have no clocks`);
+  if (fresh.length)
+    tank.guns = made.filter((gun) => fresh.includes(gun) || tank.guns.includes(gun));
   return tank;
 }

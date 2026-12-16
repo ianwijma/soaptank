@@ -2,7 +2,7 @@ import { SIMULATION_BOX } from '../core/constants';
 import { fieldRadius } from '../core/field-radius';
 import * as exactMath from '../core/exact-math';
 import { angleTo, direction, distance, length, rotate } from '../core/math';
-import { fireDamageBeam, isBeamCannon } from './beams';
+import { fireDamageBeam, isBeamCannon, stopDamageBeam } from './beams';
 import { triggerMassiveCharge } from '../core/mounted-art';
 import { refreshForcefield } from './forcefield';
 import { attachMountedShield } from './shields';
@@ -232,17 +232,22 @@ function tickAutomatic(world: World, tank: Tank, gun: GunState, pos: Vec, input:
 /**
  * The arena's "enemy fire off" switch, checked where a gun is triggered: an enemy's part then does
  * nothing offensive (bursts, stuns, converting, minions as well as shots). Movement (teleport), the
- * shield and the built-in spawner (4003) are not offensive and stay as they were.
+ * shield, the built-in spawner (4003) and the Leviathan's Apocalypse defence (4023) are not
+ * offensive and stay as they were.
  */
 function enemyHoldsFire(world: World, t: Tank, id: number) {
-  return t.side === 'enemy' && !world.enemyFire && ![3010, 3011, 3012, 4003].includes(id);
+  return t.side === 'enemy' && !world.enemyFire && ![3010, 3011, 3012, 4003, 4023].includes(id);
 }
 
 export function fireGun(world: World, t: Tank, gun: GunState, input: InputFrame) {
   const id = gun.part.type,
     spec = WEAPONS[id];
   if (!spec) return;
-  if (enemyHoldsFire(world, t, id)) return;
+  if (enemyHoldsFire(world, t, id)) {
+    // A beam that is already out is held too: it goes, and the switch back on makes it again.
+    if (isBeamCannon(id)) stopDamageBeam(world, gun);
+    return;
+  }
   if (isBeamCannon(id)) return fireDamageBeam(world, t, gun);
   if (id === 2023) {
     // The slug leaves when the charge is over; the cooldown runs from the trigger.
@@ -333,15 +338,18 @@ export function fireGun(world: World, t: Tank, gun: GunState, input: InputFrame)
     const field = world.currentWrapper;
     if (t.side === 'enemy') {
       // Decision 186: an enemy's bay launches enemy minions, capped like the player's and worth
-      // nothing, so a bay cannot be farmed. They are removed when their owner dies.
+      // nothing, so a bay cannot be farmed. They are removed when their owner dies. They come out
+      // in the owner's own field: during a crossing that may be the incoming one, not the current.
+      const home = world.field;
       if (
-        field.enemies.filter((e) => !e.dead && e.bayOwner === t.uid && e.design.id === key)
-          .length >= max
+        home.enemies.filter((e) => !e.dead && e.bayOwner === t.uid && e.design.id === key).length >=
+        max
       )
         return;
       const minion = world.spawnEnemy(
         design,
-        world.actorParents.pointAt(t, world.muzzle(t, gun), field)!,
+        world.actorParents.pointAt(t, world.muzzle(t, gun), home)!,
+        home,
       );
       minion.bayOwner = t.uid;
       minion.reward = 0;
