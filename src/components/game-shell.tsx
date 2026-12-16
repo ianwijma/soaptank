@@ -151,7 +151,8 @@ import { AssetGate } from './asset-gate';
 import { FeedbackDialog, FeedbackPill } from './feedback-dialog';
 import { buildInfo } from './build-info';
 import type { FeedbackDetailsInput, FeedbackUpgrade } from '@/game/core/feedback-details';
-import { feedbackSettings } from '@/game/core/feedback-form';
+import { FEEDBACK_LOOKUP_TIMEOUT_MS, feedbackSettings } from '@/game/core/feedback-form';
+import { TIMED_OUT, within } from '@/game/services/feedback-bound';
 import { profileToFile } from '@/game/core/profile-file';
 import { browserFeedbackDetails } from '@/game/services/feedback-client';
 import { capturedErrors, installErrorCapture } from '@/game/services/error-capture';
@@ -172,12 +173,9 @@ import {
   recordSyncPass,
   syncHistory,
 } from '@/game/services/feedback-environment';
-import {
-  buildFeedbackDiagnostics,
-  DIAGNOSTICS_UPGRADES_MAX,
-} from '@/game/core/feedback-diagnostics';
 import { summarizeLibrary } from '@/game/core/feedback-library';
 import {
+  DIAGNOSTICS_UPGRADES_MAX,
   feedbackRunExtras,
   feedbackTank,
   feedbackUpgradeChosen,
@@ -470,15 +468,41 @@ export default function GameShell() {
     // out keeps its reason for the game details (decision 130).
     const browser = browserFeedbackDetails();
     const running = inPlay ? world : null;
-    // The diagnostics file (decision 175): built now, in this task, from what the run holds; the
-    // browser's cache and database names join it when they answer. Read only: no draw from a
-    // random generator, nothing written to the run store. A builder that fails is `failed`.
-    const diagnostics: Promise<DiagnosticsSource> = (() => {
-      const designs = subscribedDesigns(profile.subscriptions);
-      const account = accountView.state.status === 'in' ? accountView.state.account : null;
-      let built;
+    // The diagnostics file (decision 175): its builder is loaded when Feedback opens (not with the
+    // game), together with the browser's cache and database names, each bounded. What changes
+    // while playing (the events, frame times, storage keys, sync passes, renderer and upgrade
+    // history) is read now, in this task; the run itself stays paused under the dialog. Read
+    // only: no draw from a random generator, nothing written to the run store. A builder that
+    // fails to load or run is `failed`.
+    const diagnostics: Promise<DiagnosticsSource> = (async () => {
       try {
-        built = buildFeedbackDiagnostics({
+        const designs = subscribedDesigns(profile.subscriptions);
+        const account = accountView.state.status === 'in' ? accountView.state.account : null;
+        // A read that throws is thrown again inside its own part, which the builder leaves out.
+        const readNow = <T,>(read: () => T): (() => T) => {
+          try {
+            const value = read();
+            return () => value;
+          } catch (error) {
+            return () => {
+              throw error;
+            };
+          }
+        };
+        const events = readNow(() => feedbackLog.snapshot());
+        const frameMs = readNow(() => frameTimes.samples());
+        const storageKeys = readNow(browserStorageKeys);
+        const sync = readNow(syncHistory);
+        const renderer = readNow(() => ({
+          ...stage.graphicsInfo(),
+          drawSize: views.current.drawSize,
+        }));
+        const upgrades = [...upgradeHistory.current];
+        const [{ buildFeedbackDiagnostics }, names] = await Promise.all([
+          import('@/game/core/feedback-diagnostics'),
+          browserStorageNames(),
+        ]);
+        const built = buildFeedbackDiagnostics({
           capturedAt: new Date().toISOString(),
           world: running,
           own: profile.tanks,
@@ -489,22 +513,23 @@ export default function GameShell() {
           avatarLibrary:
             running?.avatarLibrary ??
             [...profile.tanks, ...designs].filter((design) => design.avatar),
-          upgrades: upgradeHistory.current,
-          events: () => feedbackLog.snapshot(),
-          frameMs: () => frameTimes.samples(),
-          storage: () => ({ ...browserStorageKeys(), caches: [], indexedDb: [] }),
-          sync: syncHistory,
-          renderer: () => ({ ...stage.graphicsInfo(), drawSize: views.current.drawSize }),
+          upgrades,
+          events,
+          frameMs,
+          // The builder names only the game's own caches and databases and counts the rest.
+          storage: () => ({ ...storageKeys(), caches: names.caches, indexedDb: names.indexedDb }),
+          sync,
+          renderer,
           protect: [profile.id, account?.id ?? '', account?.handle ?? ''],
         });
+        return {
+          diagnostics: names.timedOut
+            ? { ...built, omitted: [...(built.omitted ?? []), 'storage-names:timeout'] }
+            : built,
+        };
       } catch {
-        return Promise.resolve({ leftOut: 'failed' });
+        return { leftOut: 'failed' };
       }
-      const done = built;
-      return browserStorageNames().then(
-        (names) => ({ diagnostics: { ...done, storage: { ...done.storage, ...names } } }),
-        () => ({ diagnostics: done }),
-      );
     })();
     const files = collectFeedbackFiles({
       picture,
@@ -614,9 +639,12 @@ export default function GameShell() {
     setFeedback({ details, files });
     // What only the browser answers later: the saved run's frame count and the storage estimate.
     // They join the details once known; a failure leaves them out.
+    // Each lookup is bounded: past the bound the part is left out and named in `collectErrors`
+    // (`run:timeout`, `storage:timeout`); nothing here holds the send.
     const later = Promise.all([
-      runRead.then(
+      within(runRead, FEEDBACK_LOOKUP_TIMEOUT_MS).then(
         (read) => {
+          if (read === TIMED_OUT) return TIMED_OUT;
           try {
             return 'text' in read ? (JSON.parse(read.text)?.stats?.frames ?? null) : null;
           } catch {
@@ -627,20 +655,34 @@ export default function GameShell() {
       ),
       browserStorage().catch(() => undefined),
     ]);
-    void later.then(([savedRunFrames, storage]) =>
+    void later.then(([savedRunFrames, storage]) => {
+      const timedOut = [
+        ...(savedRunFrames === TIMED_OUT ? ['run:timeout'] : []),
+        ...(storage === 'timed-out' ? ['storage:timeout'] : []),
+      ];
+      const frames = savedRunFrames === TIMED_OUT ? null : savedRunFrames;
+      const answered = storage === 'timed-out' ? undefined : storage;
       setFeedback((now) =>
         now && now.files === files
           ? {
               ...now,
               details: {
                 ...now.details,
-                run: now.details.run ? { ...now.details.run, savedRunFrames } : now.details.run,
-                app: { ...now.details.app, ...(storage && { storage }) },
+                run: now.details.run
+                  ? { ...now.details.run, savedRunFrames: frames }
+                  : now.details.run,
+                app: {
+                  ...now.details.app,
+                  ...(answered && { storage: answered }),
+                  ...(timedOut.length > 0 && {
+                    collectErrors: [...(now.details.app?.collectErrors ?? []), ...timedOut],
+                  }),
+                },
               },
             }
           : now,
-      ),
-    );
+      );
+    });
   };
   const [upgrade, setUpgrade] = useState<UpgradeContext | null>(null);
   const upgradeRef = useRef<UpgradeContext | null>(null);

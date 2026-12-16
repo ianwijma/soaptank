@@ -27,16 +27,18 @@ import {
   type RosterReport,
   type SubscriptionReport,
 } from './feedback-tank-reasons';
+import { DIAGNOSTICS_UPGRADES_MAX } from './feedback-world';
 import type { Subscription } from './subscriptions';
 import type { Tank, TankDesign } from './types';
 
 export const REDACTED = '[redacted]';
-/** The most upgrade screens the file lists. */
-export const DIAGNOSTICS_UPGRADES_MAX = 50;
+export { DIAGNOSTICS_UPGRADES_MAX };
 /** The last sync passes the file lists. */
 export const DIAGNOSTICS_SYNC_MAX = 10;
 /** Only storage keys of the game are named; every other key is only counted. */
 export const STORAGE_KEY_PREFIX = 'soaptank';
+/** The service worker's cache names start with this (`src/app/sw.js/worker.js`). */
+const CACHE_NAME_PREFIX = 'soaptank-';
 
 export interface DiagnosticsTank {
   uid: number;
@@ -108,8 +110,14 @@ export interface FeedbackDiagnostics {
     /** The keys that are not the game's: counted, never named. */
     otherKeys: number;
     otherBytes: number;
+    /** The game's own caches (`soaptank-` and a version) by name. */
     caches: string[];
+    /** The caches that are not the game's: counted, never named. */
+    otherCaches: number;
+    /** The game's own databases (`soaptank.runs`) by name. */
     indexedDb: string[];
+    /** The databases that are not the game's: counted, never named. */
+    otherDatabases: number;
   };
   sync: DiagnosticsSyncPass[];
   renderer: Record<string, string | number | boolean>;
@@ -264,8 +272,12 @@ function storageOf(
     session,
     otherKeys,
     otherBytes,
-    caches: raw.caches.map(redact),
-    indexedDb: raw.indexedDb.map(redact),
+    // Only the game's own caches (the service worker's `soaptank-<version>`) and databases are
+    // named; every other one is only counted.
+    caches: raw.caches.filter((name) => name.startsWith(CACHE_NAME_PREFIX)).map(redact),
+    otherCaches: raw.caches.filter((name) => !name.startsWith(CACHE_NAME_PREFIX)).length,
+    indexedDb: raw.indexedDb.filter((name) => name.startsWith(STORAGE_KEY_PREFIX)).map(redact),
+    otherDatabases: raw.indexedDb.filter((name) => !name.startsWith(STORAGE_KEY_PREFIX)).length,
   };
 }
 
@@ -357,7 +369,9 @@ export function buildFeedbackDiagnostics(input: DiagnosticsInput): FeedbackDiagn
       otherKeys: 0,
       otherBytes: 0,
       caches: [],
+      otherCaches: 0,
       indexedDb: [],
+      otherDatabases: 0,
     }),
     sync: part(
       'sync',

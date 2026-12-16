@@ -105,8 +105,8 @@ function inputFor(world: World | null, extra: Partial<DiagnosticsInput> = {}): D
     storage: () => ({
       local: [{ key: 'soaptank.profile.v1', bytes: 100 }],
       session: [],
-      caches: ['workbox-precache'],
-      indexedDb: ['soaptank.runs'],
+      caches: ['soaptank-abc123', 'workbox-precache', `other-${'x'.repeat(8)}`],
+      indexedDb: ['soaptank.runs', 'firebase-installations', 'localforage'],
     }),
     sync: () => [{ at: 7, status: 'done', counts: { pushed: 1, pulled: 0, deleted: 0, both: 0 } }],
     renderer: () => ({ renderer: 'GPU', webgl: 2, maxTextureSize: 4096, missing: undefined }),
@@ -159,8 +159,13 @@ describe('the diagnostics builder', () => {
     expect(diag.events).toEqual([{ t: 5, kind: 'screen', detail: 'game/-' }]);
     expect(diag.performance.frameMs).toEqual([16.7, 16.6]);
     expect(diag.storage.local).toEqual([{ key: 'soaptank.profile.v1', bytes: 100 }]);
-    expect(diag.storage.caches).toEqual(['workbox-precache']);
+    // The game's own caches and databases are named; every other one is only counted.
+    expect(diag.storage.caches).toEqual(['soaptank-abc123']);
+    expect(diag.storage.otherCaches).toBe(2);
     expect(diag.storage.indexedDb).toEqual(['soaptank.runs']);
+    expect(diag.storage.otherDatabases).toBe(2);
+    expect(JSON.stringify(diag.storage)).not.toContain('workbox');
+    expect(JSON.stringify(diag.storage)).not.toContain('firebase');
     expect(diag.sync).toEqual([
       { at: 7, status: 'done', counts: { pushed: 1, pulled: 0, deleted: 0, both: 0 } },
     ]);
@@ -412,7 +417,9 @@ describe('privacy', () => {
       'game/-',
     ]);
     expect(diag.events[4].kind).toBe(REDACTED);
-    expect(diag.storage.caches).toEqual([REDACTED]);
+    // A cache that is not the game's is counted, never named, so nothing of its name is kept.
+    expect(diag.storage.caches).toEqual([]);
+    expect(diag.storage.otherCaches).toBe(1);
   });
 
   test('a live checkpoint holds no author at any depth', () => {

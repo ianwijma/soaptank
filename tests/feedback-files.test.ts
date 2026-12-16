@@ -186,7 +186,16 @@ function minimalDiagnostics(): FeedbackDiagnostics {
     upgrades: [],
     events: [],
     performance: { frameMs: [] },
-    storage: { local: [], session: [], otherKeys: 0, otherBytes: 0, caches: [], indexedDb: [] },
+    storage: {
+      local: [],
+      session: [],
+      otherKeys: 0,
+      otherBytes: 0,
+      caches: [],
+      otherCaches: 0,
+      indexedDb: [],
+      otherDatabases: 0,
+    },
     sync: [],
     renderer: {},
   };
@@ -300,4 +309,71 @@ test('the diagnostics: a failing builder is left out as failed, a large one is t
   expect(body.performance.frameMs).toEqual([]);
   // Nothing fits: too large.
   expect(await diagnosticsFile({ diagnostics: big }, 1_000_000, 10)).toBe('too-large');
+});
+
+/** A promise that never answers: a browser call that stalls. */
+const never = <T>() => new Promise<T>(() => {});
+
+test('a run read, a diagnostics source or a picture that never answers is left out as timed-out within the bound', async () => {
+  const started = performance.now();
+  const set = await collectFeedbackFiles({
+    picture: { picture: { width: 100, height: 100 } as HTMLCanvasElement },
+    profile: { text: '{}' },
+    run: never(),
+    diagnostics: never(),
+    boundMs: 20,
+  });
+  // The picture's encoder is the real one on a fake canvas: it throws, which is `failed`; the
+  // stalled run read and diagnostics source are `timed-out`, and the profile still goes.
+  expect(Object.keys(set.files)).toEqual(['profile']);
+  expect(set.leftOut.find(({ file }) => file === 'run')).toEqual({
+    file: 'run',
+    reason: 'timed-out',
+  });
+  expect(set.leftOut.find(({ file }) => file === 'diagnostics')).toEqual({
+    file: 'diagnostics',
+    reason: 'timed-out',
+  });
+  expect(performance.now() - started).toBeLessThan(1000);
+});
+
+test('a picture whose encoder never calls back is timed-out, not waited for', async () => {
+  const stalled: PictureEncoder = () => never();
+  expect(await fitScreenshot(100, 100, stalled, undefined, 20)).toBe('timed-out');
+  // The JPEG retry after a PNG answer is bounded too.
+  let calls = 0;
+  const half: PictureEncoder = async (_attempt, type) =>
+    ++calls === 1 ? new Blob([new Uint8Array(5)], { type: 'image/png' }) : never<Blob | null>();
+  expect(await fitScreenshot(100, 100, half, undefined, 20)).toBe('timed-out');
+  expect(calls).toBe(2);
+});
+
+test('a zip that never answers is timed-out, for a save and for the diagnostics file', async () => {
+  const real = globalThis.CompressionStream;
+  try {
+    // A stream that takes the data and never gives it back.
+    (globalThis as { CompressionStream?: unknown }).CompressionStream = class {
+      readable = new ReadableStream({ start() {} });
+      writable = new WritableStream();
+    };
+    expect(await gzipSave('{}', undefined, undefined, 20)).toBe('timed-out');
+    expect(
+      await diagnosticsFile({ diagnostics: minimalDiagnostics() }, undefined, undefined, 20),
+    ).toBe('timed-out');
+    const set = await collectFeedbackFiles({
+      picture: NO_PICTURE,
+      profile: { text: '{}' },
+      run: { text: '{}' },
+      diagnostics: { diagnostics: minimalDiagnostics() },
+      boundMs: 20,
+    });
+    expect(set.leftOut.map(({ reason }) => reason)).toEqual([
+      'none',
+      'timed-out',
+      'timed-out',
+      'timed-out',
+    ]);
+  } finally {
+    globalThis.CompressionStream = real;
+  }
 });

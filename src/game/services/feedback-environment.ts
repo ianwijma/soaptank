@@ -6,6 +6,8 @@
  * keeps the last library sync passes; no storage value is ever kept.
  */
 import type { FeedbackApp, FeedbackInput } from '../core/feedback-details';
+import { FEEDBACK_LOOKUP_TIMEOUT_MS } from '../core/feedback-form';
+import { TIMED_OUT, within } from './feedback-bound';
 
 /** The state that is known at once: online or not, and whether a service worker controls the page. */
 export function browserApp(): { online: boolean; serviceWorker: { controlled: boolean } } {
@@ -15,14 +17,24 @@ export function browserApp(): { online: boolean; serviceWorker: { controlled: bo
   };
 }
 
-/** The storage estimate, which the browser answers later; undefined where it cannot say. */
-export async function browserStorage(): Promise<FeedbackApp['storage']> {
+/**
+ * The storage estimate, which the browser answers later; undefined where it cannot say, and
+ * `timed-out` when it has not answered within the bound (the report goes without it).
+ */
+export async function browserStorage(
+  ms = FEEDBACK_LOOKUP_TIMEOUT_MS,
+): Promise<FeedbackApp['storage'] | 'timed-out'> {
   const storage = navigator.storage;
   if (!storage) return undefined;
-  const [estimate, persisted] = await Promise.all([
-    storage.estimate?.().catch(() => undefined),
-    storage.persisted?.().catch(() => undefined),
-  ]);
+  const asked = await within(
+    Promise.all([
+      storage.estimate?.().catch(() => undefined),
+      storage.persisted?.().catch(() => undefined),
+    ]),
+    ms,
+  );
+  if (asked === TIMED_OUT) return 'timed-out';
+  const [estimate, persisted] = asked;
   return {
     usageBytes: estimate?.usage,
     quotaBytes: estimate?.quota,
@@ -63,16 +75,40 @@ export function browserStorageKeys(): {
   return { local: storageKeys(read('localStorage')), session: storageKeys(read('sessionStorage')) };
 }
 
-/** The cache names and IndexedDB database names; each list is empty where the browser will not say. */
-export async function browserStorageNames(): Promise<{ caches: string[]; indexedDb: string[] }> {
+/**
+ * The cache names and IndexedDB database names (the builder names only the game's own and counts
+ * the rest); each list is empty where the browser will not say, or has not said within the bound
+ * (`timedOut`: the part is left out, never waited for).
+ */
+export async function browserStorageNames(ms = FEEDBACK_LOOKUP_TIMEOUT_MS): Promise<{
+  caches: string[];
+  indexedDb: string[];
+  timedOut: boolean;
+}> {
+  let timedOut = false;
+  const lookup = async (ask: () => Promise<string[]> | undefined) => {
+    try {
+      const asked = ask();
+      if (!asked) return [];
+      const names = await within(asked, ms);
+      if (names === TIMED_OUT) {
+        timedOut = true;
+        return [];
+      }
+      return names;
+    } catch {
+      return [];
+    }
+  };
   const [caches, indexedDb] = await Promise.all([
-    globalThis.caches?.keys?.().catch(() => [] as string[]) ?? [],
-    globalThis.indexedDB?.databases?.().then(
-      (list) => list.flatMap((entry) => (entry.name ? [entry.name] : [])),
-      () => [] as string[],
-    ) ?? [],
+    lookup(() => globalThis.caches?.keys?.()),
+    lookup(() =>
+      globalThis.indexedDB
+        ?.databases?.()
+        .then((list) => list.flatMap((entry) => (entry.name ? [entry.name] : []))),
+    ),
   ]);
-  return { caches, indexedDb };
+  return { caches, indexedDb, timedOut };
 }
 
 /** The last library sync passes of this page (status and counts, no account), oldest first. */

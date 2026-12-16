@@ -87,6 +87,8 @@ export const FEEDBACK_SAVE_MAX_UNZIPPED_BYTES = 10 * FEEDBACK_SAVE_MAX_BYTES;
  * - `cannot-encode`: the browser makes neither a WebP nor a JPEG picture;
  * - `cannot-zip`: the browser cannot zip (no `CompressionStream`);
  * - `too-large`: over its cap (section 6): a save zipped or unzipped, the picture at every size;
+ * - `timed-out`: the browser did not answer in time (`FEEDBACK_LOOKUP_TIMEOUT_MS`: the run read,
+ *   the zip, the picture's encoding); the report went without it;
  * - `refused-too-large`: the backend answered that it is over its cap (413); the report was sent
  *   again without it;
  * - `refused`: the backend refused the report's files (400); it was sent again as text alone.
@@ -98,9 +100,17 @@ export const FEEDBACK_LEFT_OUT_REASONS = [
   'cannot-encode',
   'cannot-zip',
   'too-large',
+  'timed-out',
   'refused-too-large',
   'refused',
 ] as const;
+
+/**
+ * The longest any one browser lookup of a report may take (the storage names and estimate, the
+ * run read, each zip, each picture encoding). Past it that part is left out and noted, and the
+ * send never waits for it.
+ */
+export const FEEDBACK_LOOKUP_TIMEOUT_MS = 2000;
 export type FeedbackLeftOutReason = (typeof FEEDBACK_LEFT_OUT_REASONS)[number];
 
 /** One file left out of a report, and why (decision 130). */
@@ -131,12 +141,16 @@ export function refusedFiles(
       reason: 'refused-too-large',
     }));
   }
-  if (status === 400) {
-    // A backend from before the diagnostics file answers 400 to its field (decision 175): that
-    // file goes alone first, so the other files still arrive. A second 400 is about the rest.
-    if (sent.includes('diagnostics')) return [{ file: 'diagnostics', reason: 'refused' }];
-    return sent.map((file) => ({ file, reason: 'refused' }));
-  }
+  // A backend from before the diagnostics file answers 400 to its field, and its whole-body cap
+  // (413, which names no file) may be passed once four files are in (decision 175): the
+  // diagnostics file goes alone first, so the other files still arrive. Both answers come before
+  // the issue exists (server `routes/feedback.ts`: the body limit and the field checks), so a
+  // resend can make no second issue. Only these two statuses are resent: never a 2xx, 5xx or
+  // a missing answer.
+  if ((status === 400 || status === 413) && sent.includes('diagnostics'))
+    return [{ file: 'diagnostics', reason: 'refused' }];
+  // A second 400 is about the rest.
+  if (status === 400) return sent.map((file) => ({ file, reason: 'refused' }));
   return null;
 }
 

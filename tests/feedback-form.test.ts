@@ -183,6 +183,24 @@ describe('files (level 2, decision 22)', () => {
     );
   });
 
+  test('a 413 that names no file, of a report with diagnostics, leaves diagnostics out alone; other answers are never resent', () => {
+    const all = ['screenshot', 'profile', 'run', 'diagnostics'] as const;
+    // An old backend's whole-body cap answers `too_large` before it reads a field.
+    expect(refusedFiles(413, { error: 'too_large' }, all)).toEqual([
+      { file: 'diagnostics', reason: 'refused' },
+    ]);
+    expect(refusedFiles(413, { error: 'details_too_large' }, all)).toEqual([
+      { file: 'diagnostics', reason: 'refused' },
+    ]);
+    // Without diagnostics a nameless 413 is the outcome, as before.
+    expect(refusedFiles(413, { error: 'too_large' }, ['screenshot', 'profile', 'run'])).toBeNull();
+    // Never after the issue may exist: no 2xx, no 5xx, no missing answer.
+    for (const status of [200, 201, 500, 502, 503, 504]) {
+      expect(refusedFiles(status, { error: 'x' }, all)).toBeNull();
+      expect(refusedFiles(status, null, all)).toBeNull();
+    }
+  });
+
   test('the diagnostics file has no row of its own: it is part of the game details', () => {
     const details = buildFeedbackDetails({ build: { version: '0.2.0' } });
     const items = feedbackSentItems(details, { profile: true, diagnostics: true });

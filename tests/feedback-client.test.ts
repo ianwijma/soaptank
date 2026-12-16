@@ -392,6 +392,47 @@ test('an old backend refuses the diagnostics field: it goes again without it, th
   ]);
 });
 
+test('four files over an old backend’s whole-body cap: its nameless 413 sends again without diagnostics', async () => {
+  // develop's server/src/limits.ts: the screenshot, two zipped files, the text and 64 KB of framing.
+  const OLD_MAX_FEEDBACK_REQUEST_BYTES = 250 * 1024 + 2 * 500 * 1024 + 2000 + 64 * 1024;
+  const large = (bytes: number) => new Blob([new Uint8Array(bytes)], { type: 'application/gzip' });
+  const four = {
+    screenshot: new Blob([new Uint8Array(250 * 1024)], { type: 'image/webp' }),
+    profile: large(500 * 1024),
+    run: large(500 * 1024),
+    diagnostics: large(500 * 1024),
+  };
+  const total = Object.values(four).reduce((sum, file) => sum + file.size, 0);
+  expect(total).toBeGreaterThan(OLD_MAX_FEEDBACK_REQUEST_BYTES);
+  const forms = backend([
+    { status: 413, body: { error: 'too_large' } },
+    { status: 201, body: { issue: 11 } },
+  ]);
+  expect(await browserFeedbackClient().send({ ...REPORT, files: four })).toEqual({
+    kind: 'sent',
+    issue: 11,
+  });
+  expect(forms).toHaveLength(2);
+  expect(forms[1].get('diagnostics')).toBeNull();
+  expect(forms[1].get('run')).not.toBeNull();
+  expect(leftOutOf(forms[1])).toEqual([{ file: 'diagnostics', reason: 'refused' }]);
+});
+
+test('an answer that may follow an issue is never sent again', async () => {
+  const withDiagnostics = {
+    ...FILES,
+    diagnostics: new Blob([new Uint8Array(40)], { type: 'application/gzip' }),
+  };
+  for (const status of [201, 500, 502, 504]) {
+    const forms = backend([
+      { status, body: status === 201 ? { issue: 12 } : { error: 'x' } },
+      { status: 201, body: { issue: 13 } },
+    ]);
+    await browserFeedbackClient().send({ ...REPORT, files: withDiagnostics });
+    expect(forms).toHaveLength(1);
+  }
+});
+
 /** The delays of the send timers, in the order the sends set them. */
 function watchTimers() {
   const realSetTimeout = globalThis.setTimeout;
