@@ -114,7 +114,7 @@ import { FieldVisit, holdsNoField, pinataAlive } from '../core/field-visit';
 import { DEFAULT_VIEW_AREA, TacticalHudState, type HudView } from '../core/tactical-hud';
 import { disabledTargetLocks, type TargetLockHooks } from '../core/target-lock';
 import { combatEffect, type CombatEffect, type EffectOptions } from './effects';
-import { expireInfectionTarget } from './infection-projectile';
+import { aimInfection } from './infection-projectile';
 import { ProjectileTimelines } from './projectile-timelines';
 import { forgetLayerMine } from './mine-layers';
 import { projectileFlags } from './projectile-flags';
@@ -325,7 +325,7 @@ export class World {
     initializeSapper(this, bullet, home, target);
     initializeAvatarSeeker(this, bullet, target);
     initializeHomingProjectile(this, bullet, home, target);
-    if (bullet.kind === 'infect' && bullet.targetId === null) expireInfectionTarget(this, bullet);
+    if (bullet.kind === 'infect' && bullet.targetId === null) aimInfection(this, bullet);
     // Spawning writes this AFTER virtual Setup, even if Setup queued removal.
     bullet.movementEnabled = true;
     this.bullets.push(bullet);

@@ -10,7 +10,6 @@ import { tickTurret, builderHitsObject } from './turrets';
 import { projectileTankContact } from './projectile-contact';
 import { endShotAfterFrame, killShot } from './kill-shot';
 import { projectileFlags } from './projectile-flags';
-import { expireInfectionTarget } from './infection-projectile';
 import { projectileImpact, rocketTrail } from './effects';
 import { tickSeekerMine, tickStaticMine } from './mines';
 import { tickStarburst } from './starburst';
@@ -128,9 +127,8 @@ export function tickBullet(world: World, b: Projectile, _input: InputFrame) {
   if (b.kind === 'builder' && builderHitsObject(world, b)) return;
   const targets = b.enemy ? [world.player, ...world.allies] : world.field.enemies;
   let target = targets.find((t) => t.uid === b.targetId && !t.dead);
-  if (!target && b.kind !== 'infect')
+  if (!target)
     target = targets.filter((t) => !t.dead).sort((a, c) => distance(a, b) - distance(c, b))[0];
-  if (b.kind === 'infect' && !target) expireInfectionTarget(world, b);
   if (b.kind === 'beam') {
     tickDamageBeam(world, b, targets);
     return;

@@ -127,6 +127,22 @@ describe('an enemy keeps its player parts (decision 180)', () => {
     const enemy = spawn(world, [...LAST_SEVEN, 2001]);
     expect(enemy.guns.map((g) => g.part.type).sort()).toEqual([...LAST_SEVEN, 2001].sort());
   });
+
+  test("an enemy's Infector aims at the player and infects them, never its own side (decision 189)", () => {
+    const world = arena();
+    const enemy = spawn(world, [3013]);
+    const other = bystander(world);
+    const shots: Projectile[] = [];
+    for (let f = 0; f < 600 && world.player.status.infect === 0; f++) {
+      world.step(emptyInput());
+      for (const b of world.bullets)
+        if (b.owner === enemy.uid && b.kind === 'infect' && !shots.includes(b)) shots.push(b);
+    }
+    expect(shots.length).toBeGreaterThan(0);
+    expect(shots.every((b) => b.targetId === world.player.uid)).toBe(true);
+    expect(world.player.status.infect).toBeGreaterThan(0);
+    expect(other.status.infect).toBe(0);
+  });
 });
 
 describe('every included player part on an enemy', () => {
