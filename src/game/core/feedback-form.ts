@@ -131,38 +131,33 @@ export interface FeedbackLeftOut {
  * `readAttachments`, and the part count of `routes/feedback.ts`, which another file can pass), the
  * same on the backend before the diagnostics file (its field list and part count differ).
  */
-const FILE_REFUSALS = [
-  /^Files go only in /,
-  /^"\w+" is one file\.$/,
-  /^"\w+" is a file\.$/,
-  /^"screenshot" is a WebP or JPEG picture\.$/,
-  /^"\w+" is gzipped JSON\.$/,
-  /^At most \d+ parts\.$/,
+const NAMED_FILE_REFUSALS = [
+  /^"(\w+)" is one file\.$/,
+  /^"(\w+)" is a file\.$/,
+  /^"(screenshot)" is a WebP or JPEG picture\.$/,
+  /^"(\w+)" is gzipped JSON\.$/,
 ];
-
 /**
- * Whether the answer is one the diagnostics file can have caused: a file refusal (400 `bad_body`
- * with one of the `FILE_REFUSALS`), a file over its cap (413 `attachment_too_large`) or the whole
- * body over its limit (413 `too_large`, `tankBodyLimit`).
+ * The refusals that name no file: a field the backend does not know (what an old backend says to
+ * the diagnostics field) and the part count.
  */
-function causedByFiles(status: number, answer: Record<string, unknown>): boolean {
-  if (status === 413)
-    return answer.error === 'attachment_too_large' || answer.error === 'too_large';
-  return (
-    status === 400 &&
-    answer.error === 'bad_body' &&
-    typeof answer.message === 'string' &&
-    FILE_REFUSALS.some((pattern) => pattern.test(answer.message as string))
-  );
-}
+const UNNAMED_FILE_REFUSALS = [/^Files go only in /, /^At most \d+ parts\.$/];
 
 /**
  * The files the backend refused in its answer, to be left out of the same report sent again: the
  * files are checked before the Turnstile token is (step 3 of the route), so the token still holds.
- * A 413 `attachment_too_large` names its file; any other 400 of a report that carried files is
- * taken to be about them, so the report goes again as text alone (level 1), except that the
- * diagnostics file, when sent, is left out first on its own when the answer is one a file can
- * cause (`causedByFiles`). Null: the answer is the outcome. Every resend carries fewer files, so this ends.
+ * Only answers a file can have caused are taken, never an invalid message, category, token or
+ * details (a resend could not mend them):
+ *
+ * - 413 `attachment_too_large` and a 400 `bad_body` that name a file (a field that was sent): that
+ *   file goes alone;
+ * - a 400 `bad_body` that names none (unknown field, too many parts) and a 413 `too_large` (an old
+ *   backend's whole-body cap, which names no file): the diagnostics file goes alone when sent,
+ *   because that is what an old backend cannot take; a 400 of those without it sends the text
+ *   alone (as the report did before the diagnostics file), a 413 `too_large` is the outcome.
+ *
+ * Null: the answer is the outcome. Never a 2xx, a 5xx or a missing answer. Every resend carries
+ * fewer files, so this ends.
  */
 export function refusedFiles(
   status: number,
@@ -179,17 +174,28 @@ export function refusedFiles(
     }));
   }
   // A backend from before the diagnostics file answers 400 to its field, and its whole-body cap
-  // (413, which names no file) may be passed once four files are in (decision 175): the
-  // diagnostics file goes alone first, so the other files still arrive. Only answers the file can
-  // cause (`causedByFiles`) do this; an invalid message, category or token, or `details_too_large`,
-  // do not. Both answers come before the issue exists (server `routes/feedback.ts`: the body limit
-  // and the field checks), so a resend can make no second issue. Never a 2xx, 5xx or a missing
-  // answer.
-  if (sent.includes('diagnostics') && causedByFiles(status, answer))
-    return [{ file: 'diagnostics', reason: 'refused' }];
-  // A second 400 is about the rest.
-  if (status === 400) return sent.map((file) => ({ file, reason: 'refused' }));
-  return null;
+  // (413, which names no file) may be passed once four files are in (decision 175). Both answers
+  // come before the issue exists (server `routes/feedback.ts`: the body limit and the field
+  // checks), so a resend can make no second issue.
+  const diagnostics: FeedbackLeftOut[] = sent.includes('diagnostics')
+    ? [{ file: 'diagnostics', reason: 'refused' }]
+    : [];
+  if (status === 413)
+    return answer.error === 'too_large' && diagnostics.length ? diagnostics : null;
+  if (status !== 400 || answer.error !== 'bad_body' || typeof answer.message !== 'string')
+    return null;
+  for (const pattern of NAMED_FILE_REFUSALS) {
+    const name = pattern.exec(answer.message)?.[1];
+    const file = sent.find((field) => field === name);
+    if (file) return [{ file, reason: 'refused' }];
+  }
+  if (!UNNAMED_FILE_REFUSALS.some((pattern) => pattern.test(answer.message as string))) {
+    // A refusal that names a file this report did not send is still a file refusal.
+    return NAMED_FILE_REFUSALS.some((pattern) => pattern.test(answer.message as string))
+      ? sent.map((file) => ({ file, reason: 'refused' }))
+      : null;
+  }
+  return diagnostics.length ? diagnostics : sent.map((file) => ({ file, reason: 'refused' }));
 }
 
 /**

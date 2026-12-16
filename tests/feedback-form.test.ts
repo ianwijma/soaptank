@@ -158,10 +158,10 @@ describe('files (level 2, decision 22)', () => {
     expect(refusedFiles(413, { error: 'attachment_too_large', field: 'x' }, ['run'])).toEqual([
       { file: 'run', reason: 'refused-too-large' },
     ]);
-    // Any 400 of a report with files: the text alone.
+    // A 400 that names a file: that file alone.
     expect(
       refusedFiles(400, { error: 'bad_body', message: '"run" is gzipped JSON.' }, all),
-    ).toEqual(all.map((file) => ({ file, reason: 'refused' })));
+    ).toEqual([{ file: 'run', reason: 'refused' }]);
     // Without files, or for any other answer, nothing is sent again.
     expect(refusedFiles(400, { error: 'bad_body' }, [])).toBeNull();
     expect(refusedFiles(413, { error: 'attachment_too_large', field: 'run' }, [])).toBeNull();
@@ -172,13 +172,12 @@ describe('files (level 2, decision 22)', () => {
 
   test('a 400 of a report with diagnostics leaves that file out alone first (old backend, decision 175)', () => {
     const all = ['screenshot', 'profile', 'run', 'diagnostics'] as const;
-    // Every answer a file can cause, on this backend and the one before the diagnostics file.
+    // Answers naming the diagnostics file, or no file (unknown field, part count): it goes alone.
     for (const message of [
       'Files go only in "screenshot", "profile", "run" and "diagnostics".',
       'Files go only in "screenshot", "profile" and "run".',
       '"diagnostics" is one file.',
       '"diagnostics" is a file.',
-      '"screenshot" is a WebP or JPEG picture.',
       '"diagnostics" is gzipped JSON.',
       'At most 7 parts.',
       'At most 8 parts.',
@@ -186,11 +185,21 @@ describe('files (level 2, decision 22)', () => {
       expect(refusedFiles(400, { error: 'bad_body', message }, all)).toEqual([
         { file: 'diagnostics', reason: 'refused' },
       ]);
-    // Then, without it, a 400 is about the rest, as before.
+    // A screenshot-named answer drops the screenshot and keeps the diagnostics file.
+    expect(
+      refusedFiles(
+        400,
+        { error: 'bad_body', message: '"screenshot" is a WebP or JPEG picture.' },
+        all,
+      ),
+    ).toEqual([{ file: 'screenshot', reason: 'refused' }]);
+    // Without diagnostics, an answer that names no file is about the files sent: they all go.
     const rest = ['screenshot', 'profile', 'run'] as const;
-    expect(refusedFiles(400, { error: 'bad_body' }, rest)).toEqual(
+    expect(refusedFiles(400, { error: 'bad_body', message: 'At most 7 parts.' }, rest)).toEqual(
       rest.map((file) => ({ file, reason: 'refused' as const })),
     );
+    // A 400 that is not a recognized file refusal is the outcome.
+    expect(refusedFiles(400, { error: 'bad_body' }, rest)).toBeNull();
     expect(refusedFiles(413, { error: 'attachment_too_large', field: 'diagnostics' }, all)).toEqual(
       [{ file: 'diagnostics', reason: 'refused-too-large' }],
     );
@@ -211,9 +220,7 @@ describe('files (level 2, decision 22)', () => {
       '"details" is a JSON object.',
       'The body is multipart/form-data.',
     ])
-      expect(refusedFiles(400, { error: 'bad_body', message }, all)).toEqual(
-        all.map((file) => ({ file, reason: 'refused' })),
-      );
+      expect(refusedFiles(400, { error: 'bad_body', message }, all)).toBeNull();
     for (const error of ['turnstile_failed', 'rate_limited', 'origin_not_allowed'])
       for (const status of [403, 429]) expect(refusedFiles(status, { error }, all)).toBeNull();
     // Without diagnostics a nameless 413 is the outcome, as before.

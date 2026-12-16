@@ -317,7 +317,7 @@ test('a file the backend refuses is left out and the same report goes again', as
   expect(leftOutOf(forms[1])).toEqual([{ file: 'run', reason: 'refused-too-large' }]);
 });
 
-test('a 400 about the files sends the text alone; a second 400 is the error', async () => {
+test('a 400 that names a file leaves that file out; any other 400 is the error', async () => {
   const forms = backend([
     {
       status: 400,
@@ -329,21 +329,21 @@ test('a 400 about the files sends the text alone; a second 400 is the error', as
     kind: 'sent',
     issue: 8,
   });
-  expect([...forms[1].keys()]).toEqual(['message', 'details', 'turnstileToken']);
-  expect(leftOutOf(forms[1])).toEqual([
-    { file: 'screenshot', reason: 'refused' },
-    { file: 'profile', reason: 'refused' },
-    { file: 'run', reason: 'refused' },
-  ]);
+  expect([...forms[1].keys()]).toEqual(['message', 'details', 'turnstileToken', 'profile', 'run']);
+  expect(leftOutOf(forms[1])).toEqual([{ file: 'screenshot', reason: 'refused' }]);
 
+  // An invalid message (or any answer a file did not cause) is the outcome, with no resend.
   const again = backend([
-    { status: 400, body: { error: 'bad_body' } },
-    { status: 400, body: { error: 'bad_body' } },
+    {
+      status: 400,
+      body: { error: 'bad_body', message: '"message" is 1 to 2000 characters.' },
+    },
+    { status: 201, body: { issue: 99 } },
   ]);
   expect(await browserFeedbackClient().send({ ...REPORT, files: FILES })).toEqual({
     kind: 'error',
   });
-  expect(again).toHaveLength(2);
+  expect(again).toHaveLength(1);
 });
 
 test('an old backend refuses the diagnostics field: it goes again without it, the other files stay', async () => {
@@ -378,10 +378,13 @@ test('an old backend refuses the diagnostics field: it goes again without it, th
   expect(leftOutOf(forms[0])).toEqual([]);
   expect(leftOutOf(forms[1])).toEqual([{ file: 'diagnostics', reason: 'refused' }]);
 
-  // A second 400 falls back as before: the text alone, with every file named as refused.
+  // A second refusal, this time naming the screenshot, leaves only that file out as well.
   const again = backend([
     { status: 400, body: { error: 'bad_body', message: '"diagnostics" is gzipped JSON.' } },
-    { status: 400, body: { error: 'bad_body' } },
+    {
+      status: 400,
+      body: { error: 'bad_body', message: '"screenshot" is a WebP or JPEG picture.' },
+    },
     { status: 201, body: { issue: 10 } },
   ]);
   expect(await browserFeedbackClient().send({ ...REPORT, files: withDiagnostics })).toEqual({
@@ -389,12 +392,10 @@ test('an old backend refuses the diagnostics field: it goes again without it, th
     issue: 10,
   });
   expect(again).toHaveLength(3);
-  expect([...again[2].keys()]).toEqual(['message', 'details', 'turnstileToken']);
+  expect([...again[2].keys()]).toEqual(['message', 'details', 'turnstileToken', 'profile', 'run']);
   expect(leftOutOf(again[2])).toEqual([
     { file: 'diagnostics', reason: 'refused' },
     { file: 'screenshot', reason: 'refused' },
-    { file: 'profile', reason: 'refused' },
-    { file: 'run', reason: 'refused' },
   ]);
 });
 
@@ -475,7 +476,7 @@ test('a resend waits as long as what it sends needs (decision 134)', async () =>
     backend([
       { status: 413, body: { error: 'attachment_too_large', field: 'run' } },
       // Then the files are refused: the text goes alone, with 20 s.
-      { status: 400, body: { error: 'bad_body' } },
+      { status: 400, body: { error: 'bad_body', message: 'At most 7 parts.' } },
       { status: 201, body: { issue: 9 } },
     ]);
     expect(await browserFeedbackClient().send({ ...REPORT, files: FILES })).toEqual({
