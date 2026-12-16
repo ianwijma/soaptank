@@ -18,7 +18,7 @@ import type {
 } from '../core/types';
 import { WEAPONS, type WeaponSpec } from '../data/weapons';
 import emitterData from '../data/emitters.json';
-import allyData from '../data/allies.json';
+import { bayDesign } from './ally-bays';
 import type { World } from './world';
 import projectileArt from '../data/projectile-art.json';
 import { applyProjectileStatus, decorateStatus } from './status';
@@ -264,6 +264,7 @@ export function fireGun(world: World, t: Tank, gun: GunState, input: InputFrame)
       t.rotation + gun.angle,
     );
     const start = { x: t.x + mount.x + local.x, y: t.y + mount.y + local.y };
+    if (t.side === 'enemy') return teleportEnemy(world, t, start);
     const point = input.teleport ?? input.aim;
     const dest = {
       x: t.x + point.x - SIMULATION_BOX.cx,
@@ -315,12 +316,27 @@ export function fireGun(world: World, t: Tank, gun: GunState, input: InputFrame)
     return;
   }
   if (id === 3007 || id === 3016 || id === 3019) {
-    const design: TankDesign =
-        id === 3007 ? allyData.swarm : id === 3019 ? allyData.gunship : allyData.mine,
+    const design: TankDesign = bayDesign(id),
       key = design.id;
     // The gunship bay keeps four gunships alive however many bays there are.
     const max = id === 3019 ? 4 : t.guns.filter((g) => g.part.type === id).length;
     const field = world.currentWrapper;
+    if (t.side === 'enemy') {
+      // Decision 186: an enemy's bay launches enemy minions, capped like the player's and worth
+      // nothing, so a bay cannot be farmed. They are removed when their owner dies.
+      if (
+        field.enemies.filter((e) => !e.dead && e.bayOwner === t.uid && e.design.id === key)
+          .length >= max
+      )
+        return;
+      const minion = world.spawnEnemy(
+        design,
+        world.actorParents.pointAt(t, world.muzzle(t, gun), field)!,
+      );
+      minion.bayOwner = t.uid;
+      minion.reward = 0;
+      return;
+    }
     if (world.runtimeFor(field).allies.filter((a) => a.design.id === key).length >= max) return;
     const global = world.actorParents.fieldGlobal(world.muzzle(t, gun), world.field)!,
       pos = world.actorParents.fieldLocal(global, field)!;
@@ -448,6 +464,32 @@ export function fireGun(world: World, t: Tank, gun: GunState, input: InputFrame)
   const spawned = world.spawnVolley(t, gun, spec);
   if (id === 4009 || id === 4021)
     recordLayerMine(world, gun, spawned[0] ?? null, world.muzzle(t, gun));
+}
+/**
+ * An enemy's Teleport moves the enemy itself (nothing else shifts) to a point 150 px from the
+ * player, tried at up to 8 random angles. The point stays inside the field and keeps a gap of 40 px
+ * between the two tanks' edges; with no such point it does nothing this time.
+ */
+function teleportEnemy(world: World, t: Tank, start: Vec) {
+  // Only an enemy in the field the player is in can come to the player.
+  if (world.currentWrapper !== world.field) return;
+  const limit = fieldRadius(world.field) - t.radius,
+    minimum = t.radius + world.player.radius + 40;
+  for (let i = 0; i < 8; i++) {
+    const ring = direction(world.rng.int(0, 359), 150),
+      dest = { x: world.player.x + ring.x, y: world.player.y + ring.y },
+      l = length(dest);
+    if (l > limit) {
+      dest.x *= limit / l;
+      dest.y *= limit / l;
+    }
+    if (distance(dest, world.player) < minimum) continue;
+    world.addCombatEffect(start, 'teleport');
+    world.addCombatEffect(dest, 'teleport');
+    t.x = dest.x;
+    t.y = dest.y;
+    return;
+  }
 }
 /** The teleport check swaps slots while traversing, rather than sorting by ID. */
 export function orderSecondaries(guns: GunState[]) {

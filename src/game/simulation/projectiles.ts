@@ -89,6 +89,11 @@ export function tickBullet(world: World, b: Projectile, _input: InputFrame) {
       return;
     }
     if (projectileOutside(world, b)) {
+      // An enemy's shot only hits the player side; it never detonates or collapses a field.
+      if (b.enemy) {
+        killShot(b, 'leave');
+        return;
+      }
       if (
         world.bullets.some(
           (other) => other !== b && !other.dead && other.kind === 'apocalypse' && other.detonating,

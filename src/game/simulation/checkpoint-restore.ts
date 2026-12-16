@@ -88,8 +88,15 @@ function rebuild(checkpoint: Checkpoint, options: RestoreOptions): World {
     ...enemySources.roster,
     units: enemySources.roster.units.map(({ key, tanks }) => ({ key, tanks: tanks.map(shared) })),
   });
-  const build = (saved: CheckpointNpc, side: 'enemy' | 'ally') =>
-    buildNpc(world, saved, shared(saved.design), side, shared);
+  // Rebuilt tanks get new uids: bay minions find their owner again by the uid the save knew it by.
+  const bayTanks = new Map<number, Tank>(),
+    bayMinions: [Tank, number][] = [];
+  const build = (saved: CheckpointNpc, side: 'enemy' | 'ally') => {
+    const tank = buildNpc(world, saved, shared(saved.design), side, shared);
+    if (saved.bayId !== undefined) bayTanks.set(saved.bayId, tank);
+    if (saved.bayOwner !== undefined) bayMinions.push([tank, saved.bayOwner]);
+    return tank;
+  };
 
   // The field the player is in takes the place of the start field, with its displays. The other
   // fields come first: while no tank stands in the current one, a cached enemy picks no target
@@ -138,6 +145,10 @@ function rebuild(checkpoint: Checkpoint, options: RestoreOptions): World {
     const ally = build(saved, 'ally');
     world.attachActor(ally, current);
     runtime.allies.push(ally);
+  }
+  for (const [minion, owner] of bayMinions) {
+    const tank = bayTanks.get(owner);
+    if (tank) minion.bayOwner = tank.uid;
   }
   // A living piñata does not hold the field: the slider shows as if the field were empty.
   if (holdsNoField(current.enemies)) world.editSlider.trigger(level, world.mapMode);

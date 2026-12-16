@@ -129,6 +129,7 @@ import {
   DeactivatedActorRunError,
   FieldChildRemovalError,
 } from './world-flow';
+import { BAY_PARTS } from './ally-bays';
 import { FieldCache } from './field-cache';
 import { FieldDisplays, type UnderAvatarSizeResolver } from './field-display';
 import { resolveUnderAvatarSize } from './under-avatar-size';
@@ -1430,6 +1431,10 @@ export class World {
   }
   /** Deactivation: primary finals precede data clearing, dead flag and field callback. */
   private deactivateNpc(t: Tank) {
+    // Decision 186: an enemy's bay minions go with it, with no reward (they have none).
+    if (t.side === 'enemy' && t.guns.some((gun) => BAY_PARTS.includes(gun.part.type)))
+      for (const minion of (this.callbackFields.get(t) ?? this.field).enemies)
+        if (minion.bayOwner === t.uid && !minion.dead) this.kill(minion);
     for (const gun of t.guns)
       if (gun.part.type === 4022) {
         for (let i = 0; i < 6; i++) {
@@ -1463,7 +1468,7 @@ export class World {
     deactivateTankData(t);
     t.dead = true;
     if (t.side === 'enemy') {
-      this.stats.kills++;
+      if (t.bayOwner === undefined) this.stats.kills++;
       this.runtimeFor(this.callbackFields.get(t) ?? this.field).enemyRemovals.push(t);
     } else this.runtimeFor(this.callbackFields.get(t) ?? this.field).allyRemovals.push(t);
   }
