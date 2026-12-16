@@ -1,5 +1,11 @@
 import { afterEach, expect, test } from 'bun:test';
 import {
+  detailsJson,
+  FEEDBACK_OLD_SERVER_BODY_MARGIN_BYTES,
+  FEEDBACK_OLD_SERVER_BODY_MAX_BYTES,
+  feedbackRequestBytes,
+} from '../src/game/core/feedback-form';
+import {
   browserFeedbackClient,
   createCheck,
   FEEDBACK_FILES_TIMEOUT_MS,
@@ -317,7 +323,7 @@ test('a file the backend refuses is left out and the same report goes again', as
   expect(leftOutOf(forms[1])).toEqual([{ file: 'run', reason: 'refused-too-large' }]);
 });
 
-test('a 400 about the files sends the text alone; a second 400 is the error', async () => {
+test('a 400 that names a file leaves that file out; any other 400 is the error', async () => {
   const forms = backend([
     {
       status: 400,
@@ -329,21 +335,186 @@ test('a 400 about the files sends the text alone; a second 400 is the error', as
     kind: 'sent',
     issue: 8,
   });
-  expect([...forms[1].keys()]).toEqual(['message', 'details', 'turnstileToken']);
-  expect(leftOutOf(forms[1])).toEqual([
-    { file: 'screenshot', reason: 'refused' },
-    { file: 'profile', reason: 'refused' },
-    { file: 'run', reason: 'refused' },
-  ]);
+  expect([...forms[1].keys()]).toEqual(['message', 'details', 'turnstileToken', 'profile', 'run']);
+  expect(leftOutOf(forms[1])).toEqual([{ file: 'screenshot', reason: 'refused' }]);
 
+  // An invalid message (or any answer a file did not cause) is the outcome, with no resend.
   const again = backend([
-    { status: 400, body: { error: 'bad_body' } },
-    { status: 400, body: { error: 'bad_body' } },
+    {
+      status: 400,
+      body: { error: 'bad_body', message: '"message" is 1 to 2000 characters.' },
+    },
+    { status: 201, body: { issue: 99 } },
   ]);
   expect(await browserFeedbackClient().send({ ...REPORT, files: FILES })).toEqual({
     kind: 'error',
   });
-  expect(again).toHaveLength(2);
+  expect(again).toHaveLength(1);
+});
+
+test('an old backend refuses the diagnostics field: it goes again without it, the other files stay', async () => {
+  const withDiagnostics = {
+    ...FILES,
+    diagnostics: new Blob([new Uint8Array(40)], { type: 'application/gzip' }),
+  };
+  const forms = backend([
+    {
+      status: 400,
+      body: {
+        error: 'bad_body',
+        message: 'Files go only in "screenshot", "profile" and "run".',
+      },
+    },
+    { status: 201, body: { issue: 9 } },
+  ]);
+  expect(await browserFeedbackClient().send({ ...REPORT, files: withDiagnostics })).toEqual({
+    kind: 'sent',
+    issue: 9,
+  });
+  expect(forms).toHaveLength(2);
+  expect((forms[0].get('diagnostics') as File).name).toBe('diagnostics.json.gz');
+  expect([...forms[1].keys()]).toEqual([
+    'message',
+    'details',
+    'turnstileToken',
+    'screenshot',
+    'profile',
+    'run',
+  ]);
+  expect(leftOutOf(forms[0])).toEqual([]);
+  expect(leftOutOf(forms[1])).toEqual([{ file: 'diagnostics', reason: 'refused' }]);
+
+  // A second refusal, this time naming the screenshot, leaves only that file out as well.
+  const again = backend([
+    { status: 400, body: { error: 'bad_body', message: '"diagnostics" is gzipped JSON.' } },
+    {
+      status: 400,
+      body: { error: 'bad_body', message: '"screenshot" is a WebP or JPEG picture.' },
+    },
+    { status: 201, body: { issue: 10 } },
+  ]);
+  expect(await browserFeedbackClient().send({ ...REPORT, files: withDiagnostics })).toEqual({
+    kind: 'sent',
+    issue: 10,
+  });
+  expect(again).toHaveLength(3);
+  expect([...again[2].keys()]).toEqual(['message', 'details', 'turnstileToken', 'profile', 'run']);
+  expect(leftOutOf(again[2])).toEqual([
+    { file: 'diagnostics', reason: 'refused' },
+    { file: 'screenshot', reason: 'refused' },
+  ]);
+});
+
+test('a request over the old backend’s whole-body cap is sent without diagnostics, and noted too-large', async () => {
+  // The old backend's native limit answers an empty 413 the browser may not even see, so the
+  // game decides beforehand. A request exactly at the cap minus the safety margin keeps the file;
+  // one byte more drops it.
+  expect(FEEDBACK_OLD_SERVER_BODY_MAX_BYTES).toBe(250 * 1024 + 2 * 500 * 1024 + 2000 + 64 * 1024);
+  expect(FEEDBACK_OLD_SERVER_BODY_MARGIN_BYTES).toBe(8 * 1024);
+  const blob = (bytes: number, type = 'application/gzip') =>
+    new Blob([new Uint8Array(bytes)], { type });
+  const base = {
+    screenshot: blob(250 * 1024, 'image/webp'),
+    profile: blob(500 * 1024),
+    run: blob(500 * 1024),
+  };
+  const texts = [REPORT.message, detailsJson(REPORT.details), REPORT.token];
+  const room =
+    FEEDBACK_OLD_SERVER_BODY_MAX_BYTES -
+    FEEDBACK_OLD_SERVER_BODY_MARGIN_BYTES -
+    feedbackRequestBytes(texts, [base.screenshot.size, base.profile.size, base.run.size, 0]);
+  // Real report sizes keep it with room to spare (a 40 KB file here; the exact room is in `room`).
+  expect(room).toBeGreaterThan(40_000);
+
+  const at = backend([{ status: 201, body: { issue: 11 } }]);
+  await browserFeedbackClient().send({ ...REPORT, files: { ...base, diagnostics: blob(room) } });
+  expect(at).toHaveLength(1);
+  expect(at[0].get('diagnostics')).not.toBeNull();
+  expect(leftOutOf(at[0])).toEqual([]);
+
+  const over = backend([{ status: 201, body: { issue: 12 } }]);
+  expect(
+    await browserFeedbackClient().send({
+      ...REPORT,
+      files: { ...base, diagnostics: blob(room + 1) },
+    }),
+  ).toEqual({ kind: 'sent', issue: 12 });
+  expect(over).toHaveLength(1);
+  expect(over[0].get('diagnostics')).toBeNull();
+  expect(over[0].get('run')).not.toBeNull();
+  expect(leftOutOf(over[0])).toEqual([{ file: 'diagnostics', reason: 'too-large' }]);
+
+  // A normal report keeps its diagnostics.
+  const normal = backend([{ status: 201, body: { issue: 13 } }]);
+  await browserFeedbackClient().send({
+    ...REPORT,
+    files: { ...FILES, diagnostics: blob(300 * 1024) },
+  });
+  expect(normal[0].get('diagnostics')).not.toBeNull();
+
+  // An old backend's nameless 413 that does come through still sends again without diagnostics.
+  const small = backend([
+    { status: 413, body: { error: 'too_large' } },
+    { status: 201, body: { issue: 14 } },
+  ]);
+  await browserFeedbackClient().send({ ...REPORT, files: { ...FILES, diagnostics: blob(40) } });
+  expect(small).toHaveLength(2);
+  expect(leftOutOf(small[1])).toEqual([{ file: 'diagnostics', reason: 'refused' }]);
+});
+
+test('a message of only line breaks counts 2 bytes a break, so it drops diagnostics at the boundary', async () => {
+  // Multipart encoding turns each LF into CRLF: 2,000 breaks weigh 4,000 bytes, not 2,000.
+  const message = '\n'.repeat(2000);
+  const blob = (bytes: number, type = 'application/gzip') =>
+    new Blob([new Uint8Array(bytes)], { type });
+  const base = {
+    screenshot: blob(250 * 1024, 'image/webp'),
+    profile: blob(500 * 1024),
+    run: blob(500 * 1024),
+  };
+  const texts = [message, detailsJson(REPORT.details), REPORT.token];
+  const sizes = [base.screenshot.size, base.profile.size, base.run.size, 0];
+  const counted = feedbackRequestBytes(texts, sizes);
+  // Lone LF, lone CR and CRLF all weigh the same, 2 bytes a break.
+  expect(feedbackRequestBytes(['\r'.repeat(2000)], [])).toBe(
+    feedbackRequestBytes(['\r\n'.repeat(2000)], []),
+  );
+  expect(feedbackRequestBytes([message], [])).toBe(feedbackRequestBytes(['x'.repeat(4000)], []));
+  const room = FEEDBACK_OLD_SERVER_BODY_MAX_BYTES - FEEDBACK_OLD_SERVER_BODY_MARGIN_BYTES - counted;
+  expect(room).toBeGreaterThan(0);
+
+  const at = backend([{ status: 201, body: { issue: 21 } }]);
+  await browserFeedbackClient().send({
+    ...REPORT,
+    message,
+    files: { ...base, diagnostics: blob(room) },
+  });
+  expect(at[0].get('diagnostics')).not.toBeNull();
+
+  // Counted as raw LF it would still fit (2,000 bytes of room more); counted right it does not.
+  const over = backend([{ status: 201, body: { issue: 22 } }]);
+  await browserFeedbackClient().send({
+    ...REPORT,
+    message,
+    files: { ...base, diagnostics: blob(room + 1) },
+  });
+  expect(over[0].get('diagnostics')).toBeNull();
+  expect(leftOutOf(over[0])).toEqual([{ file: 'diagnostics', reason: 'too-large' }]);
+});
+
+test('an answer that may follow an issue is never sent again', async () => {
+  const withDiagnostics = {
+    ...FILES,
+    diagnostics: new Blob([new Uint8Array(40)], { type: 'application/gzip' }),
+  };
+  for (const status of [201, 500, 502, 504]) {
+    const forms = backend([
+      { status, body: status === 201 ? { issue: 12 } : { error: 'x' } },
+      { status: 201, body: { issue: 13 } },
+    ]);
+    await browserFeedbackClient().send({ ...REPORT, files: withDiagnostics });
+    expect(forms).toHaveLength(1);
+  }
 });
 
 /** The delays of the send timers, in the order the sends set them. */
@@ -382,7 +553,7 @@ test('a resend waits as long as what it sends needs (decision 134)', async () =>
     backend([
       { status: 413, body: { error: 'attachment_too_large', field: 'run' } },
       // Then the files are refused: the text goes alone, with 20 s.
-      { status: 400, body: { error: 'bad_body' } },
+      { status: 400, body: { error: 'bad_body', message: 'At most 7 parts.' } },
       { status: 201, body: { issue: 9 } },
     ]);
     expect(await browserFeedbackClient().send({ ...REPORT, files: FILES })).toEqual({

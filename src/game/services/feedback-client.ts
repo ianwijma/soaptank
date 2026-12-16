@@ -12,6 +12,9 @@ import {
   addLeftOut,
   detailsJson,
   FEEDBACK_FILE_FIELDS,
+  FEEDBACK_OLD_SERVER_BODY_MARGIN_BYTES,
+  FEEDBACK_OLD_SERVER_BODY_MAX_BYTES,
+  feedbackRequestBytes,
   feedbackOutcome,
   refusedFiles,
   type FeedbackCategory,
@@ -328,9 +331,27 @@ export function browserFeedbackClient({
       let left: FeedbackFiles = { ...files };
       let told = details;
       for (;;) {
+        let json = detailsJson(told);
+        const texts = [message, json, token, ...(category ? [category] : [])];
+        // The old backend's native body limit answers an empty 413 that the browser may show as a
+        // network error, so no answer could tell us: leave diagnostics out beforehand when the
+        // whole request would pass that backend's cap (`FEEDBACK_OLD_SERVER_BODY_MAX_BYTES`).
+        if (
+          left.diagnostics &&
+          feedbackRequestBytes(
+            texts,
+            FEEDBACK_FILE_FIELDS.flatMap((field) => (left[field] ? [left[field].size] : [])),
+          ) >
+            FEEDBACK_OLD_SERVER_BODY_MAX_BYTES - FEEDBACK_OLD_SERVER_BODY_MARGIN_BYTES
+        ) {
+          left = { ...left };
+          delete left.diagnostics;
+          told = addLeftOut(told, [{ file: 'diagnostics', reason: 'too-large' }]);
+          json = detailsJson(told);
+        }
         const form = new FormData();
         form.set('message', message);
-        form.set('details', detailsJson(told));
+        form.set('details', json);
         form.set('turnstileToken', token);
         if (category) form.set('category', category);
         const sent = FEEDBACK_FILE_FIELDS.filter((field) => left[field] !== undefined);

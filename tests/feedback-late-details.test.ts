@@ -25,6 +25,13 @@ describe('late feedback details', () => {
     expect(base.run?.savedRunFrames).toBeUndefined();
   });
 
+  test('a lookup past its bound is named once, however often the answer is applied', () => {
+    const answer = { savedRunFrames: null, collectErrors: ['run:timeout'] };
+    const once = withLateDetails(base, answer);
+    expect(once.app?.collectErrors).toEqual(['run:timeout']);
+    expect(withLateDetails(once, answer).app?.collectErrors).toEqual(['run:timeout']);
+  });
+
   test('no answer leaves the details as they are', () => {
     expect(withLateDetails(base, undefined)).toBe(base);
   });

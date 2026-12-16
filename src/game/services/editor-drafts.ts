@@ -13,8 +13,9 @@ import {
   type EditorDraft,
   type EditorDrafts,
 } from '../core/editor-session';
+import { editorDraftsKey } from '../core/profile-storage-keys';
 
-const key = (slot: number) => `soaptank.editor-drafts.v1.${slot}`;
+export const key = editorDraftsKey;
 
 export function readEditorDrafts(slot: number, profileId: string): EditorDrafts {
   try {

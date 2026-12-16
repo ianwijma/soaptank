@@ -77,6 +77,7 @@ import {
   subscribeProfile,
   subscribedDesigns,
   subscribedEnemyDesigns,
+  subscriptionDesign,
   subscriptionDraft,
   noteLatestVersions,
   notePublishers,
@@ -155,7 +156,8 @@ import {
   type FeedbackLateDetails,
   type FeedbackUpgrade,
 } from '@/game/core/feedback-details';
-import { feedbackSettings } from '@/game/core/feedback-form';
+import { FEEDBACK_FILE_DEADLINE_MS, feedbackSettings } from '@/game/core/feedback-form';
+import { TIMED_OUT, within } from '@/game/services/feedback-bound';
 import { profileToFile } from '@/game/core/profile-file';
 import { browserFeedbackDetails } from '@/game/services/feedback-client';
 import { capturedErrors, installErrorCapture } from '@/game/services/error-capture';
@@ -164,12 +166,22 @@ import {
   collectFeedbackFiles,
   readRunSave,
   savedRunFrames,
+  type DiagnosticsSource,
   type FeedbackFileSet,
   type SaveText,
 } from '@/game/services/feedback-files';
-import { browserApp, browserInput, browserStorage } from '@/game/services/feedback-environment';
+import {
+  browserApp,
+  browserInput,
+  browserStorage,
+  browserStorageKeys,
+  browserStorageNames,
+  recordSyncPass,
+  syncHistory,
+} from '@/game/services/feedback-environment';
 import { summarizeLibrary } from '@/game/core/feedback-library';
 import {
+  DIAGNOSTICS_UPGRADES_MAX,
   feedbackRunExtras,
   feedbackTank,
   feedbackUpgradeChosen,
@@ -461,13 +473,77 @@ export default function GameShell() {
       slot === null ? Promise.resolve({ leftOut: 'none' }) : readRunSave(slot);
     // The save and the run checkpoint, zipped while the player writes (section 6). A file left
     // out keeps its reason for the game details (decision 130).
+    const browser = browserFeedbackDetails();
+    const running = inPlay ? world : null;
+    // The diagnostics file (decision 175): its builder is loaded when Feedback opens (not with the
+    // game), together with the browser's cache and database names, each bounded. What changes
+    // while playing (the events, frame times, storage keys, sync passes, renderer and upgrade
+    // history) is read now, in this task; the run itself stays paused under the dialog. Read
+    // only: no draw from a random generator, nothing written to the run store. A builder that
+    // fails to load or run is `failed`.
+    const diagnostics: Promise<DiagnosticsSource> = (async () => {
+      try {
+        const designs = subscribedDesigns(profile.subscriptions);
+        const account = accountView.state.status === 'in' ? accountView.state.account : null;
+        // A read that throws is thrown again inside its own part, which the builder leaves out.
+        const readNow = <T,>(read: () => T): (() => T) => {
+          try {
+            const value = read();
+            return () => value;
+          } catch (error) {
+            return () => {
+              throw error;
+            };
+          }
+        };
+        const events = readNow(() => feedbackLog.snapshot());
+        const frameMs = readNow(() => frameTimes.samples());
+        const storageKeys = readNow(browserStorageKeys);
+        const sync = readNow(syncHistory);
+        const renderer = readNow(() => ({
+          ...stage.graphicsInfo(),
+          drawSize: views.current.drawSize,
+        }));
+        const upgrades = [...upgradeHistory.current];
+        const [{ buildFeedbackDiagnostics }, names] = await Promise.all([
+          import('@/game/core/feedback-diagnostics'),
+          browserStorageNames(),
+        ]);
+        const built = buildFeedbackDiagnostics({
+          capturedAt: new Date().toISOString(),
+          world: running,
+          own: profile.tanks,
+          subscriptions: profile.subscriptions,
+          subscriptionDesign,
+          enemySources: running?.enemySources ?? profile.enemySources,
+          favorites: running?.favoriteTanks ?? profile.favoriteTanks,
+          avatarLibrary:
+            running?.avatarLibrary ??
+            [...profile.tanks, ...designs].filter((design) => design.avatar),
+          upgrades,
+          events,
+          frameMs,
+          // The builder names only the game's own caches and databases and counts the rest.
+          storage: () => ({ ...storageKeys(), caches: names.caches, indexedDb: names.indexedDb }),
+          sync,
+          renderer,
+          protect: [profile.id, account?.id ?? '', account?.handle ?? ''],
+        });
+        return {
+          diagnostics: names.timedOut
+            ? { ...built, omitted: [...(built.omitted ?? []), 'storage-names:timeout'] }
+            : built,
+        };
+      } catch {
+        return { leftOut: 'failed' };
+      }
+    })();
     const files = collectFeedbackFiles({
       picture,
       profile: { text: profileToFile(profile) },
       run: runRead,
+      diagnostics,
     });
-    const browser = browserFeedbackDetails();
-    const running = inPlay ? world : null;
     // Every group is read on its own: one that fails is named (never its message) and the report
     // still goes out. Nothing here changes the World or draws from its random generators.
     const failed: string[] = [];
@@ -570,14 +646,29 @@ export default function GameShell() {
     // What only the browser answers later: the saved run's frame count and the storage estimate.
     // The frame count comes from the same read as the run file. The dialog shows them once known
     // and a send waits for them, so what it submits always matches the files; a failure leaves
-    // them out.
+    // them out. The run read has the run file's deadline, the storage estimate its own lookup
+    // bound: past it the part is left out and named in `collectErrors` (`run:timeout`,
+    // `storage:timeout`), so a send never waits longer than the files do.
     const late: Promise<FeedbackLateDetails> = Promise.all([
-      runRead.then(
-        (read) => ('text' in read ? savedRunFrames(read.text) : null),
+      within(runRead, FEEDBACK_FILE_DEADLINE_MS).then(
+        (read) => {
+          if (read === TIMED_OUT) return TIMED_OUT;
+          return 'text' in read ? savedRunFrames(read.text) : null;
+        },
         () => null,
       ),
       browserStorage().catch(() => undefined),
-    ]).then(([frames, storage]) => ({ savedRunFrames: frames, storage }));
+    ]).then(([runFrames, storage]) => {
+      const collectErrors = [
+        ...(runFrames === TIMED_OUT ? ['run:timeout'] : []),
+        ...(storage === 'timed-out' ? ['storage:timeout'] : []),
+      ];
+      return {
+        savedRunFrames: runFrames === TIMED_OUT ? null : runFrames,
+        storage: storage === 'timed-out' ? undefined : storage,
+        collectErrors,
+      };
+    });
     setFeedback({ details, files, late });
     void late.then((answered) =>
       setFeedback((now) =>
@@ -592,6 +683,8 @@ export default function GameShell() {
   // The last upgrade screen of this run (ids, tiers, sources of the offers and suggestions, and
   // the tank chosen), for a feedback report. Read-only copies; reset when a run starts.
   const upgradeRecord = useRef<FeedbackUpgrade | null>(null);
+  // Every upgrade screen of this run, oldest first, at most 50 (the diagnostics file's `upgrades`).
+  const upgradeHistory = useRef<FeedbackUpgrade[]>([]);
   const pauseControls = useRef<PauseControls>(null);
   const [pauseInfo, setPauseInfo] = useState(false);
   const [pauseHint, setPauseHint] = useState(false);
@@ -981,6 +1074,13 @@ export default function GameShell() {
         ? `${librarySync.status} pushed ${last.pushed} pulled ${last.pulled} deleted ${last.deleted} both ${last.both}`
         : librarySync.status,
     );
+    // The pass for the diagnostics file: the status and the counts, no account.
+    recordSyncPass(
+      librarySync.status,
+      last
+        ? { pushed: last.pushed, pulled: last.pulled, deleted: last.deleted, both: last.both }
+        : undefined,
+    );
   }, [librarySync.status, librarySync.last]);
   function showScreen(next: Screen) {
     if (screen === 'game' && next !== 'game') feedbackLog.record('run-end', next);
@@ -1223,6 +1323,7 @@ export default function GameShell() {
     next.fxEnabled = true;
     startingWorld.current = next;
     upgradeRecord.current = null;
+    upgradeHistory.current = [];
     feedbackLog.record('run-start', next.arena ? 'arena' : 'run', 0);
     keeper.current =
       slot.current === null || !saves ? null : new RunKeeper(next, slot.current, profile.id, saves);
@@ -1623,6 +1724,9 @@ export default function GameShell() {
           subscriptions: subscriptionsNow.current,
         });
         const opened = upgradeRecord.current;
+        upgradeHistory.current = [...upgradeHistory.current, opened].slice(
+          -DIAGNOSTICS_UPGRADES_MAX,
+        );
         feedbackLog.record(
           'upgrade-open',
           `level ${opened.level} offers ${opened.offers.map((offer) => offer.id).join(',')}`,
@@ -1640,6 +1744,8 @@ export default function GameShell() {
             ...upgradeRecord.current,
             chosen: feedbackUpgradeChosen(target),
           };
+          // The screen's entry in the history is the last one: it learns what was chosen.
+          upgradeHistory.current = [...upgradeHistory.current.slice(0, -1), upgradeRecord.current];
           feedbackLog.record(
             'upgrade-chosen',
             upgradeRecord.current.chosen ?? 'none',

@@ -227,6 +227,8 @@ export interface FeedbackLateDetails {
   /** `stats.frames` of the run read for the run file, or null when none was read. */
   savedRunFrames: number | null;
   storage?: FeedbackApp['storage'];
+  /** Lookups that ran past their bound (`run:timeout`, `storage:timeout`), named in the details. */
+  collectErrors?: string[];
 }
 
 /** True when the run group describes a run in progress, not only the saved run's frame count. */
@@ -247,10 +249,16 @@ export function withLateDetails(
     : late.savedRunFrames !== null
       ? { savedRunFrames: late.savedRunFrames }
       : undefined;
+  // Applying the same answer twice (the shown details, then a send) names a lookup once.
+  const named = new Set([...(details.app?.collectErrors ?? []), ...(late.collectErrors ?? [])]);
   return {
     ...details,
     ...(run && { run }),
-    app: { ...details.app, ...(late.storage && { storage: late.storage }) },
+    app: {
+      ...details.app,
+      ...(late.storage && { storage: late.storage }),
+      ...(named.size > 0 && { collectErrors: [...named] }),
+    },
   };
 }
 

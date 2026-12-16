@@ -1,4 +1,4 @@
-const KEY = 'soaptank.packs-seen';
+export const KEY = 'soaptank.packs-seen';
 
 /**
  * The newest weekly pack the player had in front of them when they last opened the packs page, on

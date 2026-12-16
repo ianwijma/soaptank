@@ -17,6 +17,12 @@ import { tankSourceOf } from './feedback-library';
 import type { Subscription } from './subscriptions';
 import type { TankDesign } from './types';
 
+/**
+ * The most upgrade screens the diagnostics file lists. Kept here, not in the builder, because the
+ * shell trims its history while playing and the builder is only loaded when Feedback opens.
+ */
+export const DIAGNOSTICS_UPGRADES_MAX = 50;
+
 export interface WorldLibrary {
   own: readonly TankDesign[];
   subscriptions: readonly Subscription[];
