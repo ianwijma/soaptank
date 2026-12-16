@@ -111,6 +111,13 @@ export const FEEDBACK_LEFT_OUT_REASONS = [
  * send never waits for it.
  */
 export const FEEDBACK_LOOKUP_TIMEOUT_MS = 2000;
+/**
+ * The longest a whole file that takes several steps may take, all its steps together: the
+ * screenshot's tries (every size, quality and type) and the diagnostics file (the source, the
+ * storage names, the builder's load, the trims and the zips). Past it the file is `timed-out`.
+ */
+export const FEEDBACK_SCREENSHOT_TIMEOUT_MS = 3000;
+export const FEEDBACK_DIAGNOSTICS_TIMEOUT_MS = 3000;
 export type FeedbackLeftOutReason = (typeof FEEDBACK_LEFT_OUT_REASONS)[number];
 
 /** One file left out of a report, and why (decision 130). */

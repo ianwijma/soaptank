@@ -274,7 +274,11 @@ test('the files: each made on its own, a missing one is left out with why (decis
       profile: { text: '{}' },
       run: Promise.resolve({ leftOut: reason }),
     });
-    expect(unread.leftOut.find(({ file }) => file === 'run')).toEqual({ file: 'run', reason });
+    expect(unread.leftOut).toEqual([
+      { file: 'screenshot', reason: 'none' },
+      { file: 'run', reason },
+      { file: 'diagnostics', reason: 'none' },
+    ]);
   }
   const failing = await collectFeedbackFiles({
     picture: NO_PICTURE,
@@ -356,6 +360,8 @@ test('a run read, a diagnostics source or a picture that never answers is left o
     run: never(),
     diagnostics: never(),
     boundMs: 20,
+    screenshotMs: 20,
+    diagnosticsMs: 20,
   });
   // The picture's encoder is the real one on a fake canvas: it throws, which is `failed`; the
   // stalled run read and diagnostics source are `timed-out`, and the profile still goes.
@@ -382,6 +388,46 @@ test('a picture whose encoder never calls back is timed-out, not waited for', as
   expect(calls).toBe(2);
 });
 
+test('all the tries of a slow picture share one deadline', async () => {
+  // Every try answers in time, but with a picture over the cap: without one deadline for all of
+  // them, the 18 tries (or 36 with the JPEG retry) would each take their 15 ms.
+  let calls = 0;
+  const slow: PictureEncoder = async (_attempt, type) => {
+    calls++;
+    await new Promise((resolve) => setTimeout(resolve, 15));
+    return new Blob([new Uint8Array(100)], { type });
+  };
+  const started = performance.now();
+  expect(await fitScreenshot(1000, 1000, slow, 10, 50)).toBe('timed-out');
+  expect(performance.now() - started).toBeLessThan(120);
+  expect(calls).toBeLessThan(8);
+  // Within the deadline a slow encoder still gets its answer.
+  expect(await fitScreenshot(100, 100, slow, 1000, 500)).toBeInstanceOf(Blob);
+});
+
+test('the diagnostics file has one deadline for its source and its zips together', async () => {
+  const real = globalThis.CompressionStream;
+  try {
+    (globalThis as { CompressionStream?: unknown }).CompressionStream = class {
+      readable = new ReadableStream({ start() {} });
+      writable = new WritableStream();
+    };
+    // The source takes 60 ms and the zip never answers: the whole is 100 ms, not 60 + 100.
+    const source = new Promise<{ diagnostics: FeedbackDiagnostics }>((resolve) =>
+      setTimeout(() => resolve({ diagnostics: minimalDiagnostics() }), 60),
+    );
+    const started = performance.now();
+    expect(await diagnosticsFile(source, undefined, undefined, 100)).toBe('timed-out');
+    expect(performance.now() - started).toBeLessThan(150);
+    // A source that never answers is bound by the same deadline.
+    const stalled = performance.now();
+    expect(await diagnosticsFile(never(), undefined, undefined, 40)).toBe('timed-out');
+    expect(performance.now() - stalled).toBeLessThan(100);
+  } finally {
+    globalThis.CompressionStream = real;
+  }
+});
+
 test('a zip that never answers is timed-out, for a save and for the diagnostics file', async () => {
   const real = globalThis.CompressionStream;
   try {
@@ -400,6 +446,7 @@ test('a zip that never answers is timed-out, for a save and for the diagnostics 
       run: { text: '{}' },
       diagnostics: { diagnostics: minimalDiagnostics() },
       boundMs: 20,
+      diagnosticsMs: 20,
     });
     expect(set.leftOut.map(({ reason }) => reason)).toEqual([
       'none',

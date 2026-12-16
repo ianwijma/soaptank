@@ -8,8 +8,10 @@
 // Only the type: the builder is loaded when Feedback opens, not with the game.
 import type { FeedbackDiagnostics } from '../core/feedback-diagnostics';
 import {
+  FEEDBACK_DIAGNOSTICS_TIMEOUT_MS,
   FEEDBACK_FILE_FIELDS,
   FEEDBACK_LOOKUP_TIMEOUT_MS,
+  FEEDBACK_SCREENSHOT_TIMEOUT_MS,
   FEEDBACK_SAVE_MAX_BYTES,
   FEEDBACK_SAVE_MAX_UNZIPPED_BYTES,
   FEEDBACK_SCREENSHOT_MAX_BYTES,
@@ -136,15 +138,20 @@ export async function fitScreenshot(
   height: number,
   encode: PictureEncoder,
   cap = FEEDBACK_SCREENSHOT_MAX_BYTES,
-  ms = FEEDBACK_LOOKUP_TIMEOUT_MS,
+  ms = FEEDBACK_SCREENSHOT_TIMEOUT_MS,
 ): Promise<Blob | 'too-large' | 'cannot-encode' | 'failed' | 'timed-out'> {
   let type: 'image/webp' | 'image/jpeg' = 'image/webp';
   let tooLarge = false;
   let threw = false;
+  // One deadline for all the tries together: nine sizes at two qualities, each also as JPEG,
+  // could add up to far more than any one of them takes.
+  const deadline = performance.now() + ms;
   /** One try (bounded: a `toBlob` that never calls back); `tainted` when the picture cannot be read. */
   const encodeOnce = async (attempt: ScreenshotTry, as: typeof type) => {
     try {
-      const made = await within(encode(attempt, as), ms);
+      const left = deadline - performance.now();
+      if (left <= 0) return 'timed-out' as const;
+      const made = await within(encode(attempt, as), left);
       return made === TIMED_OUT ? ('timed-out' as const) : made;
     } catch (error) {
       if (isSecurityError(error)) return 'tainted' as const;
@@ -285,22 +292,28 @@ export async function diagnosticsFile(
   source: DiagnosticsSource | Promise<DiagnosticsSource>,
   cap = FEEDBACK_SAVE_MAX_BYTES,
   unzippedCap = FEEDBACK_SAVE_MAX_UNZIPPED_BYTES,
-  ms = FEEDBACK_LOOKUP_TIMEOUT_MS,
+  ms = FEEDBACK_DIAGNOSTICS_TIMEOUT_MS,
 ): Promise<Blob | FeedbackLeftOutReason> {
-  try {
-    // The source gets two bounds' time: it holds the browser's storage names and the builder's
-    // own load, each bounded on its own; this is the backstop.
-    const read = await within(Promise.resolve(source), ms * 2);
+  // One deadline for everything: the source (the storage names and the builder's load), the
+  // import, the trims and every zip. Each step gets what is left of it.
+  const deadline = performance.now() + ms;
+  const left = () => Math.max(1, deadline - performance.now());
+  const work = async (): Promise<Blob | FeedbackLeftOutReason> => {
+    const read = await within(Promise.resolve(source), left());
     if (read === TIMED_OUT) return 'timed-out';
     if (!('diagnostics' in read)) return read.leftOut;
     let last: Awaited<ReturnType<typeof gzipSave>> = 'failed';
     // Already loaded with the source, so this costs no wait; a failed load is `failed` below.
     const { trimDiagnostics } = await import('../core/feedback-diagnostics');
     const trimmed = await trimDiagnostics(read.diagnostics, async (json) => {
-      last = await gzipSave(json, cap, unzippedCap, ms);
+      last = await gzipSave(json, cap, unzippedCap, left());
       return last === 'too-large';
     });
     return trimmed.fits ? last : 'too-large';
+  };
+  try {
+    const made = await within(work(), ms);
+    return made === TIMED_OUT ? 'timed-out' : made;
   } catch {
     return 'failed';
   }
@@ -316,6 +329,8 @@ export async function collectFeedbackFiles({
   run,
   diagnostics = { leftOut: 'none' },
   boundMs = FEEDBACK_LOOKUP_TIMEOUT_MS,
+  screenshotMs = FEEDBACK_SCREENSHOT_TIMEOUT_MS,
+  diagnosticsMs = FEEDBACK_DIAGNOSTICS_TIMEOUT_MS,
 }: {
   picture: StageCapture;
   /** The profile file's text (the save). */
@@ -324,8 +339,12 @@ export async function collectFeedbackFiles({
   run: SaveText | Promise<SaveText>;
   /** The diagnostics file's content (`buildFeedbackDiagnostics`). */
   diagnostics?: DiagnosticsSource | Promise<DiagnosticsSource>;
-  /** The bound of each lookup and each zip (`FEEDBACK_LOOKUP_TIMEOUT_MS`); small in tests. */
+  /** The bound of each lookup and each save's zip (`FEEDBACK_LOOKUP_TIMEOUT_MS`); small in tests. */
   boundMs?: number;
+  /** The one deadline of all the screenshot's tries together; small in tests. */
+  screenshotMs?: number;
+  /** The one deadline of the whole diagnostics file; small in tests. */
+  diagnosticsMs?: number;
 }): Promise<FeedbackFileSet> {
   const made: Record<FeedbackFileField, Promise<Blob | FeedbackLeftOutReason>> = {
     screenshot:
@@ -335,12 +354,12 @@ export async function collectFeedbackFiles({
             picture.picture.height,
             canvasEncoder(picture.picture),
             undefined,
-            boundMs,
+            screenshotMs,
           ).catch(() => 'failed' as const)
         : Promise.resolve(picture.leftOut),
     profile: saveFile(Promise.resolve(profile), boundMs),
     run: saveFile(Promise.resolve(run), boundMs),
-    diagnostics: diagnosticsFile(diagnostics, undefined, undefined, boundMs),
+    diagnostics: diagnosticsFile(diagnostics, undefined, undefined, diagnosticsMs),
   };
   const set: FeedbackFileSet = { files: {}, leftOut: [] };
   for (const file of FEEDBACK_FILE_FIELDS) {
