@@ -150,7 +150,12 @@ import { heardVolumes, unsetKeysNotice, type SettingControl } from '@/game/core/
 import { AssetGate } from './asset-gate';
 import { FeedbackDialog, FeedbackPill } from './feedback-dialog';
 import { buildInfo } from './build-info';
-import type { FeedbackDetailsInput, FeedbackUpgrade } from '@/game/core/feedback-details';
+import {
+  withLateDetails,
+  type FeedbackDetailsInput,
+  type FeedbackLateDetails,
+  type FeedbackUpgrade,
+} from '@/game/core/feedback-details';
 import { FEEDBACK_FILE_DEADLINE_MS, feedbackSettings } from '@/game/core/feedback-form';
 import { TIMED_OUT, within } from '@/game/services/feedback-bound';
 import { profileToFile } from '@/game/core/profile-file';
@@ -394,6 +399,7 @@ export default function GameShell() {
   const [feedback, setFeedback] = useState<{
     details: FeedbackDetailsInput;
     files: Promise<FeedbackFileSet>;
+    late: Promise<FeedbackLateDetails>;
   } | null>(null);
   // The errors a report carries are caught from the start, once per page (plan, section 5).
   useEffect(() => {
@@ -637,12 +643,13 @@ export default function GameShell() {
       // The last console errors and unhandled errors, as they are now (plan, section 5).
       errors: capturedErrors(),
     };
-    setFeedback({ details, files });
     // What only the browser answers later: the saved run's frame count and the storage estimate.
-    // They join the details once known; a failure leaves them out.
-    // The run read has the run file's deadline, the storage estimate its own lookup bound: past it the part is left out and named in `collectErrors`
-    // (`run:timeout`, `storage:timeout`); nothing here holds the send.
-    const later = Promise.all([
+    // The frame count comes from the same read as the run file. The dialog shows them once known
+    // and a send waits for them, so what it submits always matches the files; a failure leaves
+    // them out. The run read has the run file's deadline, the storage estimate its own lookup
+    // bound: past it the part is left out and named in `collectErrors` (`run:timeout`,
+    // `storage:timeout`), so a send never waits longer than the files do.
+    const late: Promise<FeedbackLateDetails> = Promise.all([
       within(runRead, FEEDBACK_FILE_DEADLINE_MS).then(
         (read) => {
           if (read === TIMED_OUT) return TIMED_OUT;
@@ -651,35 +658,25 @@ export default function GameShell() {
         () => null,
       ),
       browserStorage().catch(() => undefined),
-    ]);
-    void later.then(([runFrames, storage]) => {
-      const timedOut = [
+    ]).then(([runFrames, storage]) => {
+      const collectErrors = [
         ...(runFrames === TIMED_OUT ? ['run:timeout'] : []),
         ...(storage === 'timed-out' ? ['storage:timeout'] : []),
       ];
-      const frames = runFrames === TIMED_OUT ? null : runFrames;
-      const answered = storage === 'timed-out' ? undefined : storage;
+      return {
+        savedRunFrames: runFrames === TIMED_OUT ? null : runFrames,
+        storage: storage === 'timed-out' ? undefined : storage,
+        collectErrors,
+      };
+    });
+    setFeedback({ details, files, late });
+    void late.then((answered) =>
       setFeedback((now) =>
         now && now.files === files
-          ? {
-              ...now,
-              details: {
-                ...now.details,
-                run: now.details.run
-                  ? { ...now.details.run, savedRunFrames: frames }
-                  : now.details.run,
-                app: {
-                  ...now.details.app,
-                  ...(answered && { storage: answered }),
-                  ...(timedOut.length > 0 && {
-                    collectErrors: [...(now.details.app?.collectErrors ?? []), ...timedOut],
-                  }),
-                },
-              },
-            }
+          ? { ...now, details: withLateDetails(now.details, answered) }
           : now,
-      );
-    });
+      ),
+    );
   };
   const [upgrade, setUpgrade] = useState<UpgradeContext | null>(null);
   const upgradeRef = useRef<UpgradeContext | null>(null);
@@ -3074,6 +3071,7 @@ export default function GameShell() {
         <FeedbackDialog
           details={feedback.details}
           files={feedback.files}
+          late={feedback.late}
           onClose={() => setFeedback(null)}
         />
       ) : null}

@@ -222,6 +222,47 @@ export interface FeedbackDetailsInput {
 /** The report's details: the input's groups, each cut down to the listed fields. */
 export type FeedbackDetails = FeedbackDetailsInput;
 
+/** What only the browser answers later: the saved run's frame count and the storage estimate. */
+export interface FeedbackLateDetails {
+  /** `stats.frames` of the run read for the run file, or null when none was read. */
+  savedRunFrames: number | null;
+  storage?: FeedbackApp['storage'];
+  /** Lookups that ran past their bound (`run:timeout`, `storage:timeout`), named in the details. */
+  collectErrors?: string[];
+}
+
+/** The late answers joined to the details; the details as they are when there are none. */
+export function withLateDetails(
+  details: FeedbackDetailsInput,
+  late: FeedbackLateDetails | undefined,
+): FeedbackDetailsInput {
+  if (!late) return details;
+  // Applying the same answer twice (the shown details, then a send) names a lookup once.
+  const named = new Set([...(details.app?.collectErrors ?? []), ...(late.collectErrors ?? [])]);
+  return {
+    ...details,
+    run: details.run ? { ...details.run, savedRunFrames: late.savedRunFrames } : details.run,
+    app: {
+      ...details.app,
+      ...(late.storage && { storage: late.storage }),
+      ...(named.size > 0 && { collectErrors: [...named] }),
+    },
+  };
+}
+
+/**
+ * The details a send submits: built after the late lookups are awaited, so the frame count always
+ * comes from the same read as the run file. A lookup that fails leaves its fields out; the report
+ * still goes.
+ */
+export async function finalFeedbackDetails(
+  details: FeedbackDetailsInput,
+  late: Promise<FeedbackLateDetails> | undefined,
+): Promise<FeedbackDetails> {
+  const answered = late ? await late.catch(() => undefined) : undefined;
+  return buildFeedbackDetails(withLateDetails(details, answered));
+}
+
 const BUILD_KEYS = ['version', 'commit', 'buildTime', 'release', 'previewPr'] as const;
 const PAGE_KEYS = ['address', 'area'] as const;
 const DEVICE_KEYS = [
