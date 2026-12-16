@@ -178,7 +178,6 @@ describe('a continued run keeps its own pool', () => {
   const run = {
     enemySources: sources,
     localTanks: pool,
-    avatarLibrary: [START_OWN[0], START_OWN[1], { id: 'workshop:player-code' }],
   };
   const verdicts = (reports: readonly { id: string; enemy: string; reason?: string }[]) =>
     Object.fromEntries(reports.map((r) => [r.id, [r.enemy, r.reason]]));

@@ -58,15 +58,13 @@ function sourceReason(choice: EnemySources, source: string): ExclusionReason | u
 const WORKSHOP_PREFIX = 'workshop:';
 
 /**
- * What a continued run was built with (the checkpoint's `enemySources` and `avatarLibrary`): the
- * run restores this pool, not today's library, so the verdicts follow it. Tanks match by id.
+ * What a continued run was built with (the checkpoint's `enemySources`): the run restores this
+ * pool, not today's library, so the verdicts follow it. Tanks match by id.
  */
 export interface RunPool {
   enemySources: EnemySources;
   /** The run's saved enemy pool (`enemySources.localTanks`). */
   localTanks: readonly Pick<TankDesign, 'id' | 'name' | 'classId'>[];
-  /** The run's saved player-tank library, to tell a player-only tank from one added since. */
-  avatarLibrary?: readonly Pick<TankDesign, 'id'>[];
 }
 
 /**
@@ -80,8 +78,7 @@ export function ownTankReports(
 ): OwnTankReport[] {
   const sources = run?.enemySources ?? enemySources;
   const sourceOut = sourceReason(sources, LIBRARY_SOURCE);
-  const pool = new Map((run?.localTanks ?? []).map((tank) => [tank.id, tank]));
-  const players = new Set((run?.avatarLibrary ?? []).map((tank) => tank.id));
+  const pool = new Set((run?.localTanks ?? []).map((tank) => tank.id));
   const reports = own.map((tank): OwnTankReport => {
     const report = {
       id: tank.id,
@@ -91,15 +88,13 @@ export function ownTankReports(
     };
     // The same order `communityTanks` applies: the mix and the source first, then the role.
     if (sourceOut) return { ...report, enemy: 'no', reason: sourceOut };
-    if (run) {
-      if (pool.has(tank.id)) return { ...report, enemy: tank.avatar ? 'enemy-form' : 'yes' };
-      // Left out of the pool and known to the run as a player tank: the role kept it out.
-      if (!players.has(tank.id)) return { ...report, enemy: 'no', reason: 'added-since' };
-    }
+    if (run && pool.has(tank.id)) return { ...report, enemy: tank.avatar ? 'enemy-form' : 'yes' };
     const verdict = libraryEnemyVerdict(tank);
-    return verdict.design
-      ? { ...report, enemy: verdict.form }
-      : { ...report, enemy: 'no', reason: verdict.reason };
+    if (!verdict.design) return { ...report, enemy: 'no', reason: verdict.reason };
+    // It would fight today, yet the run's pool does not hold it: the run began without it.
+    return run
+      ? { ...report, enemy: 'no', reason: 'added-since' }
+      : { ...report, enemy: verdict.form };
   });
   if (!run) return reports;
   const today = new Set(own.map((tank) => tank.id));
@@ -129,7 +124,6 @@ export function subscriptionReports(
 ): SubscriptionReport[] {
   const choice = run?.enemySources ?? enemySources;
   const pool = new Set((run?.localTanks ?? []).map((tank) => tank.id));
-  const players = new Set((run?.avatarLibrary ?? []).map((tank) => tank.id));
   const reports = subscriptions.map((held) => {
     const verdict = subscriptionEnemyVerdict(held);
     const report: SubscriptionReport = {
@@ -152,8 +146,8 @@ export function subscriptionReports(
     const key = `${WORKSHOP_PREFIX}${held.id}`;
     if (sourceOut) report.reason = sourceOut;
     else if (run && pool.has(key)) report.enemy = 'yes';
-    else if (run && !players.has(key)) report.reason = 'added-since';
     else if (!verdict.enemy) report.reason = verdict.reason;
+    else if (run) report.reason = 'added-since';
     else report.enemy = 'yes';
     return report;
   });
