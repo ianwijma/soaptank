@@ -183,14 +183,14 @@ test('from the menu: two panes, optional category, consent, and a sent report', 
   const sentWith = dialog.getByRole('list', { name: 'Sent with your message' });
   const [left, right] = [await message.boundingBox(), await sentWith.boundingBox()];
   expect(right!.x).toBeGreaterThan(left!.x + left!.width);
-  // Level 2: the picture, the save, the game details and the diagnostics, in mockup B's order
-  // (decision 175 adds the last). On the menu there is no run yet, so the save is the profile
-  // alone; the list names nothing it does not send.
-  await expect(sentWith.getByRole('listitem')).toHaveCount(4);
+  // Level 2: the picture, the save and the game details, in mockup B's order. On the menu there
+  // is no run yet, so the save is the profile alone; the list names nothing it does not send.
+  // The diagnostics file has no row: it goes with the game details (decision 175).
+  await expect(sentWith.getByRole('listitem')).toHaveCount(3);
   await expect(sentWith.getByRole('listitem').nth(0)).toContainText('Screenshot');
   await expect(sentWith.getByRole('listitem').nth(1)).toHaveText(/^✓\s*SaveProfile$/);
   await expect(sentWith.getByRole('listitem').nth(2)).toContainText('Game details');
-  await expect(sentWith.getByRole('listitem').nth(3)).toContainText('Diagnostics');
+  await expect(sentWith.getByText('Diagnostics')).toHaveCount(0);
   await expect(dialog.getByTestId('feedback-picture')).toBeVisible();
   await expect(dialog.getByText(CONSENT)).toBeVisible();
   await expect(dialog.getByRole('link', { name: 'Privacy' })).toHaveAttribute('href', '/privacy');
@@ -335,9 +335,9 @@ test('in a run after a level-up: the details name the tank, the library and the 
   await paused.getByRole('button', { name: 'Feedback', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Feedback', exact: true });
   const sentWith = dialog.getByRole('list', { name: 'Sent with your message' });
-  // The diagnostics have a row of their own, like the other files.
-  await expect(sentWith.getByRole('listitem')).toHaveCount(4);
-  await expect(sentWith.getByRole('listitem').nth(3)).toContainText('Diagnostics');
+  // The diagnostics have no row: they are part of the game details and are sent with them.
+  await expect(sentWith.getByRole('listitem')).toHaveCount(3);
+  await expect(sentWith.getByText('Diagnostics')).toHaveCount(0);
   await dialog.getByRole('textbox', { name: 'Your message' }).fill('What did the upgrade offer?');
   await dialog.getByRole('button', { name: 'SEND', exact: true }).click();
   await expect(dialog.getByTestId('feedback-report-number')).toHaveText('Report #21');
@@ -602,10 +602,8 @@ test.describe('on an upright phone', () => {
     const send = dialog.getByRole('button', { name: 'SEND', exact: true });
     await send.scrollIntoViewIfNeeded();
     const reached = await sendAndView(page);
-    // Decision 131 accepts only a small scroll (it was about 28 px at 390 x 844). Decision 175
-    // grew it: the details name more groups (about 59 px before the diagnostics row, measured on
-    // 2026-12-17) and the Diagnostics row adds about 39 px. Still a short scroll, not a page.
-    expect(reached.scrollTop).toBeLessThanOrEqual(100);
+    // Decision 131 accepts only a small scroll (about 28 px at 390 x 844).
+    expect(reached.scrollTop).toBeLessThanOrEqual(40);
     expect(reached.send.top).toBeGreaterThanOrEqual(reached.view.top);
     expect(reached.send.bottom).toBeLessThanOrEqual(reached.view.bottom);
     expect(reached.send.bottom).toBeLessThanOrEqual(844);

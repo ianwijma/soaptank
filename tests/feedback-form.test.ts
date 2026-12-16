@@ -144,9 +144,7 @@ describe('files (level 2, decision 22)', () => {
     expect(FEEDBACK_SCREENSHOT_MAX_BYTES).toBe(MAX_SCREENSHOT_BYTES);
     expect(FEEDBACK_SAVE_MAX_BYTES).toBe(MAX_SAVE_BYTES);
     expect(FEEDBACK_SAVE_MAX_UNZIPPED_BYTES).toBe(MAX_SAVE_UNZIPPED_BYTES);
-    // A subset, not equal: the backend may accept more files than the game sends (the server
-    // ships before the client, decision 175).
-    for (const field of FEEDBACK_FILE_FIELDS) expect(ATTACHMENT_FIELDS).toContain(field);
+    expect([...FEEDBACK_FILE_FIELDS]).toEqual([...ATTACHMENT_FIELDS]);
   });
 
   test('a refused file is left out of the resend, with why; other answers are the outcome', () => {
@@ -185,14 +183,14 @@ describe('files (level 2, decision 22)', () => {
     );
   });
 
-  test('the diagnostics file has a row of its own, last, in the list of what is sent', () => {
+  test('the diagnostics file has no row of its own: it is part of the game details', () => {
     const details = buildFeedbackDetails({ build: { version: '0.2.0' } });
     const items = feedbackSentItems(details, { profile: true, diagnostics: true });
-    expect(items.map((item) => item.id)).toEqual(['save', 'details', 'diagnostics']);
-    expect(items.at(-1)?.title).toBe('Diagnostics');
-    expect(feedbackSentItems(details, { diagnostics: false }).map((item) => item.id)).toEqual([
-      'details',
-    ]);
+    expect(items.map((item) => item.id)).toEqual(['save', 'details']);
+    expect(items.map((item) => item.title)).not.toContain('Diagnostics');
+    expect(feedbackSentItems(details, { diagnostics: false })).toEqual(
+      feedbackSentItems(details, { diagnostics: true }),
+    );
   });
 
   test('the files left out are added to the details, after the ones already there (decision 130)', () => {

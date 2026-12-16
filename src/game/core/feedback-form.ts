@@ -269,9 +269,8 @@ export function feedbackSentItems(
   if (save.length > 0) items.push({ id: 'save', title: 'Save', text: capitalised(save) });
   const words = GROUP_WORDS.filter(([group]) => details[group] !== undefined).map(([, w]) => w);
   items.push({ id: 'details', title: 'Game details', text: capitalised(words) });
-  if (files.diagnostics)
-    // No text, like the screenshot's row: one short line keeps the phone's dialog small (#131).
-    items.push({ id: 'diagnostics', title: 'Diagnostics', text: '' });
+  // The diagnostics file has no row: it is part of the game details and goes with them
+  // (decisions 131 and 175: a row more makes the phone's dialog taller).
   return items;
 }
 
