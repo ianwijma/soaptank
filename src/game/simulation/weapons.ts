@@ -82,7 +82,7 @@ export function tickGuns(world: World, t: Tank, input: InputFrame, categories?: 
       continue;
     }
     if (t.side !== 'player' && id === 4026) {
-      tickSpike(world, t, g);
+      if (!enemyHoldsFire(world, t, id)) tickSpike(world, t, g);
       continue;
     }
     const aim =
@@ -229,10 +229,20 @@ function tickAutomatic(world: World, tank: Tank, gun: GunState, pos: Vec, input:
   }
 }
 
+/**
+ * The arena's "enemy fire off" switch, checked where a gun is triggered: an enemy's part then does
+ * nothing offensive (bursts, stuns, converting, minions as well as shots). Movement (teleport), the
+ * shield and the built-in spawner (4003) are not offensive and stay as they were.
+ */
+function enemyHoldsFire(world: World, t: Tank, id: number) {
+  return t.side === 'enemy' && !world.enemyFire && ![3010, 3011, 3012, 4003].includes(id);
+}
+
 export function fireGun(world: World, t: Tank, gun: GunState, input: InputFrame) {
   const id = gun.part.type,
     spec = WEAPONS[id];
   if (!spec) return;
+  if (enemyHoldsFire(world, t, id)) return;
   if (isBeamCannon(id)) return fireDamageBeam(world, t, gun);
   if (id === 2023) {
     // The slug leaves when the charge is over; the cooldown runs from the trigger.

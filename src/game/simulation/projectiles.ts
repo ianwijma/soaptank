@@ -221,8 +221,9 @@ export function explode(
     for (const tank of world.field.enemies)
       if (tank !== directTarget && !tank.dead && inRange(tank, b)) world.damage(tank, damage);
   }
-  // Enemy area cleanup centers on the direct target (the contact), unlike tank damage centered on the shot.
-  const center = b.enemy ? directTarget : b;
+  // Enemy area cleanup centers on the direct target (the contact), unlike tank damage centered on the
+  // shot. The flak bursts in the air and clears around itself, whoever fired it.
+  const center = b.enemy && b.kind !== 'flak' ? directTarget : b;
   if (center)
     for (let index = 0; index < world.bullets.length; index++) {
       const shot = world.bullets[index];
