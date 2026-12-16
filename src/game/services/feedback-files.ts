@@ -8,10 +8,8 @@
 // Only the type: the builder is loaded when Feedback opens, not with the game.
 import type { FeedbackDiagnostics } from '../core/feedback-diagnostics';
 import {
-  FEEDBACK_DIAGNOSTICS_TIMEOUT_MS,
+  FEEDBACK_FILE_DEADLINE_MS,
   FEEDBACK_FILE_FIELDS,
-  FEEDBACK_LOOKUP_TIMEOUT_MS,
-  FEEDBACK_SCREENSHOT_TIMEOUT_MS,
   FEEDBACK_SAVE_MAX_BYTES,
   FEEDBACK_SAVE_MAX_UNZIPPED_BYTES,
   FEEDBACK_SCREENSHOT_MAX_BYTES,
@@ -138,7 +136,7 @@ export async function fitScreenshot(
   height: number,
   encode: PictureEncoder,
   cap = FEEDBACK_SCREENSHOT_MAX_BYTES,
-  ms = FEEDBACK_SCREENSHOT_TIMEOUT_MS,
+  ms = FEEDBACK_FILE_DEADLINE_MS,
 ): Promise<Blob | 'too-large' | 'cannot-encode' | 'failed' | 'timed-out'> {
   let type: 'image/webp' | 'image/jpeg' = 'image/webp';
   let tooLarge = false;
@@ -218,7 +216,7 @@ export async function gzipSave(
   text: string,
   cap = FEEDBACK_SAVE_MAX_BYTES,
   unzippedCap = FEEDBACK_SAVE_MAX_UNZIPPED_BYTES,
-  ms = FEEDBACK_LOOKUP_TIMEOUT_MS,
+  ms = FEEDBACK_FILE_DEADLINE_MS,
 ): Promise<Blob | 'too-large' | 'cannot-zip' | 'failed' | 'timed-out'> {
   try {
     const bytes = new TextEncoder().encode(text);
@@ -271,10 +269,14 @@ async function saveFile(
   save: Promise<SaveText>,
   ms: number,
 ): Promise<Blob | FeedbackLeftOutReason> {
+  // The read and the zip share one deadline.
+  const deadline = performance.now() + ms;
   try {
     const read = await within(save, ms);
     if (read === TIMED_OUT) return 'timed-out';
-    return 'text' in read ? await gzipSave(read.text, undefined, undefined, ms) : read.leftOut;
+    return 'text' in read
+      ? await gzipSave(read.text, undefined, undefined, Math.max(1, deadline - performance.now()))
+      : read.leftOut;
   } catch {
     return 'failed';
   }
@@ -292,7 +294,7 @@ export async function diagnosticsFile(
   source: DiagnosticsSource | Promise<DiagnosticsSource>,
   cap = FEEDBACK_SAVE_MAX_BYTES,
   unzippedCap = FEEDBACK_SAVE_MAX_UNZIPPED_BYTES,
-  ms = FEEDBACK_DIAGNOSTICS_TIMEOUT_MS,
+  ms = FEEDBACK_FILE_DEADLINE_MS,
 ): Promise<Blob | FeedbackLeftOutReason> {
   // One deadline for everything: the source (the storage names and the builder's load), the
   // import, the trims and every zip. Each step gets what is left of it.
@@ -328,9 +330,7 @@ export async function collectFeedbackFiles({
   profile,
   run,
   diagnostics = { leftOut: 'none' },
-  boundMs = FEEDBACK_LOOKUP_TIMEOUT_MS,
-  screenshotMs = FEEDBACK_SCREENSHOT_TIMEOUT_MS,
-  diagnosticsMs = FEEDBACK_DIAGNOSTICS_TIMEOUT_MS,
+  deadlineMs = FEEDBACK_FILE_DEADLINE_MS,
 }: {
   picture: StageCapture;
   /** The profile file's text (the save). */
@@ -339,12 +339,8 @@ export async function collectFeedbackFiles({
   run: SaveText | Promise<SaveText>;
   /** The diagnostics file's content (`buildFeedbackDiagnostics`). */
   diagnostics?: DiagnosticsSource | Promise<DiagnosticsSource>;
-  /** The bound of each lookup and each save's zip (`FEEDBACK_LOOKUP_TIMEOUT_MS`); small in tests. */
-  boundMs?: number;
-  /** The one deadline of all the screenshot's tries together; small in tests. */
-  screenshotMs?: number;
-  /** The one deadline of the whole diagnostics file; small in tests. */
-  diagnosticsMs?: number;
+  /** The one deadline of each file, all its steps together (`FEEDBACK_FILE_DEADLINE_MS`); small in tests. */
+  deadlineMs?: number;
 }): Promise<FeedbackFileSet> {
   const made: Record<FeedbackFileField, Promise<Blob | FeedbackLeftOutReason>> = {
     screenshot:
@@ -354,12 +350,12 @@ export async function collectFeedbackFiles({
             picture.picture.height,
             canvasEncoder(picture.picture),
             undefined,
-            screenshotMs,
+            deadlineMs,
           ).catch(() => 'failed' as const)
         : Promise.resolve(picture.leftOut),
-    profile: saveFile(Promise.resolve(profile), boundMs),
-    run: saveFile(Promise.resolve(run), boundMs),
-    diagnostics: diagnosticsFile(diagnostics, undefined, undefined, diagnosticsMs),
+    profile: saveFile(Promise.resolve(profile), deadlineMs),
+    run: saveFile(Promise.resolve(run), deadlineMs),
+    diagnostics: diagnosticsFile(diagnostics, undefined, undefined, deadlineMs),
   };
   const set: FeedbackFileSet = { files: {}, leftOut: [] };
   for (const file of FEEDBACK_FILE_FIELDS) {

@@ -151,7 +151,7 @@ import { AssetGate } from './asset-gate';
 import { FeedbackDialog, FeedbackPill } from './feedback-dialog';
 import { buildInfo } from './build-info';
 import type { FeedbackDetailsInput, FeedbackUpgrade } from '@/game/core/feedback-details';
-import { FEEDBACK_LOOKUP_TIMEOUT_MS, feedbackSettings } from '@/game/core/feedback-form';
+import { FEEDBACK_FILE_DEADLINE_MS, feedbackSettings } from '@/game/core/feedback-form';
 import { TIMED_OUT, within } from '@/game/services/feedback-bound';
 import { profileToFile } from '@/game/core/profile-file';
 import { browserFeedbackDetails } from '@/game/services/feedback-client';
@@ -640,10 +640,10 @@ export default function GameShell() {
     setFeedback({ details, files });
     // What only the browser answers later: the saved run's frame count and the storage estimate.
     // They join the details once known; a failure leaves them out.
-    // Each lookup is bounded: past the bound the part is left out and named in `collectErrors`
+    // The run read has the run file's deadline, the storage estimate its own lookup bound: past it the part is left out and named in `collectErrors`
     // (`run:timeout`, `storage:timeout`); nothing here holds the send.
     const later = Promise.all([
-      within(runRead, FEEDBACK_LOOKUP_TIMEOUT_MS).then(
+      within(runRead, FEEDBACK_FILE_DEADLINE_MS).then(
         (read) => {
           if (read === TIMED_OUT) return TIMED_OUT;
           return 'text' in read ? savedRunFrames(read.text) : null;

@@ -87,8 +87,8 @@ export const FEEDBACK_SAVE_MAX_UNZIPPED_BYTES = 10 * FEEDBACK_SAVE_MAX_BYTES;
  * - `cannot-encode`: the browser makes neither a WebP nor a JPEG picture;
  * - `cannot-zip`: the browser cannot zip (no `CompressionStream`);
  * - `too-large`: over its cap (section 6): a save zipped or unzipped, the picture at every size;
- * - `timed-out`: the browser did not answer in time (`FEEDBACK_LOOKUP_TIMEOUT_MS`: the run read,
- *   the zip, the picture's encoding); the report went without it;
+ * - `timed-out`: the browser did not answer in time (`FEEDBACK_FILE_DEADLINE_MS`: the file's
+ *   read, zip or encoding took too long); the report went without it;
  * - `refused-too-large`: the backend answered that it is over its cap (413); the report was sent
  *   again without it;
  * - `refused`: the backend refused the report's files (400); it was sent again as text alone.
@@ -106,18 +106,18 @@ export const FEEDBACK_LEFT_OUT_REASONS = [
 ] as const;
 
 /**
- * The longest any one browser lookup of a report may take (the storage names and estimate, the
- * run read, each zip, each picture encoding). Past it that part is left out and noted, and the
- * send never waits for it.
+ * The longest one single lookup inside the details or the diagnostics file may take (the storage
+ * estimate, the cache names, the database names). Past it only that part is left out and noted
+ * (`app.collectErrors`, `omitted`), and the send never waits for it.
  */
 export const FEEDBACK_LOOKUP_TIMEOUT_MS = 2000;
 /**
- * The longest a whole file that takes several steps may take, all its steps together: the
- * screenshot's tries (every size, quality and type) and the diagnostics file (the source, the
- * storage names, the builder's load, the trims and the zips). Past it the file is `timed-out`.
+ * The longest any one file of a report may take, all its steps together, measured from the start
+ * of its preparation (when Feedback opens): the screenshot's tries, the profile and the run (read
+ * and zip), the diagnostics file (source, builder load, trims and zips). Past it the file is
+ * `timed-out`.
  */
-export const FEEDBACK_SCREENSHOT_TIMEOUT_MS = 3000;
-export const FEEDBACK_DIAGNOSTICS_TIMEOUT_MS = 3000;
+export const FEEDBACK_FILE_DEADLINE_MS = 10_000;
 export type FeedbackLeftOutReason = (typeof FEEDBACK_LEFT_OUT_REASONS)[number];
 
 /** One file left out of a report, and why (decision 130). */
