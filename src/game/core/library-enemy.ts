@@ -19,7 +19,14 @@ export function libraryEnemyForm(tank: TankDesign): TankDesign | null {
 
 /** Why a tank does not fight as an enemy (feedback reports explain it; no rule reads this). */
 export type ExclusionReason =
-  'source-off' | 'mix-builtin' | 'avatar-only' | 'not-enemy-code' | 'undecodable' | 'not-in-scope';
+  | 'source-off'
+  | 'mix-builtin'
+  | 'avatar-only'
+  | 'not-enemy-code'
+  | 'undecodable'
+  | 'not-in-scope'
+  /** Feedback only: in today's library, but not in the pool the continued run was built with. */
+  | 'added-since';
 
 /**
  * `libraryEnemyForm` with its reason: `yes` is the tank itself, `enemy-form` the enemy form of a
