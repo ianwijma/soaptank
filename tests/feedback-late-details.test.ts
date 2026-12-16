@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test';
+import { feedbackSentItems } from '../src/game/core/feedback-form';
 import {
+  buildFeedbackDetails,
   finalFeedbackDetails,
   withLateDetails,
   type FeedbackDetailsInput,
@@ -49,6 +51,22 @@ describe('late feedback details', () => {
   test('a run file read that found none says so with null', async () => {
     const details = await finalFeedbackDetails(base, Promise.resolve({ savedRunFrames: null }));
     expect(details.run?.savedRunFrames).toBeNull();
+  });
+
+  test('from the menu a saved run gets its frame count in a run group of that field alone', () => {
+    const menu: FeedbackDetailsInput = {
+      build: { version: '1' },
+      page: { area: 'menu' },
+      settings: { shake: true },
+    };
+    const before = feedbackSentItems(buildFeedbackDetails(menu))[0].text;
+    const joined = withLateDetails(menu, { savedRunFrames: 840 });
+    expect(joined.run).toEqual({ savedRunFrames: 840 });
+    expect(joined.page?.area).toBe('menu');
+    expect(feedbackSentItems(buildFeedbackDetails(joined))[0].text).toBe(before);
+    expect(buildFeedbackDetails(joined).run).toEqual({ savedRunFrames: 840 });
+    // No saved run read: no run group is made up.
+    expect(withLateDetails(menu, { savedRunFrames: null }).run).toBeUndefined();
   });
 
   test('no late lookup at all builds the details as given', async () => {
