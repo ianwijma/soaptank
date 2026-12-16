@@ -250,6 +250,44 @@ export function addLeftOut(
   return { ...details, files: { leftOut: [...(details.files?.leftOut ?? []), ...leftOut] } };
 }
 
+/**
+ * The most a whole feedback request may weigh on the OLD backend (develop 61b89b22,
+ * `server/src/limits.ts` `MAX_FEEDBACK_REQUEST_BYTES`): the screenshot (250 KB), two saves (500 KB
+ * each), the text (2,000 characters) and 64 KB for the framing and the details. That backend
+ * judges the whole body before it reads a field, and its native body limit answers an empty 413
+ * without CORS headers, so the browser may see only a network error and no resend could follow.
+ * The game therefore leaves the diagnostics file out (`too-large`) when the request would pass it.
+ */
+export const FEEDBACK_OLD_SERVER_BODY_MAX_BYTES = 250 * 1024 + 2 * 500 * 1024 + 2000 + 64 * 1024;
+
+/**
+ * A safe over-count of what one multipart part adds around its content: the boundary line (at
+ * most about 80 bytes in any browser), the `Content-Disposition` line with the field and file name
+ * (about 120), the `Content-Type` line (about 40) and the line breaks. The closing boundary adds
+ * `FEEDBACK_MULTIPART_END_BYTES`.
+ */
+export const FEEDBACK_MULTIPART_PART_BYTES = 300;
+export const FEEDBACK_MULTIPART_END_BYTES = 100;
+
+/**
+ * The size of a report's multipart body, as an over-count: the bytes of the text fields (message,
+ * details JSON, token, category) and of the files, and the framing of each part.
+ */
+export function feedbackRequestBytes(
+  texts: readonly string[],
+  fileSizes: readonly number[],
+): number {
+  const encoder = new TextEncoder();
+  const content =
+    texts.reduce((sum, text) => sum + encoder.encode(text).length, 0) +
+    fileSizes.reduce((sum, size) => sum + size, 0);
+  return (
+    content +
+    (texts.length + fileSizes.length) * FEEDBACK_MULTIPART_PART_BYTES +
+    FEEDBACK_MULTIPART_END_BYTES
+  );
+}
+
 /** Which files a report sends: what the "Sent with your message" column lists. */
 export type FeedbackFilesSent = Partial<Record<FeedbackFileField, boolean>>;
 

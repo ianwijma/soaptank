@@ -1,5 +1,10 @@
 import { afterEach, expect, test } from 'bun:test';
 import {
+  detailsJson,
+  FEEDBACK_OLD_SERVER_BODY_MAX_BYTES,
+  feedbackRequestBytes,
+} from '../src/game/core/feedback-form';
+import {
   browserFeedbackClient,
   createCheck,
   FEEDBACK_FILES_TIMEOUT_MS,
@@ -399,30 +404,58 @@ test('an old backend refuses the diagnostics field: it goes again without it, th
   ]);
 });
 
-test('four files over an old backend’s whole-body cap: its nameless 413 sends again without diagnostics', async () => {
-  // develop's server/src/limits.ts: the screenshot, two zipped files, the text and 64 KB of framing.
-  const OLD_MAX_FEEDBACK_REQUEST_BYTES = 250 * 1024 + 2 * 500 * 1024 + 2000 + 64 * 1024;
-  const large = (bytes: number) => new Blob([new Uint8Array(bytes)], { type: 'application/gzip' });
-  const four = {
-    screenshot: new Blob([new Uint8Array(250 * 1024)], { type: 'image/webp' }),
-    profile: large(500 * 1024),
-    run: large(500 * 1024),
-    diagnostics: large(500 * 1024),
+test('a request over the old backend’s whole-body cap is sent without diagnostics, and noted too-large', async () => {
+  // The old backend's native limit answers an empty 413 the browser may not even see, so the
+  // game decides beforehand. A request exactly at the cap keeps the file; one byte more drops it.
+  expect(FEEDBACK_OLD_SERVER_BODY_MAX_BYTES).toBe(250 * 1024 + 2 * 500 * 1024 + 2000 + 64 * 1024);
+  const blob = (bytes: number, type = 'application/gzip') =>
+    new Blob([new Uint8Array(bytes)], { type });
+  const base = {
+    screenshot: blob(250 * 1024, 'image/webp'),
+    profile: blob(500 * 1024),
+    run: blob(500 * 1024),
   };
-  const total = Object.values(four).reduce((sum, file) => sum + file.size, 0);
-  expect(total).toBeGreaterThan(OLD_MAX_FEEDBACK_REQUEST_BYTES);
-  const forms = backend([
-    { status: 413, body: { error: 'too_large' } },
-    { status: 201, body: { issue: 11 } },
-  ]);
-  expect(await browserFeedbackClient().send({ ...REPORT, files: four })).toEqual({
-    kind: 'sent',
-    issue: 11,
+  const texts = [REPORT.message, detailsJson(REPORT.details), REPORT.token];
+  const room =
+    FEEDBACK_OLD_SERVER_BODY_MAX_BYTES -
+    feedbackRequestBytes(texts, [base.screenshot.size, base.profile.size, base.run.size, 0]);
+  // Real report sizes keep it with room to spare (a 40 KB file here; the exact room is in `room`).
+  expect(room).toBeGreaterThan(40_000);
+
+  const at = backend([{ status: 201, body: { issue: 11 } }]);
+  await browserFeedbackClient().send({ ...REPORT, files: { ...base, diagnostics: blob(room) } });
+  expect(at).toHaveLength(1);
+  expect(at[0].get('diagnostics')).not.toBeNull();
+  expect(leftOutOf(at[0])).toEqual([]);
+
+  const over = backend([{ status: 201, body: { issue: 12 } }]);
+  expect(
+    await browserFeedbackClient().send({
+      ...REPORT,
+      files: { ...base, diagnostics: blob(room + 1) },
+    }),
+  ).toEqual({ kind: 'sent', issue: 12 });
+  expect(over).toHaveLength(1);
+  expect(over[0].get('diagnostics')).toBeNull();
+  expect(over[0].get('run')).not.toBeNull();
+  expect(leftOutOf(over[0])).toEqual([{ file: 'diagnostics', reason: 'too-large' }]);
+
+  // A normal report keeps its diagnostics.
+  const normal = backend([{ status: 201, body: { issue: 13 } }]);
+  await browserFeedbackClient().send({
+    ...REPORT,
+    files: { ...FILES, diagnostics: blob(300 * 1024) },
   });
-  expect(forms).toHaveLength(2);
-  expect(forms[1].get('diagnostics')).toBeNull();
-  expect(forms[1].get('run')).not.toBeNull();
-  expect(leftOutOf(forms[1])).toEqual([{ file: 'diagnostics', reason: 'refused' }]);
+  expect(normal[0].get('diagnostics')).not.toBeNull();
+
+  // An old backend's nameless 413 that does come through still sends again without diagnostics.
+  const small = backend([
+    { status: 413, body: { error: 'too_large' } },
+    { status: 201, body: { issue: 14 } },
+  ]);
+  await browserFeedbackClient().send({ ...REPORT, files: { ...FILES, diagnostics: blob(40) } });
+  expect(small).toHaveLength(2);
+  expect(leftOutOf(small[1])).toEqual([{ file: 'diagnostics', reason: 'refused' }]);
 });
 
 test('an answer that may follow an issue is never sent again', async () => {
