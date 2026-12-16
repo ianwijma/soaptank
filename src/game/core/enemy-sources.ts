@@ -4,6 +4,7 @@
  * when it starts and keeps it for good, and the run save stores it.
  */
 import { libraryEnemies } from './library-enemy';
+import { tankIdentity, uniqueTanks } from './tank-identity';
 import type { TankDesign } from './types';
 
 /** Built-in tanks only, built-in and community tanks together, or community tanks only. */
@@ -103,9 +104,13 @@ export function communityTanks(
 ): TankDesign[] {
   if (choice.mix === 'builtin') return [];
   const canFill = (tank: TankDesign) => !tank.avatar;
-  return [
-    ...(choice.sources.includes(LIBRARY_SOURCE) ? libraryEnemies(library) : []),
-    ...(choice.sources.includes(SUBSCRIBED_SOURCE) ? subscribed.filter(canFill) : []),
-    ...(choice.sources.includes(WEEKLY_PACK_SOURCE) ? weekly.filter(canFill) : []),
-  ];
+  // The same tank held twice counts once, the library's copy first (docs/decisions.md 179).
+  return uniqueTanks(
+    [
+      ...(choice.sources.includes(LIBRARY_SOURCE) ? libraryEnemies(library) : []),
+      ...(choice.sources.includes(SUBSCRIBED_SOURCE) ? subscribed.filter(canFill) : []),
+      ...(choice.sources.includes(WEEKLY_PACK_SOURCE) ? weekly.filter(canFill) : []),
+    ],
+    tankIdentity,
+  );
 }

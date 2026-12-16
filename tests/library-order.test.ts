@@ -6,10 +6,12 @@ import {
   stampLibrary,
   subscribedKey,
   validLibraryChanged,
+  visibleLibrary,
 } from '../src/game/core/library-order';
+import { designFromBuild } from '../src/game/services/tank-code-build';
 import { defaultProfile, validateProfile } from '../src/game/core/profile-validation';
 import type { Subscription } from '../src/game/core/subscriptions';
-import { encodeBuildCode } from '../src/game/core/tank-code-v2';
+import { decodeBuildCode, encodeBuildCode } from '../src/game/core/tank-code-v2';
 import type { TankDesign } from '../src/game/core/types';
 import { STARTER } from '../src/game/data/catalog';
 
@@ -110,5 +112,50 @@ describe('the times of the library', () => {
     };
     // The time of a tank that is gone is not kept, so deleted tanks never fill the record.
     expect(validateProfile(stored, 10).libraryChanged).toEqual({ 'own:L1': 5 });
+  });
+});
+
+describe('what the library screen shows (docs/decisions.md 179)', () => {
+  const codeOf = (x: number) =>
+    encodeBuildCode({
+      enemy: false,
+      player: true,
+      parts: [{ type: 1003, x, y: 0, rotation: 0, scale: 10000, twin: -1 }],
+    });
+  const heldOwn = (id: string, code: string): TankDesign => ({
+    ...designFromBuild(decodeBuildCode(code), code),
+    id,
+    name: 'First Tank',
+  });
+  const held = (id: string, code: string): Subscription => ({
+    ...sub(id),
+    code,
+    name: 'First Tank',
+  });
+
+  test('a subscribed copy of an own tank is hidden, a different subscription stays', () => {
+    const same = codeOf(0);
+    const profile = {
+      ...defaultProfile(),
+      tanks: [heldOwn('L10000001', same)],
+      subscriptions: [held('copy', same), held('other', codeOf(20))],
+    };
+    const shown = visibleLibrary(libraryOrder(profile)).map((e) => e.key);
+    expect(shown).toContain('own:L10000001');
+    expect(shown).toContain('workshop:other');
+    expect(shown).not.toContain('workshop:copy');
+    // Nothing is removed: the order itself still holds the subscription.
+    expect(keys(profile)).toContain('workshop:copy');
+  });
+
+  test('a subscription of another role than the own tank is not hidden', () => {
+    const code = codeOf(0);
+    const enemyCode = encodeBuildCode({ ...decodeBuildCode(code), player: false, enemy: true });
+    const profile = {
+      ...defaultProfile(),
+      tanks: [heldOwn('L10000001', code)],
+      subscriptions: [held('foe', enemyCode)],
+    };
+    expect(visibleLibrary(libraryOrder(profile)).map((e) => e.key)).toContain('workshop:foe');
   });
 });

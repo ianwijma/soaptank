@@ -35,8 +35,12 @@ describe('pickSuggested', () => {
     }
   });
 
-  test('no favorites: all four are random', () => {
-    expect(ids(pick([], 1))).not.toEqual(ids(pick([], 2)));
+  test('no favorites: the four come from the highest tiers (docs/decisions.md 176)', () => {
+    const shown = pick([], 1);
+    const tierOf = (id: string) => level5.find((u) => u.tank.id === id)!.tier;
+    const lowest = Math.min(...ids(shown).map(tierOf));
+    for (const found of level5)
+      if (!ids(shown).includes(found.tank.id)) expect(found.tier).toBeLessThanOrEqual(lowest);
   });
 
   test('favorites come first, in the order they were marked, and random tanks fill the rest', () => {
@@ -118,11 +122,78 @@ describe('pickSuggested', () => {
     expect(ids(pick([], 5))).toEqual(ids(pick([], 5)));
     const rng = new Random(5);
     const before = rng.state;
-    pickSuggested(level5.slice(0, 4), favoriteIds(3), rng); // four tanks, all shown: favorites then the one left
+    // Eight tanks of one tier: three favorites, then one slot drawn from the five left.
+    const sameTier = level5.slice(0, 8).map((found) => ({ ...found, tier: 1 }));
+    pickSuggested(
+      sameTier,
+      sameTier.slice(0, 3).map((found) => found.tank.id),
+      rng,
+    );
     expect(rng.state).not.toBe(before); // the one random slot drew
+    const whole = new Random(5);
+    pickSuggested(level5.slice(0, 4), favoriteIds(3), whole); // the one tank left is taken, not drawn
+    expect(whole.state).toBe(5);
     const calm = new Random(5);
     pickSuggested([], [], calm);
     expect(calm.state).toBe(5);
+  });
+});
+
+// The random slots are filled tier by tier, highest first (docs/decisions.md 176, 177).
+describe('pickSuggested by tier', () => {
+  /** Synthetic usable tanks: `count` of them at `tier`, ids like `t3-0`. */
+  const tierOf = (tier: number, count: number, prefix = `t${tier}`) =>
+    Array.from({ length: count }, (_, i) => ({
+      tank: { ...AVATARS[0], id: `${prefix}-${i}` },
+      tier,
+      fromLevel: 0,
+    }));
+
+  test('the highest tier is taken whole, lower tiers only fill the leftovers', () => {
+    const usable = [...tierOf(1, 6), ...tierOf(2, 6), ...tierOf(5, 2), ...tierOf(4, 1)];
+    for (const seed of [1, 2, 3, 4]) {
+      const shown = ids(pickSuggested(usable, [], new Random(seed)));
+      expect(shown.slice(0, 2)).toEqual(['t5-0', 't5-1']); // tier 5 has fewer than the slots
+      expect(shown[2]).toBe('t4-0');
+      expect(shown[3]).toMatch(/^t2-/); // one slot left: drawn from tier 2, never tier 1
+    }
+  });
+
+  test('a tier with more tanks than slots is drawn from', () => {
+    const usable = [...tierOf(3, 8), ...tierOf(2, 8)];
+    const seen = new Set<string>();
+    for (let seed = 1; seed <= 30; seed++) {
+      const shown = ids(pickSuggested(usable, [], new Random(seed)));
+      expect(shown).toHaveLength(SUGGESTED_COUNT);
+      expect(shown.every((id) => id.startsWith('t3-'))).toBe(true);
+      shown.forEach((id) => seen.add(id));
+    }
+    expect(seen.size).toBeGreaterThan(SUGGESTED_COUNT);
+  });
+
+  test('favorites keep their rule, and the tiers fill the rest', () => {
+    const usable = [...tierOf(1, 3), ...tierOf(4, 6)];
+    const shown = ids(pickSuggested(usable, ['t1-1', 't1-0'], new Random(3)));
+    expect(shown.slice(0, 2)).toEqual(['t1-1', 't1-0']);
+    expect(shown.slice(2).every((id) => id.startsWith('t4-'))).toBe(true);
+  });
+
+  test('the tank the player drives is never suggested, so the next tier fills its slot', () => {
+    const usable = [...tierOf(5, 4), ...tierOf(2, 3)];
+    const shown = ids(pickSuggested(usable, [], new Random(1), 't5-0'));
+    expect(shown).toHaveLength(SUGGESTED_COUNT);
+    expect(shown).not.toContain('t5-0');
+    expect(shown.slice(0, 3)).toEqual(['t5-1', 't5-2', 't5-3']);
+    expect(shown[3]).toMatch(/^t2-/);
+  });
+
+  test('a library tank and a built-in tank of one tier are both picked: no preference', () => {
+    const usable = [...tierOf(3, 5, 'builtin'), ...tierOf(3, 5, 'workshop:lib')];
+    const firsts = new Set<string>();
+    for (let seed = 1; seed <= 40; seed++)
+      for (const id of ids(pickSuggested(usable, [], new Random(seed))))
+        firsts.add(id.startsWith('builtin') ? 'builtin' : 'library');
+    expect(firsts).toEqual(new Set(['builtin', 'library']));
   });
 });
 
@@ -237,7 +308,6 @@ describe('World suggestions', () => {
     expect(other.rng.state).toBe(plain.rng.state);
     expect(other.pinataRng.state).toBe(plain.pinataRng.state);
     expect(other.offers.map((tank) => tank.id)).toEqual(plain.offers.map((tank) => tank.id));
-    expect(plain.suggestRng.state).not.toBe(suggestSeed(new Random(11).state));
   });
 
   test('the same run suggests the same tanks', () => {

@@ -1,6 +1,7 @@
 import type { WorldCommand } from '../core/commands';
 import * as exactMath from '../core/exact-math';
 import { enemySourcesOf, validEnemySources, type EnemySources } from '../core/enemy-sources';
+import { tankIdentity } from '../core/tank-identity';
 import { BOSS_TRIGGER_GROWTH, GROWTH_LENGTH, SIMULATION_BOX } from '../core/constants';
 import { fieldRadius } from '../core/field-radius';
 import { isHeavyShot } from '../core/heavy-shot';
@@ -1672,7 +1673,29 @@ export class World {
       this.firstBossBeaten,
     ))
       byId.set(found.tank.id, found);
-    return [...byId.values()];
+    // The same tank held twice is listed once (docs/decisions.md 179): two built-in tanks are never
+    // merged, a library tank replaces a built-in one of its identity, and of two library tanks the
+    // first (the player's own) stays.
+    const builtIn = new Set(AVATARS.map((tank) => tank.id));
+    const byIdentity = new Map<string, UsableTank>();
+    const merged: UsableTank[] = [];
+    for (const found of byId.values()) {
+      const identity = tankIdentity(found.tank);
+      if (identity === undefined) {
+        merged.push(found);
+        continue;
+      }
+      const earlier = byIdentity.get(identity);
+      if (!earlier) {
+        byIdentity.set(identity, found);
+        merged.push(found);
+      } else if (builtIn.has(earlier.tank.id) && !builtIn.has(found.tank.id)) {
+        // A library form wins over the built-in one: it takes the built-in tank's place.
+        merged[merged.indexOf(earlier)] = found;
+        byIdentity.set(identity, found);
+      } else if (builtIn.has(earlier.tank.id) && builtIn.has(found.tank.id)) merged.push(found);
+    }
+    return merged;
   }
   /**
    * What the upgrade screen suggests now (`pickSuggested`): the favorites first, then random

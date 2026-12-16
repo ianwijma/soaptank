@@ -1,4 +1,5 @@
-import { isBuildCode } from './tank-code-v2';
+import { codeIdentity, partsIdentity, rolesName, rolesOf } from './published';
+import { decodeBuildCode, isBuildCode } from './tank-code-v2';
 import type { TankDesign } from './types';
 
 /**
@@ -35,4 +36,44 @@ export function tankRosterIdentity(design: TankDesign): string {
       ...(part.hit === undefined ? [] : [part.hit]),
     ]),
   ]);
+}
+
+/**
+ * The one identity for "the same tank held twice" (docs/decisions.md 179): its roles and its
+ * parts, never its name, id or author. Undefined when the parts cannot be made into a build: such
+ * a tank is never merged with another. (Not the roster identity above, which includes the id.)
+ */
+export function tankIdentity(
+  tank: Pick<TankDesign, 'avatar' | 'sourceCode' | 'parts'>,
+): string | undefined {
+  const parts = partsIdentity(tank);
+  return parts === undefined ? undefined : `${rolesOf(tank)}|${parts}`;
+}
+
+/**
+ * The same identity for a tank held as a code (a subscription): equal to `tankIdentity` of the
+ * design `subscriptionDesign` makes from it. Undefined for a code that cannot be read.
+ */
+export function codeTankIdentity(code: string): string | undefined {
+  try {
+    const parts = codeIdentity(code);
+    return parts === undefined ? undefined : `${rolesName(decodeBuildCode(code))}|${parts}`;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The items with the first of each identity kept; an item with no identity is always kept. */
+export function uniqueTanks<T>(
+  items: readonly T[],
+  identity: (item: T) => string | undefined,
+): T[] {
+  const seen = new Set<string>();
+  return items.filter((item) => {
+    const id = identity(item);
+    if (id === undefined) return true;
+    if (seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  });
 }

@@ -170,6 +170,7 @@ import { asksForPacks, unseenWeek } from '@/game/core/pack-seen';
 import { readPacksSeen, rememberPacksSeen } from '@/game/services/pack-seen';
 import { NO_FILTERS, workshopTail, type WorkshopPlace } from '@/game/core/workshop-address';
 import { arenaShare } from '@/game/core/arena-share';
+import { tankIdentity, uniqueTanks } from '@/game/core/tank-identity';
 import {
   editedLink,
   ownPublished,
@@ -765,10 +766,13 @@ export default function GameShell() {
       world.command({
         type: 'set-avatar-library',
         // The player's own tanks and the subscribed ones whose role is the player's (G13).
-        designs: [
-          ...withEditedTank(profile.tanks, runExtra.current),
-          ...withoutEditedTank(subscribed, runExtra.current),
-        ].filter((tank) => tank.avatar),
+        designs: uniqueTanks(
+          [
+            ...withEditedTank(profile.tanks, runExtra.current),
+            ...withoutEditedTank(subscribed, runExtra.current),
+          ],
+          tankIdentity,
+        ).filter((tank) => tank.avatar),
       });
   }, [world, profile?.tanks, subscribed]);
   /** Saves the profile and shows whether the browser took it. */
@@ -987,7 +991,10 @@ export default function GameShell() {
         undefined,
         stage.effects,
         profileClass,
-        [...tanks, ...withoutEditedTank(subscribed, edited)].filter((tank) => tank.avatar),
+        // The same tank held twice is listed once, the own one first (docs/decisions.md 179).
+        uniqueTanks([...tanks, ...withoutEditedTank(subscribed, edited)], tankIdentity).filter(
+          (tank) => tank.avatar,
+        ),
         undefined,
         profile.secondaryHelpSeen,
         false,

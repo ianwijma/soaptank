@@ -15,7 +15,15 @@ import { World } from '../src/game/simulation/world';
 // choice and also fights as an enemy, as a subscribed tank for both roles does (decision 160).
 // Both boxes are the default for every new tank (decision 169), so this is the common case.
 
-const base = (id: string): TankDesign => ({ ...STARTER, id, name: id });
+// Each id gets a build of its own: tanks of one build are one tank in a pool (decision 179).
+const base = (id: string): TankDesign => ({
+  ...STARTER,
+  id,
+  name: id,
+  parts: STARTER.parts.map((part, i) =>
+    i === 0 ? { ...part, x: part.x + Number(id.replace(/\D/g, '')) * 3 } : part,
+  ),
+});
 const bothRoles = (id: string) => withRoles(base(id), { enemy: true, player: true });
 const playerOnly = (id: string) => withRoles(base(id), { enemy: false, player: true });
 const enemyOnly = (id: string) => withRoles(base(id), { enemy: true, player: false });

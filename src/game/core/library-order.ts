@@ -1,4 +1,5 @@
 import type { Subscription } from './subscriptions';
+import { codeTankIdentity, tankIdentity } from './tank-identity';
 import type { Profile, TankDesign } from './types';
 
 /**
@@ -38,6 +39,24 @@ export function libraryOrder(
   const stamp = (entry: LibraryEntry) => profile.libraryChanged[entry.key] ?? 0;
   // Later in the lists first, then a stable sort by stamp: equal stamps keep that order.
   return entries.reverse().sort((a, b) => stamp(b) - stamp(a));
+}
+
+/**
+ * The entries the library screen shows (docs/decisions.md 179): a subscribed tank that is the same
+ * tank as one of the player's own (same roles and parts, whatever the name) stays hidden. Nothing
+ * is deleted or unsubscribed; the subscription stays in the profile.
+ */
+export function visibleLibrary(entries: readonly LibraryEntry[]): LibraryEntry[] {
+  const own = new Set<string>();
+  for (const entry of entries) {
+    const identity = entry.kind === 'own' ? tankIdentity(entry.tank) : undefined;
+    if (identity !== undefined) own.add(identity);
+  }
+  return entries.filter((entry) => {
+    if (entry.kind === 'own') return true;
+    const identity = codeTankIdentity(entry.subscription.code);
+    return identity === undefined || !own.has(identity);
+  });
 }
 
 /**
