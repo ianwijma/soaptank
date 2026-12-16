@@ -31,7 +31,7 @@ export function TouchSticksLayer({ ref }: { ref: Ref<SVGSVGElement> }) {
   );
 }
 
-/** Shows the held sticks where their thumbs are, with the button; null hides them all. */
+/** Shows the held sticks where their thumbs are, with the button; null hides them all. A null button (no secondary weapon) is hidden too. */
 export function paintTouchSticks(layer: SVGSVGElement, sticks: TouchSticks | null) {
   // Read once, and only when there is something to place.
   let box: DOMRect | undefined;
