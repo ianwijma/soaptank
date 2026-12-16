@@ -106,6 +106,7 @@
     "feedback-details.test.ts": "engine",
     "feedback-tank-reasons.test.ts": "engine",
     "feedback-log.test.ts": "engine",
+    "feedback-late-details.test.ts": "engine",
     "feedback-verbose.test.ts": "engine",
     "feedback-form.test.ts": "engine",
     "feedback-config.test.ts": "engine",
