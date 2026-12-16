@@ -1,3 +1,4 @@
+import type { FeedbackGraphics } from '../core/feedback-details';
 import type { Look, Vec } from '../core/types';
 import { fieldLight } from '../render/world-light-source';
 import { NO_SHAKE } from '../render/drawn-shake';
@@ -58,6 +59,11 @@ export class StageRuntime {
    * on screen but holds no picture (its graphics context is lost), so it must not be captured.
    */
   presentPicture: () => boolean = () => true;
+  /**
+   * What the graphics are, for a feedback report (renderer string, WebGL version, lost contexts):
+   * the viewport supplies it while a run is on screen; otherwise there is nothing to say.
+   */
+  graphicsInfo: () => FeedbackGraphics | null = () => null;
   /** Drawing only: it draws its own numbers, never the rules'. */
   readonly background = new MainBackground();
   private accumulator = 0;

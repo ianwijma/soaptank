@@ -143,7 +143,9 @@ export const FEEDBACK_DETAILS_MAX_BYTES = 32 * 1024;
  * The details as the report sends them: JSON within the backend's limit. The errors are the part
  * that grows with what the page logs, so while the JSON is over the limit the oldest error goes
  * first (decision 132). Each message is cut at 500 characters (`clipErrorMessage`), so one error
- * weighs at most about 3 KB and the newest alone cannot push out all the others.
+ * weighs at most about 3 KB and the newest alone cannot push out all the others. If it is still
+ * over, the verbose summaries go in turn: the `upgrade` group, then `library.upgradePool.byTier`,
+ * then `graphics` (each is dropped whole and only while the JSON is over the limit).
  */
 export function detailsJson(details: FeedbackDetails, max = FEEDBACK_DETAILS_MAX_BYTES): string {
   const bytes = (text: string) => new TextEncoder().encode(text).length;
@@ -151,6 +153,22 @@ export function detailsJson(details: FeedbackDetails, max = FEEDBACK_DETAILS_MAX
   let json = JSON.stringify(fitted);
   while (bytes(json) > max && fitted.errors && fitted.errors.length > 0) {
     fitted = { ...fitted, errors: fitted.errors.slice(1) };
+    json = JSON.stringify(fitted);
+  }
+  const trims: ((from: FeedbackDetails) => FeedbackDetails | null)[] = [
+    ({ upgrade, ...rest }) => (upgrade ? rest : null),
+    ({ library, ...rest }) => {
+      if (!library?.upgradePool) return null;
+      const { byTier: _byTier, ...pool } = library.upgradePool;
+      return { ...rest, library: { ...library, upgradePool: { ...pool, byTier: {} } } };
+    },
+    ({ graphics, ...rest }) => (graphics ? rest : null),
+  ];
+  for (const trim of trims) {
+    if (bytes(json) <= max) break;
+    const next = trim(fitted);
+    if (!next) continue;
+    fitted = next;
     json = JSON.stringify(fitted);
   }
   return json;
@@ -221,6 +239,9 @@ const GROUP_WORDS: [keyof FeedbackDetails, string][] = [
   ['settings', 'settings'],
   ['tank', 'tank'],
   ['run', 'run'],
+  ['library', 'library'],
+  ['upgrade', 'upgrade'],
+  ['app', 'app'],
   ['profile', 'profile'],
 ];
 

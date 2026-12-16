@@ -1,6 +1,7 @@
 import { Application, Container, Graphics, Sprite, Texture, type WebGLRenderer } from 'pixi.js';
 import type { AssetPack, Raster } from '../assets/asset-pack';
 import { ArtBuckets } from '../assets/art-buckets';
+import type { FeedbackGraphics } from '../core/feedback-details';
 import type { LoadPacer } from '../assets/load-steps';
 import { DEFAULT_HUD_LAYOUT, type HudLayout } from '../core/hud-layout';
 import type { PoseReader } from '../core/art/pose-store';
@@ -244,6 +245,7 @@ export class GameRenderer {
     this.app.canvas.setAttribute('aria-hidden', 'true');
     // Added after Pixi's own listener, so Pixi has rebuilt its GPU state when this one runs.
     this.app.canvas.addEventListener('webglcontextrestored', this.contextRestored);
+    this.app.canvas.addEventListener('webglcontextlost', this.contextLostCounter);
     host.appendChild(this.app.canvas);
     this.appliedResolution = resolution;
     this.keepViewSize();
@@ -329,6 +331,34 @@ export class GameRenderer {
    */
   get pictureLost() {
     return this.contextLost || this.renderedRestores !== this.contextRestores;
+  }
+  /** Counts the times the graphics context was lost, for a feedback report. */
+  private contextLosts = 0;
+  private contextLostCounter = () => {
+    this.contextLosts++;
+  };
+  /**
+   * What the graphics are, for a feedback report: read only, no drawing. The renderer string comes
+   * from `WEBGL_debug_renderer_info` where the browser offers it. Only once `init` has resolved.
+   */
+  graphicsInfo(): FeedbackGraphics {
+    const gl = (this.app.renderer as WebGLRenderer).gl;
+    const info = gl?.getExtension('WEBGL_debug_renderer_info');
+    const text = (value: unknown) => (typeof value === 'string' ? value : undefined);
+    return {
+      renderer: text(
+        info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl?.getParameter(gl.RENDERER),
+      ),
+      vendor: text(
+        info ? gl.getParameter(info.UNMASKED_VENDOR_WEBGL) : gl?.getParameter(gl.VENDOR),
+      ),
+      webgl:
+        typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext
+          ? 2
+          : 1,
+      maxTextureSize: this.gpuCanvasSide,
+      contextLostCount: this.contextLosts,
+    };
   }
   /** Counts the restored graphics contexts: what was uploaded before one is gone. */
   private contextRestores = 0;
@@ -1011,6 +1041,7 @@ export class GameRenderer {
     this.dewdropAtlas?.destroy();
     this.drops?.destroy();
     this.app.canvas.removeEventListener('webglcontextrestored', this.contextRestored);
+    this.app.canvas.removeEventListener('webglcontextlost', this.contextLostCounter);
     this.app.destroy({ removeView: true }, { children: true });
     this.buckets?.dispose();
     this.rasterTextures.destroy();
