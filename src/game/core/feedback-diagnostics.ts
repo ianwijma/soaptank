@@ -11,11 +11,12 @@
  * never fails the file. No account id, handle, author, publisher id or storage value goes in.
  */
 import { AVATARS } from '../data/catalog';
-import { captureCheckpoint, type CaptureRefusal, type Checkpoint } from '../simulation/checkpoint';
+import { captureCheckpoint, type CaptureRefusal } from '../simulation/checkpoint';
 import { usability } from '../simulation/usable-tanks';
 import type { World } from '../simulation/world';
 import type { EnemySources } from './enemy-sources';
 import type { FeedbackUpgrade, TankSource } from './feedback-details';
+import { safeLiveState, type SafeLiveState } from './feedback-checkpoint';
 import { tankSourceOf } from './feedback-library';
 import {
   ownTankReports,
@@ -48,7 +49,7 @@ export interface DiagnosticsTank {
 }
 export interface DiagnosticsEnemy extends DiagnosticsTank {
   field: string;
-  roster?: string;
+  /** No roster identity: it can hold a design's author. `designId` names the tank. */
   boss: boolean;
   pinata: boolean;
 }
@@ -84,7 +85,7 @@ export interface FeedbackDiagnostics {
   /** `world.stats.frames`; null while no run is on. */
   frame: number | null;
   /** The run now, read live: null while no run is on or after the size trimming dropped it. */
-  live: { checkpoint: Checkpoint } | { refused: CaptureRefusal } | null;
+  live: { checkpoint: SafeLiveState } | { refused: CaptureRefusal } | null;
   player?: DiagnosticsTank;
   /** The camera follows the player: x and y are the player's, the area is `viewArea`. */
   camera?: { x: number; y: number; width: number; height: number; zoom: number };
@@ -152,20 +153,18 @@ export interface DiagnosticsInput {
   protect?: readonly string[];
 }
 
-/** The keys that name a person, a login or a publisher: never in the file. */
-const PRIVATE_KEYS = new Set(['author', 'handle', 'publisherId']);
-
-/** A copy of a value without the private keys, at any depth (a checkpoint's designs hold authors). */
-export function withoutPrivateKeys<T>(value: T): T {
-  if (Array.isArray(value)) return value.map(withoutPrivateKeys) as T;
-  if (typeof value === 'object' && value !== null) {
-    const out: Record<string, unknown> = {};
-    for (const [key, held] of Object.entries(value as Record<string, unknown>)) {
-      if (!PRIVATE_KEYS.has(key)) out[key] = withoutPrivateKeys(held);
-    }
-    return out as T;
+/** The names that identify a person in the data handed in: no event or key may hold one. */
+const SHORTEST_NAME = 4;
+function namesIn(input: DiagnosticsInput): string[] {
+  const names: string[] = [];
+  for (const held of input.subscriptions) {
+    names.push(held.publisherId ?? '');
+    if (typeof held.handle === 'string') names.push(held.handle);
   }
-  return value;
+  for (const design of [...input.own, ...input.avatarLibrary]) {
+    names.push(design.author, design.keptFrom?.maker ?? '');
+  }
+  return names.filter((name) => typeof name === 'string' && name.length >= SHORTEST_NAME);
 }
 
 const tankOf = (tank: Tank): DiagnosticsTank => ({
@@ -179,7 +178,7 @@ const tankOf = (tank: Tank): DiagnosticsTank => ({
 });
 
 const npcOf = (
-  tank: Pick<Tank, 'uid' | 'design' | 'life' | 'maxLife' | 'rosterIdentity' | 'boss'> & {
+  tank: Pick<Tank, 'uid' | 'design' | 'life' | 'maxLife' | 'boss'> & {
     pinata?: boolean;
   },
   pose: { x: number; y: number; rotation: number },
@@ -191,7 +190,6 @@ const npcOf = (
   rotation: pose.rotation,
   life: tank.life,
   maxLife: tank.maxLife,
-  roster: tank.rosterIdentity,
   boss: tank.boss === true,
   pinata: tank.pinata === true,
 });
@@ -278,7 +276,7 @@ function storageOf(
 export function buildFeedbackDiagnostics(input: DiagnosticsInput): FeedbackDiagnostics {
   const { world } = input;
   const omitted: string[] = [];
-  const redact = redactor(input.protect);
+  const redact = redactor([...(input.protect ?? []), ...namesIn(input)]);
   const part = <T>(name: string, read: () => T, fallback: T): T => {
     try {
       return read();
@@ -303,7 +301,7 @@ export function buildFeedbackDiagnostics(input: DiagnosticsInput): FeedbackDiagn
         // Read only: the same read a save takes, never written to the run store.
         const result = captureCheckpoint(world);
         return result.safe
-          ? { checkpoint: withoutPrivateKeys(result.checkpoint) }
+          ? { checkpoint: safeLiveState(result.checkpoint) }
           : { refused: result.reason };
       },
       null,

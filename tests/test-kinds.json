@@ -105,6 +105,7 @@
     "exact-math.test.ts": "engine",
     "feedback-details.test.ts": "engine",
     "feedback-diagnostics.test.ts": "engine",
+    "feedback-privacy.test.ts": "engine",
     "feedback-tank-reasons.test.ts": "engine",
     "feedback-log.test.ts": "engine",
     "feedback-verbose.test.ts": "engine",

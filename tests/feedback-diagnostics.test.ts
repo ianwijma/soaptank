@@ -5,7 +5,6 @@ import {
   DIAGNOSTICS_UPGRADES_MAX,
   REDACTED,
   trimDiagnostics,
-  withoutPrivateKeys,
   type DiagnosticsInput,
   type FeedbackDiagnostics,
 } from '../src/game/core/feedback-diagnostics';
@@ -421,7 +420,5 @@ describe('privacy', () => {
     expect(JSON.stringify(captureCheckpoint(world))).toContain(AUTHOR);
     const diag = buildFeedbackDiagnostics(inputFor(world));
     expect(JSON.stringify(diag)).not.toContain(AUTHOR);
-    const stripped: unknown = withoutPrivateKeys({ a: [{ author: 'x', b: 1, handle: 'h' }] });
-    expect(stripped).toEqual({ a: [{ b: 1 }] });
   });
 });
