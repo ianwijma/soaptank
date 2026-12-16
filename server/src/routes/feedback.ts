@@ -263,8 +263,12 @@ function attachmentsPart(attachments: IssueAttachments, listed: Set<string> | nu
     if (picture !== undefined) lines.push(`![Screenshot](${link(picture)}?raw=true)`, '');
     for (const name of names) lines.push(`- [${name}](${link(name)})`);
   }
+  // The diagnostics file (decision 175) is newer than the other three: a report without it, from
+  // an older game, is not "missing" one, so it is named only when the game lists it as left out.
   const missing = ATTACHMENT_FIELDS.filter(
-    (field) => !names.some((name) => name.startsWith(`${field}.`)),
+    (field) =>
+      !names.some((name) => name.startsWith(`${field}.`)) &&
+      (field !== 'diagnostics' || listed?.has(field) === true),
   );
   if (missing.length > 0) {
     const same =

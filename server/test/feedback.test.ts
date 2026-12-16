@@ -13,6 +13,7 @@ import {
   MAX_FEEDBACK_DETAILS_BYTES,
   MAX_FEEDBACK_DETAILS_DEPTH,
   MAX_FEEDBACK_PARTS,
+  MAX_FEEDBACK_REQUEST_BYTES,
 } from '../src/limits';
 import {
   FEEDBACK_PER_ADDRESS_PER_HOUR,
@@ -1097,6 +1098,7 @@ function gzipped(data: Uint8Array<ArrayBuffer> | string): Blob {
 }
 const PROFILE = () => gzipped(JSON.stringify({ slot: 1, tanks: ['a'] }));
 const RUN = () => gzipped(JSON.stringify({ level: 3 }));
+const DIAGNOSTICS = () => gzipped(JSON.stringify({ format: 1, events: [] }));
 /** The fake GitHub makes issue 42: its files go in `attachments/42/` (decision 122). */
 const FOLDER = 'attachments/42/';
 
@@ -1185,6 +1187,7 @@ describe('attachments (level 2, decisions 4, 6 and 22)', () => {
       ['screenshot', new Blob([WEBP_ALPHA]), 'screenshot.webp'],
       ['profile', PROFILE(), 'profile.json.gz'],
       ['run', RUN(), 'run.json.gz'],
+      ['diagnostics', DIAGNOSTICS(), 'diagnostics.json.gz'],
     ] as const) {
       const w = world();
       expect((await w.sendFiles([[field, blob]])).status).toBe(201);
@@ -1361,11 +1364,12 @@ describe('attachments (level 2, decisions 4, 6 and 22)', () => {
 
   test('a body with more parts than the route knows is refused before it is parsed or counted', async () => {
     const w = world();
-    // message, details, turnstileToken + category + three files = 7: accepted.
+    // message, details, turnstileToken + category + four files = 8: accepted; a ninth is refused.
     const all: [string, Blob][] = [
       ['screenshot', webp()],
       ['profile', PROFILE()],
       ['run', RUN()],
+      ['diagnostics', DIAGNOSTICS()],
     ];
     expect((await w.sendFiles(all, { category: 'bug' })).status).toBe(201);
     const extra = world();
@@ -1468,6 +1472,11 @@ describe('attachments (level 2, decisions 4, 6 and 22)', () => {
       [413, [['profile', new Blob([new Uint8Array(MAX_SAVE_BYTES + 1)])]]],
       // Tiny when zipped, past ten times the cap when unzipped.
       [413, [['run', gzipped(new Uint8Array(MAX_SAVE_UNZIPPED_BYTES + 1))]]],
+      // The diagnostics file has the caps of a save (decision 175).
+      [400, [['diagnostics', new Blob(['{"plain": "json, not gzipped"}'])]]],
+      [400, [['diagnostics', gzipped('not json')]]],
+      [413, [['diagnostics', new Blob([new Uint8Array(MAX_SAVE_BYTES + 1)])]]],
+      [413, [['diagnostics', gzipped(new Uint8Array(MAX_SAVE_UNZIPPED_BYTES + 1))]]],
       [
         400,
         [
@@ -1486,6 +1495,100 @@ describe('attachments (level 2, decisions 4, 6 and 22)', () => {
       expect(w.calls).toEqual([]);
       expect(w.connection.db.select().from(feedbackHits).all()).toHaveLength(0);
     }
+  });
+
+  test('the diagnostics file is stored beside the others and the issue links it (decision 175)', async () => {
+    const w = world();
+    const response = await w.sendFiles([
+      ['profile', PROFILE()],
+      ['run', RUN()],
+      ['diagnostics', DIAGNOSTICS()],
+    ]);
+    expect(response.status).toBe(201);
+    const tree = JSON.parse(String(w.calls.find((c) => c.url.endsWith('/git/trees'))!.init.body));
+    expect(tree.tree.map((entry: { path: string }) => entry.path)).toEqual([
+      `${FOLDER}profile.json.gz`,
+      `${FOLDER}run.json.gz`,
+      `${FOLDER}diagnostics.json.gz`,
+    ]);
+    expect(w.issue().body).toContain(
+      'Files sent: profile.json.gz, run.json.gz, diagnostics.json.gz.',
+    );
+    const { body } = w.edit()!;
+    const base = `https://github.com/${SECRETS.repository}/blob/attachments/`;
+    expect(body).toContain(`- [diagnostics.json.gz](${base}${FOLDER}diagnostics.json.gz)`);
+    expect(body).toContain('Not sent: screenshot.');
+  });
+
+  test('a report without diagnostics reads as before: it is not named as missing', async () => {
+    const w = world();
+    expect(
+      (
+        await w.sendFiles([
+          ['screenshot', webp()],
+          ['profile', PROFILE()],
+          ['run', RUN()],
+        ])
+      ).status,
+    ).toBe(201);
+    const { body } = w.edit()!;
+    expect(body).not.toContain('diagnostics');
+    expect(body).not.toContain('Not sent');
+    // The game lists the file as left out (decision 130): then the line points to that list.
+    const left = world();
+    const details = JSON.stringify({
+      files: { leftOut: [{ file: 'diagnostics', reason: 'none' }] },
+    });
+    expect(
+      (
+        await left.sendFiles(
+          [
+            ['screenshot', webp()],
+            ['profile', PROFILE()],
+            ['run', RUN()],
+          ],
+          { details },
+        )
+      ).status,
+    ).toBe(201);
+    expect(left.edit()!.body).toContain('Not sent: see `files.leftOut`');
+  });
+
+  test('a diagnostics file of the unzipped cap is accepted; over the zipped cap it is refused by name', async () => {
+    // Ten times the zipped cap unzipped is the most; it zips small, so only that cap is in play.
+    const atCap = world();
+    const json = `"${'a'.repeat(MAX_SAVE_UNZIPPED_BYTES - 2)}"`;
+    expect((await atCap.sendFiles([['diagnostics', gzipped(json)]])).status).toBe(201);
+    const over = world();
+    const response = await over.sendFiles([
+      ['diagnostics', new Blob([new Uint8Array(MAX_SAVE_BYTES + 1)])],
+    ]);
+    expect(response.status).toBe(413);
+    expect(await response.json()).toEqual({ error: 'attachment_too_large', field: 'diagnostics' });
+  });
+
+  test('the request limit has room for a screenshot and three zipped files (decision 175)', async () => {
+    expect(MAX_FEEDBACK_REQUEST_BYTES).toBeGreaterThanOrEqual(
+      MAX_SCREENSHOT_BYTES + 3 * MAX_SAVE_BYTES + 2000 + 64 * 1024,
+    );
+    const send = (size: number) => {
+      const w = world();
+      return w.app.request('/api/feedback', {
+        method: 'POST',
+        body: 'x'.repeat(size),
+        headers: {
+          Origin: GAME,
+          'CF-Connecting-IP': '203.0.113.7',
+          'Content-Type': 'multipart/form-data; boundary=REAL',
+          'Content-Length': String(size),
+        },
+      });
+    };
+    const over = await send(MAX_FEEDBACK_REQUEST_BYTES + 1);
+    expect(over.status).toBe(413);
+    expect(await over.json()).toEqual({ error: 'too_large' });
+    // At the limit the size check lets it through; the body itself is not multipart (400).
+    expect((await send(MAX_FEEDBACK_REQUEST_BYTES)).status).toBe(400);
   });
 
   test('a save of exactly ten times the cap unzipped is accepted', async () => {
