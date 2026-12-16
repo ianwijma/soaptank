@@ -47,9 +47,10 @@ export interface TankPageHandlers {
   onUse: (tank: WorkshopTank, as: 'try' | 'fight') => void;
   /**
    * "Play now": subscribes to the tank and starts a run. With a saved run it answers `replace`
-   * unless `replace` is true, so the page can ask before the saved run is lost.
+   * unless `replace` is true, so the page can ask before the saved run is lost. `own`: the tank is
+   * the player's own (decision 187): no subscription, the run starts with the own library copy.
    */
-  onPlayNow: (tank: WorkshopTank, replace: boolean) => Promise<PlayNowAnswer>;
+  onPlayNow: (tank: WorkshopTank, replace: boolean, own: boolean) => Promise<PlayNowAnswer>;
   /** A call met 401 (the session ended): the game's login state asks again, so its pill is true. */
   onLoginEnded?: () => void;
 }
@@ -152,7 +153,7 @@ function TankDocks({
   const play = (replace: boolean) => {
     if (starting) return;
     setStarting(true);
-    handlers.onPlayNow(tank, replace).then(
+    handlers.onPlayNow(tank, replace, own).then(
       (answer) => {
         setStarting(false);
         if (answer.status === 'replace') setDialog('play');
@@ -367,6 +368,7 @@ function TankDocks({
       {dialog === 'play' ? (
         <PlayNowDialog
           tankName={tank.name}
+          own={own}
           onClose={() => setDialog(null)}
           onConfirm={() => {
             setDialog(null);

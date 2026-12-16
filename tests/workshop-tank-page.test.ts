@@ -95,12 +95,22 @@ test('Subscribe turns into Subscribed once the tank is in the library (decision 
   expect(tankActions(marks, true)[0].label).toBe('Subscribed');
 });
 
-test('an own tank has no Subscribe and no Play now; an old self-subscription keeps Subscribed (decision 178)', () => {
+test('an own tank has no Subscribe but keeps Play now, which does not subscribe; an old self-subscription keeps Subscribed (decisions 178, 187)', () => {
   const marks = { usableByPlayer: true, usableAsEnemy: true };
   const fresh = tankActions(marks, false, true).map((action) => action.id);
   expect(fresh).not.toContain('subscribe');
-  expect(fresh).not.toContain('play');
-  expect(fresh).toEqual(expect.arrayContaining(['copy', 'edit', 'try', 'fight', 'share']));
+  expect(fresh).toEqual(expect.arrayContaining(['copy', 'edit', 'try', 'play', 'fight', 'share']));
+  const ownPlay = tankActions(marks, false, true).find((action) => action.id === 'play')!;
+  expect(ownPlay.label).toBe('Play now');
+  expect(ownPlay.hint).not.toContain('Subscribes');
+  // Another's tank: Play now still subscribes.
+  expect(tankActions(marks, false, false).find((a) => a.id === 'play')!.hint).toContain(
+    'Subscribes',
+  );
+  // An own tank not usable by the player has no Play now.
+  expect(
+    tankActions({ usableByPlayer: false, usableAsEnemy: true }, false, true).map((a) => a.id),
+  ).not.toContain('play');
   const held = tankActions(marks, true, true);
   expect(held[0].label).toBe('Subscribed');
   expect(held.map((action) => action.id)).toContain('play');

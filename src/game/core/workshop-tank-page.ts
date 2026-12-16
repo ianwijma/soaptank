@@ -25,8 +25,8 @@ export interface TankAction {
  * marked usable as an enemy has no Fight it (decisions 3b and 40: the marks decide what the tank
  * may be used as). "Play now" (plan row G13) is for a tank the player can use: it needs the same
  * mark as Try it. `subscribed` turns Subscribe into "Subscribed" (decision 101). `own` is the
- * player's own tank (docs/decisions.md 178): it cannot be subscribed to, so it has neither
- * Subscribe nor Play now (which subscribes); an old self-subscription keeps "Subscribed" so it can
+ * player's own tank (docs/decisions.md 178): it cannot be subscribed to, so it has no
+ * Subscribe; Play now stays and starts the own copy without subscribing (decision 187); an old self-subscription keeps "Subscribed" so it can
  * be removed.
  */
 export function tankActions(
@@ -50,8 +50,11 @@ export function tankActions(
   );
   if (marks.usableByPlayer) {
     actions.push({ id: 'try', label: 'Try it', hint: 'Drive it in the test arena.' });
-    if (!own || subscribed)
-      actions.push({ id: 'play', label: 'Play now', hint: 'Subscribes and starts a run.' });
+    actions.push({
+      id: 'play',
+      label: 'Play now',
+      hint: own ? 'Starts a run with your own copy.' : 'Subscribes and starts a run.',
+    });
   }
   if (marks.usableAsEnemy)
     actions.push({ id: 'fight', label: 'Fight it', hint: 'Face it in the test arena.' });

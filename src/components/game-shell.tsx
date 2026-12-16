@@ -75,6 +75,7 @@ import {
   noteLatestProfile,
   pickVersionProfile,
   subscribeProfile,
+  subscriptionDesign,
   subscribedDesigns,
   subscribedEnemyDesigns,
   subscriptionDraft,
@@ -2068,7 +2069,7 @@ export default function GameShell() {
       }
       return subscribeRefusal(result.status);
     },
-    onPlayNow: async (tank, replace) => {
+    onPlayNow: async (tank, replace, own) => {
       if (!profile) return { status: 'said', text: '' };
       const at = liveSession.current;
       // The save is read before anything changes, so a player who is asked loses nothing by saying no.
@@ -2079,6 +2080,17 @@ export default function GameShell() {
       // 'keep': the store did not say; the run then starts as Play does, and saves what it may.
       const saved = found.status !== 'none' && found.status !== 'keep';
       if (saved && !replace) return { status: 'replace' };
+      if (own) {
+        // Decision 187: no subscription (the server refuses one to an own tank). The run starts at
+        // once with the own library copy, which the library already holds; a copy no longer on this
+        // device leaves the published version shown, which this one run holds as if it were saved.
+        const held = ownPublished(profile, tank.id)?.tank ?? null;
+        const design = held ?? subscriptionDesign(subscriptionOf(tank));
+        if (!design)
+          return { status: 'said', text: 'This tank cannot be read by this version of the game.' };
+        beginRun(profile.enemySources, [], saved, true, held ? null : design);
+        return { status: 'started' };
+      }
       const now = Date.now();
       const result = subscribeProfile(profile, subscriptionOf(tank), now);
       if (result.status === 'subscribed')
