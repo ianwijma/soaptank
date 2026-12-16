@@ -1,8 +1,23 @@
 import { describe, expect, test } from 'bun:test';
+import { BASE_KEY, SELECTED_KEY, SLOT_COUNT, slotKey } from '../src/game/services/profile-slots';
+import { key as editorDraftsKey } from '../src/game/services/editor-drafts';
+import { KEY as UPDATE_DIALOG_KEY } from '../src/game/services/update-dialog-memory';
+import { KEY as EDITOR_ANIMATION_KEY } from '../src/game/services/editor-animation';
+import { KEY as ARENA_OPPONENT_KEY } from '../src/game/services/arena-opponent';
+import { KEY as PACKS_SEEN_KEY } from '../src/game/services/pack-seen';
+import { DATABASE as RUN_DATABASE } from '../src/game/services/run-store';
+import { USE_REPORT_KEY } from '../src/game/services/use-reports';
+import { SYNC_KEY } from '../src/game/services/library-sync';
+import { SUB_SYNC_KEY } from '../src/game/services/subscription-sync';
+import { WORKSHOP_TIER_KEY } from '../src/game/core/workshop-memory';
+import { HINT_KEY, STARTED_KEY } from '../src/game/services/account-session';
 import {
   buildFeedbackDiagnostics,
   DIAGNOSTICS_TRIMS,
   DIAGNOSTICS_UPGRADES_MAX,
+  isKnownStorageKey,
+  KNOWN_CACHE_NAME,
+  KNOWN_DATABASES,
   REDACTED,
   trimDiagnostics,
   type DiagnosticsInput,
@@ -105,7 +120,7 @@ function inputFor(world: World | null, extra: Partial<DiagnosticsInput> = {}): D
     storage: () => ({
       local: [{ key: 'soaptank.profile.v1', bytes: 100 }],
       session: [],
-      caches: ['soaptank-abc123', 'workbox-precache', `other-${'x'.repeat(8)}`],
+      caches: ['soaptank-0123456789abcdef', 'workbox-precache', `other-${'x'.repeat(8)}`],
       indexedDb: ['soaptank.runs', 'firebase-installations', 'localforage'],
     }),
     sync: () => [{ at: 7, status: 'done', counts: { pushed: 1, pulled: 0, deleted: 0, both: 0 } }],
@@ -160,7 +175,7 @@ describe('the diagnostics builder', () => {
     expect(diag.performance.frameMs).toEqual([16.7, 16.6]);
     expect(diag.storage.local).toEqual([{ key: 'soaptank.profile.v1', bytes: 100 }]);
     // The game's own caches and databases are named; every other one is only counted.
-    expect(diag.storage.caches).toEqual(['soaptank-abc123']);
+    expect(diag.storage.caches).toEqual(['soaptank-0123456789abcdef']);
     expect(diag.storage.otherCaches).toBe(2);
     expect(diag.storage.indexedDb).toEqual(['soaptank.runs']);
     expect(diag.storage.otherDatabases).toBe(2);
@@ -399,15 +414,10 @@ describe('privacy', () => {
       expect(detailsJson).not.toContain(word);
       expect(diagJson).not.toContain(word);
     }
-    // The other apps' keys are counted, never named; the game's own are named or redacted.
-    expect(diag.storage.otherKeys).toBe(3);
-    expect(diag.storage.otherBytes).toBe(50 + 60 + 70);
-    expect(diag.storage.local.map((entry) => entry.key)).toEqual([
-      'soaptank.profile.v1',
-      REDACTED,
-      REDACTED,
-      REDACTED,
-    ]);
+    // Only the game's exact key names are named; every other key is counted.
+    expect(diag.storage.otherKeys).toBe(6);
+    expect(diag.storage.otherBytes).toBe(20 + 30 + 40 + 50 + 60 + 70);
+    expect(diag.storage.local.map((entry) => entry.key)).toEqual(['soaptank.profile.v1']);
     expect(diag.events.map((event) => event.detail)).toEqual([
       REDACTED,
       REDACTED,
@@ -427,5 +437,62 @@ describe('privacy', () => {
     expect(JSON.stringify(captureCheckpoint(world))).toContain(AUTHOR);
     const diag = buildFeedbackDiagnostics(inputFor(world));
     expect(JSON.stringify(diag)).not.toContain(AUTHOR);
+  });
+});
+
+describe('storage names', () => {
+  // Every key the game writes, taken from the code that writes it: a new key must be added to the
+  // allowlist (`KNOWN_STORAGE_KEYS`) or this fails.
+  const written = [
+    BASE_KEY,
+    SELECTED_KEY,
+    ...Array.from({ length: SLOT_COUNT }, (_, i) => slotKey(i + 1)),
+    ...Array.from({ length: SLOT_COUNT }, (_, i) => editorDraftsKey(i + 1)),
+    UPDATE_DIALOG_KEY,
+    USE_REPORT_KEY,
+    SYNC_KEY,
+    SUB_SYNC_KEY,
+    WORKSHOP_TIER_KEY,
+    EDITOR_ANIMATION_KEY,
+    ARENA_OPPONENT_KEY,
+    PACKS_SEEN_KEY,
+    HINT_KEY,
+    STARTED_KEY,
+  ];
+
+  test('each key the game writes is on the allowlist', () => {
+    for (const key of written) expect(isKnownStorageKey(key)).toBe(true);
+  });
+
+  test('the database the run store opens is on the allowlist', () => {
+    expect(KNOWN_DATABASES).toEqual([RUN_DATABASE]);
+  });
+
+  test('the cache name the service worker makes is on the allowlist', () => {
+    // `soaptank-` and the build's version, 16 hex digits (src/app/sw.js/route.ts).
+    expect(KNOWN_CACHE_NAME.test('soaptank-' + 'a1b2c3d4e5f60789')).toBe(true);
+  });
+
+  test('a name that only starts like the game is counted, not named', () => {
+    const odd = ['soaptank-secret-token', 'soaptank.profile.v1.evil@x', 'soaptank.foo'];
+    const diag = buildFeedbackDiagnostics(
+      inputFor(null, {
+        storage: () => ({
+          local: odd.map((key) => ({ key, bytes: 10 })),
+          session: [{ key: 'soaptank.profile.v1.7x', bytes: 5 }],
+          caches: ['soaptank-secret-token', 'soaptank-0123456789abcdefg'],
+          indexedDb: ['soaptank-secret-token', 'soaptank.runs.evil'],
+        }),
+      }),
+    );
+    expect(diag.storage.local).toEqual([]);
+    expect(diag.storage.session).toEqual([]);
+    expect(diag.storage.otherKeys).toBe(4);
+    expect(diag.storage.otherBytes).toBe(35);
+    expect(diag.storage.caches).toEqual([]);
+    expect(diag.storage.otherCaches).toBe(2);
+    expect(diag.storage.indexedDb).toEqual([]);
+    expect(diag.storage.otherDatabases).toBe(2);
+    expect(JSON.stringify(diag.storage)).not.toContain('secret');
   });
 });

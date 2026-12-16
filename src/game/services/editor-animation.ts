@@ -1,4 +1,4 @@
-const KEY = 'soaptank.editor-animation';
+export const KEY = 'soaptank.editor-animation';
 
 /**
  * Whether the editor's canvas plays the tank's animation (decision 156). Off unless the player

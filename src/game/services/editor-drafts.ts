@@ -14,7 +14,7 @@ import {
   type EditorDrafts,
 } from '../core/editor-session';
 
-const key = (slot: number) => `soaptank.editor-drafts.v1.${slot}`;
+export const key = (slot: number) => `soaptank.editor-drafts.v1.${slot}`;
 
 export function readEditorDrafts(slot: number, profileId: string): EditorDrafts {
   try {

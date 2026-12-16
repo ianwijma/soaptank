@@ -31,10 +31,10 @@ import { removeEditorDrafts } from './editor-drafts';
 import { runSaves } from './run-saves';
 
 export const SLOT_COUNT = 6;
-const BASE_KEY = 'soaptank.profile.v1';
-const SELECTED_KEY = `${BASE_KEY}.selected`;
+export const BASE_KEY = 'soaptank.profile.v1';
+export const SELECTED_KEY = `${BASE_KEY}.selected`;
 /** Slot 1 keeps the original key; the others append their number. */
-const slotKey = (slot: number) => (slot === 1 ? BASE_KEY : `${BASE_KEY}.${slot}`);
+export const slotKey = (slot: number) => (slot === 1 ? BASE_KEY : `${BASE_KEY}.${slot}`);
 const SLOTS = Array.from({ length: SLOT_COUNT }, (_, i) => i + 1);
 const validSlot = (slot: unknown): slot is number =>
   typeof slot === 'number' && Number.isInteger(slot) && slot >= 1 && slot <= SLOT_COUNT;

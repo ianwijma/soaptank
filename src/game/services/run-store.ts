@@ -8,7 +8,7 @@
  * failed open the next call tries again. Calls take effect in the order they were made, so a
  * `remove` after an unfinished `write` leaves nothing.
  */
-const DATABASE = 'soaptank.runs';
+export const DATABASE = 'soaptank.runs';
 const STORE = 'runs';
 const currentKey = (slot: number) => `${slot}.current`;
 const backupKey = (slot: number) => `${slot}.backup`;

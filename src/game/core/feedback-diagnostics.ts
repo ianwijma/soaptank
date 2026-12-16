@@ -35,10 +35,45 @@ export const REDACTED = '[redacted]';
 export { DIAGNOSTICS_UPGRADES_MAX };
 /** The last sync passes the file lists. */
 export const DIAGNOSTICS_SYNC_MAX = 10;
-/** Only storage keys of the game are named; every other key is only counted. */
-export const STORAGE_KEY_PREFIX = 'soaptank';
-/** The service worker's cache names start with this (`src/app/sw.js/worker.js`). */
-const CACHE_NAME_PREFIX = 'soaptank-';
+/**
+ * The only names the file ever spells out; anything else, whatever it starts with, is only counted.
+ * One list, so a new key forces an update here (a test checks each key the game writes). Where each
+ * is defined:
+ * - `soaptank.profile.v1`, `.<slot>`, `.selected`: `services/profile-slots.ts`;
+ * - `soaptank.editor-drafts.v1.<slot>`: `services/editor-drafts.ts`;
+ * - `soaptank.update-dialog.dismissed`: `services/update-dialog-memory.ts`;
+ * - `soaptank.uses.v1`: `services/use-reports.ts`;
+ * - `soaptank.library-sync.v1`: `services/library-sync.ts`;
+ * - `soaptank.subscription-sync.v1`: `services/subscription-sync.ts`;
+ * - `soaptank.workshop.tier.v1`: `core/workshop-memory.ts`;
+ * - `soaptank.editor-animation`: `services/editor-animation.ts`;
+ * - `soaptank.arena-opponent.v1` (session): `services/arena-opponent.ts`;
+ * - `soaptank.packs-seen`: `services/pack-seen.ts`;
+ * - `soaptank.account.v1`, `soaptank.account.login-started`: `services/account-session.ts`.
+ */
+export const KNOWN_STORAGE_KEYS: ReadonlyArray<string | RegExp> = [
+  /^soaptank\.profile\.v1(\.\d{1,2})?$/,
+  'soaptank.profile.v1.selected',
+  /^soaptank\.editor-drafts\.v1\.\d{1,2}$/,
+  'soaptank.update-dialog.dismissed',
+  'soaptank.uses.v1',
+  'soaptank.library-sync.v1',
+  'soaptank.subscription-sync.v1',
+  'soaptank.workshop.tier.v1',
+  'soaptank.editor-animation',
+  'soaptank.arena-opponent.v1',
+  'soaptank.packs-seen',
+  'soaptank.account.v1',
+  'soaptank.account.login-started',
+];
+/** The service worker's cache: `soaptank-` and the build's 16 hex digits (`src/app/sw.js/route.ts`, `worker.js`). */
+export const KNOWN_CACHE_NAME = /^soaptank-[0-9a-f]{16}$/;
+/** The database the run store opens (`services/run-store.ts`); the game opens no other. */
+export const KNOWN_DATABASES: readonly string[] = ['soaptank.runs'];
+
+const isKnown = (name: string, known: ReadonlyArray<string | RegExp>) =>
+  known.some((entry) => (typeof entry === 'string' ? entry === name : entry.test(name)));
+export const isKnownStorageKey = (name: string) => isKnown(name, KNOWN_STORAGE_KEYS);
 
 export interface DiagnosticsTank {
   uid: number;
@@ -257,7 +292,7 @@ function storageOf(
   const named = (keys: RawStorage['local']) => {
     const out: Array<{ key: string; bytes: number }> = [];
     for (const { key, bytes } of keys) {
-      if (key.startsWith(STORAGE_KEY_PREFIX)) out.push({ key: redact(key), bytes });
+      if (isKnownStorageKey(key)) out.push({ key: redact(key), bytes });
       else {
         otherKeys += 1;
         otherBytes += bytes;
@@ -272,12 +307,12 @@ function storageOf(
     session,
     otherKeys,
     otherBytes,
-    // Only the game's own caches (the service worker's `soaptank-<version>`) and databases are
-    // named; every other one is only counted.
-    caches: raw.caches.filter((name) => name.startsWith(CACHE_NAME_PREFIX)).map(redact),
-    otherCaches: raw.caches.filter((name) => !name.startsWith(CACHE_NAME_PREFIX)).length,
-    indexedDb: raw.indexedDb.filter((name) => name.startsWith(STORAGE_KEY_PREFIX)).map(redact),
-    otherDatabases: raw.indexedDb.filter((name) => !name.startsWith(STORAGE_KEY_PREFIX)).length,
+    // Only the game's own caches and databases (exact names) are named; every other one is only
+    // counted.
+    caches: raw.caches.filter((name) => KNOWN_CACHE_NAME.test(name)).map(redact),
+    otherCaches: raw.caches.filter((name) => !KNOWN_CACHE_NAME.test(name)).length,
+    indexedDb: raw.indexedDb.filter((name) => KNOWN_DATABASES.includes(name)).map(redact),
+    otherDatabases: raw.indexedDb.filter((name) => !KNOWN_DATABASES.includes(name)).length,
   };
 }
 

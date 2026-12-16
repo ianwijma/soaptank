@@ -3,7 +3,7 @@
  * `sessionStorage`, so it survives a reload and goes with the tab. Nothing here throws: a store
  * that cannot be read or written keeps nothing, and the reload then shows no opponent.
  */
-const KEY = 'soaptank.arena-opponent.v1';
+export const KEY = 'soaptank.arena-opponent.v1';
 
 export function readArenaOpponent(): string | null {
   try {

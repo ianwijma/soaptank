@@ -1,4 +1,4 @@
-const KEY = 'soaptank.update-dialog.dismissed';
+export const KEY = 'soaptank.update-dialog.dismissed';
 
 /** The version whose "update available" dialog the player dismissed, or null. */
 export function readDismissedUpdate() {
