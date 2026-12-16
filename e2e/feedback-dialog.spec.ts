@@ -150,8 +150,7 @@ async function pauseRun(page: Page, { levelUp = false }: { levelUp?: boolean } =
     .getByRole('dialog', { name: 'Enemy sources' })
     .getByRole('button', { name: 'PLAY', exact: true })
     .click();
-  // A run's canvas takes a while on a busy machine (`beginRun` waits a minute too).
-  await expect(page.locator('.game-canvas canvas')).toBeVisible({ timeout: 60000 });
+  await expect(page.locator('.game-canvas canvas')).toBeVisible();
   if (levelUp) {
     // A full growth bar opens the upgrade screen; the first card is taken.
     await withWorld(page, (world) => {
