@@ -78,6 +78,9 @@ function run(read: boolean) {
   for (const tank of [a, b]) {
     tank.maxLife = tank.life = 10000;
     tank.movement.stationary = true;
+    // The script drives the shield and the forcefield by hand; the tank's own parts (decision 180
+    // lets an enemy run them) would take them over.
+    tank.guns = [];
   }
   const out: ReturnType<typeof seen>[] = [];
   for (let frame = 0; frame < FRAMES; frame++) {
@@ -101,38 +104,40 @@ function run(read: boolean) {
 const EXPECTED = [
   { hash: 3783770870, shield: 34.02, victim: 32.088 },
   { hash: 3953610545, shield: 34.043, victim: 32.89 },
-  { hash: 1788264033, shield: 32.551, victim: 31.78 },
-  { hash: 1138439867, shield: 30.564, victim: 29.755 },
-  { hash: 634215718, shield: 27.904, victim: 29.261 },
-  { hash: 3614647486, shield: 30.833, victim: 70.746 },
-  { hash: 3265770456, shield: 32.957, victim: 68.878 },
-  { hash: 1861271208, shield: 34.418, victim: 64.486 },
-  { hash: 700373585, shield: 94.302, victim: 70.662 },
-  { hash: 1547702295, shield: 94.302, victim: 57.818 },
-  { hash: 1493961626, shield: 94.302, victim: 58.93 },
-  { hash: 3383650263, shield: 94.302, victim: 75.161 },
-  { hash: 2028423569, shield: 94.302, victim: 57.357 },
-  { hash: 621011400, shield: 94.302, victim: 67.892 },
-  { hash: 2156557118, shield: 94.302, victim: 66.024 },
-  { hash: 141621873, shield: 94.302, victim: 64.723 },
-  { hash: 287088758, shield: 94.302, victim: 55.763 },
-  { hash: 3296369246, shield: 94.302, victim: 52.969 },
-  { hash: 3238990474, shield: 94.302, victim: 67.892 },
-  { hash: 711778329, shield: 94.302, victim: 69.2 },
-  { hash: 2107194138, shield: 94.302, victim: 64.807 },
-  { hash: 2446672613, shield: 94.302, victim: 60.175 },
-  { hash: 158511775, shield: 94.302, victim: 74.756 },
-  { hash: 4220054918, shield: 94.302, victim: 66.373 },
-  { hash: 3749328290, shield: 94.302, victim: 64.505 },
-  { hash: 2650718959, shield: 94.302, victim: 58.847 },
-  { hash: 3938540470, shield: 94.302, victim: 63.435 },
-  { hash: 91074025, shield: 94.302, victim: 78.016 },
+  { hash: 3416812850, shield: 32.551, victim: 31.78 },
+  { hash: 1721896659, shield: 30.564, victim: 29.755 },
+  { hash: 253134668, shield: 27.904, victim: 29.261 },
+  { hash: 344157612, shield: 30.833, victim: 69.772 },
+  { hash: 3946531330, shield: 32.957, victim: 85.798 },
+  { hash: 232919414, shield: 34.418, victim: 50.83 },
+  { hash: 2548011613, shield: 94.302, victim: 72.956 },
+  { hash: 469468760, shield: 94.302, victim: 74.739 },
+  { hash: 4127145248, shield: 94.302, victim: 68.143 },
+  { hash: 1767910678, shield: 94.302, victim: 74.565 },
+  { hash: 2028423569, shield: 94.302, victim: 64.612 },
+  { hash: 621011400, shield: 94.302, victim: 72.956 },
+  { hash: 1116183667, shield: 94.302, victim: 63.036 },
+  { hash: 3344329513, shield: 94.302, victim: 57.67 },
+  { hash: 2561664575, shield: 94.302, victim: 76.159 },
+  { hash: 1651630796, shield: 94.302, victim: 76.197 },
+  { hash: 2988668977, shield: 94.302, victim: 76.159 },
+  { hash: 1616632701, shield: 94.302, victim: 63.919 },
+  { hash: 956424989, shield: 94.302, victim: 72.936 },
+  { hash: 3956469471, shield: 94.302, victim: 63.933 },
+  { hash: 55395993, shield: 94.302, victim: 51.74 },
+  { hash: 108612168, shield: 94.302, victim: 73.032 },
+  { hash: 3749328290, shield: 94.302, victim: 71.27 },
+  { hash: 2650718959, shield: 94.302, victim: 58.166 },
+  { hash: 3938540470, shield: 94.302, victim: 76.245 },
+  { hash: 91074025, shield: 94.302, victim: 79.319 },
 ];
 // Re-pinned for step K2: the two enemies are now held still by the stationary flag, which draws
 // no random numbers, where the old speed-0 enemies still drew a wander roll every frame. The
 // victim's marks and infection are seeded from the world's random state, so from the stun on
 // (sample 3) their poses differ; the forcefield's, and every width up to frame 30, are the old
-// literals. What the test proves is unchanged: stepped poses equal the poses read each frame.
+// literals. Re-pinned again for decision 180: the shielded tank's forcefield is now a gun on an
+// enemy, and making it takes a target roll from the same random state, so the marks differ once
+// more. What the test proves is unchanged: stepped poses equal the poses read each frame.
 const sampled = (list: unknown[]) => list.filter((_, i) => i % SAMPLE === SAMPLE - 1);
 
 test('stepped forcefield, status and infection poses equal what reading them used to give', () => {

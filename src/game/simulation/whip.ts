@@ -37,12 +37,13 @@ export function tickWhip(world: World, b: Projectile) {
     return;
   }
   const points = whipSamples(b);
-  for (const enemy of [...world.field.enemies]) {
+  // An enemy's whip lashes the player and the allies; the player's lashes the enemies.
+  for (const enemy of b.enemy ? [world.player, ...world.allies] : [...world.field.enemies]) {
     if (enemy.dead || b.hit.has(enemy.uid)) continue;
     const point = points.find((point) => world.hitTest(enemy, point.x, point.y));
     if (!point) continue;
     // The collision-detected call is empty. Damage precedes remembering the hit/effect.
-    world.recordDamageDone(b.damage);
+    if (!b.enemy) world.recordDamageDone(b.damage);
     world.damage(enemy, b.damage, b);
     b.hit.add(enemy.uid);
     b.missExempt = true;

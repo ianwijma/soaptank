@@ -69,14 +69,17 @@ describe('the design', () => {
     expect(play.speed).toBe(0.15);
   });
 
-  test('the boss fires the Prism Beam and the Singularity; a regular enemy does not', () => {
+  test('the boss fires the Prism Beam and the Singularity; a regular enemy fires them too (decision 180)', () => {
     const { boss } = hiveWorld();
     expect(boss.guns.map((gun) => gun.part.type).sort()).toEqual(
       [2024, 2024, 3020, 4003, 4003, 4020, 4020].sort(),
     );
     const world = new World([], [], 5);
     const plain = createTank(world.nextId(), HIVE, 'enemy', 0, 0, undefined, undefined, world);
-    expect(plain.guns.map((gun) => gun.part.type).sort()).toEqual([4003, 4003, 4020, 4020]);
+    // Since decision 180 an enemy that is not the boss keeps its primary and secondary parts too.
+    expect(plain.guns.map((gun) => gun.part.type).sort()).toEqual(
+      [2024, 2024, 3020, 4003, 4003, 4020, 4020].sort(),
+    );
   });
 });
 

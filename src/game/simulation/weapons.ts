@@ -21,7 +21,7 @@ import emitterData from '../data/emitters.json';
 import allyData from '../data/allies.json';
 import type { World } from './world';
 import projectileArt from '../data/projectile-art.json';
-import { decorateStatus } from './status';
+import { applyProjectileStatus, decorateStatus } from './status';
 import { advanceRotatingCycle, triggerSuppressionCycle } from './weapon-cycles';
 import { projectileFlags } from './projectile-flags';
 import { recordLayerMine } from './mine-layers';
@@ -57,6 +57,15 @@ export function tickGuns(world: World, t: Tank, input: InputFrame, categories?: 
       continue;
     }
     if (t.side !== 'player' && [4013, 4022].includes(id)) continue;
+    if (t.side === 'enemy' && id === 5005) {
+      // A passive: it never fires, it only keeps its field up.
+      refreshForcefield(world, t);
+      continue;
+    }
+    if (t.side === 'enemy' && id === 5004) {
+      tickEnemyFlak(world, t, g, input);
+      continue;
+    }
     if (t.side !== 'player' && id === 4015) {
       if (advanceRotatingCycle(g) && ++g.counter >= spec.rate) {
         g.counter = 0;
@@ -150,6 +159,28 @@ export function triggerPlayerPrimaries(world: World, tank: Tank, input: InputFra
   }
 }
 
+/** An enemy's Seeker Flak shoots down the player's seeker shots within 100 px, else it idles. */
+function tickEnemyFlak(world: World, tank: Tank, gun: GunState, input: InputFrame) {
+  const mount = rotate(gun.part, tank.rotation),
+    pos = { x: tank.x + mount.x, y: tank.y + mount.y };
+  let target: Projectile | undefined,
+    best = 100;
+  for (const bullet of world.bullets) {
+    if (bullet.dead || bullet.enemy || !projectileFlags(bullet).seeker) continue;
+    const gap = distance(pos, bullet);
+    if (gap <= best) {
+      best = gap;
+      target = bullet;
+    }
+  }
+  if (target) gun.angle = angleTo(pos, target) - tank.rotation;
+  if (gun.counter < WEAPONS[5004].rate) gun.counter++;
+  else if (target) {
+    world.fireGun(tank, gun, input);
+    gun.counter = 0;
+  }
+}
+
 function tickAutomatic(world: World, tank: Tank, gun: GunState, pos: Vec, input: InputFrame) {
   const flak = gun.part.type === 5004;
   const target = flak
@@ -212,13 +243,14 @@ export function fireGun(world: World, t: Tank, gun: GunState, input: InputFrame)
   if (id === 3010) {
     attachMountedShield(t, gun, () => world.protectionRadius(t) * 2);
     world.scheduleShield(t, gun);
-    gun.counter = spec.rate;
+    // The player's counter counts down from here; an enemy's counts up and was reset at the trigger.
+    if (t.side !== 'enemy') gun.counter = spec.rate;
     return;
   }
   if (id === 3008) {
     triggerMassiveCharge(gun, t.artAge, world.poses.phase(t)?.frame);
     world.scheduleShot(t, gun, 26);
-    gun.counter = spec.rate;
+    if (t.side !== 'enemy') gun.counter = spec.rate;
     return;
   }
   if (id === 3011 || id === 3012) {
@@ -252,17 +284,22 @@ export function fireGun(world: World, t: Tank, gun: GunState, input: InputFrame)
   if (id === 3002 || id === 3003) {
     const pos = world.muzzle(t, gun);
     world.addCombatEffect(pos, 'areaBurst');
-    for (const e of world.field.enemies)
-      if (distance(pos, e) <= 145) {
+    // An enemy's burst reaches the player and the allies; the player's reaches the enemies.
+    const fromEnemy = t.side === 'enemy';
+    for (const e of fromEnemy ? [world.player, ...world.allies] : world.field.enemies)
+      if ((!fromEnemy || !e.dead) && distance(pos, e) <= 145) {
         if (id === 3002) {
-          e.status.stun = 101;
-          e.stunned = true;
-          decorateStatus(world, e, 'stun', 100);
+          if (fromEnemy) applyProjectileStatus(world, e, 'stun', 100);
+          else {
+            e.status.stun = 101;
+            e.stunned = true;
+            decorateStatus(world, e, 'stun', 100);
+          }
         } else world.damage(e, 25);
       }
     if (id === 3003) {
       for (const bullet of world.bullets.filter(
-        (b) => b.enemy && projectileFlags(b).destroyable && distance(b, pos) <= 145,
+        (b) => b.enemy !== fromEnemy && projectileFlags(b).destroyable && distance(b, pos) <= 145,
       )) {
         // Taken out at once, not left for the sweep: it is not marked dead, only given its cause.
         bullet.endCause = 'neutralised';
@@ -392,12 +429,13 @@ export function fireGun(world: World, t: Tank, gun: GunState, input: InputFrame)
     }
     return;
   }
-  if (id === 3015) {
+  if (id === 3015 && t.side !== 'enemy') {
     if (gun.counter !== -1) return;
     world.startRocketTimer(t, gun);
     return;
   }
-  if (id === 4020) {
+  // An enemy's Rocket Launcher fires its five rockets the way the built-in Rocket Barrage does.
+  if (id === 4020 || id === 3015) {
     gun.burst = 5;
     return;
   }

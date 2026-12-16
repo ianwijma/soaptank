@@ -13,6 +13,15 @@ import { createWallFlower, setupSkittish } from './behavior-destinations';
 import { acquireBehaviorTarget, createBehaviorTarget } from './behavior-targets';
 import { acquireHealerTarget, requireHealerData } from './healer-target';
 import { weaponAimFlags } from '../core/weapon-aim';
+/**
+ * Decision 180, open question: player parts an enemy does NOT fire for now. Drone Converter,
+ * Ally Bay Swarm / Mine Layer / Gunship Bay, the two Teleports and the Apocalypse Cannon have no
+ * agreed enemy behaviour yet (they read the player's input, allies or the player-only field state).
+ */
+export const ENEMY_EXCLUDED_PLAYER_PARTS: readonly number[] = [
+  3006, 3007, 3011, 3012, 3016, 3017, 3019,
+];
+
 export function createTank(
   uid: number,
   design: TankDesign,
@@ -34,7 +43,9 @@ export function createTank(
     maxLife =
       maxLifeOverride ?? stats?.life ?? (side === 'player' ? playerHealth(design) : design.life),
     life = lifeOverride ?? maxLife;
-  const cats = side === 'player' ? [2, 3, 5] : side === 'ally' ? [4, 6, 7] : [4, 6];
+  // Decision 180: an enemy that is not a boss keeps its primary, secondary and passive parts too.
+  const cats =
+    side === 'player' ? [2, 3, 5] : side === 'ally' ? [4, 6, 7] : isBoss ? [4, 6] : [2, 3, 4, 5, 6];
   // A hand-set boss may also fire the two player weapons it is built with (never a regular enemy).
   const bossWeapons = isBoss ? BOSS_PLAYER_WEAPONS : [];
   const rng = world?.rng ?? new Random(uid || 1),
@@ -91,6 +102,7 @@ export function createTank(
   t.guns = design.parts.flatMap((part) => {
     const category = Math.floor(part.type / 1000);
     if (!cats.includes(category) && !bossWeapons.includes(part.type)) return [];
+    if (side === 'enemy' && !isBoss && ENEMY_EXCLUDED_PLAYER_PARTS.includes(part.type)) return [];
     // The clip constructor runs before behavior registration rejects duplicate IDs.
     const phasing = part.type === 6004 ? createPhasing(rng) : undefined;
     const wallFlower = part.type === 6005 ? createWallFlower(rng) : undefined;
