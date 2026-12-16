@@ -158,6 +158,7 @@ import {
   captureStage,
   collectFeedbackFiles,
   readRunSave,
+  savedRunFrames,
   type FeedbackFileSet,
   type SaveText,
 } from '@/game/services/feedback-files';
@@ -565,13 +566,7 @@ export default function GameShell() {
     // They join the details once known; a failure leaves them out.
     const later = Promise.all([
       runRead.then(
-        (read) => {
-          try {
-            return 'text' in read ? (JSON.parse(read.text)?.stats?.frames ?? null) : null;
-          } catch {
-            return null;
-          }
-        },
+        (read) => ('text' in read ? savedRunFrames(read.text) : null),
         () => null,
       ),
       browserStorage().catch(() => undefined),
