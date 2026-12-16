@@ -178,3 +178,15 @@ Append only. Feedback items refer to `docs/feedback-plan.md` section 12.
 | 172 | Wording of the settings entries: "Look: Classic / New" and "Reduced motion" (user, 2026-12-14). | docs/art-direction-plan.md |
 | 173 | In Efficiency Mode the beam sheath is drawn without wobble, like the heavy shot (user, 2026-12-14). | docs/art-direction-plan.md, src/game/render/pixi-renderer.ts |
 | 174 | The app icon is the branding icon from the repo (`assets/branding/soaptank-icon.png`), not the stand-in drawn in code. This replaces decision 96 for the app icon only; the rest of the stand-in art stays as decision 96 says. Installed app icons use the version with background; the favicon uses whichever of the two versions reads best at 16-32 px (user, 2026-12-15). | assets/branding/README.md |
+| 176 | The random slots in Suggested are filled with the highest unlocked tier first; lower tiers only fill slots that are left over. Feedback #6, #8 (user, 2026-12-17). | docs/v2-plan.md |
+| 177 | Own and subscribed tanks do not go before built-in tanks in Suggested; they stay in the same draw. Feedback #7 (user, 2026-12-17). | docs/v2-plan.md |
+| 178 | You cannot subscribe to your own workshop tank: no button in the game, and the server refuses it. Feedback #10 (user, 2026-12-17). | docs/v2-plan.md |
+| 179 | Tanks with the same shape and setup count as the same tank, whatever their name, and show up once: in the library and in play. The player's own copy is the one kept; nothing is deleted or unsubscribed. Feedback #10 (user, 2026-12-17). | docs/v2-plan.md |
+| 180 | A tank that fights as an enemy keeps its primary, secondary and passive parts and uses them the way built-in enemy tanks use theirs. Feedback #4 (user, 2026-12-17). | docs/v2-plan.md |
+| 181 | The touch secondary-fire button is hidden when the tank has no secondary weapon. This replaces "it is always there" in the plan. Feedback #9 (user, 2026-12-17). | docs/v2-plan.md |
+| 182 | Enemy strength keeps following distance only; no cap by player level. Feedback #3 stays as it is (user, 2026-12-17). | docs/v2-plan.md |
+| 183 | The number and the type of weapons both count in an enemy tank's health. The user sees the numbers before this is built. Feedback #5 (user, 2026-12-17). | docs/v2-plan.md |
+| 184 | Player-made tanks that fight as enemies keep their full weapon damage; it is not brought down to the level of built-in enemies, although it was measured at 5 to 40 times higher (user, 2026-12-17). | docs/v2-plan.md |
+| 185 | After seeing the numbers, the health of enemy tanks stays as it is: no bonus per weapon. This replaces decision 183. Reward and difficulty keep following health. Feedback #5 is closed without a change (user, 2026-12-17). | docs/v2-plan.md |
+| 186 | All 7 special parts that were still off on enemies work for enemies too: 3006, 3007, 3011, 3012, 3016, 3017 and 3019. This completes decision 180 (user, 2026-12-17). | docs/v2-plan.md |
+| 187 | Play now stays on your own workshop tank. It starts your own copy and does not subscribe you (user, 2026-12-17). | docs/v2-plan.md |

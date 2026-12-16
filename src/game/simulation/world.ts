@@ -1706,12 +1706,24 @@ export class World {
    * random is drawn here.
    */
   private suggestTanks(): TankDesign[] {
-    const picked = pickSuggested(
-      this.usableOffers(),
-      this.favoriteTanks,
-      this.suggestRng,
+    const usable = this.usableOffers();
+    // Favourites and "never the driven tank" go by tank identity (decision 179): a favourite on a
+    // hidden copy counts for the kept copy, and the driven tank's twin is not suggested either.
+    const drivenIdentity = tankIdentity(this.player.design);
+    const sameBuild = (design: TankDesign, identity: string | undefined) =>
+      identity !== undefined && tankIdentity(design) === identity;
+    const known = [...AVATARS, ...this.avatarLibrary];
+    const favorites = this.favoriteTanks.flatMap((id) => {
+      if (usable.some((found) => found.tank.id === id)) return [id];
+      const hidden = known.find((tank) => tank.id === id);
+      const identity = hidden && tankIdentity(hidden);
+      return usable.filter((found) => sameBuild(found.tank, identity)).map((f) => f.tank.id);
+    });
+    const driven = [
       this.player.design.id,
-    );
+      ...usable.filter((found) => sameBuild(found.tank, drivenIdentity)).map((f) => f.tank.id),
+    ];
+    const picked = pickSuggested(usable, favorites, this.suggestRng, driven);
     // The built-in tier 7 and 8 tanks offered at levels 7 and 8 (decision 58) are always among the
     // suggestions, not left to the draw: they take the last slots, after the favorites. The draw
     // itself is made as before.
@@ -1719,10 +1731,14 @@ export class World {
       (offer) =>
         offer.classId >= 7 &&
         offer.id !== this.player.design.id &&
+        !sameBuild(offer, drivenIdentity) &&
         AVATARS.some((avatar) => avatar.id === offer.id),
     );
     if (required.length) {
-      const rest = picked.filter((tank) => !required.some((r) => r.id === tank.id));
+      // A library copy of a required build is the same tank (decision 179): it is shown once.
+      const rest = picked.filter(
+        (tank) => !required.some((r) => r.id === tank.id || sameBuild(tank, tankIdentity(r))),
+      );
       return [...rest.slice(0, Math.max(0, SUGGESTED_COUNT - required.length)), ...required];
     }
     return picked.length ? picked : [...this.offers];

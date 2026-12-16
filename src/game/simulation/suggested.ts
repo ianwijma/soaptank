@@ -47,11 +47,12 @@ export function pickSuggested(
   usable: readonly UsableTank[],
   favorites: readonly string[],
   rng: Random,
-  currentId?: string,
+  currentId?: string | readonly string[],
 ): TankDesign[] {
+  const current = new Set(typeof currentId === 'string' ? [currentId] : currentId);
   const byId = new Map(
     usable
-      .filter((found) => found.tank.id !== currentId)
+      .filter((found) => !current.has(found.tank.id))
       .map((found) => [found.tank.id, found.tank]),
   );
   const total = Math.min(SUGGESTED_COUNT, byId.size);
