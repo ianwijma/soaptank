@@ -161,6 +161,75 @@ describe('subscription reports', () => {
   });
 });
 
+describe('a continued run keeps its own pool', () => {
+  // The run began with L2, L3, the chosen subscription and a tank (`L5`, `gone-sub`) that the
+  // profile has lost since. The profile gained `L6` and the subscription `new-sub`.
+  const START_OWN = [OWN[0], OWN[1], OWN[2], withRoles(base('L5'), { enemy: true, player: false })];
+  const START_SUBS = [SUBS[0], SUBS[2], sub('gone-sub')];
+  const TODAY_OWN = [OWN[0], OWN[1], OWN[2], withRoles(base('L6'), { enemy: true, player: false })];
+  const TODAY_SUBS = [SUBS[0], SUBS[2], sub('new-sub')];
+  const sources = choice('mixed', LIBRARY_SOURCE, SUBSCRIBED_SOURCE);
+  const pool = communityTanks(
+    sources,
+    START_OWN,
+    subscribedEnemyDesigns(START_SUBS, 'chosen'),
+    subscribedEnemyDesigns(START_SUBS, 'pack'),
+  );
+  const run = {
+    enemySources: sources,
+    localTanks: pool,
+    avatarLibrary: [START_OWN[0], START_OWN[1], { id: 'workshop:player-code' }],
+  };
+  const verdicts = (reports: readonly { id: string; enemy: string; reason?: string }[]) =>
+    Object.fromEntries(reports.map((r) => [r.id, [r.enemy, r.reason]]));
+
+  test('own tanks: the pool decides, new ones are added-since, lost ones removedSince', () => {
+    expect(pool.map((t) => t.id)).toContain('L5');
+    // Today's sources are off, the run's are on: the run's win.
+    const reports = ownTankReports(TODAY_OWN, choice('builtin'), run);
+    expect(verdicts(reports)).toEqual({
+      L1: ['no', 'avatar-only'],
+      L2: ['enemy-form', undefined],
+      L3: ['yes', undefined],
+      L6: ['no', 'added-since'],
+      L5: ['yes', undefined],
+    });
+    expect(reports.find((r) => r.id === 'L5')).toMatchObject({ removedSince: true, name: 'L5' });
+    expect(reports.filter((r) => r.removedSince).length).toBe(1);
+    // Without a run, today's library and sources decide, as before.
+    expect(verdicts(ownTankReports(TODAY_OWN, sources))['L6']).toEqual(['yes', undefined]);
+  });
+
+  test('subscriptions: the pool decides, new ones are added-since, lost ones removedSince', () => {
+    const reports = subscriptionReports(TODAY_SUBS, choice('builtin'), subscriptionDesign, run);
+    expect(verdicts(reports)).toEqual({
+      chosen: ['yes', undefined],
+      'player-code': ['no', 'not-enemy-code'],
+      'new-sub': ['no', 'added-since'],
+      'gone-sub': ['yes', undefined],
+    });
+    const gone = reports.find((r) => r.id === 'gone-sub')!;
+    expect(gone.removedSince).toBe(true);
+    expect('version' in gone).toBe(false);
+  });
+
+  test('a source the run had off stays that reason for every tank', () => {
+    const off = { ...run, enemySources: choice('mixed', SUBSCRIBED_SOURCE), localTanks: [] };
+    expect(ownTankReports(TODAY_OWN, ALL_ON, off).every((r) => r.reason === 'source-off')).toBe(
+      true,
+    );
+  });
+
+  test('the run input leaves no author, handle or publisher id', () => {
+    const text = JSON.stringify([
+      ownTankReports(TODAY_OWN, ALL_ON, run),
+      subscriptionReports(TODAY_SUBS, ALL_ON, subscriptionDesign, run),
+    ]);
+    expect(text).not.toContain('SENTINEL');
+    for (const key of ['author', 'handle', 'publisher']) expect(text).not.toContain(key);
+  });
+});
+
 describe('roster fallbacks', () => {
   test('a built-in stand-in is flagged and listed; loaded keys are not', () => {
     const roster = new UnitRoster(new Random(781));

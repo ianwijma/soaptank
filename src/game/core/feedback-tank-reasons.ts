@@ -28,13 +28,16 @@ export interface OwnTankReport {
   /** `enemy-form`: fights in the enemy form of a tank for both roles. */
   enemy: 'yes' | 'enemy-form' | 'no';
   reason?: ExclusionReason;
+  /** In the continued run's pool, but no longer in today's library. */
+  removedSince?: true;
 }
 
 export interface SubscriptionReport {
   /** The workshop's id of the tank (the subscription's own id, no publisher data). */
   id: string;
-  version: number;
-  latestVersion: number;
+  /** Not known for a run tank that is no longer subscribed (`removedSince`). */
+  version?: number;
+  latestVersion?: number;
   name: string;
   /** None for a code that cannot be read. */
   tier?: number;
@@ -42,6 +45,7 @@ export interface SubscriptionReport {
   deleted: boolean;
   enemy: 'yes' | 'no';
   reason?: ExclusionReason;
+  removedSince?: true;
 }
 
 /** The reason a source choice leaves a source out: no community tanks at all, or that source off. */
@@ -50,13 +54,35 @@ function sourceReason(choice: EnemySources, source: string): ExclusionReason | u
   return choice.sources.includes(source) ? undefined : 'source-off';
 }
 
-/** Each own tank: does it fight, in which form, and if not, why. In library order. */
+/** The workshop tanks in a run's pool carry this prefix on the subscription's id. */
+const WORKSHOP_PREFIX = 'workshop:';
+
+/**
+ * What a continued run was built with (the checkpoint's `enemySources` and `avatarLibrary`): the
+ * run restores this pool, not today's library, so the verdicts follow it. Tanks match by id.
+ */
+export interface RunPool {
+  enemySources: EnemySources;
+  /** The run's saved enemy pool (`enemySources.localTanks`). */
+  localTanks: readonly Pick<TankDesign, 'id' | 'name' | 'classId'>[];
+  /** The run's saved player-tank library, to tell a player-only tank from one added since. */
+  avatarLibrary?: readonly Pick<TankDesign, 'id'>[];
+}
+
+/**
+ * Each own tank: does it fight, in which form, and if not, why. In library order. With a run, the
+ * verdicts follow the run's pool; a run tank no longer in the library is listed last, `removedSince`.
+ */
 export function ownTankReports(
   own: readonly TankDesign[],
   enemySources: EnemySources,
+  run?: RunPool,
 ): OwnTankReport[] {
-  const sourceOut = sourceReason(enemySources, LIBRARY_SOURCE);
-  return own.map((tank) => {
+  const sources = run?.enemySources ?? enemySources;
+  const sourceOut = sourceReason(sources, LIBRARY_SOURCE);
+  const pool = new Map((run?.localTanks ?? []).map((tank) => [tank.id, tank]));
+  const players = new Set((run?.avatarLibrary ?? []).map((tank) => tank.id));
+  const reports = own.map((tank): OwnTankReport => {
     const report = {
       id: tank.id,
       name: tank.name,
@@ -65,11 +91,30 @@ export function ownTankReports(
     };
     // The same order `communityTanks` applies: the mix and the source first, then the role.
     if (sourceOut) return { ...report, enemy: 'no', reason: sourceOut };
+    if (run) {
+      if (pool.has(tank.id)) return { ...report, enemy: tank.avatar ? 'enemy-form' : 'yes' };
+      // Left out of the pool and known to the run as a player tank: the role kept it out.
+      if (!players.has(tank.id)) return { ...report, enemy: 'no', reason: 'added-since' };
+    }
     const verdict = libraryEnemyVerdict(tank);
     return verdict.design
       ? { ...report, enemy: verdict.form }
       : { ...report, enemy: 'no', reason: verdict.reason };
   });
+  if (!run) return reports;
+  const today = new Set(own.map((tank) => tank.id));
+  for (const tank of run.localTanks) {
+    if (tank.id.startsWith(WORKSHOP_PREFIX) || today.has(tank.id)) continue;
+    reports.push({
+      id: tank.id,
+      name: tank.name,
+      tier: tank.classId,
+      avatar: false,
+      enemy: 'yes',
+      removedSince: true,
+    });
+  }
+  return reports;
 }
 
 /**
@@ -80,8 +125,12 @@ export function subscriptionReports(
   subscriptions: readonly Subscription[],
   enemySources: EnemySources,
   designOf: (held: Subscription) => Pick<TankDesign, 'classId'> | null = () => null,
+  run?: RunPool,
 ): SubscriptionReport[] {
-  return subscriptions.map((held) => {
+  const choice = run?.enemySources ?? enemySources;
+  const pool = new Set((run?.localTanks ?? []).map((tank) => tank.id));
+  const players = new Set((run?.avatarLibrary ?? []).map((tank) => tank.id));
+  const reports = subscriptions.map((held) => {
     const verdict = subscriptionEnemyVerdict(held);
     const report: SubscriptionReport = {
       id: held.id,
@@ -97,14 +146,32 @@ export function subscriptionReports(
     // A pack subscription is in the pool through the weekly pack source, any other through the
     // subscribed source (decision 173, `subscribedEnemyDesigns` scopes).
     const sourceOut = sourceReason(
-      enemySources,
+      choice,
       held.pack !== undefined ? WEEKLY_PACK_SOURCE : SUBSCRIBED_SOURCE,
     );
+    const key = `${WORKSHOP_PREFIX}${held.id}`;
     if (sourceOut) report.reason = sourceOut;
+    else if (run && pool.has(key)) report.enemy = 'yes';
+    else if (run && !players.has(key)) report.reason = 'added-since';
     else if (!verdict.enemy) report.reason = verdict.reason;
     else report.enemy = 'yes';
     return report;
   });
+  if (!run) return reports;
+  const today = new Set(subscriptions.map((held) => `${WORKSHOP_PREFIX}${held.id}`));
+  for (const tank of run.localTanks) {
+    if (!tank.id.startsWith(WORKSHOP_PREFIX) || today.has(tank.id)) continue;
+    reports.push({
+      id: tank.id.slice(WORKSHOP_PREFIX.length),
+      name: tank.name,
+      tier: tank.classId,
+      pack: false,
+      deleted: false,
+      enemy: 'yes',
+      removedSince: true,
+    });
+  }
+  return reports;
 }
 
 export interface RosterReport {
