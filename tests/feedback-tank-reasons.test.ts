@@ -212,6 +212,51 @@ describe('a continued run keeps its own pool', () => {
     expect('version' in gone).toBe(false);
   });
 
+  test('a subscription in the saved pool fights, whatever pack flag it has today', () => {
+    const chosenAtStart = [sub('flip')];
+    const packAtStart = [sub('flip', { pack: '2026-12-04' })];
+    const poolOf = (starts: Subscription[], runSources: EnemySources) =>
+      communityTanks(
+        runSources,
+        [],
+        subscribedEnemyDesigns(starts, 'chosen'),
+        subscribedEnemyDesigns(starts, 'pack'),
+      );
+    // Chosen when the run started (weekly pack source off), a pack tank today.
+    const subscribedOnly = choice('mixed', SUBSCRIBED_SOURCE);
+    const chosenPool = poolOf(chosenAtStart, subscribedOnly);
+    expect(chosenPool.map((t) => t.id)).toContain('workshop:flip');
+    expect(
+      verdicts(
+        subscriptionReports(packAtStart, choice('builtin'), subscriptionDesign, {
+          enemySources: subscribedOnly,
+          localTanks: chosenPool,
+        }),
+      ),
+    ).toEqual({ flip: ['yes', undefined] });
+    // The reverse: a pack tank when the run started (subscribed source off), chosen today.
+    const packOnly = choice('mixed', WEEKLY_PACK_SOURCE);
+    const packPool = poolOf(packAtStart, packOnly);
+    expect(packPool.map((t) => t.id)).toContain('workshop:flip');
+    expect(
+      verdicts(
+        subscriptionReports(chosenAtStart, choice('builtin'), subscriptionDesign, {
+          enemySources: packOnly,
+          localTanks: packPool,
+        }),
+      ),
+    ).toEqual({ flip: ['yes', undefined] });
+    // Not in the pool: today's flag names the source that left it out.
+    expect(
+      verdicts(
+        subscriptionReports(packAtStart, choice('builtin'), subscriptionDesign, {
+          enemySources: subscribedOnly,
+          localTanks: [],
+        }),
+      ),
+    ).toEqual({ flip: ['no', 'source-off'] });
+  });
+
   test('a source the run had off stays that reason for every tank', () => {
     const off = { ...run, enemySources: choice('mixed', SUBSCRIBED_SOURCE), localTanks: [] };
     expect(ownTankReports(TODAY_OWN, ALL_ON, off).every((r) => r.reason === 'source-off')).toBe(
