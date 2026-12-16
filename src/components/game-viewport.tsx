@@ -288,9 +288,13 @@ export function GameViewport({
         const presented = stage.presentPicture;
         const present = () => drawing.present();
         stage.presentPicture = present;
+        const graphics = stage.graphicsInfo;
+        const info = () => drawing.graphicsInfo();
+        stage.graphicsInfo = info;
         releaseFlashes = () => {
           stage.flashesHeld = painted;
           if (stage.presentPicture === present) stage.presentPicture = presented;
+          if (stage.graphicsInfo === info) stage.graphicsInfo = graphics;
         };
         readyRef.current?.();
         let lastRevision = -1;

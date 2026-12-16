@@ -95,14 +95,19 @@ describe('"Sent with your message"', () => {
       screen: { windowWidth: 1 },
       settings: { shake: true },
       profile: { slot: 1 },
+      tank: { name: 'x' },
+      run: { frames: 3 },
     });
-    expect(feedbackSentItems(details)).toEqual([
+    // The row stays short (decisions 131 and 175): no longer than develop's 59 characters.
+    const items = feedbackSentItems(details);
+    expect(items).toEqual([
       {
         id: 'details',
         title: 'Game details',
-        text: 'Game version, page, browser, screen, settings, profile',
+        text: 'Game version, browser, screen, settings, tank, run',
       },
     ]);
+    expect(items[0].text.length).toBeLessThanOrEqual(59);
   });
   test('a run adds "run"', () => {
     const details = buildFeedbackDetails({ build: { version: '0.2.0' }, run: { frames: 3 } });

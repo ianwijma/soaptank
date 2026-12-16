@@ -123,6 +123,7 @@ import {
 } from '@/game/services/arena-opponent';
 import {
   getSelectedSlot,
+  listSlots,
   PROFILE_CHANGED,
   readProfileTanks,
   slotExpectation,
@@ -146,7 +147,12 @@ import { heardVolumes, unsetKeysNotice, type SettingControl } from '@/game/core/
 import { AssetGate } from './asset-gate';
 import { FeedbackDialog, FeedbackPill } from './feedback-dialog';
 import { buildInfo } from './build-info';
-import type { FeedbackDetailsInput } from '@/game/core/feedback-details';
+import {
+  withLateDetails,
+  type FeedbackDetailsInput,
+  type FeedbackLateDetails,
+  type FeedbackUpgrade,
+} from '@/game/core/feedback-details';
 import { feedbackSettings } from '@/game/core/feedback-form';
 import { profileToFile } from '@/game/core/profile-file';
 import { browserFeedbackDetails } from '@/game/services/feedback-client';
@@ -155,8 +161,18 @@ import {
   captureStage,
   collectFeedbackFiles,
   readRunSave,
+  savedRunFrames,
   type FeedbackFileSet,
+  type SaveText,
 } from '@/game/services/feedback-files';
+import { browserApp, browserInput, browserStorage } from '@/game/services/feedback-environment';
+import { summarizeLibrary } from '@/game/core/feedback-library';
+import {
+  feedbackRunExtras,
+  feedbackTank,
+  feedbackUpgradeChosen,
+  feedbackUpgradeOpened,
+} from '@/game/core/feedback-world';
 import { GameViewport, shownHudLayout } from './game-viewport';
 import { MainStage } from './main-stage';
 import { MainMenu } from './main-menu';
@@ -369,6 +385,7 @@ export default function GameShell() {
   const [feedback, setFeedback] = useState<{
     details: FeedbackDetailsInput;
     files: Promise<FeedbackFileSet>;
+    late: Promise<FeedbackLateDetails>;
   } | null>(null);
   // The errors a report carries are caught from the start, once per page (plan, section 5).
   useEffect(() => {
@@ -436,15 +453,76 @@ export default function GameShell() {
         ? captureStage(stageSpace.current)
         : ({ leftOut: 'none' } as const);
     const slot = getSelectedSlot();
+    // The run checkpoint is read once: the file and the frame count the details name.
+    const runRead: Promise<SaveText> =
+      slot === null ? Promise.resolve({ leftOut: 'none' }) : readRunSave(slot);
     // The save and the run checkpoint, zipped while the player writes (section 6). A file left
     // out keeps its reason for the game details (decision 130).
     const files = collectFeedbackFiles({
       picture,
       profile: { text: profileToFile(profile) },
-      run: slot === null ? { leftOut: 'none' } : readRunSave(slot),
+      run: runRead,
     });
     const browser = browserFeedbackDetails();
     const running = inPlay ? world : null;
+    // Every group is read on its own: one that fails is named (never its message) and the report
+    // still goes out. Nothing here changes the World or draws from its random generators.
+    const failed: string[] = [];
+    const collect = <T,>(group: string, read: () => T): T | undefined => {
+      try {
+        return read();
+      } catch {
+        failed.push(group);
+        return undefined;
+      }
+    };
+    const own = profile.tanks;
+    const subscriptions = profile.subscriptions;
+    const held = { own, subscriptions };
+    const tank = running ? collect('tank', () => feedbackTank(running, held)) : undefined;
+    const runExtras = running ? collect('run', () => feedbackRunExtras(running)) : undefined;
+    const library = collect('library', () => {
+      const designs = subscribedDesigns(subscriptions);
+      const summary = summarizeLibrary({
+        own,
+        subscriptions,
+        subscribedDesigns: designs,
+        subscribedEnemies: subscribedEnemyDesigns(subscriptions, 'all'),
+        enemySources: running?.enemySources ?? profile.enemySources,
+        favorites: running?.favoriteTanks ?? profile.favoriteTanks,
+        avatarLibrary:
+          running?.avatarLibrary ?? [...own, ...designs].filter((design) => design.avatar),
+        roster: running && !running.arena ? running.roster.units : undefined,
+      });
+      const syncStatus = librarySync.status;
+      summary.sync = {
+        loggedIn: accountView.state.status === 'in',
+        status: syncStatus === 'idle' ? 'never' : syncStatus,
+        counts: librarySync.last ? { ...librarySync.last } : undefined,
+      };
+      return summary;
+    });
+    const upgrade = upgradeRecord.current ? { ...upgradeRecord.current } : undefined;
+    const graphics = collect('graphics', () => ({
+      ...stage.graphicsInfo(),
+      drawSize: views.current.drawSize,
+    }));
+    const input = collect('input', browserInput);
+    const app = collect('app', () => {
+      const browserState = browserApp();
+      return {
+        screen,
+        overlay,
+        worldMode: world?.mode,
+        online: browserState.online,
+        slots: listSlots().filter((entry) => entry.state === 'ok').length,
+        serviceWorker: {
+          ...browserState.serviceWorker,
+          updateWaiting: appUpdate.ready,
+          version: appUpdate.ready && appUpdate.version ? appUpdate.version : undefined,
+        },
+      };
+    });
     const details: FeedbackDetailsInput = {
       build: buildInfo(),
       page: {
@@ -453,7 +531,10 @@ export default function GameShell() {
       },
       device: browser.device,
       screen: browser.screen,
+      graphics,
+      input,
       settings: feedbackSettings(profile.settings),
+      tank,
       run: running
         ? {
             mode: running.mode,
@@ -464,16 +545,43 @@ export default function GameShell() {
             frames: running.stats.frames,
             kills: running.stats.kills,
             paused: running.mode === 'paused',
+            ...runExtras,
           }
         : undefined,
+      library,
+      upgrade,
+      app: app
+        ? { ...app, collectErrors: failed.length > 0 ? failed : undefined }
+        : { collectErrors: failed },
       profile: { slot: slot ?? undefined, formatVersion: profile.version },
       // The last console errors and unhandled errors, as they are now (plan, section 5).
       errors: capturedErrors(),
     };
-    setFeedback({ details, files });
+    // What only the browser answers later: the saved run's frame count and the storage estimate.
+    // The frame count comes from the same read as the run file. The dialog shows them once known
+    // and a send waits for them, so what it submits always matches the files; a failure leaves
+    // them out.
+    const late: Promise<FeedbackLateDetails> = Promise.all([
+      runRead.then(
+        (read) => ('text' in read ? savedRunFrames(read.text) : null),
+        () => null,
+      ),
+      browserStorage().catch(() => undefined),
+    ]).then(([frames, storage]) => ({ savedRunFrames: frames, storage }));
+    setFeedback({ details, files, late });
+    void late.then((answered) =>
+      setFeedback((now) =>
+        now && now.files === files
+          ? { ...now, details: withLateDetails(now.details, answered) }
+          : now,
+      ),
+    );
   };
   const [upgrade, setUpgrade] = useState<UpgradeContext | null>(null);
   const upgradeRef = useRef<UpgradeContext | null>(null);
+  // The last upgrade screen of this run (ids, tiers, sources of the offers and suggestions, and
+  // the tank chosen), for a feedback report. Read-only copies; reset when a run starts.
+  const upgradeRecord = useRef<FeedbackUpgrade | null>(null);
   const pauseControls = useRef<PauseControls>(null);
   const [pauseInfo, setPauseInfo] = useState(false);
   const [pauseHint, setPauseHint] = useState(false);
@@ -1083,6 +1191,7 @@ export default function GameShell() {
     // The browser draws effects from the sim's render-only FX records (decision 149).
     next.fxEnabled = true;
     startingWorld.current = next;
+    upgradeRecord.current = null;
     keeper.current =
       slot.current === null || !saves ? null : new RunKeeper(next, slot.current, profile.id, saves);
     next.onSecondaryHelp = () => updateProfile((p) => ({ ...p, secondaryHelpSeen: true }));
@@ -1473,8 +1582,29 @@ export default function GameShell() {
   }
   function openUpgradeMenu(target: World, automatic: boolean) {
     upgradeRef.current?.menu.dispose();
+    // The offers the World has drawn already, copied for a feedback report; never drawn here.
+    if (automatic) {
+      try {
+        upgradeRecord.current = feedbackUpgradeOpened(target, {
+          own: library.current,
+          subscriptions: subscriptionsNow.current,
+        });
+      } catch {
+        upgradeRecord.current = null;
+      }
+    }
     const menu = new UpgradeMenu(stage, () => {
       if (upgradeRef.current?.menu !== menu) return;
+      if (automatic && upgradeRecord.current) {
+        try {
+          upgradeRecord.current = {
+            ...upgradeRecord.current,
+            chosen: feedbackUpgradeChosen(target),
+          };
+        } catch {
+          // The record keeps what it had.
+        }
+      }
       target.command({ type: automatic ? 'finish-upgrade' : 'cancel-edit' });
       upgradeRef.current = null;
       setUpgrade(null);
@@ -2791,6 +2921,7 @@ export default function GameShell() {
         <FeedbackDialog
           details={feedback.details}
           files={feedback.files}
+          late={feedback.late}
           onClose={() => setFeedback(null)}
         />
       ) : null}

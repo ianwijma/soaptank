@@ -4,7 +4,7 @@
  * lists. Pure: no browser, no network; the dialog and the feedback service use it.
  */
 import type { Settings } from './types';
-import type { FeedbackDetails, FeedbackSettings } from './feedback-details';
+import { isLiveRun, type FeedbackDetails, type FeedbackSettings } from './feedback-details';
 
 /** Decision 22: at most 2,000 characters. Counted as the backend counts them, by code point. */
 export const FEEDBACK_MAX_CHARACTERS = 2000;
@@ -143,7 +143,9 @@ export const FEEDBACK_DETAILS_MAX_BYTES = 32 * 1024;
  * The details as the report sends them: JSON within the backend's limit. The errors are the part
  * that grows with what the page logs, so while the JSON is over the limit the oldest error goes
  * first (decision 132). Each message is cut at 500 characters (`clipErrorMessage`), so one error
- * weighs at most about 3 KB and the newest alone cannot push out all the others.
+ * weighs at most about 3 KB and the newest alone cannot push out all the others. If it is still
+ * over, the verbose summaries go in turn: the `upgrade` group, then `library.upgradePool.byTier`,
+ * then `graphics` (each is dropped whole and only while the JSON is over the limit).
  */
 export function detailsJson(details: FeedbackDetails, max = FEEDBACK_DETAILS_MAX_BYTES): string {
   const bytes = (text: string) => new TextEncoder().encode(text).length;
@@ -151,6 +153,22 @@ export function detailsJson(details: FeedbackDetails, max = FEEDBACK_DETAILS_MAX
   let json = JSON.stringify(fitted);
   while (bytes(json) > max && fitted.errors && fitted.errors.length > 0) {
     fitted = { ...fitted, errors: fitted.errors.slice(1) };
+    json = JSON.stringify(fitted);
+  }
+  const trims: ((from: FeedbackDetails) => FeedbackDetails | null)[] = [
+    ({ upgrade, ...rest }) => (upgrade ? rest : null),
+    ({ library, ...rest }) => {
+      if (!library?.upgradePool) return null;
+      const { byTier: _byTier, ...pool } = library.upgradePool;
+      return { ...rest, library: { ...library, upgradePool: { ...pool, byTier: {} } } };
+    },
+    ({ graphics, ...rest }) => (graphics ? rest : null),
+  ];
+  for (const trim of trims) {
+    if (bytes(json) <= max) break;
+    const next = trim(fitted);
+    if (!next) continue;
+    fitted = next;
     json = JSON.stringify(fitted);
   }
   return json;
@@ -211,17 +229,18 @@ export interface FeedbackSentItem {
   text: string;
 }
 
+/**
+ * The main groups, named in the "Game details" row. The row's text does not grow with the report
+ * (decisions 131 and 175: two lines on a desktop, a phone's dialog as tall as before), so the
+ * smaller groups are not listed one by one.
+ */
 const GROUP_WORDS: [keyof FeedbackDetails, string][] = [
   ['build', 'game version'],
-  ['page', 'page'],
   ['device', 'browser'],
   ['screen', 'screen'],
-  ['graphics', 'graphics'],
-  ['input', 'input'],
   ['settings', 'settings'],
   ['tank', 'tank'],
   ['run', 'run'],
-  ['profile', 'profile'],
 ];
 
 const capitalised = (words: string[]) => {
@@ -241,7 +260,10 @@ export function feedbackSentItems(
   if (files.screenshot) items.push({ id: 'screenshot', title: 'Screenshot', text: '' });
   const save = [...(files.profile ? ['profile'] : []), ...(files.run ? ['run'] : [])];
   if (save.length > 0) items.push({ id: 'save', title: 'Save', text: capitalised(save) });
-  const words = GROUP_WORDS.filter(([group]) => details[group] !== undefined).map(([, w]) => w);
+  // A run group holding only the saved run's frame count is not a run in progress: no "run" word.
+  const present = (group: keyof FeedbackDetails) =>
+    group === 'run' ? isLiveRun(details.run) : details[group] !== undefined;
+  const words = GROUP_WORDS.filter(([group]) => present(group)).map(([, w]) => w);
   items.push({ id: 'details', title: 'Game details', text: capitalised(words) });
   return items;
 }
