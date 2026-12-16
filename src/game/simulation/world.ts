@@ -1,7 +1,7 @@
 import type { WorldCommand } from '../core/commands';
 import * as exactMath from '../core/exact-math';
 import { enemySourcesOf, validEnemySources, type EnemySources } from '../core/enemy-sources';
-import { tankIdentity } from '../core/tank-identity';
+import { shownFavorites, tankIdentity } from '../core/tank-identity';
 import { BOSS_TRIGGER_GROWTH, GROWTH_LENGTH, SIMULATION_BOX } from '../core/constants';
 import { fieldRadius } from '../core/field-radius';
 import { isHeavyShot } from '../core/heavy-shot';
@@ -1712,13 +1712,11 @@ export class World {
     const drivenIdentity = tankIdentity(this.player.design);
     const sameBuild = (design: TankDesign, identity: string | undefined) =>
       identity !== undefined && tankIdentity(design) === identity;
-    const known = [...AVATARS, ...this.avatarLibrary];
-    const favorites = this.favoriteTanks.flatMap((id) => {
-      if (usable.some((found) => found.tank.id === id)) return [id];
-      const hidden = known.find((tank) => tank.id === id);
-      const identity = hidden && tankIdentity(hidden);
-      return usable.filter((found) => sameBuild(found.tank, identity)).map((f) => f.tank.id);
-    });
+    const favorites = shownFavorites(
+      this.favoriteTanks,
+      [...AVATARS, ...this.avatarLibrary],
+      usable.map((found) => found.tank),
+    );
     const driven = [
       this.player.design.id,
       ...usable.filter((found) => sameBuild(found.tank, drivenIdentity)).map((f) => f.tank.id),

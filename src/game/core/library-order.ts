@@ -42,21 +42,35 @@ export function libraryOrder(
 }
 
 /**
- * The entries the library screen shows (docs/decisions.md 179): a subscribed tank that is the same
- * tank as one of the player's own (same roles and parts, whatever the name) stays hidden. Nothing
- * is deleted or unsubscribed; the subscription stays in the profile.
+ * The entries the library screen shows (docs/decisions.md 179): of the tanks that are the same tank
+ * (same roles and parts, whatever the name) one is shown, the first own entry in the given order,
+ * else the first subscribed one. An entry whose identity cannot be made is always shown. Nothing is
+ * deleted or unsubscribed; when the shown copy goes, the next one shows. The order is kept.
  */
 export function visibleLibrary(entries: readonly LibraryEntry[]): LibraryEntry[] {
-  const own = new Set<string>();
+  const identityOf = (entry: LibraryEntry) =>
+    entry.kind === 'own' ? tankIdentity(entry.tank) : codeTankIdentity(entry.subscription.code);
+  const chosen = new Map<string, LibraryEntry>();
   for (const entry of entries) {
-    const identity = entry.kind === 'own' ? tankIdentity(entry.tank) : undefined;
-    if (identity !== undefined) own.add(identity);
+    const identity = identityOf(entry);
+    if (identity === undefined) continue;
+    const held = chosen.get(identity);
+    if (!held || (held.kind === 'subscribed' && entry.kind === 'own')) chosen.set(identity, entry);
   }
   return entries.filter((entry) => {
-    if (entry.kind === 'own') return true;
-    const identity = codeTankIdentity(entry.subscription.code);
-    return identity === undefined || !own.has(identity);
+    const identity = identityOf(entry);
+    return identity === undefined || chosen.get(identity) === entry;
   });
+}
+
+/**
+ * The keys of the entries that are shown, in the library and in play (decision 179): play uses the
+ * same copy of a tank that the library shows.
+ */
+export function keptLibraryKeys(
+  profile: Pick<Profile, 'tanks' | 'subscriptions' | 'libraryChanged'>,
+): Set<string> {
+  return new Set(visibleLibrary(libraryOrder(profile)).map((entry) => entry.key));
 }
 
 /**

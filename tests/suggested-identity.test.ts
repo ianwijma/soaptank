@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { AVATARS, STARTER } from '../src/game/data/catalog';
-import { tankIdentity } from '../src/game/core/tank-identity';
+import { shownFavorites, tankIdentity } from '../src/game/core/tank-identity';
 import type { TankDesign } from '../src/game/core/types';
 import { World, emptyInput } from '../src/game/simulation/world';
 
@@ -49,6 +49,19 @@ test('a favourite on the hidden copy counts for the kept copy', () => {
     expect(ids).toContain('L10000010');
     expect(ids).not.toContain('A10000060');
     expect(suggest(world).map((t) => t.id)).toContain('L10000010');
+  }
+});
+
+test('favourites mapped to the shown copy put the kept copy in Suggested', () => {
+  const kept = copyOf('A10000060', 'L10000012');
+  const hidden = copyOf('A10000060', 'workshop:hidden');
+  for (let seed = 1; seed <= 20; seed++) {
+    const world = new World([], history, seed, undefined, undefined, [kept]);
+    world.bossDefeated = true;
+    world.progression.level = 6;
+    world.favoriteTanks = shownFavorites(['workshop:hidden'], [...AVATARS, kept, hidden], [kept]);
+    expect(world.favoriteTanks).toEqual(['L10000012']);
+    expect(suggest(world).map((t) => t.id)).toContain('L10000012');
   }
 });
 

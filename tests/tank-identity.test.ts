@@ -55,6 +55,69 @@ describe('tankIdentity', () => {
   });
 });
 
+// The order of the parts counts (draw order, gun order, hit ties) except for a Radar or Health
+// Readout next to a part they do not overlap and are not equally far from the centre.
+describe('part order in the identity', () => {
+  const at = (type: number, x: number, y = 0) => ({
+    type,
+    x,
+    y,
+    rotation: 0,
+    scale: 10000,
+    twin: -1,
+  });
+  const body = at(1003, 0);
+  const codeFor = (...parts: ReturnType<typeof at>[]) =>
+    encodeBuildCode({ player: true, enemy: false, parts: [body, ...parts] });
+  const same = (a: string, b: string) => {
+    expect(tankIdentity(designOf(a))).toBeDefined();
+    expect(tankIdentity(designOf(a)) === tankIdentity(designOf(b))).toBe(true);
+    expect(codeTankIdentity(a) === codeTankIdentity(b)).toBe(true);
+    expect(codeTankIdentity(a)).toBe(tankIdentity(designOf(a)));
+    expect(codeTankIdentity(b)).toBe(tankIdentity(designOf(b)));
+  };
+  const other = (a: string, b: string) => {
+    expect(tankIdentity(designOf(a))).not.toBe(tankIdentity(designOf(b)));
+    expect(codeTankIdentity(a)).not.toBe(codeTankIdentity(b));
+  };
+
+  test('a radar and a health readout apart, at other distances, swap freely', () => {
+    const radar = at(5001, -5000),
+      readout = at(5002, 3000);
+    same(codeFor(radar, readout), codeFor(readout, radar));
+  });
+
+  test('a radar swapped with a weapon far away is the same tank', () => {
+    const radar = at(5001, -5000),
+      gun = at(2001, 3000);
+    same(codeFor(radar, gun), codeFor(gun, radar));
+  });
+
+  test('the same pair drawn over each other is another tank', () => {
+    const radar = at(5001, 1000),
+      readout = at(5002, 1500);
+    other(codeFor(radar, readout), codeFor(readout, radar));
+  });
+
+  test('two weapons swapped are another tank', () => {
+    const a = at(2001, -5000),
+      b = at(2002, 3000);
+    other(codeFor(a, b), codeFor(b, a));
+  });
+
+  test('two body parts swapped are another tank', () => {
+    const a = at(1003, -5000),
+      b = at(1002, 3000);
+    other(codeFor(a, b), codeFor(b, a));
+  });
+
+  test('equally far from the centre is another tank', () => {
+    const radar = at(5001, -3000),
+      readout = at(5002, 3000);
+    other(codeFor(radar, readout), codeFor(readout, radar));
+  });
+});
+
 describe('uniqueTanks', () => {
   test('keeps the first of each identity, always keeps an item with none, keeps the order', () => {
     const items = [

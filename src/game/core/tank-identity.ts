@@ -1,4 +1,5 @@
-import { codeIdentity, partsIdentity, rolesName, rolesOf } from './published';
+import { rolesName, rolesOf } from './published';
+import { buildIdentity, canonicalBuild, marksOfDesign, orderFreeBuild } from './tank-build';
 import { decodeBuildCode, isBuildCode } from './tank-code-v2';
 import type { TankDesign } from './types';
 
@@ -46,8 +47,12 @@ export function tankRosterIdentity(design: TankDesign): string {
 export function tankIdentity(
   tank: Pick<TankDesign, 'avatar' | 'sourceCode' | 'parts'>,
 ): string | undefined {
-  const parts = partsIdentity(tank);
-  return parts === undefined ? undefined : `${rolesOf(tank)}|${parts}`;
+  try {
+    const parts = buildIdentity(orderFreeBuild(canonicalBuild(tank.parts, marksOfDesign(false))));
+    return `${rolesOf(tank)}|${parts}`;
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -56,11 +61,52 @@ export function tankIdentity(
  */
 export function codeTankIdentity(code: string): string | undefined {
   try {
-    const parts = codeIdentity(code);
-    return parts === undefined ? undefined : `${rolesName(decodeBuildCode(code))}|${parts}`;
+    const build = decodeBuildCode(code);
+    const parts = buildIdentity(orderFreeBuild({ ...build, ...marksOfDesign(false) }));
+    return `${rolesName(build)}|${parts}`;
   } catch {
     return undefined;
   }
+}
+
+/**
+ * The favourites as the tanks that are shown (decision 179): a favourite that is a shown tank stays;
+ * one that is a known tank not shown (a hidden copy) becomes the ids of the shown tanks of the same
+ * identity; any other is dropped. The favourites' order is kept and no id comes twice.
+ */
+export function shownFavorites(
+  favorites: readonly string[],
+  known: readonly TankDesign[],
+  shown: readonly TankDesign[],
+): string[] {
+  const result = new Set<string>();
+  for (const id of favorites) {
+    if (shown.some((tank) => tank.id === id)) {
+      result.add(id);
+      continue;
+    }
+    const hidden = known.find((tank) => tank.id === id);
+    const identity = hidden && tankIdentity(hidden);
+    if (identity === undefined) continue;
+    for (const tank of shown) if (tankIdentity(tank) === identity) result.add(tank.id);
+  }
+  return [...result];
+}
+
+/** The favourites without the tank and every known copy of it (the same identity). */
+export function withoutSameTank(
+  favorites: readonly string[],
+  tank: TankDesign,
+  known: readonly TankDesign[],
+): string[] {
+  const identity = tankIdentity(tank);
+  const same = new Set(
+    known
+      .filter((held) => identity !== undefined && tankIdentity(held) === identity)
+      .map((t) => t.id),
+  );
+  same.add(tank.id);
+  return favorites.filter((id) => !same.has(id));
 }
 
 /** The items with the first of each identity kept; an item with no identity is always kept. */

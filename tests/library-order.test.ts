@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import {
   LIBRARY_STAMPS_MAX,
+  keptLibraryKeys,
   libraryOrder,
   ownKey,
   stampLibrary,
@@ -146,6 +147,63 @@ describe('what the library screen shows (docs/decisions.md 179)', () => {
     expect(shown).not.toContain('workshop:copy');
     // Nothing is removed: the order itself still holds the subscription.
     expect(keys(profile)).toContain('workshop:copy');
+  });
+
+  const shownKeys = (profile: Parameters<typeof libraryOrder>[0]) =>
+    visibleLibrary(libraryOrder(profile)).map((e) => e.key);
+
+  test('two identical own copies show once: the newest one', () => {
+    const code = codeOf(0);
+    const profile = {
+      ...defaultProfile(),
+      tanks: [heldOwn('L10000001', code), heldOwn('L10000002', code)],
+      libraryChanged: { 'own:L10000001': 200, 'own:L10000002': 100 },
+    };
+    expect(shownKeys(profile)).toEqual(['own:L10000001']);
+    // Removing the shown copy shows the other one.
+    expect(shownKeys({ ...profile, tanks: [profile.tanks[1]] })).toEqual(['own:L10000002']);
+  });
+
+  test('two identical subscriptions with no own copy show once', () => {
+    const code = codeOf(0);
+    const profile = {
+      ...defaultProfile(),
+      subscriptions: [held('a', code), held('b', code)],
+      libraryChanged: { 'workshop:a': 100, 'workshop:b': 200 },
+    };
+    expect(shownKeys(profile)).toEqual(['workshop:b']);
+    expect(shownKeys({ ...profile, subscriptions: [profile.subscriptions[0]] })).toEqual([
+      'workshop:a',
+    ]);
+  });
+
+  test('the own copy wins over a newer identical subscription, whatever the name', () => {
+    const code = codeOf(0);
+    const profile = {
+      ...defaultProfile(),
+      tanks: [{ ...heldOwn('L10000001', code), name: 'Mine' }],
+      subscriptions: [held('copy', code)],
+      libraryChanged: { 'own:L10000001': 100, 'workshop:copy': 900 },
+    };
+    expect(shownKeys(profile)).toEqual(['own:L10000001']);
+  });
+
+  test('a tank that cannot be read is always kept', () => {
+    const profile = {
+      ...defaultProfile(),
+      subscriptions: [held('x', 'not a code'), held('y', 'not a code')],
+    };
+    expect(shownKeys(profile).sort()).toEqual(['workshop:x', 'workshop:y']);
+  });
+
+  test('keptLibraryKeys is the set of the shown keys', () => {
+    const code = codeOf(0);
+    const profile = {
+      ...defaultProfile(),
+      tanks: [heldOwn('L10000001', code)],
+      subscriptions: [held('copy', code)],
+    };
+    expect([...keptLibraryKeys(profile)]).toEqual(['own:L10000001']);
   });
 
   test('a subscription of another role than the own tank is not hidden', () => {
