@@ -120,12 +120,42 @@ export interface FeedbackLeftOut {
 }
 
 /**
+ * The `bad_body` messages the backend gives for the files (`server/src/feedback-attachments.ts`
+ * `readAttachments`, and the part count of `routes/feedback.ts`, which another file can pass), the
+ * same on the backend before the diagnostics file (its field list and part count differ).
+ */
+const FILE_REFUSALS = [
+  /^Files go only in /,
+  /^"\w+" is one file\.$/,
+  /^"\w+" is a file\.$/,
+  /^"screenshot" is a WebP or JPEG picture\.$/,
+  /^"\w+" is gzipped JSON\.$/,
+  /^At most \d+ parts\.$/,
+];
+
+/**
+ * Whether the answer is one the diagnostics file can have caused: a file refusal (400 `bad_body`
+ * with one of the `FILE_REFUSALS`), a file over its cap (413 `attachment_too_large`) or the whole
+ * body over its limit (413 `too_large`, `tankBodyLimit`).
+ */
+function causedByFiles(status: number, answer: Record<string, unknown>): boolean {
+  if (status === 413)
+    return answer.error === 'attachment_too_large' || answer.error === 'too_large';
+  return (
+    status === 400 &&
+    answer.error === 'bad_body' &&
+    typeof answer.message === 'string' &&
+    FILE_REFUSALS.some((pattern) => pattern.test(answer.message as string))
+  );
+}
+
+/**
  * The files the backend refused in its answer, to be left out of the same report sent again: the
  * files are checked before the Turnstile token is (step 3 of the route), so the token still holds.
  * A 413 `attachment_too_large` names its file; any other 400 of a report that carried files is
  * taken to be about them, so the report goes again as text alone (level 1), except that the
- * diagnostics file, when sent, is left out first on its own. Null: the answer is
- * the outcome. Every resend carries fewer files, so this ends.
+ * diagnostics file, when sent, is left out first on its own when the answer is one a file can
+ * cause (`causedByFiles`). Null: the answer is the outcome. Every resend carries fewer files, so this ends.
  */
 export function refusedFiles(
   status: number,
@@ -143,11 +173,12 @@ export function refusedFiles(
   }
   // A backend from before the diagnostics file answers 400 to its field, and its whole-body cap
   // (413, which names no file) may be passed once four files are in (decision 175): the
-  // diagnostics file goes alone first, so the other files still arrive. Both answers come before
-  // the issue exists (server `routes/feedback.ts`: the body limit and the field checks), so a
-  // resend can make no second issue. Only these two statuses are resent: never a 2xx, 5xx or
-  // a missing answer.
-  if ((status === 400 || status === 413) && sent.includes('diagnostics'))
+  // diagnostics file goes alone first, so the other files still arrive. Only answers the file can
+  // cause (`causedByFiles`) do this; an invalid message, category or token, or `details_too_large`,
+  // do not. Both answers come before the issue exists (server `routes/feedback.ts`: the body limit
+  // and the field checks), so a resend can make no second issue. Never a 2xx, 5xx or a missing
+  // answer.
+  if (sent.includes('diagnostics') && causedByFiles(status, answer))
     return [{ file: 'diagnostics', reason: 'refused' }];
   // A second 400 is about the rest.
   if (status === 400) return sent.map((file) => ({ file, reason: 'refused' }));

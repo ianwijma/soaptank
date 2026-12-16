@@ -172,9 +172,20 @@ describe('files (level 2, decision 22)', () => {
 
   test('a 400 of a report with diagnostics leaves that file out alone first (old backend, decision 175)', () => {
     const all = ['screenshot', 'profile', 'run', 'diagnostics'] as const;
-    expect(refusedFiles(400, { error: 'bad_body' }, all)).toEqual([
-      { file: 'diagnostics', reason: 'refused' },
-    ]);
+    // Every answer a file can cause, on this backend and the one before the diagnostics file.
+    for (const message of [
+      'Files go only in "screenshot", "profile", "run" and "diagnostics".',
+      'Files go only in "screenshot", "profile" and "run".',
+      '"diagnostics" is one file.',
+      '"diagnostics" is a file.',
+      '"screenshot" is a WebP or JPEG picture.',
+      '"diagnostics" is gzipped JSON.',
+      'At most 7 parts.',
+      'At most 8 parts.',
+    ])
+      expect(refusedFiles(400, { error: 'bad_body', message }, all)).toEqual([
+        { file: 'diagnostics', reason: 'refused' },
+      ]);
     // Then, without it, a 400 is about the rest, as before.
     const rest = ['screenshot', 'profile', 'run'] as const;
     expect(refusedFiles(400, { error: 'bad_body' }, rest)).toEqual(
@@ -191,9 +202,20 @@ describe('files (level 2, decision 22)', () => {
     expect(refusedFiles(413, { error: 'too_large' }, all)).toEqual([
       { file: 'diagnostics', reason: 'refused' },
     ]);
-    expect(refusedFiles(413, { error: 'details_too_large' }, all)).toEqual([
-      { file: 'diagnostics', reason: 'refused' },
-    ]);
+    // Answers about the text or the details are no reason to drop the diagnostics file alone.
+    expect(refusedFiles(413, { error: 'details_too_large' }, all)).toBeNull();
+    for (const message of [
+      '"message" is text.',
+      '"message" is 1 to 2000 characters.',
+      '"category" is bug, idea or other, or left out.',
+      '"details" is a JSON object.',
+      'The body is multipart/form-data.',
+    ])
+      expect(refusedFiles(400, { error: 'bad_body', message }, all)).toEqual(
+        all.map((file) => ({ file, reason: 'refused' })),
+      );
+    for (const error of ['turnstile_failed', 'rate_limited', 'origin_not_allowed'])
+      for (const status of [403, 429]) expect(refusedFiles(status, { error }, all)).toBeNull();
     // Without diagnostics a nameless 413 is the outcome, as before.
     expect(refusedFiles(413, { error: 'too_large' }, ['screenshot', 'profile', 'run'])).toBeNull();
     // Never after the issue may exist: no 2xx, no 5xx, no missing answer.

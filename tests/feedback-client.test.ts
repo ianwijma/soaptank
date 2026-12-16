@@ -352,7 +352,13 @@ test('an old backend refuses the diagnostics field: it goes again without it, th
     diagnostics: new Blob([new Uint8Array(40)], { type: 'application/gzip' }),
   };
   const forms = backend([
-    { status: 400, body: { error: 'bad_body', message: 'Unknown field "diagnostics".' } },
+    {
+      status: 400,
+      body: {
+        error: 'bad_body',
+        message: 'Files go only in "screenshot", "profile" and "run".',
+      },
+    },
     { status: 201, body: { issue: 9 } },
   ]);
   expect(await browserFeedbackClient().send({ ...REPORT, files: withDiagnostics })).toEqual({
@@ -374,7 +380,7 @@ test('an old backend refuses the diagnostics field: it goes again without it, th
 
   // A second 400 falls back as before: the text alone, with every file named as refused.
   const again = backend([
-    { status: 400, body: { error: 'bad_body' } },
+    { status: 400, body: { error: 'bad_body', message: '"diagnostics" is gzipped JSON.' } },
     { status: 400, body: { error: 'bad_body' } },
     { status: 201, body: { issue: 10 } },
   ]);
