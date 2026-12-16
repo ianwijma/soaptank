@@ -77,6 +77,7 @@ import {
   subscribeProfile,
   subscribedDesigns,
   subscribedEnemyDesigns,
+  subscriptionDesign,
   subscriptionDraft,
   noteLatestVersions,
   notePublishers,
@@ -158,10 +159,23 @@ import {
   captureStage,
   collectFeedbackFiles,
   readRunSave,
+  type DiagnosticsSource,
   type FeedbackFileSet,
   type SaveText,
 } from '@/game/services/feedback-files';
-import { browserApp, browserInput, browserStorage } from '@/game/services/feedback-environment';
+import {
+  browserApp,
+  browserInput,
+  browserStorage,
+  browserStorageKeys,
+  browserStorageNames,
+  recordSyncPass,
+  syncHistory,
+} from '@/game/services/feedback-environment';
+import {
+  buildFeedbackDiagnostics,
+  DIAGNOSTICS_UPGRADES_MAX,
+} from '@/game/core/feedback-diagnostics';
 import { summarizeLibrary } from '@/game/core/feedback-library';
 import {
   feedbackRunExtras,
@@ -454,13 +468,50 @@ export default function GameShell() {
       slot === null ? Promise.resolve({ leftOut: 'none' }) : readRunSave(slot);
     // The save and the run checkpoint, zipped while the player writes (section 6). A file left
     // out keeps its reason for the game details (decision 130).
+    const browser = browserFeedbackDetails();
+    const running = inPlay ? world : null;
+    // The diagnostics file (decision 175): built now, in this task, from what the run holds; the
+    // browser's cache and database names join it when they answer. Read only: no draw from a
+    // random generator, nothing written to the run store. A builder that fails is `failed`.
+    const diagnostics: Promise<DiagnosticsSource> = (() => {
+      const designs = subscribedDesigns(profile.subscriptions);
+      const account = accountView.state.status === 'in' ? accountView.state.account : null;
+      let built;
+      try {
+        built = buildFeedbackDiagnostics({
+          capturedAt: new Date().toISOString(),
+          world: running,
+          own: profile.tanks,
+          subscriptions: profile.subscriptions,
+          subscriptionDesign,
+          enemySources: running?.enemySources ?? profile.enemySources,
+          favorites: running?.favoriteTanks ?? profile.favoriteTanks,
+          avatarLibrary:
+            running?.avatarLibrary ??
+            [...profile.tanks, ...designs].filter((design) => design.avatar),
+          upgrades: upgradeHistory.current,
+          events: () => feedbackLog.snapshot(),
+          frameMs: () => frameTimes.samples(),
+          storage: () => ({ ...browserStorageKeys(), caches: [], indexedDb: [] }),
+          sync: syncHistory,
+          renderer: () => ({ ...stage.graphicsInfo(), drawSize: views.current.drawSize }),
+          protect: [profile.id, account?.id ?? '', account?.handle ?? ''],
+        });
+      } catch {
+        return Promise.resolve({ leftOut: 'failed' });
+      }
+      const done = built;
+      return browserStorageNames().then(
+        (names) => ({ diagnostics: { ...done, storage: { ...done.storage, ...names } } }),
+        () => ({ diagnostics: done }),
+      );
+    })();
     const files = collectFeedbackFiles({
       picture,
       profile: { text: profileToFile(profile) },
       run: runRead,
+      diagnostics,
     });
-    const browser = browserFeedbackDetails();
-    const running = inPlay ? world : null;
     // Every group is read on its own: one that fails is named (never its message) and the report
     // still goes out. Nothing here changes the World or draws from its random generators.
     const failed: string[] = [];
@@ -596,6 +647,8 @@ export default function GameShell() {
   // The last upgrade screen of this run (ids, tiers, sources of the offers and suggestions, and
   // the tank chosen), for a feedback report. Read-only copies; reset when a run starts.
   const upgradeRecord = useRef<FeedbackUpgrade | null>(null);
+  // Every upgrade screen of this run, oldest first, at most 50 (the diagnostics file's `upgrades`).
+  const upgradeHistory = useRef<FeedbackUpgrade[]>([]);
   const pauseControls = useRef<PauseControls>(null);
   const [pauseInfo, setPauseInfo] = useState(false);
   const [pauseHint, setPauseHint] = useState(false);
@@ -985,6 +1038,13 @@ export default function GameShell() {
         ? `${librarySync.status} pushed ${last.pushed} pulled ${last.pulled} deleted ${last.deleted} both ${last.both}`
         : librarySync.status,
     );
+    // The pass for the diagnostics file: the status and the counts, no account.
+    recordSyncPass(
+      librarySync.status,
+      last
+        ? { pushed: last.pushed, pulled: last.pulled, deleted: last.deleted, both: last.both }
+        : undefined,
+    );
   }, [librarySync.status, librarySync.last]);
   function showScreen(next: Screen) {
     if (screen === 'game' && next !== 'game') feedbackLog.record('run-end', next);
@@ -1227,6 +1287,7 @@ export default function GameShell() {
     next.fxEnabled = true;
     startingWorld.current = next;
     upgradeRecord.current = null;
+    upgradeHistory.current = [];
     feedbackLog.record('run-start', next.arena ? 'arena' : 'run', 0);
     keeper.current =
       slot.current === null || !saves ? null : new RunKeeper(next, slot.current, profile.id, saves);
@@ -1627,6 +1688,9 @@ export default function GameShell() {
           subscriptions: subscriptionsNow.current,
         });
         const opened = upgradeRecord.current;
+        upgradeHistory.current = [...upgradeHistory.current, opened].slice(
+          -DIAGNOSTICS_UPGRADES_MAX,
+        );
         feedbackLog.record(
           'upgrade-open',
           `level ${opened.level} offers ${opened.offers.map((offer) => offer.id).join(',')}`,
@@ -1644,6 +1708,8 @@ export default function GameShell() {
             ...upgradeRecord.current,
             chosen: feedbackUpgradeChosen(target),
           };
+          // The screen's entry in the history is the last one: it learns what was chosen.
+          upgradeHistory.current = [...upgradeHistory.current.slice(0, -1), upgradeRecord.current];
           feedbackLog.record(
             'upgrade-chosen',
             upgradeRecord.current.chosen ?? 'none',

@@ -2,6 +2,7 @@ import { gunzipSync } from 'node:zlib';
 import { expect, test, type Page, type Request } from '@playwright/test';
 import { readAttachments } from '../server/src/feedback-attachments';
 import { waitForMainMenu } from './helpers/main-menu';
+import { withWorld } from './helpers/wide-window';
 
 // The Feedback dialog, levels 1 and 2 (docs/feedback-plan.md, section 9): text reports with the
 // picture of the game, the save and the run. The game's own site key answer, Cloudflare Turnstile
@@ -142,14 +143,28 @@ async function openFromMenu(page: Page) {
   return page.getByRole('dialog', { name: 'Feedback', exact: true });
 }
 
-async function pauseRun(page: Page) {
+async function pauseRun(page: Page, { levelUp = false }: { levelUp?: boolean } = {}) {
   await toMenu(page);
   await page.getByRole('button', { name: 'Enemy sources', exact: true }).click();
   await page
     .getByRole('dialog', { name: 'Enemy sources' })
     .getByRole('button', { name: 'PLAY', exact: true })
     .click();
-  await expect(page.locator('.game-canvas canvas')).toBeVisible();
+  // A run's canvas takes a while on a busy machine (`beginRun` waits a minute too).
+  await expect(page.locator('.game-canvas canvas')).toBeVisible({ timeout: 60000 });
+  if (levelUp) {
+    // A full growth bar opens the upgrade screen; the first card is taken.
+    await withWorld(page, (world) => {
+      world.growth = world.growthLength;
+    });
+    const menu = page.getByRole('dialog', { name: 'Upgrade your tank', exact: true });
+    await expect(menu).toBeVisible({ timeout: 30000 });
+    await menu
+      .getByRole('button', { name: /^Choose / })
+      .first()
+      .click();
+    await expect(menu).toHaveCount(0);
+  }
   await page.getByRole('button', { name: 'Pause game' }).click();
   const paused = page.getByRole('dialog', { name: 'Paused', exact: true });
   await expect(paused).toBeVisible();
@@ -168,12 +183,14 @@ test('from the menu: two panes, optional category, consent, and a sent report', 
   const sentWith = dialog.getByRole('list', { name: 'Sent with your message' });
   const [left, right] = [await message.boundingBox(), await sentWith.boundingBox()];
   expect(right!.x).toBeGreaterThan(left!.x + left!.width);
-  // Level 2: the picture, the save and the game details, in mockup B's order. On the menu there
-  // is no run yet, so the save is the profile alone; the list names nothing it does not send.
-  await expect(sentWith.getByRole('listitem')).toHaveCount(3);
+  // Level 2: the picture, the save, the game details and the diagnostics, in mockup B's order
+  // (decision 175 adds the last). On the menu there is no run yet, so the save is the profile
+  // alone; the list names nothing it does not send.
+  await expect(sentWith.getByRole('listitem')).toHaveCount(4);
   await expect(sentWith.getByRole('listitem').nth(0)).toContainText('Screenshot');
   await expect(sentWith.getByRole('listitem').nth(1)).toHaveText(/^✓\s*SaveProfile$/);
   await expect(sentWith.getByRole('listitem').nth(2)).toContainText('Game details');
+  await expect(sentWith.getByRole('listitem').nth(3)).toContainText('Diagnostics');
   await expect(dialog.getByTestId('feedback-picture')).toBeVisible();
   await expect(dialog.getByText(CONSENT)).toBeVisible();
   await expect(dialog.getByRole('link', { name: 'Privacy' })).toHaveAttribute('href', '/privacy');
@@ -218,12 +235,18 @@ test('from the menu: two panes, optional category, consent, and a sent report', 
   expect(details.run).toBeUndefined();
   // The files left out, and why (decision 130): on the menu no run is saved.
   expect(details.files).toEqual({ leftOut: [{ file: 'run', reason: 'none' }] });
-  // The files, as the backend checks them: a WebP of the menu's canvas and the gzipped profile,
-  // which is the save file itself. No run is saved yet.
+  // The files, as the backend checks them: a WebP of the menu's canvas, the gzipped profile,
+  // which is the save file itself, and the diagnostics. No run is saved yet.
   const files = await filesOf(seen[0]!);
-  expect([...files.keys()]).toEqual(['screenshot.webp', 'profile.json.gz']);
+  expect([...files.keys()]).toEqual(['screenshot.webp', 'profile.json.gz', 'diagnostics.json.gz']);
   const save = JSON.parse(gunzipSync(files.get('profile.json.gz')!).toString('utf8'));
   expect(save.version).toBe(details.profile.formatVersion);
+  // On the menu the diagnostics have no run: no live part, but the library and the page's own.
+  const diagnostics = JSON.parse(gunzipSync(files.get('diagnostics.json.gz')!).toString('utf8'));
+  expect(diagnostics.format).toBe(1);
+  expect(diagnostics.live).toBeNull();
+  expect(diagnostics.library.own).toEqual([]);
+  expect(diagnostics.library.roster).toEqual([]);
   const picture = await pictureOf(page, files.get('screenshot.webp')!, 'image/webp');
   expect(picture.width).toBeGreaterThanOrEqual(600);
   expect(picture.height).toBeGreaterThanOrEqual(500);
@@ -279,7 +302,12 @@ test('from the pause panel: an error keeps the message, try again sends, the run
   // Both sends carry the same files.
   for (const request of seen) {
     const files = await filesOf(request);
-    expect([...files.keys()]).toEqual(['screenshot.webp', 'profile.json.gz', 'run.json.gz']);
+    expect([...files.keys()]).toEqual([
+      'screenshot.webp',
+      'profile.json.gz',
+      'run.json.gz',
+      'diagnostics.json.gz',
+    ]);
     const run = JSON.parse(gunzipSync(files.get('run.json.gz')!).toString('utf8'));
     const profile = JSON.parse(gunzipSync(files.get('profile.json.gz')!).toString('utf8'));
     expect(run.profileId).toBe(profile.id);
@@ -297,6 +325,63 @@ test('from the pause panel: an error keeps the message, try again sends, the run
   await expect(page.locator('.pause-button-layer')).toHaveAttribute('data-pause-phase', 'menu');
 });
 
+test('in a run after a level-up: the details name the tank, the library and the upgrade; the diagnostics file holds the rest (decision 175)', async ({
+  page,
+}) => {
+  test.setTimeout(120000);
+  await withSiteKey(page);
+  const seen = await backend(page, [{ status: 201, body: { issue: 21 } }]);
+  const paused = await pauseRun(page, { levelUp: true });
+  await paused.getByRole('button', { name: 'Feedback', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Feedback', exact: true });
+  const sentWith = dialog.getByRole('list', { name: 'Sent with your message' });
+  // The diagnostics have a row of their own, like the other files.
+  await expect(sentWith.getByRole('listitem')).toHaveCount(4);
+  await expect(sentWith.getByRole('listitem').nth(3)).toContainText('Diagnostics');
+  await dialog.getByRole('textbox', { name: 'Your message' }).fill('What did the upgrade offer?');
+  await dialog.getByRole('button', { name: 'SEND', exact: true }).click();
+  await expect(dialog.getByTestId('feedback-report-number')).toHaveText('Report #21');
+  expect(seen).toHaveLength(1);
+
+  const files = await filesOf(seen[0]!);
+  expect([...files.keys()]).toEqual([
+    'screenshot.webp',
+    'profile.json.gz',
+    'run.json.gz',
+    'diagnostics.json.gz',
+  ]);
+  const details = JSON.parse(field(seen[0]!, 'details')!);
+  expect(details.files).toEqual({ leftOut: [] });
+  expect(details.tank.id).toEqual(expect.any(String));
+  expect(details.library).toBeTruthy();
+  expect(details.library.own).toEqual(expect.any(Number));
+  // The upgrade screen the run went through: what it offered and what was chosen.
+  expect(details.upgrade.offers.length).toBeGreaterThan(0);
+  expect(details.upgrade.chosen).toEqual(expect.any(String));
+
+  const text = gunzipSync(files.get('diagnostics.json.gz')!).toString('utf8');
+  const diagnostics = JSON.parse(text);
+  expect(diagnostics.format).toBe(1);
+  expect(diagnostics.upgrades.length).toBeGreaterThanOrEqual(1);
+  expect(diagnostics.upgrades.at(-1).chosen).toBe(details.upgrade.chosen);
+  expect(diagnostics.player.designId).toBe(details.tank.id);
+  // A paused run can be read: the live checkpoint is there, and the events tell the story.
+  expect(diagnostics.live.checkpoint).toBeTruthy();
+  expect(diagnostics.events.map((event: { kind: string }) => event.kind)).toEqual(
+    expect.arrayContaining(['run-start', 'upgrade-open', 'upgrade-chosen', 'feedback-open']),
+  );
+  expect(diagnostics.performance.frameMs.length).toBeGreaterThan(0);
+  expect(diagnostics.storage.local.map((entry: { key: string }) => entry.key)).toContain(
+    'soaptank.profile.v1',
+  );
+  // No author, handle or publisher anywhere in what the report adds.
+  for (const text of [JSON.stringify(details), JSON.stringify(diagnostics)]) {
+    expect(text).not.toContain('"author"');
+    expect(text).not.toContain('"handle"');
+    expect(text).not.toContain('publisher');
+  }
+});
+
 test('a file the backend refuses is left out and the report goes again with the same token', async ({
   page,
 }) => {
@@ -310,7 +395,7 @@ test('a file the backend refuses is left out and the report goes again with the 
   await dialog.getByRole('button', { name: 'SEND', exact: true }).click();
   await expect(dialog.getByTestId('feedback-report-number')).toHaveText('Report #88');
   expect(seen).toHaveLength(2);
-  expect([...(await filesOf(seen[1]!)).keys()]).toEqual(['screenshot.webp']);
+  expect([...(await filesOf(seen[1]!)).keys()]).toEqual(['screenshot.webp', 'diagnostics.json.gz']);
   expect(field(seen[1]!, 'turnstileToken')).toBe('test-token');
   expect(field(seen[1]!, 'message')).toBe('Big save.');
   // The resend's details add the refused save to the files left out (decision 130).
@@ -349,6 +434,7 @@ test('a browser without WebP sends a JPEG; one that cannot zip sends no save', a
   expect(JSON.parse(field(seen[0]!, 'details')!).files.leftOut).toEqual([
     { file: 'profile', reason: 'cannot-zip' },
     { file: 'run', reason: 'none' },
+    { file: 'diagnostics', reason: 'cannot-zip' },
   ]);
 });
 
@@ -373,6 +459,7 @@ test('no file can be made: the report goes as text and the details still list ev
     { file: 'screenshot', reason: 'cannot-encode' },
     { file: 'profile', reason: 'cannot-zip' },
     { file: 'run', reason: 'none' },
+    { file: 'diagnostics', reason: 'cannot-zip' },
   ]);
 });
 
@@ -396,7 +483,11 @@ test('a lost graphics context: no picture is sent, and the details say it failed
   await dialog.getByRole('textbox', { name: 'Your message' }).fill('Went blank.');
   await dialog.getByRole('button', { name: 'SEND', exact: true }).click();
   await expect(dialog.getByTestId('feedback-report-number')).toHaveText('Report #13');
-  expect([...(await filesOf(seen[0]!)).keys()]).toEqual(['profile.json.gz', 'run.json.gz']);
+  expect([...(await filesOf(seen[0]!)).keys()]).toEqual([
+    'profile.json.gz',
+    'run.json.gz',
+    'diagnostics.json.gz',
+  ]);
   expect(JSON.parse(field(seen[0]!, 'details')!).files.leftOut).toEqual([
     { file: 'screenshot', reason: 'failed' },
   ]);
@@ -511,8 +602,10 @@ test.describe('on an upright phone', () => {
     const send = dialog.getByRole('button', { name: 'SEND', exact: true });
     await send.scrollIntoViewIfNeeded();
     const reached = await sendAndView(page);
-    // Decision 131 accepts only a small scroll (about 28 px at 390 x 844).
-    expect(reached.scrollTop).toBeLessThanOrEqual(40);
+    // Decision 131 accepts only a small scroll (it was about 28 px at 390 x 844). Decision 175
+    // grew it: the details name more groups (about 59 px before the diagnostics row, measured on
+    // 2026-12-17) and the Diagnostics row adds about 39 px. Still a short scroll, not a page.
+    expect(reached.scrollTop).toBeLessThanOrEqual(100);
     expect(reached.send.top).toBeGreaterThanOrEqual(reached.view.top);
     expect(reached.send.bottom).toBeLessThanOrEqual(reached.view.bottom);
     expect(reached.send.bottom).toBeLessThanOrEqual(844);

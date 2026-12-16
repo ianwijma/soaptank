@@ -170,6 +170,31 @@ describe('files (level 2, decision 22)', () => {
       expect(refusedFiles(status, {}, all)).toBeNull();
   });
 
+  test('a 400 of a report with diagnostics leaves that file out alone first (old backend, decision 175)', () => {
+    const all = ['screenshot', 'profile', 'run', 'diagnostics'] as const;
+    expect(refusedFiles(400, { error: 'bad_body' }, all)).toEqual([
+      { file: 'diagnostics', reason: 'refused' },
+    ]);
+    // Then, without it, a 400 is about the rest, as before.
+    const rest = ['screenshot', 'profile', 'run'] as const;
+    expect(refusedFiles(400, { error: 'bad_body' }, rest)).toEqual(
+      rest.map((file) => ({ file, reason: 'refused' as const })),
+    );
+    expect(refusedFiles(413, { error: 'attachment_too_large', field: 'diagnostics' }, all)).toEqual(
+      [{ file: 'diagnostics', reason: 'refused-too-large' }],
+    );
+  });
+
+  test('the diagnostics file has a row of its own, last, in the list of what is sent', () => {
+    const details = buildFeedbackDetails({ build: { version: '0.2.0' } });
+    const items = feedbackSentItems(details, { profile: true, diagnostics: true });
+    expect(items.map((item) => item.id)).toEqual(['save', 'details', 'diagnostics']);
+    expect(items.at(-1)?.title).toBe('Diagnostics');
+    expect(feedbackSentItems(details, { diagnostics: false }).map((item) => item.id)).toEqual([
+      'details',
+    ]);
+  });
+
   test('the files left out are added to the details, after the ones already there (decision 130)', () => {
     const details = buildFeedbackDetails({ build: { version: '1.0.0' } });
     // Always listed once a report goes, empty when every file is sent.

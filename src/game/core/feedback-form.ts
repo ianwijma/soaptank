@@ -61,9 +61,10 @@ export function feedbackOutcome(status: number, body: unknown): FeedbackOutcome 
 
 /**
  * The files a report may carry (docs/feedback-plan.md, sections 4 and 6, level 2), each under the
- * backend's own field: the picture of the game, the save (the profile) and the run checkpoint.
+ * backend's own field: the picture of the game, the save (the profile), the run checkpoint and the
+ * diagnostics (decision 175). The diagnostics file has the cap of a save.
  */
-export const FEEDBACK_FILE_FIELDS = ['screenshot', 'profile', 'run'] as const;
+export const FEEDBACK_FILE_FIELDS = ['screenshot', 'profile', 'run', 'diagnostics'] as const;
 export type FeedbackFileField = (typeof FEEDBACK_FILE_FIELDS)[number];
 
 /**
@@ -112,7 +113,8 @@ export interface FeedbackLeftOut {
  * The files the backend refused in its answer, to be left out of the same report sent again: the
  * files are checked before the Turnstile token is (step 3 of the route), so the token still holds.
  * A 413 `attachment_too_large` names its file; any other 400 of a report that carried files is
- * taken to be about them, so the report goes again as text alone (level 1). Null: the answer is
+ * taken to be about them, so the report goes again as text alone (level 1), except that the
+ * diagnostics file, when sent, is left out first on its own. Null: the answer is
  * the outcome. Every resend carries fewer files, so this ends.
  */
 export function refusedFiles(
@@ -129,7 +131,12 @@ export function refusedFiles(
       reason: 'refused-too-large',
     }));
   }
-  if (status === 400) return sent.map((file) => ({ file, reason: 'refused' }));
+  if (status === 400) {
+    // A backend from before the diagnostics file answers 400 to its field (decision 175): that
+    // file goes alone first, so the other files still arrive. A second 400 is about the rest.
+    if (sent.includes('diagnostics')) return [{ file: 'diagnostics', reason: 'refused' }];
+    return sent.map((file) => ({ file, reason: 'refused' }));
+  }
   return null;
 }
 
@@ -262,6 +269,9 @@ export function feedbackSentItems(
   if (save.length > 0) items.push({ id: 'save', title: 'Save', text: capitalised(save) });
   const words = GROUP_WORDS.filter(([group]) => details[group] !== undefined).map(([, w]) => w);
   items.push({ id: 'details', title: 'Game details', text: capitalised(words) });
+  if (files.diagnostics)
+    // No text, like the screenshot's row: one short line keeps the phone's dialog small (#131).
+    items.push({ id: 'diagnostics', title: 'Diagnostics', text: '' });
   return items;
 }
 

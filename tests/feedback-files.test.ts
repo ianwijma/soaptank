@@ -2,8 +2,10 @@ import { expect, test } from 'bun:test';
 import { gunzipSync } from 'node:zlib';
 import { readAttachments } from '../server/src/feedback-attachments';
 import { FEEDBACK_SCREENSHOT_MAX_BYTES, type ScreenshotTry } from '../src/game/core/feedback-form';
+import type { FeedbackDiagnostics } from '../src/game/core/feedback-diagnostics';
 import {
   collectFeedbackFiles,
+  diagnosticsFile,
   FEEDBACK_FILE_NAMES,
   filesSent,
   fitScreenshot,
@@ -171,6 +173,25 @@ test('a browser that cannot zip leaves the save out as cannot-zip; a failing zip
 
 const NO_PICTURE = { leftOut: 'none' } as const;
 
+function minimalDiagnostics(): FeedbackDiagnostics {
+  return {
+    format: 1,
+    capturedAt: '2026-12-17T10:00:00.000Z',
+    frame: null,
+    live: null,
+    enemies: [],
+    allies: [],
+    upgradePool: [],
+    library: { own: [], subscribed: [], roster: [] },
+    upgrades: [],
+    events: [],
+    performance: { frameMs: [] },
+    storage: { local: [], session: [], otherKeys: 0, otherBytes: 0, caches: [], indexedDb: [] },
+    sync: [],
+    renderer: {},
+  };
+}
+
 test('the files: each made on its own, a missing one is left out with why (decision 130)', async () => {
   const set = await collectFeedbackFiles({
     picture: NO_PICTURE,
@@ -178,10 +199,16 @@ test('the files: each made on its own, a missing one is left out with why (decis
     run: Promise.resolve({ leftOut: 'none' }),
   });
   expect(Object.keys(set.files)).toEqual(['profile']);
-  expect(filesSent(set.files)).toEqual({ screenshot: false, profile: true, run: false });
+  expect(filesSent(set.files)).toEqual({
+    screenshot: false,
+    profile: true,
+    run: false,
+    diagnostics: false,
+  });
   expect(set.leftOut).toEqual([
     { file: 'screenshot', reason: 'none' },
     { file: 'run', reason: 'none' },
+    { file: 'diagnostics', reason: 'none' },
   ]);
 
   const withRun = await collectFeedbackFiles({
@@ -194,6 +221,7 @@ test('the files: each made on its own, a missing one is left out with why (decis
   expect(withRun.leftOut).toEqual([
     { file: 'screenshot', reason: 'failed' },
     { file: 'profile', reason: 'too-large' },
+    { file: 'diagnostics', reason: 'none' },
   ]);
 
   // The run store's own answers, and a read that throws.
@@ -203,7 +231,7 @@ test('the files: each made on its own, a missing one is left out with why (decis
       profile: { text: '{}' },
       run: Promise.resolve({ leftOut: reason }),
     });
-    expect(unread.leftOut.at(-1)).toEqual({ file: 'run', reason });
+    expect(unread.leftOut.find(({ file }) => file === 'run')).toEqual({ file: 'run', reason });
   }
   const failing = await collectFeedbackFiles({
     picture: NO_PICTURE,
@@ -214,13 +242,62 @@ test('the files: each made on its own, a missing one is left out with why (decis
   expect(failing.leftOut).toEqual([
     { file: 'screenshot', reason: 'none' },
     { file: 'run', reason: 'failed' },
+    { file: 'diagnostics', reason: 'none' },
   ]);
 
-  // Both saves sent: only the picture is listed.
+  // Both saves and the diagnostics sent: only the picture is listed.
   const all = await collectFeedbackFiles({
     picture: NO_PICTURE,
     profile: { text: '{}' },
     run: { text: '{}' },
+    diagnostics: { diagnostics: minimalDiagnostics() },
   });
   expect(all.leftOut).toEqual([{ file: 'screenshot', reason: 'none' }]);
+  expect(FEEDBACK_FILE_NAMES.diagnostics(all.files.diagnostics!)).toBe('diagnostics.json.gz');
+  expect(filesSent(all.files).diagnostics).toBe(true);
+  // The backend's own checks take it by its bytes.
+  const form = new FormData();
+  form.set('diagnostics', all.files.diagnostics!, 'diagnostics.json.gz');
+  const checked = await readAttachments(form);
+  expect(Array.isArray(checked) && checked.map((file) => file.name)).toEqual([
+    'diagnostics.json.gz',
+  ]);
+  const text = gunzipSync(Buffer.from(await all.files.diagnostics!.arrayBuffer())).toString();
+  expect(JSON.parse(text).format).toBe(1);
+});
+
+test('the diagnostics: a failing builder is left out as failed, a large one is trimmed, then too-large', async () => {
+  const failed = await collectFeedbackFiles({
+    picture: NO_PICTURE,
+    profile: { text: '{}' },
+    run: { text: '{}' },
+    diagnostics: Promise.resolve({ leftOut: 'failed' }),
+  });
+  expect(failed.leftOut).toContainEqual({ file: 'diagnostics', reason: 'failed' });
+  const rejected = await collectFeedbackFiles({
+    picture: NO_PICTURE,
+    profile: { text: '{}' },
+    run: { text: '{}' },
+    diagnostics: Promise.reject(new Error('boom')),
+  });
+  expect(rejected.leftOut).toContainEqual({ file: 'diagnostics', reason: 'failed' });
+
+  // Over the unzipped cap until the frame times and the events are dropped.
+  const big = minimalDiagnostics();
+  big.performance.frameMs = Array.from({ length: 3000 }, () => 16.7);
+  big.events = Array.from({ length: 300 }, (_, i) => ({
+    t: i,
+    kind: 'screen',
+    detail: 'x'.repeat(100),
+  }));
+  const size = JSON.stringify(big).length;
+  const trimmed = await diagnosticsFile({ diagnostics: big }, 1_000_000, size - 1);
+  expect(trimmed).toBeInstanceOf(Blob);
+  const body = JSON.parse(
+    gunzipSync(Buffer.from(await (trimmed as Blob).arrayBuffer())).toString(),
+  );
+  expect(body.trimmed[0]).toBe('performance.frameMs');
+  expect(body.performance.frameMs).toEqual([]);
+  // Nothing fits: too large.
+  expect(await diagnosticsFile({ diagnostics: big }, 1_000_000, 10)).toBe('too-large');
 });

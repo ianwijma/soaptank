@@ -5,6 +5,7 @@
  * file that cannot be made is simply not sent (the report goes as text, level 1). Each one left
  * out comes with its reason, which the game details list (decision 130).
  */
+import { trimDiagnostics, type FeedbackDiagnostics } from '../core/feedback-diagnostics';
 import {
   FEEDBACK_FILE_FIELDS,
   FEEDBACK_SAVE_MAX_BYTES,
@@ -36,10 +37,16 @@ export const FEEDBACK_FILE_NAMES: Record<FeedbackFileField, (file: Blob) => stri
   screenshot: (file) => (file.type === 'image/jpeg' ? 'screenshot.jpg' : 'screenshot.webp'),
   profile: () => 'profile.json.gz',
   run: () => 'run.json.gz',
+  diagnostics: () => 'diagnostics.json.gz',
 };
 
 export function filesSent(files: FeedbackFiles): FeedbackFilesSent {
-  return { screenshot: !!files.screenshot, profile: !!files.profile, run: !!files.run };
+  return {
+    screenshot: !!files.screenshot,
+    profile: !!files.profile,
+    run: !!files.run,
+    diagnostics: !!files.diagnostics,
+  };
 }
 
 /**
@@ -238,6 +245,33 @@ async function saveFile(save: Promise<SaveText>): Promise<Blob | FeedbackLeftOut
   }
 }
 
+/** The diagnostics as built, or why there are none (a builder that failed is `failed`). */
+export type DiagnosticsSource =
+  { diagnostics: FeedbackDiagnostics } | { leftOut: 'none' | 'failed' };
+
+/**
+ * The diagnostics file: gzipped, and while it is over a cap (zipped, or unzipped at 10 times that)
+ * the parts go in the order of `DIAGNOSTICS_TRIMS`. Still too large: `too-large`.
+ */
+export async function diagnosticsFile(
+  source: DiagnosticsSource | Promise<DiagnosticsSource>,
+  cap = FEEDBACK_SAVE_MAX_BYTES,
+  unzippedCap = FEEDBACK_SAVE_MAX_UNZIPPED_BYTES,
+): Promise<Blob | FeedbackLeftOutReason> {
+  try {
+    const read = await source;
+    if (!('diagnostics' in read)) return read.leftOut;
+    let last: Awaited<ReturnType<typeof gzipSave>> = 'failed';
+    const trimmed = await trimDiagnostics(read.diagnostics, async (json) => {
+      last = await gzipSave(json, cap, unzippedCap);
+      return last === 'too-large';
+    });
+    return trimmed.fits ? last : 'too-large';
+  } catch {
+    return 'failed';
+  }
+}
+
 /**
  * The report's files, each made on its own: one that fails or is over its cap is left out, with
  * its reason, and the others still go. Never rejects.
@@ -246,12 +280,15 @@ export async function collectFeedbackFiles({
   picture,
   profile,
   run,
+  diagnostics = { leftOut: 'none' },
 }: {
   picture: StageCapture;
   /** The profile file's text (the save). */
   profile: SaveText;
   /** The run checkpoint (`readRunSave`). */
   run: SaveText | Promise<SaveText>;
+  /** The diagnostics file's content (`buildFeedbackDiagnostics`). */
+  diagnostics?: DiagnosticsSource | Promise<DiagnosticsSource>;
 }): Promise<FeedbackFileSet> {
   const made: Record<FeedbackFileField, Promise<Blob | FeedbackLeftOutReason>> = {
     screenshot:
@@ -264,6 +301,7 @@ export async function collectFeedbackFiles({
         : Promise.resolve(picture.leftOut),
     profile: saveFile(Promise.resolve(profile)),
     run: saveFile(Promise.resolve(run)),
+    diagnostics: diagnosticsFile(diagnostics),
   };
   const set: FeedbackFileSet = { files: {}, leftOut: [] };
   for (const file of FEEDBACK_FILE_FIELDS) {

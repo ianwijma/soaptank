@@ -346,6 +346,52 @@ test('a 400 about the files sends the text alone; a second 400 is the error', as
   expect(again).toHaveLength(2);
 });
 
+test('an old backend refuses the diagnostics field: it goes again without it, the other files stay', async () => {
+  const withDiagnostics = {
+    ...FILES,
+    diagnostics: new Blob([new Uint8Array(40)], { type: 'application/gzip' }),
+  };
+  const forms = backend([
+    { status: 400, body: { error: 'bad_body', message: 'Unknown field "diagnostics".' } },
+    { status: 201, body: { issue: 9 } },
+  ]);
+  expect(await browserFeedbackClient().send({ ...REPORT, files: withDiagnostics })).toEqual({
+    kind: 'sent',
+    issue: 9,
+  });
+  expect(forms).toHaveLength(2);
+  expect((forms[0].get('diagnostics') as File).name).toBe('diagnostics.json.gz');
+  expect([...forms[1].keys()]).toEqual([
+    'message',
+    'details',
+    'turnstileToken',
+    'screenshot',
+    'profile',
+    'run',
+  ]);
+  expect(leftOutOf(forms[0])).toEqual([]);
+  expect(leftOutOf(forms[1])).toEqual([{ file: 'diagnostics', reason: 'refused' }]);
+
+  // A second 400 falls back as before: the text alone, with every file named as refused.
+  const again = backend([
+    { status: 400, body: { error: 'bad_body' } },
+    { status: 400, body: { error: 'bad_body' } },
+    { status: 201, body: { issue: 10 } },
+  ]);
+  expect(await browserFeedbackClient().send({ ...REPORT, files: withDiagnostics })).toEqual({
+    kind: 'sent',
+    issue: 10,
+  });
+  expect(again).toHaveLength(3);
+  expect([...again[2].keys()]).toEqual(['message', 'details', 'turnstileToken']);
+  expect(leftOutOf(again[2])).toEqual([
+    { file: 'diagnostics', reason: 'refused' },
+    { file: 'screenshot', reason: 'refused' },
+    { file: 'profile', reason: 'refused' },
+    { file: 'run', reason: 'refused' },
+  ]);
+});
+
 /** The delays of the send timers, in the order the sends set them. */
 function watchTimers() {
   const realSetTimeout = globalThis.setTimeout;

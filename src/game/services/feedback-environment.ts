@@ -1,7 +1,9 @@
 /**
  * The browser's part of a feedback report's `app` and `input` groups (docs/feedback-plan.md,
  * section 5): the network state, the service worker, the storage estimate and the connected
- * gamepad. Numbers and flags only; no storage key or value is read.
+ * gamepad. Numbers and flags only for the blob. For the diagnostics file (decision 175) it also
+ * reads the storage key names with the size of each value, the cache and IndexedDB names, and
+ * keeps the last library sync passes; no storage value is ever kept.
  */
 import type { FeedbackApp, FeedbackInput } from '../core/feedback-details';
 
@@ -27,6 +29,64 @@ export async function browserStorage(): Promise<FeedbackApp['storage']> {
     persisted,
   };
 }
+
+/**
+ * The key names of a web storage with the byte size of each value (UTF-16, two bytes a unit).
+ * The value is measured and dropped at once; it is never kept or sent. Empty where the storage
+ * cannot be read.
+ */
+function storageKeys(storage: Storage | undefined): Array<{ key: string; bytes: number }> {
+  const out: Array<{ key: string; bytes: number }> = [];
+  try {
+    if (!storage) return out;
+    for (let i = 0; i < storage.length; i++) {
+      const key = storage.key(i);
+      if (key !== null)
+        out.push({ key, bytes: ((storage.getItem(key) ?? '').length + key.length) * 2 });
+    }
+  } catch {}
+  return out;
+}
+
+/** The local and session storage key names with sizes (the builder filters the names). */
+export function browserStorageKeys(): {
+  local: ReturnType<typeof storageKeys>;
+  session: ReturnType<typeof storageKeys>;
+} {
+  const read = (name: 'localStorage' | 'sessionStorage') => {
+    try {
+      return window[name];
+    } catch {
+      return undefined;
+    }
+  };
+  return { local: storageKeys(read('localStorage')), session: storageKeys(read('sessionStorage')) };
+}
+
+/** The cache names and IndexedDB database names; each list is empty where the browser will not say. */
+export async function browserStorageNames(): Promise<{ caches: string[]; indexedDb: string[] }> {
+  const [caches, indexedDb] = await Promise.all([
+    globalThis.caches?.keys?.().catch(() => [] as string[]) ?? [],
+    globalThis.indexedDB?.databases?.().then(
+      (list) => list.flatMap((entry) => (entry.name ? [entry.name] : [])),
+      () => [] as string[],
+    ) ?? [],
+  ]);
+  return { caches, indexedDb };
+}
+
+/** The last library sync passes of this page (status and counts, no account), oldest first. */
+const syncPasses: Array<{ at: number; status: string; counts?: Record<string, number> }> = [];
+const SYNC_PASSES_KEPT = 10;
+export function recordSyncPass(status: string, counts?: Record<string, number>) {
+  syncPasses.push({
+    at: Math.round(typeof performance === 'undefined' ? 0 : performance.now()),
+    status,
+    ...(counts && { counts: { ...counts } }),
+  });
+  if (syncPasses.length > SYNC_PASSES_KEPT) syncPasses.shift();
+}
+export const syncHistory = () => syncPasses.map((pass) => ({ ...pass }));
 
 /** The connected gamepad's name, when one is connected (the page reads no other device). */
 export function browserInput(): FeedbackInput {
