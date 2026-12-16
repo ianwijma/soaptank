@@ -33,6 +33,7 @@ export function tankActions(
   marks: Pick<WorkshopVersionSummary, 'usableByPlayer' | 'usableAsEnemy'>,
   subscribed: boolean,
   own = false,
+  waiting = false,
 ): TankAction[] {
   const actions: TankAction[] = [];
   if (subscribed)
@@ -41,7 +42,9 @@ export function tankActions(
       label: 'Subscribed',
       hint: 'In your library. Press to remove it.',
     });
-  else if (!own)
+  // `waiting`: the account lookup has not answered, so whether this is the player's own tank is
+  // not known yet and Subscribe is not offered.
+  else if (!own && !waiting)
     actions.push({ id: 'subscribe', label: 'Subscribe', hint: 'Adds the tank to your library.' });
   actions.push(
     { id: 'copy', label: 'Copy to library', hint: 'Your own copy that you can change.' },
@@ -60,6 +63,19 @@ export function tankActions(
     actions.push({ id: 'fight', label: 'Fight it', hint: 'Face it in the test arena.' });
   actions.push({ id: 'share', label: 'Share', hint: 'A link to this tank.' });
   return actions;
+}
+
+/**
+ * Whether a tank page's tank is the player's own (decision 178). `account`: the signed-in account is
+ * the tank's publisher (null while the lookup is pending; false when it answered no, when logged
+ * out, or when it failed). `published`: the local library holds a published link for the tank,
+ * which also settles it when logged out or offline. `waiting` is true only while nothing settles it.
+ */
+export function tankOwnership(
+  account: boolean | null,
+  published: boolean,
+): { own: boolean; waiting: boolean } {
+  return { own: published || account === true, waiting: !published && account === null };
 }
 
 /**

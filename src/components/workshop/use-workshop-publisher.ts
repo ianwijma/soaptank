@@ -118,22 +118,24 @@ const NOT_OWN: OwnPage = {
 
 /**
  * Whether the signed-in account is this publisher (a tank page: docs/decisions.md 178). Only the
- * account is asked, never the visitor's tanks; false until known, and for a deleted publisher.
+ * account is asked, never the visitor's tanks. Null while the lookup is pending; false for a
+ * deleted publisher, when logged out, and when the lookup failed (offline).
  */
-export function useIsPublisher(publisherId: string | null): boolean {
+export function useIsPublisher(publisherId: string | null): boolean | null {
   const [own, setOwn] = useState<{ id: string | null; own: boolean } | null>(null);
   useEffect(() => {
     let current = true;
     if (!publisherId) return;
     fetchMyAccount().then(
       (account) => current && setOwn({ id: publisherId, own: account?.id === publisherId }),
-      () => {},
+      () => current && setOwn({ id: publisherId, own: false }),
     );
     return () => {
       current = false;
     };
   }, [publisherId]);
-  return !!publisherId && own?.id === publisherId && own.own;
+  if (!publisherId) return false;
+  return own?.id === publisherId ? own.own : null;
 }
 
 /**

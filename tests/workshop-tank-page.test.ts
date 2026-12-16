@@ -7,6 +7,7 @@ import {
   remixLineOfWorkshop,
   tankActions,
   tankLink,
+  tankOwnership,
   versionRows,
 } from '../src/game/core/workshop-tank-page';
 import { AVATARS } from '../src/game/data/catalog';
@@ -116,6 +117,21 @@ test('an own tank has no Subscribe but keeps Play now, which does not subscribe;
   expect(held.map((action) => action.id)).toContain('play');
   // Not own: unchanged.
   expect(tankActions(marks, false, false)[0].label).toBe('Subscribe');
+});
+
+test('own tank: Subscribe waits for the account lookup, the local published link settles it when logged out', () => {
+  const marks = { usableByPlayer: true, usableAsEnemy: true };
+  // Pending: not own yet, and no Subscribe offered.
+  expect(tankOwnership(null, false)).toEqual({ own: false, waiting: true });
+  const waiting = tankActions(marks, false, false, true).map((a) => a.id);
+  expect(waiting).not.toContain('subscribe');
+  // Logged out or offline, someone else's tank: Subscribe stays.
+  expect(tankOwnership(false, false)).toEqual({ own: false, waiting: false });
+  expect(tankActions(marks, false, false, false)[0].label).toBe('Subscribe');
+  // Logged out or offline, own tank by the local published link: no Subscribe, no waiting.
+  expect(tankOwnership(false, true)).toEqual({ own: true, waiting: false });
+  expect(tankOwnership(null, true)).toEqual({ own: true, waiting: false });
+  expect(tankOwnership(true, false)).toEqual({ own: true, waiting: false });
 });
 
 test('a link to a tank has the plain address for the latest version and /version/<n> for another', () => {

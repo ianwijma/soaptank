@@ -12,6 +12,7 @@ import {
   remixLineOfWorkshop,
   tankActions,
   tankLink,
+  tankOwnership,
   versionRows,
   type PlayNowAnswer,
   type TankActionId,
@@ -34,6 +35,11 @@ const DRAWING_SIZE_PHONE = 240;
 export interface TankPageHandlers {
   /** The player holds a subscription to this tank. */
   isSubscribed: (id: string) => boolean;
+  /**
+   * The local library holds a published link for this tank, so it is the player's own even when
+   * logged out or offline (decision 178).
+   */
+  isOwnPublished?: (id: string) => boolean;
   /** Each answers a sentence for the page to say: what happened, or why not. */
   onSubscribe: (tank: WorkshopTank) => string;
   onUnsubscribe: (id: string) => string;
@@ -127,8 +133,11 @@ function TankDocks({
   const shownVersion = tank.version.version;
   const facts = design ? tankPageFacts(design, tank.version) : null;
   const subscribed = handlers.isSubscribed(tank.id);
-  const own = useIsPublisher(tank.publisher.id);
-  const actions = tankActions(tank.version, subscribed, own);
+  const { own, waiting } = tankOwnership(
+    useIsPublisher(tank.publisher.id),
+    handlers.isOwnPublished?.(tank.id) ?? false,
+  );
+  const actions = tankActions(tank.version, subscribed, own, waiting);
   const publisher = tank.publisher.handle ?? DELETED_USER;
   const older = olderVersionText(shownVersion, tank.latestVersion);
   // The Workshop's own mark: a link to the exact version unless the original was removed.
@@ -151,7 +160,8 @@ function TankDocks({
     setDialog('share');
   };
   const play = (replace: boolean) => {
-    if (starting) return;
+    // While the account lookup is pending it is not known whether the tank is the player's own.
+    if (starting || waiting) return;
     setStarting(true);
     handlers.onPlayNow(tank, replace, own).then(
       (answer) => {

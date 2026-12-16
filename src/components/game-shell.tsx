@@ -2060,6 +2060,7 @@ export default function GameShell() {
    */
   const tankHandlers: TankPageHandlers = {
     isSubscribed: (id) => !!profile && !!subscriptionOfId(profile.subscriptions, id),
+    isOwnPublished: (id) => !!profile?.published.some((link) => link.id === id),
     onSubscribe: (tank) => {
       if (!profile) return '';
       const result = subscribeProfile(profile, subscriptionOf(tank), Date.now());
