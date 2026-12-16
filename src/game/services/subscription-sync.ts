@@ -192,6 +192,13 @@ async function pass(options: SubSyncOptions): Promise<SyncOutcome> {
         refused.add(key);
         return;
       }
+      // The account refuses a new subscription to the player's own tank (decision 178). One that
+      // is only on this device stays (decision 179: nothing is deleted or unsubscribed, the player
+      // can remove it), is not asked again for this state, and says nothing.
+      if (error instanceof AccountError && error.code === 'own_tank') {
+        refused.add(key);
+        return;
+      }
       throw error;
     }
   }
@@ -423,23 +430,6 @@ async function pass(options: SubSyncOptions): Promise<SyncOutcome> {
         const note =
           'Your account holds as many subscriptions as it can, so some stay on this device only.';
         if (!result.notes.includes(note)) result.notes.push(note);
-        continue;
-      }
-      // The account refuses a NEW subscription to the player's own tank (decision 178); an old one
-      // the account holds is not refused. So this device made it while it did not know the tank was
-      // the player's own (a failed account lookup): it is taken off again, with no note.
-      if (error instanceof AccountError && error.code === 'own_tank') {
-        if (op.kind === 'push') {
-          host.apply((profile) =>
-            stampLibrary(
-              { ...profile, subscriptions: unsubscribe(profile.subscriptions, op.id) },
-              subscribedKey(op.id),
-              0,
-            ),
-          );
-          delete record.agreed[op.id];
-          save();
-        }
         continue;
       }
       // One the account or the workshop refuses stays where it is; the other tanks go on.

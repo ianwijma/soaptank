@@ -536,7 +536,7 @@ describe('the subscription sync', () => {
     expect(account.calls).toEqual(['list']);
   });
 
-  test('a new subscription the account refuses as the own tank is taken off the device again, with no note, and the rest go on (decision 178)', async () => {
+  test('a device-only subscription to the own tank (made before 0.4.1) survives the first sync: kept, no note, not asked again, removable (decisions 178, 179)', async () => {
     const { workshop, account, a } = world();
     workshop.add('t1');
     workshop.add('t2');
@@ -546,12 +546,17 @@ describe('the subscription sync', () => {
     const first = await a.sync();
     expect(first.status).toBe('done');
     expect(first.notes).toEqual([]);
-    expect(a.ids()).toEqual(['t2']);
+    expect(a.ids().sort()).toEqual(['t1', 't2']);
     expect(account.calls).toContain('put t2');
-    // And it is not tried again.
+    // Not asked again, and no note again.
     account.calls.length = 0;
-    await a.sync();
+    const second = await a.sync();
+    expect(second.notes).toEqual([]);
     expect(account.calls).not.toContain('put t1');
+    // The player can still remove it.
+    a.unsubscribe('t1');
+    await a.sync();
+    expect(a.ids()).toEqual(['t2']);
   });
 
   test('an old subscription to the own tank, held by the account, stays and keeps syncing (decision 178)', async () => {
