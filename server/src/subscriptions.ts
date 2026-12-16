@@ -67,7 +67,9 @@ export type PutResult =
   | { ok: false; error: 'not_found' }
   /** The newest version seen is higher than the tank's newest. */
   | { ok: false; error: 'bad_seen' }
-  | { ok: false; error: 'subscriptions_full' };
+  | { ok: false; error: 'subscriptions_full' }
+  /** A new subscription to the account's own tank (docs/decisions.md 178). */
+  | { ok: false; error: 'own_tank' };
 
 /**
  * Subscribes the account to a tank, or replaces what it holds of it (already checked for shape).
@@ -82,7 +84,7 @@ export function putSubscription(
 ): PutResult {
   return writeTransaction(connection, (tx): PutResult => {
     const tank = tx
-      .select({ latest: tanks.latestVersion })
+      .select({ latest: tanks.latestVersion, ownerId: tanks.ownerId })
       .from(tanks)
       .where(and(eq(tanks.id, tankId), isNull(tanks.removedAt)))
       .get();
@@ -123,6 +125,9 @@ export function putSubscription(
         subscription: { ...pick(held), ...input, changedAt: now },
       };
     }
+
+    // An old self-subscription (above) keeps syncing; a new one is refused (docs/decisions.md 178).
+    if (tank.ownerId === userId) return { ok: false, error: 'own_tank' };
 
     const heldCount = tx
       .select({ n: count() })

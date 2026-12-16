@@ -15,7 +15,7 @@ import { readSession, requireSession } from './session';
  * | Address | Body | Does |
  * | --- | --- | --- |
  * | `GET /me/subscriptions` | | The account's subscriptions, in the order they were made |
- * | `PUT /me/subscriptions/<tank id>` | `{ version, seenVersion, pack }` | Subscribes to the tank, or replaces what the account holds of it; `201` when new, `200` otherwise; `404` for a tank that is not public or has no such version, `409 subscriptions_full` at the limit |
+ * | `PUT /me/subscriptions/<tank id>` | `{ version, seenVersion, pack }` | Subscribes to the tank, or replaces what the account holds of it; `201` when new, `200` otherwise; `404` for a tank that is not public or has no such version, `409 subscriptions_full` at the limit, `409 own_tank` for a new subscription to the account's own tank (decision 178; one held already still updates) |
  * | `DELETE /me/subscriptions/<tank id>` | | Unsubscribes; `404` when the account holds no such tank |
  *
  * A tank is named by its workshop id (the id of the public routes), never by a name. The body is
@@ -98,6 +98,11 @@ export function subscriptionRoutes(
             error: 'subscriptions_full',
             message: 'The account holds as many subscriptions as it can.',
           },
+          409,
+        );
+      if (result.error === 'own_tank')
+        return c.json(
+          { error: 'own_tank', message: 'You cannot subscribe to your own tank.' },
           409,
         );
       if (result.error === 'bad_seen')

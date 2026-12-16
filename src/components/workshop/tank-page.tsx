@@ -22,6 +22,7 @@ import { usePhoneUpright } from '../editor/use-phone-upright';
 import { PlayNowDialog, ReportDialog, UnsubscribeDialog } from './tank-dialogs';
 import { ShareLinkPanel } from '../share-panel';
 import { useCardDesign } from './use-card-design';
+import { useIsPublisher } from './use-workshop-publisher';
 import { useWorkshopTank } from './use-workshop-tank';
 import { WorkshopNotice } from './workshop-notice';
 
@@ -125,7 +126,8 @@ function TankDocks({
   const shownVersion = tank.version.version;
   const facts = design ? tankPageFacts(design, tank.version) : null;
   const subscribed = handlers.isSubscribed(tank.id);
-  const actions = tankActions(tank.version, subscribed);
+  const own = useIsPublisher(tank.publisher.id);
+  const actions = tankActions(tank.version, subscribed, own);
   const publisher = tank.publisher.handle ?? DELETED_USER;
   const older = olderVersionText(shownVersion, tank.latestVersion);
   // The Workshop's own mark: a link to the exact version unless the original was removed.

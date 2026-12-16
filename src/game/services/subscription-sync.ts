@@ -425,6 +425,9 @@ async function pass(options: SubSyncOptions): Promise<SyncOutcome> {
         if (!result.notes.includes(note)) result.notes.push(note);
         continue;
       }
+      // An old subscription to the player's own tank stays on this device only, with no note: the
+      // library hides it next to the own copy (docs/decisions.md 178, 179).
+      if (error instanceof AccountError && error.code === 'own_tank') continue;
       // One the account or the workshop refuses stays where it is; the other tanks go on.
       result.notes.push(error instanceof Error ? error.message : 'It could not be synced.');
     }

@@ -117,6 +117,26 @@ const NOT_OWN: OwnPage = {
 };
 
 /**
+ * Whether the signed-in account is this publisher (a tank page: docs/decisions.md 178). Only the
+ * account is asked, never the visitor's tanks; false until known, and for a deleted publisher.
+ */
+export function useIsPublisher(publisherId: string | null): boolean {
+  const [own, setOwn] = useState<{ id: string | null; own: boolean } | null>(null);
+  useEffect(() => {
+    let current = true;
+    if (!publisherId) return;
+    fetchMyAccount().then(
+      (account) => current && setOwn({ id: publisherId, own: account?.id === publisherId }),
+      () => {},
+    );
+    return () => {
+      current = false;
+    };
+  }, [publisherId]);
+  return !!publisherId && own?.id === publisherId && own.own;
+}
+
+/**
  * Whether the visitor owns this publisher's page, and if so which of their tanks are hidden. The
  * player who has not logged in (the menu's pill) is answered "nobody" and sees the public page.
  * Nothing about the visitor is asked before the page is on screen, and nothing is kept.

@@ -95,6 +95,19 @@ test('Subscribe turns into Subscribed once the tank is in the library (decision 
   expect(tankActions(marks, true)[0].label).toBe('Subscribed');
 });
 
+test('an own tank has no Subscribe and no Play now; an old self-subscription keeps Subscribed (decision 178)', () => {
+  const marks = { usableByPlayer: true, usableAsEnemy: true };
+  const fresh = tankActions(marks, false, true).map((action) => action.id);
+  expect(fresh).not.toContain('subscribe');
+  expect(fresh).not.toContain('play');
+  expect(fresh).toEqual(expect.arrayContaining(['copy', 'edit', 'try', 'fight', 'share']));
+  const held = tankActions(marks, true, true);
+  expect(held[0].label).toBe('Subscribed');
+  expect(held.map((action) => action.id)).toContain('play');
+  // Not own: unchanged.
+  expect(tankActions(marks, false, false)[0].label).toBe('Subscribe');
+});
+
 test('a link to a tank has the plain address for the latest version and /version/<n> for another', () => {
   expect(tankLink('https://soaptank.example', 'abc', null)).toBe(
     'https://soaptank.example/workshop/tank/abc',

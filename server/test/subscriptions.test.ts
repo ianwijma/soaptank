@@ -306,6 +306,28 @@ describe('the account subscriptions', () => {
     expect(await w.list(bob)).toHaveLength(1);
   });
 
+  test("a new subscription to the account's own tank is refused; an old one still updates (decision 178)", async () => {
+    const w = world();
+    const ann = w.login({ discordId: '9020', handle: 'Ann' });
+    const bob = w.login({ discordId: '9021', handle: 'Bob' });
+    const own = addTank(w.connection, ann.userId);
+    const refused = await w.put(ann, own, mine);
+    expect(refused.status).toBe(409);
+    expect(((await refused.json()) as any).error).toBe('own_tank');
+    expect(w.held(ann.userId)).toEqual([]);
+    // Another account's tank, and another account subscribing to this one, are fine.
+    expect((await w.put(ann, w.tank(), mine)).status).toBe(201);
+    expect((await w.put(bob, own, mine)).status).toBe(201);
+    // A self-subscription made before the rule is kept in step, and can be removed.
+    w.connection.db
+      .insert(librarySubscriptions)
+      .values({ userId: ann.userId, tankId: own, ...mine, createdAt: NOW, changedAt: NOW })
+      .run();
+    expect((await w.put(ann, own, { ...mine, pack: '2026-01-02' })).status).toBe(200);
+    expect((await w.remove(ann, own)).status).toBe(200);
+    expect((await w.put(ann, own, mine)).status).toBe(409);
+  });
+
   test('a tank is never erased, so a subscription row can be neither orphaned nor point at a missing version', () => {
     const w = world();
     const ann = w.login({ discordId: '9015', handle: 'Ann' });
