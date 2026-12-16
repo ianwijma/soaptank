@@ -464,6 +464,26 @@ describe('storage names', () => {
     for (const key of written) expect(isKnownStorageKey(key)).toBe(true);
   });
 
+  test('exactly the real profile and draft names are named', () => {
+    expect(isKnownStorageKey('soaptank.profile.v1.one')).toBe(true);
+    for (const slot of [2, 3, 4, 5, 6])
+      expect(isKnownStorageKey(`soaptank.profile.v1.${slot}`)).toBe(true);
+    for (const slot of [1, 2, 3, 4, 5, 6])
+      expect(isKnownStorageKey(`soaptank.editor-drafts.v1.${slot}`)).toBe(true);
+    // Keys that cannot exist are only counted: no slot 0, 1 (that is the bare key), 7 or 99.
+    for (const key of [
+      'soaptank.profile.v1.0',
+      'soaptank.profile.v1.1',
+      'soaptank.profile.v1.7',
+      'soaptank.profile.v1.99',
+      'soaptank.profile.v1.one2',
+      'soaptank.editor-drafts.v1.0',
+      'soaptank.editor-drafts.v1.7',
+      'soaptank.editor-drafts.v1.99',
+    ])
+      expect(isKnownStorageKey(key)).toBe(false);
+  });
+
   test('the database the run store opens is on the allowlist', () => {
     expect(KNOWN_DATABASES).toEqual([RUN_DATABASE]);
   });

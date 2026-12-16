@@ -30,11 +30,10 @@ import type { Profile, TankDesign } from '../core/types';
 import { removeEditorDrafts } from './editor-drafts';
 import { runSaves } from './run-saves';
 
-export const SLOT_COUNT = 6;
-export const BASE_KEY = 'soaptank.profile.v1';
-export const SELECTED_KEY = `${BASE_KEY}.selected`;
-/** Slot 1 keeps the original key; the others append their number. */
-export const slotKey = (slot: number) => (slot === 1 ? BASE_KEY : `${BASE_KEY}.${slot}`);
+import { BASE_KEY, ONE_KEY, SELECTED_KEY, SLOT_COUNT, slotKey } from '../core/profile-storage-keys';
+
+// The names live in core, where the diagnostics file's list of known names reads them too.
+export { BASE_KEY, SELECTED_KEY, SLOT_COUNT, slotKey };
 const SLOTS = Array.from({ length: SLOT_COUNT }, (_, i) => i + 1);
 const validSlot = (slot: unknown): slot is number =>
   typeof slot === 'number' && Number.isInteger(slot) && slot >= 1 && slot <= SLOT_COUNT;
@@ -588,9 +587,6 @@ export function deleteSlot(
 // other slots are deleted from the device, once. The storage keeps its shape (six slots, the
 // selection, the bound session), so a later step can bring profiles back without a migration; the
 // way to pick one is what left (the selector), not the way they are stored.
-
-/** Written once the migration below has run: it never runs again. */
-const ONE_KEY = `${BASE_KEY}.one`;
 
 /**
  * What `migrateToOneProfile` did. `skipped` means nothing at all was deleted and nothing was

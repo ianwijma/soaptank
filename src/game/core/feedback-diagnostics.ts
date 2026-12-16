@@ -28,6 +28,7 @@ import {
   type SubscriptionReport,
 } from './feedback-tank-reasons';
 import { DIAGNOSTICS_UPGRADES_MAX } from './feedback-world';
+import { EDITOR_DRAFTS_STORAGE_KEYS, PROFILE_STORAGE_KEYS } from './profile-storage-keys';
 import type { Subscription } from './subscriptions';
 import type { Tank, TankDesign } from './types';
 
@@ -39,8 +40,9 @@ export const DIAGNOSTICS_SYNC_MAX = 10;
  * The only names the file ever spells out; anything else, whatever it starts with, is only counted.
  * One list, so a new key forces an update here (a test checks each key the game writes). Where each
  * is defined:
- * - `soaptank.profile.v1`, `.<slot>`, `.selected`: `services/profile-slots.ts`;
- * - `soaptank.editor-drafts.v1.<slot>`: `services/editor-drafts.ts`;
+ * - `soaptank.profile.v1`, `.2` to `.6`, `.selected`, `.one`: `core/profile-storage-keys.ts`
+ *   (used by `services/profile-slots.ts`);
+ * - `soaptank.editor-drafts.v1.1` to `.6`: the same file (used by `services/editor-drafts.ts`);
  * - `soaptank.update-dialog.dismissed`: `services/update-dialog-memory.ts`;
  * - `soaptank.uses.v1`: `services/use-reports.ts`;
  * - `soaptank.library-sync.v1`: `services/library-sync.ts`;
@@ -52,9 +54,9 @@ export const DIAGNOSTICS_SYNC_MAX = 10;
  * - `soaptank.account.v1`, `soaptank.account.login-started`: `services/account-session.ts`.
  */
 export const KNOWN_STORAGE_KEYS: ReadonlyArray<string | RegExp> = [
-  /^soaptank\.profile\.v1(\.\d{1,2})?$/,
-  'soaptank.profile.v1.selected',
-  /^soaptank\.editor-drafts\.v1\.\d{1,2}$/,
+  // The names the profile and draft storage can really hold, from the constants it writes with.
+  ...PROFILE_STORAGE_KEYS,
+  ...EDITOR_DRAFTS_STORAGE_KEYS,
   'soaptank.update-dialog.dismissed',
   'soaptank.uses.v1',
   'soaptank.library-sync.v1',
