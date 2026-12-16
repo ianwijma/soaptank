@@ -149,7 +149,12 @@ import { heardVolumes, unsetKeysNotice, type SettingControl } from '@/game/core/
 import { AssetGate } from './asset-gate';
 import { FeedbackDialog, FeedbackPill } from './feedback-dialog';
 import { buildInfo } from './build-info';
-import type { FeedbackDetailsInput, FeedbackUpgrade } from '@/game/core/feedback-details';
+import {
+  withLateDetails,
+  type FeedbackDetailsInput,
+  type FeedbackLateDetails,
+  type FeedbackUpgrade,
+} from '@/game/core/feedback-details';
 import { feedbackSettings } from '@/game/core/feedback-form';
 import { profileToFile } from '@/game/core/profile-file';
 import { browserFeedbackDetails } from '@/game/services/feedback-client';
@@ -382,6 +387,7 @@ export default function GameShell() {
   const [feedback, setFeedback] = useState<{
     details: FeedbackDetailsInput;
     files: Promise<FeedbackFileSet>;
+    late: Promise<FeedbackLateDetails>;
   } | null>(null);
   // The errors a report carries are caught from the start, once per page (plan, section 5).
   useEffect(() => {
@@ -560,27 +566,22 @@ export default function GameShell() {
       // The last console errors and unhandled errors, as they are now (plan, section 5).
       errors: capturedErrors(),
     };
-    setFeedback({ details, files });
     // What only the browser answers later: the saved run's frame count and the storage estimate.
-    // They join the details once known; a failure leaves them out.
-    const later = Promise.all([
+    // The frame count comes from the same read as the run file. The dialog shows them once known
+    // and a send waits for them, so what it submits always matches the files; a failure leaves
+    // them out.
+    const late: Promise<FeedbackLateDetails> = Promise.all([
       runRead.then(
         (read) => ('text' in read ? savedRunFrames(read.text) : null),
         () => null,
       ),
       browserStorage().catch(() => undefined),
-    ]);
-    void later.then(([savedRunFrames, storage]) =>
+    ]).then(([frames, storage]) => ({ savedRunFrames: frames, storage }));
+    setFeedback({ details, files, late });
+    void late.then((answered) =>
       setFeedback((now) =>
         now && now.files === files
-          ? {
-              ...now,
-              details: {
-                ...now.details,
-                run: now.details.run ? { ...now.details.run, savedRunFrames } : now.details.run,
-                app: { ...now.details.app, ...(storage && { storage }) },
-              },
-            }
+          ? { ...now, details: withLateDetails(now.details, answered) }
           : now,
       ),
     );
@@ -2963,6 +2964,7 @@ export default function GameShell() {
         <FeedbackDialog
           details={feedback.details}
           files={feedback.files}
+          late={feedback.late}
           onClose={() => setFeedback(null)}
         />
       ) : null}
