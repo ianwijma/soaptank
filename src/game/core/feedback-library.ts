@@ -45,6 +45,8 @@ export interface LibraryReadInput {
   avatarLibrary: readonly TankDesign[];
   /** The run's enemy roster, when a run is on. */
   roster?: ReadonlyMap<string, readonly TankDesign[]>;
+  /** How many roster keys fell back to a stand-in (`UnitRoster.standIns`). */
+  rosterFallbacks?: number;
 }
 
 /** The report's library group, minus `sync` (which only the shell knows). */
@@ -65,7 +67,10 @@ export function summarizeLibrary(input: LibraryReadInput): FeedbackLibrary {
     enemySources: [...enemySources.sources],
     favorites: input.favorites.length,
   };
-  if (input.roster) library.roster = rosterSummary(input.roster, own, subscriptions);
+  if (input.roster) {
+    library.roster = rosterSummary(input.roster, own, subscriptions);
+    if (input.rosterFallbacks !== undefined) library.roster.fallbacks = input.rosterFallbacks;
+  }
   library.upgradePool = upgradePoolSummary(input.avatarLibrary, own, subscriptions);
   return library;
 }

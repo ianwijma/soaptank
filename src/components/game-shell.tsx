@@ -489,6 +489,7 @@ export default function GameShell() {
         avatarLibrary:
           running?.avatarLibrary ?? [...own, ...designs].filter((design) => design.avatar),
         roster: running && !running.arena ? running.roster.units : undefined,
+        rosterFallbacks: running && !running.arena ? running.roster.standIns.size : undefined,
       });
       const syncStatus = librarySync.status;
       summary.sync = {

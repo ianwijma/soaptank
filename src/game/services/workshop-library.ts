@@ -1,3 +1,4 @@
+import { subscriptionEnemyVerdict } from '../core/library-enemy';
 import { takeLibraryId } from '../core/library-id';
 import { ownKey, stampLibrary, subscribedKey } from '../core/library-order';
 import { OWN_NAME_MAX, OWN_TANKS_MAX } from '../core/profile-validation';
@@ -108,13 +109,7 @@ export function subscribedEnemyDesigns(
   scope: 'all' | 'chosen' | 'pack' = 'all',
 ): TankDesign[] {
   return subscriptions.flatMap((held) => {
-    if (scope === 'chosen' && held.pack !== undefined) return [];
-    if (scope === 'pack' && held.pack === undefined) return [];
-    try {
-      if (!decodeBuildCode(held.code).enemy) return [];
-    } catch {
-      return [];
-    }
+    if (!subscriptionEnemyVerdict(held, scope).enemy) return [];
     const design = subscriptionDesign(held);
     // The enemy form: its stats are calculated for the enemy role.
     return design ? [normalizeDesign({ ...design, avatar: false })] : [];
