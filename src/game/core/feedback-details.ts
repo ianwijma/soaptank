@@ -231,17 +231,29 @@ export interface FeedbackLateDetails {
   collectErrors?: string[];
 }
 
+/** True when the run group describes a run in progress, not only the saved run's frame count. */
+export function isLiveRun(run: FeedbackRun | undefined): boolean {
+  return !!run && Object.keys(run).some((key) => key !== 'savedRunFrames');
+}
+
 /** The late answers joined to the details; the details as they are when there are none. */
 export function withLateDetails(
   details: FeedbackDetailsInput,
   late: FeedbackLateDetails | undefined,
 ): FeedbackDetailsInput {
   if (!late) return details;
+  // With no live run (Feedback opened from the menu) a saved run still gets its frame count, in a
+  // group holding only that field; `isLiveRun` tells that group from a run in progress.
+  const run = details.run
+    ? { ...details.run, savedRunFrames: late.savedRunFrames }
+    : late.savedRunFrames !== null
+      ? { savedRunFrames: late.savedRunFrames }
+      : undefined;
   // Applying the same answer twice (the shown details, then a send) names a lookup once.
   const named = new Set([...(details.app?.collectErrors ?? []), ...(late.collectErrors ?? [])]);
   return {
     ...details,
-    run: details.run ? { ...details.run, savedRunFrames: late.savedRunFrames } : details.run,
+    ...(run && { run }),
     app: {
       ...details.app,
       ...(late.storage && { storage: late.storage }),
