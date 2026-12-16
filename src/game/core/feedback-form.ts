@@ -4,7 +4,7 @@
  * lists. Pure: no browser, no network; the dialog and the feedback service use it.
  */
 import type { Settings } from './types';
-import type { FeedbackDetails, FeedbackSettings } from './feedback-details';
+import { isLiveRun, type FeedbackDetails, type FeedbackSettings } from './feedback-details';
 
 /** Decision 22: at most 2,000 characters. Counted as the backend counts them, by code point. */
 export const FEEDBACK_MAX_CHARACTERS = 2000;
@@ -260,7 +260,10 @@ export function feedbackSentItems(
   if (files.screenshot) items.push({ id: 'screenshot', title: 'Screenshot', text: '' });
   const save = [...(files.profile ? ['profile'] : []), ...(files.run ? ['run'] : [])];
   if (save.length > 0) items.push({ id: 'save', title: 'Save', text: capitalised(save) });
-  const words = GROUP_WORDS.filter(([group]) => details[group] !== undefined).map(([, w]) => w);
+  // A run group holding only the saved run's frame count is not a run in progress: no "run" word.
+  const present = (group: keyof FeedbackDetails) =>
+    group === 'run' ? isLiveRun(details.run) : details[group] !== undefined;
+  const words = GROUP_WORDS.filter(([group]) => present(group)).map(([, w]) => w);
   items.push({ id: 'details', title: 'Game details', text: capitalised(words) });
   return items;
 }
