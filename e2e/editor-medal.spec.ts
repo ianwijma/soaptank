@@ -45,6 +45,7 @@ test(`the editor saves fresh edited copies and persists the Tank Creator medal`,
     );
   await expect.poll(async () => (await read()).tanks.length).toBe(2);
   expect((await read()).achievements).not.toContain('Tank Creator');
+  const beforeEdit = (await read()).tanks;
   await page.getByRole('button', { name: 'Edit', exact: true }).first().click();
   await expect(page.locator('.editor-screen')).toBeVisible();
   await renameTank(page, 'Edited copy');
@@ -67,6 +68,9 @@ test(`the editor saves fresh edited copies and persists the Tank Creator medal`,
   expect(profile.tanks[2].author).toBe("Alice O'Brien");
   expect(profile.tanks[2].difficulty).not.toBe(-12345);
   expect(profile.tanks[0].difficulty).toBe(-12345);
+  // The original of the edited copy is untouched.
+  expect(profile.tanks[1]).toEqual(beforeEdit[1]);
+  expect(profile.tanks[0]).toEqual(beforeEdit[0]);
   expect(profile.tanks[0].name).toBe('Imported 0');
   expect(profile.achievements).toContain('Tank Creator');
   expect(profile.nextTankId).toBe(10000004);
@@ -78,7 +82,19 @@ test(`the editor saves fresh edited copies and persists the Tank Creator medal`,
   await page.getByRole('button', { name: 'My tanks', exact: true }).click({ timeout: 60000 });
   await expect(page.getByText('Edited copy', { exact: true })).toBeVisible();
   await expect(page.getByText('Imported 0', { exact: true })).toBeVisible();
-  await expect(page.getByText('Imported 1', { exact: true })).toBeVisible();
+  // Decision 179: the edited copy has the same shape and setup (and role) as the tank it was made
+  // from, so the library shows it once and hides that identical original. The original stays
+  // stored, unchanged.
+  await expect(page.getByText('Imported 1', { exact: true })).toHaveCount(0);
+  const stored = await read();
+  expect(stored.tanks).toHaveLength(3);
+  expect(stored.tanks[1]).toMatchObject({
+    id: 'L10000002',
+    name: 'Imported 1',
+    avatar: false,
+  });
+  expect(stored.tanks[2].avatar).toBe(false);
+  expect(stored.tanks[2].parts).toEqual(stored.tanks[1].parts);
   expect(errors).toEqual([]);
 });
 
