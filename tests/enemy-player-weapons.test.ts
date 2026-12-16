@@ -6,6 +6,7 @@ import { decodeBuildCode } from '../src/game/core/tank-code-v2';
 import { designFromBuild } from '../src/game/services/tank-code-build';
 import { normalizeDesign } from '../src/game/simulation/design-stats';
 import { createTank } from '../src/game/simulation/tank';
+import { validateBuild } from '../src/game/simulation/designer';
 import { fieldRadius } from '../src/game/core/field-radius';
 import { createProjectile } from '../src/game/simulation/create-projectile';
 import { deflectFirstEnemy } from '../src/game/simulation/bubble-buster';
@@ -143,6 +144,71 @@ describe('an enemy keeps its player parts (decision 180)', () => {
     expect(world.player.status.infect).toBeGreaterThan(0);
     expect(other.status.infect).toBe(0);
   });
+});
+
+describe('an Infector shot at a tank with a hollow centre ends (decision 189)', () => {
+  const ARENA = [undefined, undefined, undefined, undefined, undefined, true] as const;
+  // Legal tanks need no part at their origin: one bubble 35 out, or a ring of six round a hole.
+  const shapes = {
+    'one offset bubble': [{ x: 35, y: 0 }],
+    'a ring of bubbles': [0, 60, 120, 180, 240, 300].map((a) => ({
+      x: Math.round(35 * Math.cos((a * Math.PI) / 180)),
+      y: Math.round(35 * Math.sin((a * Math.PI) / 180)),
+    })),
+  };
+  function hollow(points: { x: number; y: number }[], types: number[], id: string): TankDesign {
+    return {
+      ...design([], id),
+      parts: [
+        ...points.map((p, i) => ({ ...bubble, key: `b${i}`, ...p })),
+        ...types.map((type, i) => ({ ...part(type, `w${i}`), ...points[0] })),
+      ],
+    };
+  }
+  /** Steps until the shot is gone; how many frames that took, or -1 if it is still out. */
+  function framesUntilGone(world: World, shot: Projectile, limit = 300) {
+    for (let f = 1; f <= limit; f++) {
+      world.step(emptyInput());
+      if (shot.dead || !world.bullets.includes(shot)) return f;
+    }
+    return -1;
+  }
+
+  for (const [name, points] of Object.entries(shapes)) {
+    test(`the player's shot infects an enemy made of ${name}`, () => {
+      const world = new World([], [hollow(points, [3013], 'p')], 2, ...ARENA);
+      expect(validateBuild(hollow(points, [3013], 'p'), 99, 7)).toEqual([]);
+      const enemy = world.spawnEnemy(hollow(points, [], 'target'), { x: 220, y: 0 });
+      enemy.movement.stationary = true;
+      enemy.life = enemy.maxLife = HUGE;
+      const gun = world.player.guns.find((g) => g.part.type === 3013)!;
+      world.fireGun(world.player, gun, emptyInput());
+      const shot = world.bullets.find((b) => b.kind === 'infect')!;
+      expect(shot.targetId).toBe(enemy.uid);
+      const frames = framesUntilGone(world, shot);
+      expect(frames).toBeGreaterThan(0);
+      expect(frames).toBeLessThan(120);
+      expect(enemy.status.infect).toBeGreaterThan(0);
+    });
+
+    test(`an enemy's shot infects a player made of ${name}`, () => {
+      const world = new World([], [hollow(points, [], 'p')], 2, ...ARENA);
+      world.player.life = world.player.maxLife = HUGE;
+      const enemy = world.spawnEnemy(hollow(points, [3013], 'shooter'), { x: 220, y: 0 });
+      enemy.movement.stationary = true;
+      enemy.life = enemy.maxLife = HUGE;
+      let shot: Projectile | undefined;
+      for (let f = 0; f < 600 && !shot; f++) {
+        world.step(emptyInput());
+        shot = world.bullets.find((b) => b.owner === enemy.uid && b.kind === 'infect');
+      }
+      expect(shot?.targetId).toBe(world.player.uid);
+      const frames = framesUntilGone(world, shot!);
+      expect(frames).toBeGreaterThan(0);
+      expect(frames).toBeLessThan(120);
+      expect(world.player.status.infect).toBeGreaterThan(0);
+    });
+  }
 });
 
 describe('every included player part on an enemy', () => {

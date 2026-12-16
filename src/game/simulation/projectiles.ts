@@ -10,6 +10,7 @@ import { tickTurret, builderHitsObject } from './turrets';
 import { projectileTankContact } from './projectile-contact';
 import { endShotAfterFrame, killShot } from './kill-shot';
 import { projectileFlags } from './projectile-flags';
+import { infectionHeading } from './infection-projectile';
 import { projectileImpact, rocketTrail } from './effects';
 import { tickSeekerMine, tickStaticMine } from './mines';
 import { tickStarburst } from './starburst';
@@ -140,7 +141,7 @@ export function tickBullet(world: World, b: Projectile, _input: InputFrame) {
     tickDamageBeam(world, b, targets);
     return;
   }
-  if (b.kind === 'infect' && target) b.angle = angleTo(b, target);
+  if (b.kind === 'infect' && target) b.angle = infectionHeading(b, target);
   if (b.kind === 'buster') {
     deflectFirstEnemy(world, b);
   }

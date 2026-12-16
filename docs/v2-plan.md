@@ -1122,7 +1122,7 @@ This phase also delivers the size calculation that workstream K needs.
 **Found, not changed.**
 
 - Nothing applies the `weaken` status. Damage reads it, and the status tick counts it down.
-- The player's infect shot is removed after one contact check. It infects an enemy it overlaps in that check and does nothing at range. Changed since by decision 189: the Infector (3013) aims each shot at the nearest tank of the other side, for the player and for enemies; with none in the field the shot flies straight on.
+- The player's infect shot is removed after one contact check. It infects an enemy it overlaps in that check and does nothing at range. Changed since by decision 189: the Infector (3013) aims each shot at the nearest tank of the other side, for the player and for enemies, and steers to that tank's remaining part nearest its centre, so a tank with a hollow centre is still hit; with none in the field the shot flies straight on.
 - Some short runs need a seed that brings their enemy early; the jam and sticky-shot recordings use seed 2. A change that moves the random draws may need a new seed for them.
 - The fingerprint leaves out three things. Each mounted part's own animation frame: the pose reader can create a fallback pose. The World's next id: reading it advances it. The target locks: they are hooks, not data. It covers the tank's artwork phase.
 - The editor's tier measurement uses the browser's own math, so two engines may give a hand-built tank a different tier until the numeric size calculation replaces it (workstream K).
