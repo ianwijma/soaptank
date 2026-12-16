@@ -25,16 +25,17 @@ export interface WorldLibrary {
 export function feedbackTank(world: World, library: WorldLibrary): FeedbackTank {
   const { player } = world;
   const design = player.design;
+  const stats = tankStats({ parts: design.parts, role: design.avatar ? 'player' : 'enemy' });
   return {
     id: design.id,
     name: design.name,
     source: tankSourceOf(design.id, library.own, library.subscriptions) ?? undefined,
     code: design.sourceCode,
-    tier: tankStats({ parts: design.parts, role: design.avatar ? 'player' : 'enemy' }).tier,
+    tier: stats.tier,
     classId: design.classId,
     health: player.life,
     maxHealth: player.maxLife,
-    speed: design.speed,
+    speed: stats.speed,
     reward: player.reward,
     avatar: design.avatar,
     history: world.progression.history.map((held) => held.id),

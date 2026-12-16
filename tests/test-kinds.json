@@ -104,6 +104,7 @@
     "exact-math-use.test.ts": "engine",
     "exact-math.test.ts": "engine",
     "feedback-details.test.ts": "engine",
+    "feedback-verbose.test.ts": "engine",
     "feedback-form.test.ts": "engine",
     "feedback-config.test.ts": "engine",
     "feedback-client.test.ts": "engine",
