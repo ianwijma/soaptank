@@ -139,13 +139,15 @@ export function subscriptionReports(
     if (tier !== undefined) report.tier = tier;
     // A pack subscription is in the pool through the weekly pack source, any other through the
     // subscribed source (decision 173, `subscribedEnemyDesigns` scopes).
+    // With a run, the saved pool decides first: a tank in it fought, whatever flag it has today.
+    // Only a tank not in the pool gets a reason (today's flag says which source left it out).
+    const key = `${WORKSHOP_PREFIX}${held.id}`;
     const sourceOut = sourceReason(
       choice,
       held.pack !== undefined ? WEEKLY_PACK_SOURCE : SUBSCRIBED_SOURCE,
     );
-    const key = `${WORKSHOP_PREFIX}${held.id}`;
-    if (sourceOut) report.reason = sourceOut;
-    else if (run && pool.has(key)) report.enemy = 'yes';
+    if (run && pool.has(key)) report.enemy = 'yes';
+    else if (sourceOut) report.reason = sourceOut;
     else if (!verdict.enemy) report.reason = verdict.reason;
     else if (run) report.reason = 'added-since';
     else report.enemy = 'yes';

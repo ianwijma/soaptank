@@ -10,8 +10,42 @@ import {
   filesSent,
   fitScreenshot,
   gzipSave,
+  savedRunFrames,
   type PictureEncoder,
 } from '../src/game/services/feedback-files';
+import type { RunSave } from '../src/game/services/run-saves';
+import { captureCheckpoint } from '../src/game/simulation/checkpoint';
+import { World, emptyInput } from '../src/game/simulation/world';
+
+test('savedRunFrames reads the frames from the stored run save, a wrapper with the checkpoint', () => {
+  const world = new World([], [], 5);
+  for (let i = 0; i < 12; i++) world.step(emptyInput());
+  const captured = captureCheckpoint(world);
+  if (!captured.safe) throw new Error(`Not safe to capture: ${captured.reason}`);
+  const save: RunSave = { profileId: 'p1', checkpoint: captured.checkpoint };
+  expect(captured.checkpoint.stats.frames).toBe(12);
+  // What readRunSave hands over: the stored record, as text.
+  expect(savedRunFrames(JSON.stringify(save))).toBe(12);
+  // A bare checkpoint is not the stored shape.
+  expect(savedRunFrames(JSON.stringify(captured.checkpoint))).toBeNull();
+});
+
+test('savedRunFrames: malformed or absent answers are null', () => {
+  for (const text of [
+    '',
+    'not json',
+    'null',
+    '[]',
+    '{}',
+    '{"profileId":"p"}',
+    '{"checkpoint":null}',
+    '{"checkpoint":{}}',
+    '{"checkpoint":{"stats":{}}}',
+    '{"checkpoint":{"stats":{"frames":"12"}}}',
+    '{"checkpoint":{"stats":{"frames":null}}}',
+  ])
+    expect(savedRunFrames(text)).toBeNull();
+});
 
 /** An encoder that answers each try with a blob of `size(try)` bytes, of `answer(type)` type. */
 function fakeEncoder(

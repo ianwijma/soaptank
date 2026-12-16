@@ -160,6 +160,7 @@ import {
   captureStage,
   collectFeedbackFiles,
   readRunSave,
+  savedRunFrames,
   type DiagnosticsSource,
   type FeedbackFileSet,
   type SaveText,
@@ -645,22 +646,18 @@ export default function GameShell() {
       within(runRead, FEEDBACK_LOOKUP_TIMEOUT_MS).then(
         (read) => {
           if (read === TIMED_OUT) return TIMED_OUT;
-          try {
-            return 'text' in read ? (JSON.parse(read.text)?.stats?.frames ?? null) : null;
-          } catch {
-            return null;
-          }
+          return 'text' in read ? savedRunFrames(read.text) : null;
         },
         () => null,
       ),
       browserStorage().catch(() => undefined),
     ]);
-    void later.then(([savedRunFrames, storage]) => {
+    void later.then(([runFrames, storage]) => {
       const timedOut = [
-        ...(savedRunFrames === TIMED_OUT ? ['run:timeout'] : []),
+        ...(runFrames === TIMED_OUT ? ['run:timeout'] : []),
         ...(storage === 'timed-out' ? ['storage:timeout'] : []),
       ];
-      const frames = savedRunFrames === TIMED_OUT ? null : savedRunFrames;
+      const frames = runFrames === TIMED_OUT ? null : runFrames;
       const answered = storage === 'timed-out' ? undefined : storage;
       setFeedback((now) =>
         now && now.files === files
