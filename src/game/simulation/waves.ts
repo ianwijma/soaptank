@@ -204,6 +204,14 @@ export class UnitRoster {
   private tenLoaded = false;
   /** After-boss keys that hold only the built-in tank `tanksFor` gave them, not yet loaded. */
   private pendingAfterBoss = new Set<string>();
+  /**
+   * Read-only record for feedback reports: the keys `tanksFor` served with a stand-in, with the
+   * stand-in's tank ids. Rules never read it, a save does not hold it, and it takes no random draw.
+   */
+  readonly standIns = new Map<
+    string,
+    { kind: 'community-best-fit' | 'builtin'; tanks: string[] }
+  >();
   /** The community tanks of the pool: none for a run of built-in tanks only. */
   readonly localTanks: readonly TankDesign[];
   /**
@@ -236,6 +244,7 @@ export class UnitRoster {
     this.traversed = saved.traversed;
     this.tenLoaded = saved.tenLoaded;
     this.pendingAfterBoss.clear();
+    this.standIns.clear();
   }
   /**
    * The tanks a wave takes for a rule key. A key with none, because no enabled tank matches its
@@ -260,6 +269,10 @@ export class UnitRoster {
     // A community stand-in is not kept under the key: a later load finds the key empty, and the
     // roster holds nothing a save would have to mark as a stand-in, so a restored run goes on as
     // the unbroken one does.
+    this.standIns.set(key, {
+      kind: community.length ? 'community-best-fit' : 'builtin',
+      tanks: [list[0].id],
+    });
     if (community.length) return list;
     if (!this.lookupKey(tankRosterIdentity(list[0]))) {
       this.units.set(key, list);
@@ -285,6 +298,8 @@ export class UnitRoster {
       if (!pool.length) continue;
       // The built-in tank `tanksFor` kept under a key not loaded yet is a stand-in: the load
       // replaces it. A community-only roster keeps no stand-in at all (`tanksFor`).
+      // A replaced stand-in is gone from the key, so it no longer counts as a fallback.
+      if (this.pendingAfterBoss.has(key)) this.standIns.delete(key);
       const list = this.pendingAfterBoss.has(key) ? [] : (this.units.get(key) ?? []),
         tank = pool[this.rng.int(0, pool.length - 1)];
       if (!list.some((t) => t.id === tank.id)) list.push(tank);
