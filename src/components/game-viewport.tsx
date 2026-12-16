@@ -15,6 +15,7 @@ import { viewGeometry, type ViewGeometry, type WindowView } from '@/game/core/vi
 import { fieldLight } from '@/game/render/world-light-source';
 import { drawnShake } from '@/game/render/drawn-shake';
 import { screenHoldsFlashes } from '@/game/render/held-picture';
+import { feedbackLog } from '@/game/services/feedback-log';
 import { GameInput } from '@/game/services/game-input';
 import { GamepadDevice } from '@/game/services/gamepad-device';
 import { coveredByDialog } from '@/game/services/keyboard-mouse-device';
@@ -26,6 +27,8 @@ import type { RenderScaleSource } from '@/game/services/render-scale';
 import type { WindowViewSource } from '@/game/services/window-view';
 import { paintTouchSticks, TouchSticksLayer } from './touch-sticks';
 
+/** The world events the feedback event log keeps (the frequent ones would flood it). */
+const LOGGED_EVENTS = new Set(['death', 'upgrade', 'jump', 'win', 'achievement']);
 const NO_INSETS: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
 
 /** The modes in which a panel stands over the run. */
@@ -298,6 +301,7 @@ export function GameViewport({
         };
         readyRef.current?.();
         let lastRevision = -1;
+        let lastMode: string | null = null;
         unsubscribe = stage.subscribe({
           mainStep: () => {
             // While the picture is lost the world gets no frame, so nobody is played against
@@ -319,7 +323,17 @@ export function GameViewport({
             // Every frame of the world, a step or an artwork-only one: a world that holds still
             // then has the same placement before and after, so any alpha draws it still.
             renderer!.frame(world);
-            audio?.playEvents(world.drainEvents(), settingsRef.current);
+            const events = world.drainEvents();
+            audio?.playEvents(events, settingsRef.current);
+            // The rare events only: shots, hits and pickups would push the rest out of the ring.
+            for (const event of events) {
+              if (LOGGED_EVENTS.has(event.type))
+                feedbackLog.record(event.type, undefined, world.stats.frames);
+            }
+            if (world.mode !== lastMode) {
+              lastMode = world.mode;
+              feedbackLog.record('mode', world.mode, world.stats.frames);
+            }
           },
           draw: (alpha) => {
             renderer!.setHudLayout(layoutRef.current);
