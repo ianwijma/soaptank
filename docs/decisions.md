@@ -190,3 +190,5 @@ Append only. Feedback items refer to `docs/feedback-plan.md` section 12.
 | 185 | After seeing the numbers, the health of enemy tanks stays as it is: no bonus per weapon. This replaces decision 183. Reward and difficulty keep following health. Feedback #5 is closed without a change (user, 2026-12-17). | docs/v2-plan.md |
 | 186 | All 7 special parts that were still off on enemies work for enemies too: 3006, 3007, 3011, 3012, 3016, 3017 and 3019. This completes decision 180 (user, 2026-12-17). | docs/v2-plan.md |
 | 187 | Play now stays on your own workshop tank. It starts your own copy and does not subscribe you (user, 2026-12-17). | docs/v2-plan.md |
+| 188 | Mines stay when the minion that laid them dies, for enemy minions as for the player's own (user, 2026-12-17). | docs/v2-plan.md |
+| 189 | The Infector (3013) aims its shots at the nearest target, for the player and for enemies; before, a shot without a target vanished right away (user, 2026-12-17). | docs/v2-plan.md |
