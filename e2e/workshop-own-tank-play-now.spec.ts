@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { TankDesign } from '../src/game/core/types';
+import { withWorld } from './helpers/wide-window';
 import { defaultAccount, fakeAccountApi, rememberLogin } from './helpers/account-fake';
 import { builtInTanks } from './helpers/built-in-tanks';
 import { fakeCards, fakeWorkshop } from './helpers/workshop-fake';
@@ -79,6 +80,18 @@ for (const copy of [true, false]) {
     await expect(play(page)).toContainText('own copy');
     await play(page).click();
     await expect(canvas(page)).toBeVisible({ timeout: 30000 });
+    // The run: level 0 as for every Play now (the starter drives), and the selected build is in
+    // its upgrade library (the own copy, or the published build when the copy is not here), as
+    // someone else's tank is after its Play now.
+    const run = await withWorld(page, (world) => ({
+      level: world.progression.level as number,
+      library: world.avatarLibrary.map((held: TankDesign) => `${held.id}|${held.name}`),
+    }));
+    expect(run.level).toBe(0);
+    expect(run.library).toContain(
+      copy ? `${library.id}|${library.name}` : `workshop:${tank.id}|${tank.name}`,
+    );
+    if (copy) expect(run.library).toHaveLength(1);
     const profile = await storedProfile(page);
     expect(profile.subscriptions ?? []).toEqual([]);
     // The library is as it was: the copy is kept, none is added.
@@ -87,3 +100,26 @@ for (const copy of [true, false]) {
     expect(errors).toEqual([]);
   });
 }
+
+test('while the account lookup is pending Play now is disabled and busy, then it works', async ({
+  page,
+}) => {
+  await setUp(page, false);
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/\/me\/account$/, async (route) => {
+    await held;
+    await route.fallback();
+  });
+  await page.goto(`/workshop/tank/${tank.id}`);
+  await page.getByRole('button', { name: 'Play' }).click();
+  await expect(page.getByTestId('workshop-tank')).toBeVisible({ timeout: 60000 });
+  await expect(play(page)).toBeDisabled();
+  await expect(play(page)).toHaveAttribute('aria-busy', 'true');
+  release();
+  await expect(play(page)).toBeEnabled();
+  await expect(play(page)).not.toHaveAttribute('aria-busy');
+  await expect(play(page)).toContainText('own copy');
+  await play(page).click();
+  await expect(canvas(page)).toBeVisible({ timeout: 30000 });
+});

@@ -536,7 +536,7 @@ describe('the subscription sync', () => {
     expect(account.calls).toEqual(['list']);
   });
 
-  test('an old subscription to the own tank stays on the device with no note, and the rest go on (decisions 178, 179)', async () => {
+  test('a new subscription the account refuses as the own tank is taken off the device again, with no note, and the rest go on (decision 178)', async () => {
     const { workshop, account, a } = world();
     workshop.add('t1');
     workshop.add('t2');
@@ -546,8 +546,23 @@ describe('the subscription sync', () => {
     const first = await a.sync();
     expect(first.status).toBe('done');
     expect(first.notes).toEqual([]);
-    expect(a.ids().sort()).toEqual(['t1', 't2']);
+    expect(a.ids()).toEqual(['t2']);
     expect(account.calls).toContain('put t2');
+    // And it is not tried again.
+    account.calls.length = 0;
+    await a.sync();
+    expect(account.calls).not.toContain('put t1');
+  });
+
+  test('an old subscription to the own tank, held by the account, stays and keeps syncing (decision 178)', async () => {
+    const { workshop, account, a } = world();
+    workshop.add('t1');
+    a.subscribe('t1', T0);
+    await a.sync();
+    account.owns.add('t1');
+    const again = await a.sync();
+    expect(again.notes).toEqual([]);
+    expect(a.ids()).toEqual(['t1']);
   });
 
   test('a tank the device cannot reach the workshop for is tried again, not lost', async () => {

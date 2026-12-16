@@ -425,9 +425,23 @@ async function pass(options: SubSyncOptions): Promise<SyncOutcome> {
         if (!result.notes.includes(note)) result.notes.push(note);
         continue;
       }
-      // An old subscription to the player's own tank stays on this device only, with no note: the
-      // library hides it next to the own copy (docs/decisions.md 178, 179).
-      if (error instanceof AccountError && error.code === 'own_tank') continue;
+      // The account refuses a NEW subscription to the player's own tank (decision 178); an old one
+      // the account holds is not refused. So this device made it while it did not know the tank was
+      // the player's own (a failed account lookup): it is taken off again, with no note.
+      if (error instanceof AccountError && error.code === 'own_tank') {
+        if (op.kind === 'push') {
+          host.apply((profile) =>
+            stampLibrary(
+              { ...profile, subscriptions: unsubscribe(profile.subscriptions, op.id) },
+              subscribedKey(op.id),
+              0,
+            ),
+          );
+          delete record.agreed[op.id];
+          save();
+        }
+        continue;
+      }
       // One the account or the workshop refuses stays where it is; the other tanks go on.
       result.notes.push(error instanceof Error ? error.message : 'It could not be synced.');
     }

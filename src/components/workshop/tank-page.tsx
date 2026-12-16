@@ -259,6 +259,9 @@ function TankDocks({
                 className="wk-action"
                 data-action={action.id}
                 aria-pressed={action.id === 'subscribe' ? subscribed : undefined}
+                // Play now waits for the account lookup (own tank or not), and says so.
+                disabled={action.id === 'play' && waiting}
+                aria-busy={action.id === 'play' && waiting ? true : undefined}
                 onClick={() => run(action.id)}
               >
                 <b>{action.label}</b>
