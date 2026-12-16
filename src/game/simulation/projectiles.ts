@@ -35,6 +35,13 @@ export function tickBullet(world: World, b: Projectile, _input: InputFrame) {
     killShot(b, 'leave');
     return;
   }
+  // The arena's "enemy fire off" switch ends every enemy beam that is out, whatever its owner is
+  // doing (stunned, jammed, in a crossing): the owner's next trigger would be too late or never
+  // come. The mount makes its beam again once the switch is back on.
+  if (b.kind === 'beam' && b.enemy && !world.enemyFire) {
+    killShot(b, 'leave');
+    return;
+  }
   b.age++;
   if (--b.life <= 0) {
     killShot(b, 'leave');

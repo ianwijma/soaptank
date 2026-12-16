@@ -142,6 +142,23 @@ describe('enemy fire off', () => {
     expect(beams().length).toBe(1);
   });
 
+  test("a stunned enemy's 2017 beam goes at once when the switch goes off", () => {
+    const world = arena();
+    const enemy = spawn(world, [2017]);
+    const beams = () =>
+      world.bullets.filter((b) => b.owner === enemy.uid && b.kind === 'beam' && !b.dead);
+    for (let f = 0; f < 300 && beams().length === 0; f++) world.step(emptyInput());
+    expect(beams().length).toBe(1);
+    // A stunned enemy skips its gun tick, so the switch cannot rely on the next trigger.
+    enemy.status.stun = 1000;
+    world.enemyFire = false;
+    const life = world.player.life;
+    world.step(emptyInput());
+    expect(beams().length).toBe(0);
+    for (let f = 0; f < 40; f++) world.step(emptyInput());
+    expect(world.player.life).toBe(life);
+  });
+
   test("the Leviathan's 4023 still clears a player Apocalypse while the switch is off", () => {
     const world = arena();
     world.enemyFire = false;
