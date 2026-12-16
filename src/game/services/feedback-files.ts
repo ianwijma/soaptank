@@ -17,7 +17,7 @@ import {
   type FeedbackLeftOutReason,
   type ScreenshotTry,
 } from '../core/feedback-form';
-import { runSaves } from './run-saves';
+import { runSaves, type RunSave } from './run-saves';
 
 /** The files ready to send, each under its field. A missing one is not sent. */
 export type FeedbackFiles = Partial<Record<FeedbackFileField, Blob>>;
@@ -225,6 +225,20 @@ export async function readRunSave(slot: number): Promise<SaveText> {
       : { leftOut: read.status };
   } catch {
     return { leftOut: 'failed' };
+  }
+}
+
+/**
+ * The frame count of a saved run, from the text `readRunSave` gives: the stored record, a
+ * `RunSave` (`{ profileId, checkpoint: { stats: { frames } } }`). Null for anything else.
+ */
+export function savedRunFrames(text: string): number | null {
+  try {
+    const save: Partial<RunSave> | null = JSON.parse(text);
+    const frames: unknown = save?.checkpoint?.stats?.frames;
+    return typeof frames === 'number' && Number.isFinite(frames) ? frames : null;
+  } catch {
+    return null;
   }
 }
 
