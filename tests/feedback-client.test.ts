@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from 'bun:test';
 import {
   detailsJson,
+  FEEDBACK_OLD_SERVER_BODY_MARGIN_BYTES,
   FEEDBACK_OLD_SERVER_BODY_MAX_BYTES,
   feedbackRequestBytes,
 } from '../src/game/core/feedback-form';
@@ -406,8 +407,10 @@ test('an old backend refuses the diagnostics field: it goes again without it, th
 
 test('a request over the old backend’s whole-body cap is sent without diagnostics, and noted too-large', async () => {
   // The old backend's native limit answers an empty 413 the browser may not even see, so the
-  // game decides beforehand. A request exactly at the cap keeps the file; one byte more drops it.
+  // game decides beforehand. A request exactly at the cap minus the safety margin keeps the file;
+  // one byte more drops it.
   expect(FEEDBACK_OLD_SERVER_BODY_MAX_BYTES).toBe(250 * 1024 + 2 * 500 * 1024 + 2000 + 64 * 1024);
+  expect(FEEDBACK_OLD_SERVER_BODY_MARGIN_BYTES).toBe(8 * 1024);
   const blob = (bytes: number, type = 'application/gzip') =>
     new Blob([new Uint8Array(bytes)], { type });
   const base = {
@@ -418,6 +421,7 @@ test('a request over the old backend’s whole-body cap is sent without diagnost
   const texts = [REPORT.message, detailsJson(REPORT.details), REPORT.token];
   const room =
     FEEDBACK_OLD_SERVER_BODY_MAX_BYTES -
+    FEEDBACK_OLD_SERVER_BODY_MARGIN_BYTES -
     feedbackRequestBytes(texts, [base.screenshot.size, base.profile.size, base.run.size, 0]);
   // Real report sizes keep it with room to spare (a 40 KB file here; the exact room is in `room`).
   expect(room).toBeGreaterThan(40_000);
@@ -456,6 +460,46 @@ test('a request over the old backend’s whole-body cap is sent without diagnost
   await browserFeedbackClient().send({ ...REPORT, files: { ...FILES, diagnostics: blob(40) } });
   expect(small).toHaveLength(2);
   expect(leftOutOf(small[1])).toEqual([{ file: 'diagnostics', reason: 'refused' }]);
+});
+
+test('a message of only line breaks counts 2 bytes a break, so it drops diagnostics at the boundary', async () => {
+  // Multipart encoding turns each LF into CRLF: 2,000 breaks weigh 4,000 bytes, not 2,000.
+  const message = '\n'.repeat(2000);
+  const blob = (bytes: number, type = 'application/gzip') =>
+    new Blob([new Uint8Array(bytes)], { type });
+  const base = {
+    screenshot: blob(250 * 1024, 'image/webp'),
+    profile: blob(500 * 1024),
+    run: blob(500 * 1024),
+  };
+  const texts = [message, detailsJson(REPORT.details), REPORT.token];
+  const sizes = [base.screenshot.size, base.profile.size, base.run.size, 0];
+  const counted = feedbackRequestBytes(texts, sizes);
+  // Lone LF, lone CR and CRLF all weigh the same, 2 bytes a break.
+  expect(feedbackRequestBytes(['\r'.repeat(2000)], [])).toBe(
+    feedbackRequestBytes(['\r\n'.repeat(2000)], []),
+  );
+  expect(feedbackRequestBytes([message], [])).toBe(feedbackRequestBytes(['x'.repeat(4000)], []));
+  const room = FEEDBACK_OLD_SERVER_BODY_MAX_BYTES - FEEDBACK_OLD_SERVER_BODY_MARGIN_BYTES - counted;
+  expect(room).toBeGreaterThan(0);
+
+  const at = backend([{ status: 201, body: { issue: 21 } }]);
+  await browserFeedbackClient().send({
+    ...REPORT,
+    message,
+    files: { ...base, diagnostics: blob(room) },
+  });
+  expect(at[0].get('diagnostics')).not.toBeNull();
+
+  // Counted as raw LF it would still fit (2,000 bytes of room more); counted right it does not.
+  const over = backend([{ status: 201, body: { issue: 22 } }]);
+  await browserFeedbackClient().send({
+    ...REPORT,
+    message,
+    files: { ...base, diagnostics: blob(room + 1) },
+  });
+  expect(over[0].get('diagnostics')).toBeNull();
+  expect(leftOutOf(over[0])).toEqual([{ file: 'diagnostics', reason: 'too-large' }]);
 });
 
 test('an answer that may follow an issue is never sent again', async () => {

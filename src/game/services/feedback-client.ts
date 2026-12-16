@@ -12,6 +12,7 @@ import {
   addLeftOut,
   detailsJson,
   FEEDBACK_FILE_FIELDS,
+  FEEDBACK_OLD_SERVER_BODY_MARGIN_BYTES,
   FEEDBACK_OLD_SERVER_BODY_MAX_BYTES,
   feedbackRequestBytes,
   feedbackOutcome,
@@ -340,7 +341,8 @@ export function browserFeedbackClient({
           feedbackRequestBytes(
             texts,
             FEEDBACK_FILE_FIELDS.flatMap((field) => (left[field] ? [left[field].size] : [])),
-          ) > FEEDBACK_OLD_SERVER_BODY_MAX_BYTES
+          ) >
+            FEEDBACK_OLD_SERVER_BODY_MAX_BYTES - FEEDBACK_OLD_SERVER_BODY_MARGIN_BYTES
         ) {
           left = { ...left };
           delete left.diagnostics;

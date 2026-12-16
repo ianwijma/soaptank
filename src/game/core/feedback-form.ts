@@ -261,6 +261,14 @@ export function addLeftOut(
 export const FEEDBACK_OLD_SERVER_BODY_MAX_BYTES = 250 * 1024 + 2 * 500 * 1024 + 2000 + 64 * 1024;
 
 /**
+ * A safety margin kept under the old backend's cap: the body is an estimate (the framing of each
+ * part is over-counted by a fixed amount, not measured), and a request that lands just under the
+ * cap by the estimate but over it on the wire gets the empty 413 this check exists to avoid. A
+ * report is sent with diagnostics only when its estimate is at most the cap minus this margin.
+ */
+export const FEEDBACK_OLD_SERVER_BODY_MARGIN_BYTES = 8 * 1024;
+
+/**
  * A safe over-count of what one multipart part adds around its content: the boundary line (at
  * most about 80 bytes in any browser), the `Content-Disposition` line with the field and file name
  * (about 120), the `Content-Type` line (about 40) and the line breaks. The closing boundary adds
@@ -278,9 +286,13 @@ export function feedbackRequestBytes(
   fileSizes: readonly number[],
 ): number {
   const encoder = new TextEncoder();
+  // Multipart encoding turns every line break of a text field (LF, CR or CRLF) into CRLF, so each
+  // one weighs 2 bytes on the wire, not the 1 (LF) or 2 (CRLF) of the string.
   const content =
-    texts.reduce((sum, text) => sum + encoder.encode(text).length, 0) +
-    fileSizes.reduce((sum, size) => sum + size, 0);
+    texts.reduce(
+      (sum, text) => sum + encoder.encode(text.replace(/\r\n|\r|\n/g, '\r\n')).length,
+      0,
+    ) + fileSizes.reduce((sum, size) => sum + size, 0);
   return (
     content +
     (texts.length + fileSizes.length) * FEEDBACK_MULTIPART_PART_BYTES +
