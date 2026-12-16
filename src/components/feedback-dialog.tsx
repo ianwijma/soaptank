@@ -1,6 +1,11 @@
 'use client';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { buildFeedbackDetails, type FeedbackDetailsInput } from '@/game/core/feedback-details';
+import {
+  buildFeedbackDetails,
+  finalFeedbackDetails,
+  type FeedbackDetailsInput,
+  type FeedbackLateDetails,
+} from '@/game/core/feedback-details';
 import {
   addLeftOut,
   canSendFeedback,
@@ -43,6 +48,7 @@ type Phase =
 export function FeedbackDialog({
   details,
   files,
+  late,
   onClose,
   client: given,
 }: {
@@ -53,6 +59,11 @@ export function FeedbackDialog({
    * out with why, which the game details list (decision 130).
    */
   files: Promise<FeedbackFileSet>;
+  /**
+   * The saved run's frame count and the storage estimate, answered by the browser later. A send
+   * awaits them with the files, so the details it submits agree with the files it attaches.
+   */
+  late?: Promise<FeedbackLateDetails>;
   onClose: () => void;
   client?: FeedbackClient;
 }) {
@@ -136,6 +147,8 @@ export function FeedbackDialog({
     setPhase({ kind: 'sending' });
     // The files are made by now in nearly every case; a send waits for them, never without them.
     const ready = await files;
+    // The submitted details are built after the late lookups answer, never from the render's copy.
+    const sentDetails = await finalFeedbackDetails(details, late);
     // The check is already running; it gives its token, or waits for the player's click.
     const running = await check.current;
     if (!running) return alive.current ? setPhase({ kind: 'unavailable' }) : undefined;
@@ -147,7 +160,7 @@ export function FeedbackDialog({
       message: message.trim(),
       category,
       // The files left out and why, always listed, also when none is sent (decision 130).
-      details: addLeftOut(report, ready.leftOut),
+      details: addLeftOut(sentDetails, ready.leftOut),
       token: answer.token,
       files: ready.files,
     });
