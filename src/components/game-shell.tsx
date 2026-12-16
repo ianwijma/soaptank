@@ -131,6 +131,8 @@ import {
 } from '@/game/services/profile-slots';
 import { importOffer, type ImportItem } from '@/game/core/account-login';
 import { account as accountApi } from '@/game/services/account-client';
+import { feedbackLog } from '@/game/services/feedback-log';
+import { frameTimes } from '@/game/services/frame-times';
 import { RunKeeper, runSaves, type RunSaves } from '@/game/services/run-saves';
 import { findSavedRun, savesForNewRun, type SavedRun } from '@/game/services/continue-run';
 import { restoreCheckpoint } from '@/game/simulation/checkpoint-restore';
@@ -435,6 +437,7 @@ export default function GameShell() {
   /** Opens the Feedback dialog from the menu or the pause panel; a run stays paused under it. */
   const openFeedback = () => {
     if (!profile) return;
+    feedbackLog.record('feedback-open', undefined, world?.stats.frames);
     // The picture first, in this very task (docs/feedback-plan.md, section 7): the game's picture
     // as it stands, behind pause the one held at the moment of pausing, never the dialog over it.
     // A lost graphics context leaves the game's canvas blank: no picture rather than the
@@ -496,10 +499,16 @@ export default function GameShell() {
       return summary;
     });
     const upgrade = upgradeRecord.current ? { ...upgradeRecord.current } : undefined;
-    const graphics = collect('graphics', () => ({
-      ...stage.graphicsInfo(),
-      drawSize: views.current.drawSize,
-    }));
+    const graphics = collect('graphics', () => {
+      const times = frameTimes.summary();
+      return {
+        ...stage.graphicsInfo(),
+        drawSize: views.current.drawSize,
+        fps: times?.fps,
+        frameMsP95: times?.frameMsP95,
+        frameMsMax: times?.frameMsMax,
+      };
+    });
     const input = collect('input', browserInput);
     const app = collect('app', () => {
       const browserState = browserApp();
@@ -956,7 +965,28 @@ export default function GameShell() {
     host: syncHost,
     syncNow,
   });
+  // The event log for a feedback report: screen and overlay changes, and the library sync passes.
+  // Game values only (decision 175), and the logged-in account's id and handle are kept out.
+  useEffect(() => {
+    feedbackLog.record('screen', `${screen}/${overlay ?? '-'}`, world?.stats.frames);
+    // The world is read at the change, not tracked.
+  }, [screen, overlay]);
+  useEffect(() => {
+    const info = accountView.state.status === 'in' ? accountView.state.account : null;
+    feedbackLog.protect(info ? [info.id, info.handle ?? ''] : []);
+  }, [accountView.state]);
+  useEffect(() => {
+    if (librarySync.status === 'idle') return;
+    const last = librarySync.last;
+    feedbackLog.record(
+      'library-sync',
+      last
+        ? `${librarySync.status} pushed ${last.pushed} pulled ${last.pulled} deleted ${last.deleted} both ${last.both}`
+        : librarySync.status,
+    );
+  }, [librarySync.status, librarySync.last]);
   function showScreen(next: Screen) {
+    if (screen === 'game' && next !== 'game') feedbackLog.record('run-end', next);
     openToken.current += 1;
     loading.current = 0;
     setPickingId(null);
@@ -1196,6 +1226,7 @@ export default function GameShell() {
     next.fxEnabled = true;
     startingWorld.current = next;
     upgradeRecord.current = null;
+    feedbackLog.record('run-start', next.arena ? 'arena' : 'run', 0);
     keeper.current =
       slot.current === null || !saves ? null : new RunKeeper(next, slot.current, profile.id, saves);
     next.onSecondaryHelp = () => updateProfile((p) => ({ ...p, secondaryHelpSeen: true }));
@@ -1227,6 +1258,7 @@ export default function GameShell() {
           // The run's save stays. A boss field's bubbles are still held by the win screen.
           keeper.current?.leave();
           keeper.current = null;
+          feedbackLog.record('run-end', 'win');
           // Deactivation removes the World listener and all owned browser services.
           next.onWinScreenOpen = () => {};
           next.onUpgradeMenuOpen = () => {};
@@ -1593,6 +1625,12 @@ export default function GameShell() {
           own: library.current,
           subscriptions: subscriptionsNow.current,
         });
+        const opened = upgradeRecord.current;
+        feedbackLog.record(
+          'upgrade-open',
+          `level ${opened.level} offers ${opened.offers.map((offer) => offer.id).join(',')}`,
+          opened.frame,
+        );
       } catch {
         upgradeRecord.current = null;
       }
@@ -1605,6 +1643,11 @@ export default function GameShell() {
             ...upgradeRecord.current,
             chosen: feedbackUpgradeChosen(target),
           };
+          feedbackLog.record(
+            'upgrade-chosen',
+            upgradeRecord.current.chosen ?? 'none',
+            target.stats.frames,
+          );
         } catch {
           // The record keeps what it had.
         }

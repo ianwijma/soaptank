@@ -3,6 +3,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import type { StageRuntime } from '@/game/services/stage-runtime';
 import type { WindowViewSource } from '@/game/services/window-view';
 import { DrawLimiter } from '@/game/services/draw-limiter';
+import { frameTimes } from '@/game/services/frame-times';
 import {
   coverRect,
   SHAKE_MARGIN,
@@ -79,6 +80,8 @@ export function MainStage({
     const tick = (now: number) => {
       // Steps and the stage clock run on every animation frame; only the drawing is limited.
       const draw = limiter.shouldDraw(now);
+      // A gap over a second is the tab having been hidden, not a slow frame.
+      if (now - last <= 1000) frameTimes.push(now - last);
       runtime.advance(now - last, draw);
       last = now;
       if (draw) {

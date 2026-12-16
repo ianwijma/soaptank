@@ -6,6 +6,7 @@
 import type { Checkpoint } from '../simulation/checkpoint';
 import { bubblesInFlight, captureForSave } from '../simulation/save-moments';
 import type { World } from '../simulation/world';
+import { feedbackLog } from './feedback-log';
 import { runStore, type RunStore } from './run-store';
 import type { StageRuntime } from './stage-runtime';
 
@@ -120,6 +121,8 @@ export class RunKeeper {
     private readonly saves: RunSaves = runSaves,
   ) {}
 
+  private refusalLogged = false;
+
   /** Takes the save that is due, if it is safe now; otherwise it stays due. Call between frames. */
   takeDue() {
     this.take(false);
@@ -145,14 +148,23 @@ export class RunKeeper {
       // A hidden tab may come back: the landed bubbles are then saved as they really landed.
       const stillDue = leaving && bubblesInFlight(this.world);
       const result = captureForSave(this.world, leaving);
-      if (!result.safe) return;
+      if (!result.safe) {
+        // A save that stays due is tried every frame: it is logged once, not each time.
+        if (!this.refusalLogged)
+          feedbackLog.record('checkpoint-refused', 'unsafe', this.world.stats.frames);
+        this.refusalLogged = true;
+        return;
+      }
+      this.refusalLogged = false;
       this.world.saveDue = stillDue;
+      feedbackLog.record('checkpoint-saved', leaving ? 'leaving' : 'due', this.world.stats.frames);
       const save = { profileId: this.profileId, checkpoint: result.checkpoint };
       if (leaving) this.saves.writeNow(this.slot, save);
       else this.saves.write(this.slot, save);
     } catch (error) {
       // Not tried again until the next save moment.
       this.world.saveDue = false;
+      feedbackLog.record('checkpoint-refused', 'error', this.world.stats.frames);
       console.error('The run could not be saved.', error);
     }
   }
