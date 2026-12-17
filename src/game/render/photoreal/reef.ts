@@ -110,6 +110,7 @@ uniform vec3 uDarkB;
 uniform vec3 uLightA;
 uniform vec3 uLightB;
 uniform vec2 uCaustics;
+uniform vec2 uDepthHaze;
 uniform float uMix;
 uniform vec2 uDrift;
 uniform float uTime;
@@ -227,7 +228,8 @@ void main() {
     vec3 add = light * sun * (c * ${f(CAUSTIC_GAIN)} * vec3(1.0, 0.96, 0.82) + 0.1 * rays);
     // a faint haze drifting over the floor
     float veil = valueNoise(sk / 3.0 + vec2(uTime * 0.012, uTime * 0.007), ${f(REEF_HASH_PERIOD / 3)}, 5u);
-    float hazeA = 0.1 * smoothstep(0.3, 0.9, veil);
+    // deeper down the water itself veils the floor: the pieces (lit as A-1) lose their colour
+    float hazeA = 0.1 * smoothstep(0.3, 0.9, veil) + mix(uDepthHaze.x, uDepthHaze.y, uMix);
     vec3 haze = mix(uDarkA, uDarkB, uMix);
     // particles between the reef and the arena
     float flake = 0.0;
@@ -324,6 +326,7 @@ export class ReefView {
     uLightA: vec3(),
     uLightB: vec3(),
     uCaustics: vec2(),
+    uDepthHaze: vec2(),
     uMix: { value: 0, type: 'f32' as const },
     uDrift: vec2(),
     uTime: { value: 0, type: 'f32' as const },
@@ -450,6 +453,7 @@ export class ReefView {
       (uniforms[`uLight${suffix}`] as Float32Array).set(step.colours.light);
     }
     (uniforms.uCaustics as Float32Array).set([a.colours.caustics, b.colours.caustics]);
+    (uniforms.uDepthHaze as Float32Array).set([a.colours.haze, b.colours.haze]);
     uniforms.uMix = blend.t;
     // the particles follow the arena's move by their own parallax: the reef's origin moves by
     // REEF_PARALLAX of it (a jump, when the origin wraps or is placed anew, is not a move)
