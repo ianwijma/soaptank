@@ -1,5 +1,7 @@
 import radii from '../data/part-radius.json';
 import partData from '../data/parts.json';
+import baseLayouts from '../data/part-geometry.json';
+import tierSevenLayouts from '../data/part-geometry-tier7.json';
 import { sha256Hex } from './sha256';
 import type { TankPart } from './types';
 
@@ -8,6 +10,8 @@ import type { TankPart } from './types';
  * built-in tanks from their codes with this module, so it must not be imported from here.
  */
 const PART_TYPES: ReadonlySet<number> = new Set(partData.map((part) => part.id));
+/** The drawn art bounds of each part type (the renderer's own data), for `orderFreeBuild`. */
+const layouts = { ...baseLayouts, ...tierSevenLayouts };
 
 /**
  * The canonical build: what a tank's code and identity are made of. Pure data and pure rules, no
@@ -323,4 +327,93 @@ export function lookIdentity(
       )
       .join(';')}`,
   );
+}
+
+/** The parts whose place in the list changes nothing when they are not drawn over a neighbour. */
+const ORDER_FREE_PARTS: ReadonlySet<number> = new Set([5001, 5002]);
+/** Drawn circles of two parts must be this far apart (tank units) before they swap. */
+const ORDER_FREE_MARGIN = 1;
+
+/**
+ * The circle a part is drawn in (tank units): the part's origin as centre and, as radius, the
+ * distance to its art box's centre plus the box's half-diagonal, times the scale. It holds the box
+ * at any turn. Undefined when the art's bounds are not known (the part then counts as overlapping).
+ */
+function drawnRadius(part: BuildPart): number | undefined {
+  const art = (
+    layouts as Record<string, { bounds: { x: number; y: number; width: number; height: number } }>
+  )[part.type];
+  if (!art) return undefined;
+  const { x, y, width, height } = art.bounds;
+  const cx = x + width / 2,
+    cy = y + height / 2;
+  const reach = Math.sqrt(cx * cx + cy * cy) + Math.sqrt(width * width + height * height) / 2;
+  return (reach * part.scale) / SCALE_UNIT;
+}
+
+/**
+ * Whether two parts next to each other in the list may swap places without changing the tank. The
+ * order of parts matters almost everywhere: draw order (an overlap), the gun list and its firing
+ * order and random draws (simulation/tank.ts:91, weapons.ts:41), degradation's scan in mount order
+ * over the body parts, where a part that is not a body still counts as a step
+ * (simulation/degradation.ts:56), and a hit point equally near two parts goes to the first one
+ * (hit-location.ts:12). So only a very small set swaps, and only when every one of those is
+ * proven not to matter:
+ * 1. neither is a body (type 2000 and up) and one is a Radar or Health Readout, which only count a
+ *    counter down in `tickGuns` for the player, never a gun for an enemy or an ally and never
+ *    random;
+ * 2. their drawn circles (`drawnRadius`) do not touch, with a margin, so no overlap is drawn;
+ * 3. their squared distances from the tank's centre differ, so no hit point ties.
+ */
+function commutes(a: BuildPart, b: BuildPart): boolean {
+  if (a.type < 2000 || b.type < 2000) return false;
+  if (!ORDER_FREE_PARTS.has(a.type) && !ORDER_FREE_PARTS.has(b.type)) return false;
+  const ra = drawnRadius(a),
+    rb = drawnRadius(b);
+  if (ra === undefined || rb === undefined) return false;
+  if (a.x * a.x + a.y * a.y === b.x * b.x + b.y * b.y) return false;
+  const dx = a.x - b.x,
+    dy = a.y - b.y;
+  return Math.sqrt(dx * dx + dy * dy) / POSITION_UNIT > ra + rb + ORDER_FREE_MARGIN;
+}
+
+/**
+ * The build with its parts in one order among all the orders that make the same tank (the
+ * lexicographic normal form of the trace, `commutes` being the only swaps): the order of the
+ * parts that cannot move is kept, the others take the smallest of their sort key first. Twins
+ * follow their parts. Used for the identity of "the same tank held twice" (decision 179), never
+ * for a code or for Share's identity, which keep the placed order.
+ */
+export function orderFreeBuild(build: TankBuild): TankBuild {
+  // Most tanks hold no part that can move: their order is already the one order.
+  if (!build.parts.some((part) => ORDER_FREE_PARTS.has(part.type))) return build;
+  const left = build.parts.map((_, index) => index);
+  const order: number[] = [];
+  const key = (i: number) => {
+    const p = build.parts[i];
+    return [p.type, p.x, p.y, p.rotation, p.scale, p.hit ?? 0, i];
+  };
+  while (left.length > 0) {
+    let best = -1;
+    for (const [at, i] of left.entries()) {
+      // Free to go first only when it swaps with every part before it that is still waiting.
+      if (!left.slice(0, at).every((j) => commutes(build.parts[j], build.parts[i]))) continue;
+      if (best < 0) best = at;
+      else {
+        const a = key(i),
+          b = key(left[best]);
+        const diff = a.findIndex((n, k) => n !== b[k]);
+        if (a[diff] < b[diff]) best = at;
+      }
+    }
+    order.push(left.splice(best, 1)[0]);
+  }
+  const place = new Map(order.map((from, to) => [from, to]));
+  return {
+    ...build,
+    parts: order.map((from) => {
+      const part = build.parts[from];
+      return { ...part, twin: part.twin < 0 ? -1 : (place.get(part.twin) ?? part.twin) };
+    }),
+  };
 }

@@ -3,6 +3,11 @@ import { classLimitForLevel, MAX_LEVEL } from '../src/game/core/tiers';
 import type { TankDesign, TankPart } from '../src/game/core/types';
 import { AVATARS, STARTER } from '../src/game/data/catalog';
 import { World } from '../src/game/simulation/world';
+import { Random } from '../src/game/core/math';
+import { decodeBuildCode, encodeBuildCode } from '../src/game/core/tank-code-v2';
+import { designFromBuild } from '../src/game/services/tank-code-build';
+import { subscriptionDesign } from '../src/game/services/workshop-library';
+import { pickSuggested } from '../src/game/simulation/suggested';
 import { usableTanks } from '../src/game/simulation/usable-tanks';
 
 // `World.usableOffers` is the list the new upgrade screen and the in-run Edit menu show (plan,
@@ -123,6 +128,64 @@ describe('World.usableOffers', () => {
     world.usableOffers();
     expect(world.keptDraws).toEqual(before.rng);
     expect(world.offers).toEqual(before.offers);
+  });
+
+  // The same tank held twice is listed once (docs/decisions.md 179).
+  describe('the same tank held twice', () => {
+    const code = encodeBuildCode({
+      player: true,
+      enemy: false,
+      parts: [{ type: 1003, x: 0, y: 0, rotation: 0, scale: 10000, twin: -1 }],
+    });
+    const fromCode = (id: string, name: string, c = code): TankDesign => ({
+      ...designFromBuild(decodeBuildCode(c), c),
+      id,
+      name,
+    });
+
+    test('an own tank and its subscribed copy are listed once, as the own tank', () => {
+      const mine = fromCode('L10000001', 'First Tank');
+      const copy = subscriptionDesign({
+        id: 'abc',
+        version: 1,
+        code,
+        name: 'First Tank',
+        handle: 'me',
+        latestVersion: 1,
+        seenVersion: 1,
+        uses: 0,
+      })!;
+      const found = ids(worldAt(1, [mine, copy])).filter((id) => id === mine.id || id === copy.id);
+      expect(found).toEqual(['L10000001']);
+      // The other way round, the first of the library still wins.
+      expect(
+        ids(worldAt(1, [copy, mine])).filter((id) => id === mine.id || id === copy.id),
+      ).toEqual([copy.id]);
+    });
+
+    test('suggestions never show both', () => {
+      const mine = fromCode('L10000001', 'First Tank');
+      const copy = fromCode('workshop:abc', 'First Tank');
+      const world = worldAt(1, [mine, copy]);
+      for (let seed = 1; seed <= 20; seed++) {
+        const shown = pickSuggested(world.usableOffers(), [], new Random(seed)).map((t) => t.id);
+        expect(shown.includes(mine.id) && shown.includes(copy.id)).toBe(false);
+      }
+    });
+
+    test('a library tank replaces the built-in tank it is the same as; built-ins are never merged', () => {
+      const asBuiltIn = {
+        ...AVATARS[0],
+        id: 'L10000009',
+        name: 'Copy of a built-in',
+        sourceCode: undefined,
+      };
+      const listed = worldAt(0, [asBuiltIn]).usableOffers();
+      expect(listed.map((u) => u.tank.id)).toContain('L10000009');
+      expect(listed.map((u) => u.tank.id)).not.toContain(AVATARS[0].id);
+      // Built-in tanks are never merged with each other: level 5 still lists all 25.
+      expect(worldAt(5).usableOffers()).toHaveLength(25);
+    });
   });
 
   test('the three-card offers of today are untouched', () => {

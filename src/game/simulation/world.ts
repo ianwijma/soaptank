@@ -1,6 +1,7 @@
 import type { WorldCommand } from '../core/commands';
 import * as exactMath from '../core/exact-math';
 import { enemySourcesOf, validEnemySources, type EnemySources } from '../core/enemy-sources';
+import { shownFavorites, tankIdentity } from '../core/tank-identity';
 import { BOSS_TRIGGER_GROWTH, GROWTH_LENGTH, SIMULATION_BOX } from '../core/constants';
 import { fieldRadius } from '../core/field-radius';
 import { isHeavyShot } from '../core/heavy-shot';
@@ -1679,7 +1680,29 @@ export class World {
       this.firstBossBeaten,
     ))
       byId.set(found.tank.id, found);
-    return [...byId.values()];
+    // The same tank held twice is listed once (docs/decisions.md 179): two built-in tanks are never
+    // merged, a library tank replaces a built-in one of its identity, and of two library tanks the
+    // first (the player's own) stays.
+    const builtIn = new Set(AVATARS.map((tank) => tank.id));
+    const byIdentity = new Map<string, UsableTank>();
+    const merged: UsableTank[] = [];
+    for (const found of byId.values()) {
+      const identity = tankIdentity(found.tank);
+      if (identity === undefined) {
+        merged.push(found);
+        continue;
+      }
+      const earlier = byIdentity.get(identity);
+      if (!earlier) {
+        byIdentity.set(identity, found);
+        merged.push(found);
+      } else if (builtIn.has(earlier.tank.id) && !builtIn.has(found.tank.id)) {
+        // A library form wins over the built-in one: it takes the built-in tank's place.
+        merged[merged.indexOf(earlier)] = found;
+        byIdentity.set(identity, found);
+      } else if (builtIn.has(earlier.tank.id) && builtIn.has(found.tank.id)) merged.push(found);
+    }
+    return merged;
   }
   /**
    * What the upgrade screen suggests now (`pickSuggested`): the favorites first, then random
@@ -1690,12 +1713,22 @@ export class World {
    * random is drawn here.
    */
   private suggestTanks(): TankDesign[] {
-    const picked = pickSuggested(
-      this.usableOffers(),
+    const usable = this.usableOffers();
+    // Favourites and "never the driven tank" go by tank identity (decision 179): a favourite on a
+    // hidden copy counts for the kept copy, and the driven tank's twin is not suggested either.
+    const drivenIdentity = tankIdentity(this.player.design);
+    const sameBuild = (design: TankDesign, identity: string | undefined) =>
+      identity !== undefined && tankIdentity(design) === identity;
+    const favorites = shownFavorites(
       this.favoriteTanks,
-      this.suggestRng,
-      this.player.design.id,
+      [...AVATARS, ...this.avatarLibrary],
+      usable.map((found) => found.tank),
     );
+    const driven = [
+      this.player.design.id,
+      ...usable.filter((found) => sameBuild(found.tank, drivenIdentity)).map((f) => f.tank.id),
+    ];
+    const picked = pickSuggested(usable, favorites, this.suggestRng, driven);
     // The built-in tier 7 and 8 tanks offered at levels 7 and 8 (decision 58) are always among the
     // suggestions, not left to the draw: they take the last slots, after the favorites. The draw
     // itself is made as before.
@@ -1703,10 +1736,14 @@ export class World {
       (offer) =>
         offer.classId >= 7 &&
         offer.id !== this.player.design.id &&
+        !sameBuild(offer, drivenIdentity) &&
         AVATARS.some((avatar) => avatar.id === offer.id),
     );
     if (required.length) {
-      const rest = picked.filter((tank) => !required.some((r) => r.id === tank.id));
+      // A library copy of a required build is the same tank (decision 179): it is shown once.
+      const rest = picked.filter(
+        (tank) => !required.some((r) => r.id === tank.id || sameBuild(tank, tankIdentity(r))),
+      );
       return [...rest.slice(0, Math.max(0, SUGGESTED_COUNT - required.length)), ...required];
     }
     return picked.length ? picked : [...this.offers];

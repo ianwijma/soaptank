@@ -1,4 +1,5 @@
 import type { Subscription } from './subscriptions';
+import { codeTankIdentity, tankIdentity } from './tank-identity';
 import type { Profile, TankDesign } from './types';
 
 /**
@@ -38,6 +39,38 @@ export function libraryOrder(
   const stamp = (entry: LibraryEntry) => profile.libraryChanged[entry.key] ?? 0;
   // Later in the lists first, then a stable sort by stamp: equal stamps keep that order.
   return entries.reverse().sort((a, b) => stamp(b) - stamp(a));
+}
+
+/**
+ * The entries the library screen shows (docs/decisions.md 179): of the tanks that are the same tank
+ * (same roles and parts, whatever the name) one is shown, the first own entry in the given order,
+ * else the first subscribed one. An entry whose identity cannot be made is always shown. Nothing is
+ * deleted or unsubscribed; when the shown copy goes, the next one shows. The order is kept.
+ */
+export function visibleLibrary(entries: readonly LibraryEntry[]): LibraryEntry[] {
+  const identityOf = (entry: LibraryEntry) =>
+    entry.kind === 'own' ? tankIdentity(entry.tank) : codeTankIdentity(entry.subscription.code);
+  const chosen = new Map<string, LibraryEntry>();
+  for (const entry of entries) {
+    const identity = identityOf(entry);
+    if (identity === undefined) continue;
+    const held = chosen.get(identity);
+    if (!held || (held.kind === 'subscribed' && entry.kind === 'own')) chosen.set(identity, entry);
+  }
+  return entries.filter((entry) => {
+    const identity = identityOf(entry);
+    return identity === undefined || chosen.get(identity) === entry;
+  });
+}
+
+/**
+ * The keys of the entries that are shown, in the library and in play (decision 179): play uses the
+ * same copy of a tank that the library shows.
+ */
+export function keptLibraryKeys(
+  profile: Pick<Profile, 'tanks' | 'subscriptions' | 'libraryChanged'>,
+): Set<string> {
+  return new Set(visibleLibrary(libraryOrder(profile)).map((entry) => entry.key));
 }
 
 /**

@@ -3,7 +3,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import type { TankDesign } from '@/game/core/types';
 import { exportDesign, importDesign } from '@/game/services/profile';
 import { viewerTankIdentity } from '@/game/core/viewer-storage';
-import { libraryOrder } from '@/game/core/library-order';
+import { libraryOrder, visibleLibrary } from '@/game/core/library-order';
 import { inTier, libraryCardOf, SUBSCRIBED_MARK } from '@/game/core/library-card';
 import { editedLink, ownShare, type PublishedLink } from '@/game/core/published';
 import type { Subscription } from '@/game/core/subscriptions';
@@ -118,10 +118,12 @@ export function TankLibrary({
   // keeps a card to unsubscribe.
   const entries = useMemo(
     () =>
-      libraryOrder({ tanks, subscriptions, libraryChanged: changed }).map((entry) => {
-        const design = entry.kind === 'own' ? entry.tank : subscriptionDesign(entry.subscription);
-        return { entry, design, shown: libraryCardOf(entry, design, published) };
-      }),
+      visibleLibrary(libraryOrder({ tanks, subscriptions, libraryChanged: changed })).map(
+        (entry) => {
+          const design = entry.kind === 'own' ? entry.tank : subscriptionDesign(entry.subscription);
+          return { entry, design, shown: libraryCardOf(entry, design, published) };
+        },
+      ),
     [tanks, subscriptions, changed, published],
   );
   const visible = entries.filter(({ shown }) => inTier(shown, tier));

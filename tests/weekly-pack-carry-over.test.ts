@@ -111,8 +111,23 @@ describe('it does not run a second time (c)', () => {
 });
 
 describe('a saved run in progress keeps its pack enemies (d)', () => {
-  const pack = { ...STARTER, id: 'workshop:pack-a', name: 'Pack A', avatar: false };
-  const chosen = { ...STARTER, id: 'workshop:chosen', name: 'Chosen', avatar: false };
+  // Different builds: the same tank held twice counts once (decision 179).
+  const turned = (turn: number) =>
+    STARTER.parts.map((p, i) => (i === 0 ? { ...p, rotation: p.rotation + turn } : p));
+  const pack = {
+    ...STARTER,
+    id: 'workshop:pack-a',
+    name: 'Pack A',
+    avatar: false,
+    parts: turned(0.3),
+  };
+  const chosen = {
+    ...STARTER,
+    id: 'workshop:chosen',
+    name: 'Chosen',
+    avatar: false,
+    parts: turned(0.2),
+  };
   const worldOf = (tanks: (typeof pack)[], choice: EnemySources) =>
     new World(tanks, [], 3, undefined, undefined, undefined, undefined, false, false, choice);
 

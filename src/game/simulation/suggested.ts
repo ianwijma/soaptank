@@ -32,8 +32,11 @@ function draw<T>(pool: T[], rng: Random): T {
  *
  * - Up to `SUGGESTED_FAVORITES_MAX` usable favorites come first. With more favorites than that, a
  *   draw picks which ones (the favorites in the order they were marked, otherwise).
- * - The other slots, at least one, are random usable tanks that are not shown yet, so a player
- *   with no favorites sees four random tanks and an empty favorite slot is filled the same way.
+ * - The other slots, at least one, are usable tanks that are not shown yet, filled tier by tier
+ *   from the highest (docs/decisions.md 176): a tier with no more tanks than slots left gives all
+ *   of them, otherwise the slots are drawn from it; lower tiers only fill what is left. Built-in
+ *   and library tanks of one tier are drawn alike (177). A player with no favorites sees the top
+ *   tanks, and an empty favorite slot is filled the same way.
  * - With fewer than four usable tanks, all of them are shown.
  * - The tank the player drives now (`currentId`) is never suggested, not even as a favorite
  *   (decisions row 61): it stays in the Browse list.
@@ -44,11 +47,12 @@ export function pickSuggested(
   usable: readonly UsableTank[],
   favorites: readonly string[],
   rng: Random,
-  currentId?: string,
+  currentId?: string | readonly string[],
 ): TankDesign[] {
+  const current = new Set(typeof currentId === 'string' ? [currentId] : currentId);
   const byId = new Map(
     usable
-      .filter((found) => found.tank.id !== currentId)
+      .filter((found) => !current.has(found.tank.id))
       .map((found) => [found.tank.id, found.tank]),
   );
   const total = Math.min(SUGGESTED_COUNT, byId.size);
@@ -57,7 +61,18 @@ export function pickSuggested(
   const wanted = Math.min(SUGGESTED_FAVORITES_MAX, pool.length, total);
   if (pool.length <= wanted) shown.push(...pool);
   else while (shown.length < wanted) shown.push(draw(pool, rng));
+  // The random slots, tier by tier from the highest (docs/decisions.md 176, 177): a tier with no
+  // more tanks than slots left gives all of them, a bigger one is drawn from. A built-in tank and a
+  // library tank of one tier are drawn alike.
   const rest = [...byId.values()].filter((tank) => !shown.includes(tank));
-  while (shown.length < total) shown.push(draw(rest, rng));
+  const tierOf = new Map(usable.map((found) => [found.tank, found.tier]));
+  const tiers = [...new Set(rest.map((tank) => tierOf.get(tank) ?? 0))].sort((a, b) => b - a);
+  for (const tier of tiers) {
+    const left = total - shown.length;
+    if (left <= 0) break;
+    const inTier = rest.filter((tank) => (tierOf.get(tank) ?? 0) === tier);
+    if (inTier.length <= left) shown.push(...inTier);
+    else while (shown.length < total) shown.push(draw(inTier, rng));
+  }
   return shown;
 }
