@@ -9,13 +9,15 @@ import { Container, Geometry, GlProgram, Mesh, Shader, Texture, type TextureSour
 import { fieldBaseRadius } from '../../core/field-radius';
 import type { Field } from '../../core/types';
 import type { LoadedPicture } from './assets';
+import { MAX_PRESS, wallPress } from './press';
+import { MAX_RIPPLES, RippleSet } from './ripple';
 
 /** How far the film band reaches in from the wall, in field units (before the field's scale). */
 export const ARENA_FILM_BAND = 78;
 /** The veil over the whole inside: its colour (straight) and alpha. */
 const VEIL = { colour: [0.86, 0.9, 0.9] as const, alpha: 0.06 };
 /** The quad reaches this far past the wall, for the soft edge. */
-const MARGIN = 6;
+const MARGIN = 18;
 
 const vertex = `
 in vec2 aPosition;
@@ -43,15 +45,66 @@ uniform float uRadius;
 uniform float uBand;
 uniform vec4 uVeil;
 uniform float uAlpha;
+// Ripples where shots died at the wall (package 5): per ripple (angle, age 0..1, amplitude, 0); the
+// first uRippleN are running.
+uniform vec4 uRipples[${MAX_RIPPLES}];
+uniform float uRippleN;
+// Where bubbles press on this wall: per contact (angle, half width along the wall, height outward, 0).
+uniform vec4 uPress[${MAX_PRESS}];
+uniform float uPressN;
+
+// The wall's bulge at an angle: a smooth bump outward at each contact.
+float press(float ang) {
+    float h = 0.0;
+    for (int i = 0; i < ${MAX_PRESS}; i++) {
+        if (float(i) >= uPressN) break;
+        vec4 q = uPress[i];
+        float da = abs(mod(ang - q.x + 3.14159265, 6.2831853) - 3.14159265) * uRadius / q.y;
+        h += q.z * exp(-da * da);
+    }
+    return h;
+}
+
+// One ring wave along the wall: the arc length (field units) from the ripple's angle, the depth in
+// from the wall. Two crests run away from the spot, the splash at the spot fades, and all of it
+// dies off with the depth and the age.
+float ripple(float ang, float inside) {
+    float sum = 0.0;
+    for (int i = 0; i < ${MAX_RIPPLES}; i++) {
+        if (float(i) >= uRippleN) break;
+        vec4 q = uRipples[i];
+        float da = abs(mod(ang - q.x + 3.14159265, 6.2831853) - 3.14159265) * uRadius;
+        float front = q.y * 120.0;
+        float crest = exp(-pow((da - front) / 13.0, 2.0));
+        float splash = exp(-pow(da / 22.0, 2.0)) * (1.0 - smoothstep(0.0, 0.35, q.y));
+        float fade = (1.0 - q.y) * (1.0 - q.y);
+        // Starts soft: the brightness rises over the first 12% of the life (about 4 frames).
+        float rise = smoothstep(0.0, 0.12, q.y);
+        sum += (0.55 * crest + 0.5 * splash) * fade * rise * q.z;
+    }
+    return sum * exp(-max(inside, 0.0) / 24.0);
+}
+
 void main() {
     float r = length(vLocal);
     float inside = uRadius - r;
+    // Pressed from inside: the edge bulges outward where a bubble leans on it.
+    if (uPressN > 0.5) inside += press(atan(vLocal.y, vLocal.x));
     float coverage = clamp(inside * vPixels + 0.5, 0.0, 1.0);
-    float x = atan(vLocal.y, vLocal.x) * 0.15915494 + 0.5;
-    vec4 film = texture(uStrip, vec2(x, clamp(inside / uBand, 0.0, 1.0)));
+    float ang = atan(vLocal.y, vLocal.x);
+    float x = ang * 0.15915494 + 0.5;
+    float wave = 0.0;
+    // Only near the wall and only while a ripple runs: the rest of the disc pays one test.
+    if (uRippleN > 0.5 && inside < 90.0) wave = ripple(ang, inside);
+    // The wave lifts the film a little towards the wall as well as brightening it.
+    vec4 film = texture(uStrip, vec2(x, clamp((inside - wave * 7.0) / uBand, 0.0, 1.0)));
+    film += vec4(0.78, 0.9, 1.0, 0.55) * wave * 0.4;
     vec4 veil = uVeil * coverage;
     finalColor = (film * coverage + veil * (1.0 - film.a * coverage)) * uAlpha;
 }`;
+
+/** The arena film's shader sources, for the test that counts their uniform vectors. */
+export const ARENA_FILM_SOURCE = { vertex, fragment };
 
 interface FieldPlacement {
   field: Field;
@@ -71,8 +124,32 @@ export class ArenaFilm {
     VEIL.alpha,
   ]);
 
+  /** The ripples of each arena (where shots died at its wall), and whether they animate at all. */
+  private readonly ripples = new WeakMap<Field, RippleSet>();
+  private ripplesOn = true;
+  /** The walls drawn this frame as circles in the film layer (the tanks' wall contact reads them). */
+  private readonly walls: { x: number; y: number; r: number }[] = [];
+
   setStrip(strip: LoadedPicture) {
     this.strip = strip;
+  }
+
+  /** Ripples on or off (off in Efficiency Mode and with reduced motion); off also ends the running ones. */
+  setRipples(on: boolean) {
+    this.ripplesOn = on;
+  }
+
+  /** A shot died at the wall of `field` at `angle` (field coordinates); `now` is the render clock. */
+  ripple(field: Field, angle: number, now: number) {
+    if (!this.ripplesOn) return;
+    let set = this.ripples.get(field);
+    if (!set) this.ripples.set(field, (set = new RippleSet()));
+    set.add(angle, now);
+  }
+
+  /** The walls placed by the last `update`, in the film layer's units. */
+  get placed(): readonly { x: number; y: number; r: number }[] {
+    return this.walls;
   }
 
   get ready() {
@@ -110,6 +187,18 @@ export class ArenaFilm {
             uBand: { value: ARENA_FILM_BAND, type: 'f32' },
             uVeil: { value: this.veil, type: 'vec4<f32>' },
             uAlpha: { value: 1, type: 'f32' },
+            uRipples: {
+              value: new Float32Array(MAX_RIPPLES * 4),
+              type: 'vec4<f32>',
+              size: MAX_RIPPLES,
+            },
+            uRippleN: { value: 0, type: 'f32' },
+            uPress: {
+              value: new Float32Array(MAX_PRESS * 4),
+              type: 'vec4<f32>',
+              size: MAX_PRESS,
+            },
+            uPressN: { value: 0, type: 'f32' },
           },
         },
       });
@@ -120,8 +209,13 @@ export class ArenaFilm {
     return node;
   }
 
-  /** One wall per field in `fields`, placed as its disc would be; the others are dropped. */
-  update(fields: readonly FieldPlacement[]) {
+  /**
+   * One wall per field in `fields`, placed as its disc would be; the others are dropped. A field in
+   * `hidden` keeps its mesh but is not drawn: the journey layer (`journey-film.ts`) draws it while
+   * the tank presses into it, leaves it or enters it.
+   */
+  update(fields: readonly FieldPlacement[], now = 0, hidden?: ReadonlySet<Field>) {
+    this.walls.length = 0;
     const keep = new Set(fields.map(({ field }) => field));
     for (const [field, node] of this.nodes)
       if (!keep.has(field)) {
@@ -130,13 +224,30 @@ export class ArenaFilm {
         this.nodes.delete(field);
       }
     if (!this.strip) return;
+    let index = -1;
     for (const { field, transform } of fields) {
+      index++;
       const node = this.node(field);
+      node.visible = !hidden?.has(field);
       node.position.set(transform.x, transform.y);
       node.scale.set(transform.scale);
       const uniforms = node.shader!.resources.filmUniforms;
       uniforms.uniforms.uAlpha = transform.alpha ?? 1;
+      const set = this.ripplesOn ? this.ripples.get(field) : undefined;
+      uniforms.uniforms.uRippleN = set
+        ? set.fill(now, uniforms.uniforms.uRipples as Float32Array)
+        : 0;
+      uniforms.uniforms.uPressN = wallPress.fill(
+        index,
+        transform.scale,
+        uniforms.uniforms.uPress as Float32Array,
+      );
       uniforms.update();
+      this.walls.push({
+        x: transform.x,
+        y: transform.y,
+        r: fieldBaseRadius(field) * transform.scale,
+      });
     }
   }
 

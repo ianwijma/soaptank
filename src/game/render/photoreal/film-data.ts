@@ -2,15 +2,18 @@
 // touch each other, and how every bubble of a frame is packed into the float data texture the film
 // shader reads. Pure numbers, no Pixi and no DOM, so a test can run all of it.
 //
-// One bubble is `TEXELS` RGBA32F texels in one row of the texture (texel x = 0..3, row = bubble):
+// One bubble is `TEXELS` RGBA32F texels in one row of the texture (texel x = 0..4, row = bubble):
 //   0: centre x, centre y, radius (all in the film layer's units), tint (0 player, 1 enemy)
 //   1: seed (0..1, stable per bubble), alpha (0..1, the bubble's visibility), spare, spare
 //   2: neighbours 0..3 (indices of other bubbles in this texture, -1 = none)
 //   3: neighbours 4..7
+//   4: the shape (package 5): oval x, oval y (the two-lobed wobble, `R (1 + x cos 2t + y sin 2t)`),
+//      dent angle (in the layer), dent param (0 none; positive: a hit's dent depth; negative: the
+//      wall's flat cut at k = -param of the radius). The shader gives the bubble's edge and its
+//      neighbours' edges from these, so a shared wall follows the dented shape.
 // Texel 1 `z` is 1 for a gun bubble (the weapon's gold ring lies under it), else 0.
-// Hook points of the later packages: texel 1 `w` is the shape mode of package 5 (wobble, ripple,
-// dent amount in the spare floats of texel 0 if it needs more); texel 1 `y` is what package 6
-// (popping) drives to fade a bubble out.
+// The centre and radius already hold the wobble's offset and breathing (`film-motion.ts`).
+// Hook point of the later package 6: texel 1 `y` is what popping drives to fade a bubble out.
 
 import {
   FILM_ALPHA,
@@ -25,8 +28,10 @@ import {
 } from '../tank-film-hook';
 
 /** Texels per bubble, and floats per bubble. */
-export const FILM_TEXELS = 4;
+export const FILM_TEXELS = 5;
 export const FILM_FLOATS = FILM_TEXELS * 4;
+/** Where the shape texel starts in a bubble's floats. */
+export const FILM_SHAPE_AT = 16;
 /** The most neighbours a bubble keeps (those of its own tank whose circles overlap it). */
 export const MAX_NEIGHBOURS = 8;
 /** The most bubbles one frame holds (a texture side every GPU takes); further ones are not drawn. */
@@ -145,10 +150,11 @@ export function appendGuns(
     const from = g * FILM_FLOATS,
       to = (bodies + g) * FILM_FLOATS;
     for (let f = 0; f < 8; f++) data[to + f] = guns[from + f]!;
-    for (let k = 8; k < FILM_FLOATS; k++) {
+    for (let k = 8; k < FILM_SHAPE_AT; k++) {
       const n = guns[from + k]!;
       data[to + k] = n >= 0 && bodies + n < total ? bodies + n : -1;
     }
+    for (let k = FILM_SHAPE_AT; k < FILM_FLOATS; k++) data[to + k] = guns[from + k]!;
   }
   return total;
 }
@@ -177,6 +183,10 @@ export function packTank(
   count: number,
   guns = false,
   limit = MAX_FILM_BUBBLES,
+  /** Per circle (index in `circles`): oval x, oval y, dent angle, dent param (`film-motion.ts`). */
+  shapes: Float32Array | null = null,
+  /** Weapon parts drawn as a model (`gun-live.ts`): their bubble leaves its inside to the gun. */
+  covered: ReadonlySet<number> | null = null,
 ): number {
   const scale = Math.sqrt(Math.abs(matrix.a * matrix.d - matrix.b * matrix.c));
   const room = Math.max(0, Math.min(guns ? cache.guns : cache.bodies, limit - base));
@@ -194,14 +204,15 @@ export function packTank(
     out[at + 3] = tint;
     out[at + 4] = bubbleSeed(uid, circles[o + FILM_PART]!);
     out[at + 5] = circles[o + FILM_ALPHA]!;
-    // 1 for a gun bubble (its gold ring gets a glow of its own); the last float is spare.
+    // 1 for a gun bubble (its gold ring gets a glow of its own); the last float is 1 when a model is drawn.
     out[at + 6] = guns ? 1 : 0;
-    out[at + 7] = 0;
+    out[at + 7] = guns && covered?.has(circles[o + FILM_PART]!) ? 1 : 0;
     for (let k = 0; k < MAX_NEIGHBOURS; k++) {
       const n = cache.list[i * MAX_NEIGHBOURS + k]!;
       // A neighbour that did not fit in the texture is none.
       out[at + 8 + k] = n >= 0 && cache.rank[n]! < room ? base + cache.rank[n]! : -1;
     }
+    for (let k = 0; k < 4; k++) out[at + FILM_SHAPE_AT + k] = shapes ? shapes[i * 4 + k]! : 0;
   }
   return room;
 }

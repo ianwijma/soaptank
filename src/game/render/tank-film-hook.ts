@@ -39,6 +39,11 @@ export interface FilmTank {
   uid: number;
   side: 'player' | 'enemy' | 'ally';
   pinata?: boolean;
+  /**
+   * The tank's velocity in field units per step, when the view knows it (a `Tank` does). The
+   * film's wobble reads its change as the tank's acceleration; render only, never written.
+   */
+  velocity?: { x: number; y: number };
 }
 
 /** A 2D matrix in Pixi's layout: x' = a x + c y + tx, y' = b x + d y + ty. */
@@ -75,4 +80,16 @@ export interface TankFilmHook {
     rings?: GunRings,
   ): void;
   endFrame(): void;
+  /**
+   * Package 5: the part `partIndex` of `tank` was struck by a shot that travelled `angleRad` (in
+   * the tank's own frame, radians); `now` is the render clock (`render-clock.ts`). The struck
+   * bubble gets a dent from that side and a wobble. Optional: a hook without it draws no dent.
+   */
+  noteHit?(tank: FilmTank, partIndex: number, angleRad: number, now: number): void;
+  /**
+   * A push on the bubbles of part `partIndex` of the tank `uid` (-1: all its bubbles), in the
+   * direction `(dx, dy)` with a strength of about 1 for a hit; `swell` makes them swell (package 6
+   * calls this for the neighbours of a bubble that pops).
+   */
+  impulse?(uid: number, partIndex: number, dx: number, dy: number, swell?: number): void;
 }

@@ -41,6 +41,10 @@ export interface ReadoutValues {
   /** Why route A was taken (shown after it); route B needs no reason. */
   reason?: string;
   depth: number;
+  /** The estimated graphics memory in MB (reef, film, atlas, guns), when known. */
+  memoryMb?: number;
+  /** How the guns are drawn (`live`, `sprite`, `ring`) and the triangles they drew last frame. */
+  guns?: { mode: string; triangles: number; instances?: number; warmMs?: number };
 }
 
 export function readoutText(v: ReadoutValues): string {
@@ -51,7 +55,28 @@ export function readoutText(v: ReadoutValues): string {
     `bubbles ${v.bubbles}`,
     `route ${v.route}${v.route === 'A' && v.reason ? ` (${v.reason})` : ''}`,
     `depth ${v.depth}`,
+    ...(v.memoryMb === undefined ? [] : [`gfx ~${v.memoryMb.toFixed(1)} MB`]),
+    ...(v.guns
+      ? [
+          `guns ${v.guns.mode} ${v.guns.triangles} tri` +
+            (v.guns.instances === undefined ? '' : ` ${v.guns.instances} inst`),
+          ...(v.guns.warmMs ? [`gun upload ${v.guns.warmMs.toFixed(1)} ms worst`] : []),
+        ]
+      : []),
   ].join('\n');
+}
+
+/** The parts of the estimated graphics memory, in bytes. */
+export interface MemoryParts {
+  reef: number;
+  film: number;
+  atlas: number;
+  guns: number;
+}
+
+/** The estimate in MB: the sum of the parts. It is a count of what was made, not a GPU reading. */
+export function memoryMegabytes(parts: MemoryParts): number {
+  return (parts.reef + parts.film + parts.atlas + parts.guns) / (1024 * 1024);
 }
 
 export class Readout {

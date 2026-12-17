@@ -141,7 +141,7 @@ test('neighbours are the overlapping circles of the same tank, nearest first, at
   expect(cache.list.slice(0, MAX_NEIGHBOURS)).toEqual(Int16Array.from([1, 2, 3, 4, 5, 6, 7, 8]));
 });
 
-test('the data texture holds four texels per bubble: centre, radius, tint, seed, alpha, neighbours', () => {
+test('the data texture holds five texels per bubble: centre, radius, tint, seed, alpha, neighbours, shape', () => {
   const circles = circlesOf([
     [0, 0, 10, 0],
     [18, 0, 10, 1],
@@ -161,9 +161,21 @@ test('the data texture holds four texels per bubble: centre, radius, tint, seed,
   // Spare slots for wobble and popping are present and zero.
   expect(second.slice(6, 8)).toEqual([0, 0]);
   // Neighbour indices are global: bubble 5 touches the tank's first (4), no more.
-  expect(second.slice(8)).toEqual([4, -1, -1, -1, -1, -1, -1, -1]);
+  expect(second.slice(8, 16)).toEqual([4, -1, -1, -1, -1, -1, -1, -1]);
   expect(at(4).slice(8, 9)).toEqual([5]);
-  expect(at(6).slice(8)).toEqual([-1, -1, -1, -1, -1, -1, -1, -1]);
+  expect(at(6).slice(8, 16)).toEqual([-1, -1, -1, -1, -1, -1, -1, -1]);
+  // The shape texel (oval x, oval y, dent angle, dent param) is zero without motion ...
+  expect(second.slice(16)).toEqual([0, 0, 0, 0]);
+  // ... and holds the circle's own numbers when the motion gives them (index = circle index).
+  const shapes = Float32Array.from([0, 0, 0, 0, 0.05, -0.02, 1.5, -0.9, 0, 0, 0, 0.1]);
+  packTank(out, 4, cache, 77, 1, matrix, circles, 3, false, MAX_FILM_BUBBLES, shapes);
+  expect(at(5).slice(16)).toEqual([
+    Math.fround(0.05),
+    Math.fround(-0.02),
+    Math.fround(1.5),
+    Math.fround(-0.9),
+  ]);
+  expect(at(6).slice(16)[3]).toBeCloseTo(0.1, 6);
   // A rotated tank keeps the radius (the scale is the matrix's determinant root).
   const turned: FilmMatrix = { a: 0, b: 3, c: -3, d: 0, tx: 0, ty: 0 };
   packTank(out, 0, cache, 1, 0, turned, circles, 3);

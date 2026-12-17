@@ -34,14 +34,17 @@ flat out vec4 vA;
 flat out vec4 vB;
 flat out vec4 vN0;
 flat out vec4 vN1;
+flat out vec4 vS;
 void main() {
     int id = gl_InstanceID;
     vec4 a = texelFetch(uData, ivec2(0, id), 0);
+    vec4 sh = texelFetch(uData, ivec2(4, id), 0);
     mat3 m = uProjectionMatrix * uWorldTransformMatrix * uTransformMatrix;
     // Device pixels per layer unit: the edge lines and highlights are drawn in pixels.
     float pxu = max(length(m[0].xy * uResolution * 0.5), 1e-3);
-    // The quad reaches a pixel and a half past the circle, for the soft edge.
-    vec2 pos = a.xy + aPosition * (a.z + 1.5 / pxu);
+    // The quad reaches a pixel and a half past the circle, for the soft edge, and past the oval's
+    // long side (a dent only takes away).
+    vec2 pos = a.xy + aPosition * (a.z * (1.0 + length(sh.xy)) + 1.5 / pxu);
     gl_Position = vec4((m * vec3(pos, 1.0)).xy, 0.0, 1.0);
     vP = pos;
     vPix = pxu;
@@ -50,6 +53,7 @@ void main() {
     vB = texelFetch(uData, ivec2(1, id), 0);
     vN0 = texelFetch(uData, ivec2(2, id), 0);
     vN1 = texelFetch(uData, ivec2(3, id), 0);
+    vS = sh;
 }`;
 
 /**
@@ -66,11 +70,28 @@ flat in vec4 vA;
 flat in vec4 vB;
 flat in vec4 vN0;
 flat in vec4 vN1;
+flat in vec4 vS;
 out vec4 finalColor;
 uniform sampler2D uData;
 uniform sampler2D uBg;
 uniform vec4 uView;
 uniform vec4 uLook;
+
+// The edge of a bubble in the direction of e (the point seen from its centre, length len): the
+// radius R with the wobble's oval (sh.xy: R (1 + x cos 2t + y sin 2t)) and one dent (sh.z its
+// angle in the layer, sh.w its param: positive a hit's depth, a smooth pit on that side; negative
+// the wall's flat cut at k = -sh.w of the radius). The bubble and each of its neighbours call this
+// with their own numbers, so the shared wall between two follows the dented edges.
+float edgeR(vec2 e, float len, float R, vec4 sh) {
+    vec2 u = e / max(len, 1e-4);
+    float r = R * (1.0 + sh.x * (u.x * u.x - u.y * u.y) + sh.y * 2.0 * u.x * u.y);
+    if (sh.w != 0.0) {
+        float c = dot(u, vec2(cos(sh.z), sin(sh.z)));
+        if (sh.w > 0.0) r *= 1.0 - sh.w * smoothstep(0.25, 0.95, c);
+        else r *= min(1.0, -sh.w / max(c, -sh.w));
+    }
+    return r;
+}
 
 // Light blue for the player (decision 177), warm pink for enemies; the deeper tone is the rim's.
 vec3 teamLight(float t) { return mix(vec3(0.50, 0.74, 1.00), vec3(1.00, 0.46, 0.74), t); }
@@ -95,14 +116,15 @@ float glint(float ang, float rn, float Rp, float a0, float hw, float r0, float t
 
 void main() {
     vec2 P = vP;
-    float R = vA.z;
     vec2 d = P - vA.xy;
     float len = length(d);
+    // The bubble's edge in this direction: its radius with the wobble and the dent in it.
+    float R = edgeR(d, len, vA.z, vS);
     float p1 = len * len - R * R;
 
     // Ownership: where bubbles of one tank overlap, the one with the smallest power distance
-    // draws the pixel (ties: the smaller index), so nothing is drawn twice. p2 and p3 are the next
-    // two, which give the shared wall and the junction.
+    // (to its dented edge) draws the pixel (ties: the smaller index), so nothing is drawn twice.
+    // p2 and p3 are the next two, which give the shared wall and the junction.
     float p2 = 1e9, p3 = 1e9;
     vec2 c2 = vec2(0.0), c3 = vec2(0.0);
     float R2 = 1.0, R3 = 1.0;
@@ -111,10 +133,12 @@ void main() {
         if (nf < 0.0) break;
         vec4 nb = texelFetch(uData, ivec2(0, int(nf)), 0);
         vec2 e = P - nb.xy;
-        float pj = dot(e, e) - nb.z * nb.z;
+        float el = length(e);
+        float Rj = edgeR(e, el, nb.z, texelFetch(uData, ivec2(4, int(nf)), 0));
+        float pj = el * el - Rj * Rj;
         if (pj < p1 || (pj == p1 && nf < vId)) discard;
-        if (pj < p2) { p3 = p2; c3 = c2; R3 = R2; p2 = pj; c2 = nb.xy; R2 = nb.z; }
-        else if (pj < p3) { p3 = pj; c3 = nb.xy; R3 = nb.z; }
+        if (pj < p2) { p3 = p2; c3 = c2; R3 = R2; p2 = pj; c2 = nb.xy; R2 = Rj; }
+        else if (pj < p3) { p3 = pj; c3 = nb.xy; R3 = Rj; }
     }
 
     float pxu = vPix;
@@ -147,6 +171,10 @@ void main() {
     // Enemies (vA.w = 1) are warm pink at every depth (decision 177): a little more tint in the
     // middle and at the rim than the player's, whose middle stays as faint as before.
     float va = (0.035 * (1.0 + 2.8 * vA.w) + 0.27 * fr * fr * (1.0 + 0.5 * vA.w)) * mix(1.2, 1.0, L);
+    // Where a gun model is drawn (vB.w = 1) the steel stays steel: the body veil, the lens and the
+    // sheen leave the inside of the bubble to the gun, only the rim and the highlights stay on top.
+    float modelK = vB.w * (1.0 - smoothstep(0.62, 0.92, min(len / R, 0.999)));
+    va *= 1.0 - 0.94 * modelK;
     // The rim: a soft gradient over the outer part of the radius, the deeper team colour. Uneven:
     // wider and stronger on the lit side (top left), thin and darker on the far side, with a slow
     // wobble round the bubble that is its own per bubble.
@@ -168,7 +196,8 @@ void main() {
     // A gun bubble (vB.z = 1) sits over today's gold ring: the film's glow lifts the ring, more so in
     // deep water where the baked ring is dim, so the gun reads at a glance at every depth.
     float ringBand = smoothstep(0.60, 0.72, rn) * (1.0 - smoothstep(0.96, 1.0, rn));
-    add += vec3(1.0, 0.80, 0.36) * ringBand * vB.z * (0.10 + 0.34 * deepK);
+    add += vec3(1.0, 0.80, 0.36) * ringBand * vB.z * (1.0 - vB.w) * (0.10 + 0.34 * deepK);
+    add *= 1.0 - 0.8 * modelK;
     // Thin-film interference over the whole body, weak in the middle and stronger to the rim, with
     // the film thickness drifting slowly. The sheen has no brightness of its own (the mean over the
     // colours is taken off), so the team colour stays the base: pink stays pink.
@@ -213,7 +242,7 @@ void main() {
     vec3 refr = mix(texture(uBg, uv0 - off).rgb, texture(uBg, uv0 - off * 1.7).rgb, 0.5);
 
     float A = 1.0 - (1.0 - va) * (1.0 - ra) * (1.0 - shade);
-    vec3 rgb = tc * va + deep * ra * (1.0 - va) + add + (refr - bg0) * (1.0 - A);
+    vec3 rgb = tc * va + deep * ra * (1.0 - va) + add + (refr - bg0) * (1.0 - A) * (1.0 - modelK);
     float k = cov * vB.y;
     finalColor = vec4(max(rgb, 0.0) * k, A * k);}`;
 

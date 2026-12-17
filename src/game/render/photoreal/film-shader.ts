@@ -35,6 +35,9 @@ import {
 import { FILM_FRAGMENT, FILM_VERTEX } from './film-shader-source';
 import { CollarLayer, GunRingLayer } from './collars';
 import type { FilmAtlas } from './film-atlas';
+import { FilmMotion } from './film-motion';
+import { GunLive } from './gun-live';
+import { renderTimeMs } from '../render-clock';
 
 /** The first capacity of the data texture, in bubbles; it doubles when a frame needs more. */
 const START_CAPACITY = 128;
@@ -115,7 +118,15 @@ export class ShaderFilm implements TankFilmHook {
   private ready = false;
   private destroyed = false;
 
-  constructor(resolution: () => number) {
+  /** The wobble and dents (`film-motion.ts`); shared with the arena film's wall contact. */
+  readonly motion: FilmMotion;
+
+  /** The guns drawn under the film (`gun-live.ts`); the renderer module owns and frees it. */
+  private readonly live: GunLive;
+
+  constructor(resolution: () => number, motion = new FilmMotion(), live = new GunLive('ring')) {
+    this.motion = motion;
+    this.live = live;
     this.collars = new CollarLayer(resolution);
     this.rings = new GunRingLayer(resolution);
     this.source = this.newSource();
@@ -138,7 +149,13 @@ export class ShaderFilm implements TankFilmHook {
     });
     this.mesh = new Mesh({ geometry: this.geometry, shader: this.shader });
     this.mesh.visible = false;
-    this.root.addChild(this.rings.root, this.mesh, this.collars.root);
+    // The rings, then the live guns (a part with a gun model has no ring), the film over them, the collars on top.
+    this.root.addChild(this.rings.root, this.live.root, this.mesh, this.collars.root);
+  }
+
+  /** The graphics memory of the film's data texture, in bytes (rgba32float). */
+  get dataBytes() {
+    return this.capacity * FILM_TEXELS * 16;
   }
 
   private newSource() {
@@ -169,6 +186,8 @@ export class ShaderFilm implements TankFilmHook {
   setScene(scene: FilmScene) {
     // The scene is only set once the reef is in (`drawScene`): before that the tanks keep today's bubbles.
     this.ready = true;
+    this.live.setLight(scene.light);
+    this.live.setView(scene.rootX, scene.rootY, scene.width, scene.height);
     if (scene.background !== this.background) {
       this.background = scene.background;
       this.shader.resources.uBg = scene.background;
@@ -192,8 +211,18 @@ export class ShaderFilm implements TankFilmHook {
   beginFrame() {
     this.count = 0;
     this.gunCount = 0;
+    this.motion.beginFrame();
     this.collars.begin();
     this.rings.begin();
+    this.live.begin();
+  }
+
+  noteHit(tank: FilmTank, partIndex: number, angleRad: number, now: number) {
+    this.motion.noteHit(tank, partIndex, angleRad, now);
+  }
+
+  impulse(uid: number, partIndex: number, dx: number, dy: number, swell = 0) {
+    this.motion.impulse(uid, partIndex, dx, dy, swell);
   }
 
   drawTank(
@@ -209,8 +238,14 @@ export class ShaderFilm implements TankFilmHook {
       cache = newNeighbourCache();
       this.caches.set(tank, cache);
     }
+    // The neighbours come from the tank's own circles; the wobble moves them a few pixels.
     if (!neighbourCacheFits(cache, circles, count)) buildNeighbours(cache, circles, count);
+    const shaped = this.motion.shape(tank, matrix, circles, count, renderTimeMs());
+    circles = shaped.circles;
+    const shapes = shaped.shapes;
     const tint = tank.side === 'enemy' ? TINT_ENEMY : TINT_PLAYER;
+    // A gun with a model (live or its sprite) stands in for its ring; its bubble keeps no veil inside.
+    const covered = this.live.addTank(tank, matrix, circles, count);
     // Body bubbles go straight into the texture; gun bubbles wait in `guns` and are appended after
     // the last body at the end of the frame, so a gun is drawn above every body (instance order).
     this.reserve(this.count + cache.bodies);
@@ -225,6 +260,7 @@ export class ShaderFilm implements TankFilmHook {
       count,
       false,
       MAX_FILM_BUBBLES - this.gunCount,
+      shapes,
     );
     if (cache.guns > 0) {
       const need = (this.gunCount + cache.guns) * FILM_FLOATS;
@@ -244,15 +280,18 @@ export class ShaderFilm implements TankFilmHook {
         count,
         true,
         MAX_FILM_BUBBLES - this.count,
+        shapes,
+        covered,
       );
     }
     this.collars.addTank(this.atlas, matrix, circles, count);
-    this.rings.addTank(gunRings, matrix, circles, count);
+    this.rings.addTank(gunRings, matrix, circles, count, covered);
   }
 
   endFrame() {
     this.collars.end();
     this.rings.end();
+    this.live.end();
     this.appendGuns();
     this.mesh.visible = this.count > 0;
     if (this.count === 0) return;

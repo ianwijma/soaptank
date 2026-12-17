@@ -141,6 +141,8 @@ export class TankView {
    * handed to it by `drawFilm`. Left unset, none of this runs.
    */
   film?: TankFilmHook;
+  /** The tank this view last gave the film (a hit is told to the film with it). */
+  private filmTank?: Tank;
   /** True while the last update gave the bubbles to the film (so the sprites are hidden). */
   private filming = false;
   /** The circles of the last film update, `FILM_STRIDE` numbers each (see `tank-film-hook.ts`). */
@@ -241,6 +243,8 @@ export class TankView {
     if (!this.bubbles || this.reducedMotion) return;
     const i = this.partIndex(partKey);
     if (i < 0) return;
+    // The photoreal film dents the struck bubble from the side the shot came from.
+    if (this.film?.active && this.filmTank) this.film.noteHit?.(this.filmTank, i, angle * DEG, now);
     let same = -1,
       free = -1,
       oldest = 0;
@@ -608,6 +612,7 @@ export class TankView {
   drawFilm(t: Tank) {
     const hook = this.film;
     if (!hook?.active || !this.filming) return;
+    this.filmTank = t;
     this.container.updateLocalTransform();
     hook.drawTank(
       t,

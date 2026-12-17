@@ -8,7 +8,10 @@
 // light stays fixed in the world: the layer is never turned. The world light dims the rim and
 // the body towards the abyss, as route B does.
 
-import { Container, Sprite } from 'pixi.js';
+import { Container, Matrix, Sprite } from 'pixi.js';
+import { renderTimeMs } from '../render-clock';
+import { spriteLinear } from './dent';
+import { FilmMotion, SHAPE_FLOATS } from './film-motion';
 import {
   FILM_ALPHA,
   FILM_R,
@@ -21,6 +24,7 @@ import {
   type TankFilmHook,
 } from '../tank-film-hook';
 import { CollarLayer, GunRingLayer } from './collars';
+import { GunLive } from './gun-live';
 import { filmClass, type FilmAtlas } from './film-atlas';
 
 /** The film body's alpha in light water and in the abyss. */
@@ -51,10 +55,34 @@ export class SpriteFilm implements TankFilmHook {
   private atlas: FilmAtlas | null = null;
   private light = 1;
 
-  constructor(private readonly resolution: () => number) {
+  /** The wobble and dents (`film-motion.ts`): here only as an offset and a squash of the sprite. */
+  readonly motion: FilmMotion;
+  /** Which sprite pair was last placed with a squash (so it is put straight again after it). */
+  private readonly bent: boolean[] = [];
+  private readonly squash = { a: 1, b: 0, c: 0, d: 1 };
+  private readonly matrix = new Matrix();
+
+  /** The guns drawn under the film (`gun-live.ts`); the renderer module owns and frees it. */
+  private readonly live: GunLive;
+
+  constructor(
+    private readonly resolution: () => number,
+    motion = new FilmMotion(),
+    live = new GunLive('ring'),
+  ) {
+    this.motion = motion;
+    this.live = live;
     this.collars = new CollarLayer(resolution);
     this.rings = new GunRingLayer(resolution);
-    this.root.addChild(this.rings.root, this.bodies, this.rims, this.collars.root);
+    this.root.addChild(this.rings.root, this.live.root, this.bodies, this.rims, this.collars.root);
+  }
+
+  noteHit(tank: FilmTank, partIndex: number, angleRad: number, now: number) {
+    this.motion.noteHit(tank, partIndex, angleRad, now);
+  }
+
+  impulse(uid: number, partIndex: number, dx: number, dy: number, swell = 0) {
+    this.motion.impulse(uid, partIndex, dx, dy, swell);
   }
 
   /** The film draws once the atlas is in; until then the tanks keep today's bubbles. */
@@ -69,12 +97,15 @@ export class SpriteFilm implements TankFilmHook {
   /** Once per draw, before the tanks. */
   setLight(light: number) {
     this.light = light;
+    this.live.setLight(light);
   }
 
   beginFrame() {
     this.used = 0;
+    this.motion.beginFrame();
     this.collars.begin();
     this.rings.begin();
+    this.live.begin();
   }
 
   drawTank(
@@ -86,6 +117,9 @@ export class SpriteFilm implements TankFilmHook {
   ) {
     const atlas = this.atlas;
     if (!atlas) return;
+    const shaped = this.motion.shape(tank, matrix, circles, count, renderTimeMs());
+    circles = shaped.circles;
+    const shapes = shaped.shapes;
     const side = tank.side === 'enemy' ? 'pink' : 'blue',
       scale = Math.sqrt(Math.abs(matrix.a * matrix.d - matrix.b * matrix.c)),
       // Enemies keep their warm pink at depth (decision 177): body and rim do not dim.
@@ -112,20 +146,53 @@ export class SpriteFilm implements TankFilmHook {
         rimSprite = (this.rimPool[k] ??= this.newSprite(this.rims));
       bodySprite.texture = body.texture;
       rimSprite.texture = rim.texture;
-      bodySprite.position.set(px, py);
-      rimSprite.position.set(px, py);
-      bodySprite.scale.set(r / body.r);
-      rimSprite.scale.set(r / rim.r);
+      const o4 = i * SHAPE_FLOATS,
+        bend =
+          shapes !== null && (shapes[o4] !== 0 || shapes[o4 + 1] !== 0 || shapes[o4 + 3] !== 0);
+      if (bend) {
+        // The wobble's oval and a dent: the sprite is stretched like the shader stretches the edge.
+        const lin = spriteLinear(
+          shapes[o4]!,
+          shapes[o4 + 1]!,
+          shapes[o4 + 2]!,
+          shapes[o4 + 3]!,
+          this.squash,
+        );
+        for (const [sprite, frame] of [
+          [bodySprite, body],
+          [rimSprite, rim],
+        ] as const) {
+          const s = r / frame.r;
+          this.matrix.set(lin.a * s, lin.b * s, lin.c * s, lin.d * s, px, py);
+          sprite.setFromMatrix(this.matrix);
+        }
+        this.bent[k] = true;
+      } else {
+        if (this.bent[k]) {
+          this.bent[k] = false;
+          for (const sprite of [bodySprite, rimSprite]) {
+            sprite.rotation = 0;
+            sprite.skew.set(0, 0);
+          }
+        }
+        bodySprite.position.set(px, py);
+        rimSprite.position.set(px, py);
+        bodySprite.scale.set(r / body.r);
+        rimSprite.scale.set(r / rim.r);
+      }
       bodySprite.alpha = bodyAlpha * a;
       rimSprite.alpha = rimAlpha * a;
       bodySprite.visible = rimSprite.visible = true;
     }
     this.collars.addTank(atlas, matrix, circles, count);
-    this.rings.addTank(gunRings, matrix, circles, count);
+    // A gun with a model (live or its sprite) stands in for its ring.
+    const covered = this.live.addTank(tank, matrix, circles, count);
+    this.rings.addTank(gunRings, matrix, circles, count, covered);
   }
 
   endFrame() {
     this.rings.end();
+    this.live.end();
     for (let k = this.used; k < this.bodyPool.length; k++)
       this.bodyPool[k]!.visible = this.rimPool[k]!.visible = false;
     this.collars.end();

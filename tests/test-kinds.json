@@ -191,6 +191,8 @@
     "phasing.test.ts": "engine",
     "photoreal-assets.test.ts": "presentation",
     "photoreal-film.test.ts": "presentation",
+    "photoreal-guns.test.ts": "presentation",
+    "photoreal-motion.test.ts": "presentation",
     "photoreal-readout.test.ts": "presentation",
     "photoreal-reef.test.ts": "presentation",
     "photoreal-switch.test.ts": "engine",

@@ -15,10 +15,15 @@ import { ARENA_FILM_FILE, loadPicture } from './assets';
 import { depthOf, requestDepthJump } from './depth-jump';
 import { DrawCounter } from './draw-counter';
 import { loadFilmAtlas, type FilmAtlas } from './film-atlas';
+import { FilmMotion, motionRules } from './film-motion';
 import { pickBackdrop, pickRoute } from './film-route';
 import { filmShaderWorks, ShaderFilm } from './film-shader';
+import { JourneyFilm, journeyShaderWorks } from './journey-film';
+import { ShotWatch, type ShotLike } from './ripple';
+import { renderTimeMs } from '../render-clock';
 import { SpriteFilm } from './tank-film-sprites';
-import { FrameStats, Readout } from './readout';
+import { FrameStats, memoryMegabytes, Readout } from './readout';
+import { GunLive, gunModeFromSearch, textureBytes, type FiredShot } from './gun-live';
 import { ReefAnchor } from './reef-keys';
 import { loadReefSteps, ReefView } from './reef';
 
@@ -26,7 +31,28 @@ declare global {
   interface Window {
     /** Set by the photoreal module, for tests: its presence says the switch is on. */
     __soaptankPhotoreal?: boolean;
+    /** Tests only: draw the journey layer with nothing bent, to compare it with the arena film. */
+    __soaptankJourneyForce?: boolean;
+    /** Tests and captures only: set it before the run to have `__soaptankJourney` kept up to date. */
+    __soaptankJourneyProbe?: boolean;
+    /** The journey of this draw, when the probe is on: its phase and its step counters. */
+    __soaptankJourney?: {
+      phase: string;
+      age: number;
+      planned: number;
+      tiny: number;
+      events: { pinch: number; touch: number; pop: number; mergeEnd: number } | null;
+      /** The own bubble's radius and the press bulge of arena A, in layer px. */
+      rb: number;
+      bump: number;
+    } | null;
   }
+}
+
+/** What the journey needs of this draw: where the player's tank is drawn, and the draw's alpha. */
+export interface PhotorealJourney {
+  avatar: { x: number; y: number; scale: number };
+  alpha: number;
 }
 
 /** A field as the renderer places its disc: centre and scale in the world layer's pixels. */
@@ -54,6 +80,11 @@ export interface PhotorealHandle {
   /** The hook the tank views hand their bubbles to; undefined when no film can be drawn. */
   readonly film: TankFilmHook | undefined;
   /**
+   * True when the pinch-off journey can draw its own film bubble (its shader works): the renderer
+   * then never draws the rules' flat bubble under the avatar, which that one replaces.
+   */
+  readonly journeyBubble: boolean;
+  /**
    * Places the reef and the arena walls for this draw. True once the pictures are in: then the
    * renderer leaves out the fields' discs and gates, which the walls replace.
    */
@@ -62,7 +93,16 @@ export interface PhotorealHandle {
     fields: readonly PhotorealField[],
     view: PhotorealView,
     efficient: boolean,
+    /** Reduced motion (decision 150): no wobble, no dent, no ripple. */
+    reduced?: boolean,
+    /** The pinch-off journey (package 7b): the drawn avatar and the draw's alpha. */
+    journey?: PhotorealJourney,
   ): boolean;
+  /**
+   * The shots of one field this draw, for the ripples: a shot that ends near the arena wall makes
+   * a ring wave on the arena film. Called once per field per draw, after `drawScene`.
+   */
+  noteShots(field: Field, shots: ArrayLike<ShotLike>): void;
   /** Called after each render of the picture. */
   frame(world: World): void;
   destroy(): void;
@@ -88,6 +128,12 @@ export function visibleBubbles(world: World): number {
   return bubbles;
 }
 
+/** The weapon part types of the tanks in the world's current field (player and enemies). */
+export function* fieldWeapons(world: World): Generator<number> {
+  for (const tank of [world.player, ...world.currentWrapper.enemies])
+    for (const part of tank.design.parts) if (part.type >= 2000) yield part.type;
+}
+
 export function attachPhotoreal(
   renderer: WebGLRenderer,
   host: HTMLElement,
@@ -110,11 +156,29 @@ export function attachPhotoreal(
   const choice = pickRoute({ film: filmChoice, webgl2, shaderOk: shader.ok });
   if (shader.log) console.warn('photoreal: film shader failed, using sprites', shader.log);
   const resolution = () => renderer.resolution;
-  const shaderFilm = choice.route === 'B' ? new ShaderFilm(resolution) : null;
-  const spriteFilm = choice.route === 'A' ? new SpriteFilm(resolution) : null;
+  // The wobble, dents and ripples (package 5): one motion for whichever route draws the film.
+  const motion = new FilmMotion();
+  const watches = new WeakMap<Field, ShotWatch>();
+  // The guns (package 9): live models, baked sprites or today's rings (`guns=` in the address).
+  const gunLive = new GunLive(
+    gunModeFromSearch(window.location.search),
+    webgl2 ? gl : null,
+    renderer,
+  );
+  const shaderFilm = choice.route === 'B' ? new ShaderFilm(resolution, motion, gunLive) : null;
+  const spriteFilm = choice.route === 'A' ? new SpriteFilm(resolution, motion, gunLive) : null;
   const hook: TankFilmHook = (shaderFilm ?? spriteFilm)!;
   const filmLayer = new Container();
   filmLayer.addChild((shaderFilm ?? spriteFilm)!.root);
+  // The pinch-off journey (package 7b): its shader must compile and link here, else the crossing is
+  // today's slide with the new arena edge.
+  const journeyCheck = webgl2 ? journeyShaderWorks(gl) : { ok: false, log: '' };
+  if (journeyCheck.log)
+    console.warn('photoreal: journey shader failed, no journey', journeyCheck.log);
+  const journey = journeyCheck.ok ? new JourneyFilm(resolution) : null;
+  const walls = new Container();
+  walls.addChild(film.root);
+  if (journey) walls.addChild(journey.root);
   let atlas: FilmAtlas | null = null;
   // The bubble atlas: the film sprites of route A, the gun collars of both routes.
   void loadFilmAtlas().then(
@@ -152,6 +216,7 @@ export function attachPhotoreal(
         }
         reef.setKeys(keys);
         film.setStrip(strip);
+        journey?.setStrip(strip);
       },
       (error: unknown) => console.warn('photoreal: pictures not loaded, today’s look stays', error),
     );
@@ -163,12 +228,19 @@ export function attachPhotoreal(
     bubbles = 0;
   return {
     background: reef.root,
-    walls: film.root,
+    walls,
     filmLayer,
     film: hook,
-    drawScene(world, fields, view, efficient) {
+    get journeyBubble() {
+      return journey !== null;
+    },
+    drawScene(world, fields, view, efficient, reduced = false, journeyDraw) {
       const light = fieldLight(world);
       spriteFilm?.setLight(light);
+      // Efficiency Mode: no wobble, no ripple animation; reduced motion: no wobble, dent or ripple.
+      const rules = motionRules(efficient, reduced);
+      motion.setRules(rules);
+      film.setRipples(rules.ripple);
       if (!reef.ready || !film.ready) return false;
       const places = fields.map(({ field, transform }) => ({
         key: field,
@@ -181,9 +253,43 @@ export function attachPhotoreal(
       const origin = current
         ? anchor.update(current, places)
         : { x: view.width / 2, y: view.height / 2 };
-      reef.update(view, origin, light, efficient, fields);
-      film.update(fields);
+      reef.update(view, origin, light, efficient, fields, reduced);
       const backdrop = reefBackdrop();
+      // The journey draws the arenas it bends itself: the arena film leaves those out.
+      let hidden: ReadonlySet<Field> | undefined;
+      if (journey && journeyDraw) {
+        journey.setScene({
+          background: backdrop.picture.source,
+          lens: backdrop.lens,
+          rootX: view.rootX,
+          rootY: view.rootY,
+          width: view.width,
+          height: view.height,
+        });
+        const drawn = journey.update(
+          world,
+          fields,
+          journeyDraw.avatar,
+          journeyDraw.alpha,
+          efficient,
+          window.__soaptankJourneyForce === true,
+        );
+        hidden = drawn.hidden;
+        if (window.__soaptankJourneyProbe)
+          window.__soaptankJourney = drawn.draw
+            ? {
+                phase: drawn.draw.shapes.phase,
+                age: drawn.draw.age,
+                planned: drawn.draw.planned,
+                tiny: drawn.draw.shapes.tiny.length,
+                events: drawn.draw.shapes.events,
+                rb: drawn.draw.rb,
+                bump: drawn.draw.shapes.a.bump[2],
+              }
+            : null;
+      }
+      film.update(fields, renderTimeMs(), hidden);
+      motion.setArenas(film.placed);
       shaderFilm?.setScene({
         background: backdrop.picture.source,
         lens: backdrop.lens,
@@ -195,6 +301,14 @@ export function attachPhotoreal(
       });
       return true;
     },
+    noteShots(field, shots) {
+      // A gun that fired kicks back (render only; the shots are read, not changed).
+      gunLive.noteShots(shots as unknown as ArrayLike<FiredShot>);
+      if (!motion.rules.ripple) return;
+      let watch = watches.get(field);
+      if (!watch) watches.set(field, (watch = new ShotWatch()));
+      watch.update(shots, field.scale, (angle) => film.ripple(field, angle, renderTimeMs()));
+    },
     frame(world) {
       readout.hide(world.mapMode === 2);
       const now = performance.now();
@@ -202,7 +316,11 @@ export function attachPhotoreal(
       last = now;
       callsInWindow += counter.take();
       framesInWindow++;
-      if (frames++ % COUNT_EVERY_FRAMES === 0) bubbles = visibleBubbles(world);
+      if (frames++ % COUNT_EVERY_FRAMES === 0) {
+        bubbles = visibleBubbles(world);
+        // The weapons of every tank of the field, in view or not, are about to come: load their guns.
+        gunLive.prefetch(fieldWeapons(world));
+      }
       if (now - textAt < TEXT_EVERY_MS) return;
       textAt = now;
       readout.show({
@@ -213,6 +331,25 @@ export function attachPhotoreal(
         route: choice.route,
         reason: choice.reason,
         depth: depthOf(world),
+        memoryMb: memoryMegabytes({
+          // The reef's two resident key pictures and its film-sized picture, the film's data
+          // texture and the arena strip, the bubble atlas, and the loaded guns: what was made.
+          reef: reef.ready
+            ? 2 * textureBytes(1536, 1024) +
+              (reef.filmBackdrop?.source.pixelWidth ?? 0) *
+                (reef.filmBackdrop?.source.pixelHeight ?? 0) *
+                4
+            : 0,
+          film: (shaderFilm?.dataBytes ?? 0) + (film.ready ? textureBytes(1024, 64) : 0),
+          atlas: atlas ? textureBytes(2048, 2048) : 0,
+          guns: gunLive.bytes,
+        }),
+        guns: {
+          mode: gunLive.mode,
+          triangles: gunLive.triangles,
+          instances: gunLive.instances,
+          warmMs: gunLive.worstWarmMs,
+        },
       });
       callsInWindow = 0;
       framesInWindow = 0;
@@ -223,9 +360,11 @@ export function attachPhotoreal(
       shaderFilm?.destroy();
       spriteFilm?.destroy();
       filmLayer.destroy({ children: true });
+      gunLive.destroy();
       atlas?.destroy();
       atlas = null;
       reef.destroy();
+      journey?.destroy();
       film.destroy();
       counter.destroy();
       readout.destroy();

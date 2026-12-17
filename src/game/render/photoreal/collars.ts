@@ -45,6 +45,10 @@ export interface CollarPlace {
   y: number;
   radius: number;
   heading: number;
+  /** The weapon part's index in the tank's design and its type, and the alpha it is drawn with. */
+  part: number;
+  type: number;
+  alpha: number;
 }
 
 /**
@@ -59,7 +63,7 @@ export function forEachCollar(
 ): void {
   const scale = Math.sqrt(Math.abs(matrix.a * matrix.d - matrix.b * matrix.c)),
     turn = Math.atan2(matrix.b, matrix.a),
-    place: CollarPlace = { x: 0, y: 0, radius: 0, heading: 0 };
+    place: CollarPlace = { x: 0, y: 0, radius: 0, heading: 0, part: 0, type: 0, alpha: 1 };
   let last = -1;
   for (let i = 0; i < count; i++) {
     const o = i * FILM_STRIDE,
@@ -73,6 +77,9 @@ export function forEachCollar(
     place.y = matrix.b * x + matrix.d * y + matrix.ty;
     place.radius = circles[o + FILM_R]! * scale;
     place.heading = turn + circles[o + FILM_ANGLE]! + barrelHeading(type);
+    place.part = part;
+    place.type = type;
+    place.alpha = circles[o + FILM_ALPHA]!;
     put(place);
   }
 }
@@ -94,12 +101,20 @@ export class GunRingLayer {
     this.used = 0;
   }
 
-  addTank(rings: GunRings | undefined, matrix: FilmMatrix, circles: Float64Array, count: number) {
+  /** `covered`: the weapon parts a live gun or its sprite stands in for (no ring for those). */
+  addTank(
+    rings: GunRings | undefined,
+    matrix: FilmMatrix,
+    circles: Float64Array,
+    count: number,
+    covered?: ReadonlySet<number> | null,
+  ) {
     if (!rings) return;
     const scale = Math.sqrt(Math.abs(matrix.a * matrix.d - matrix.b * matrix.c));
     for (let i = 0; i < count; i++) {
       const o = i * FILM_STRIDE;
       if (circles[o + FILM_TYPE]! < FILM_FIRST_GUN_TYPE) continue;
+      if (covered?.has(circles[o + FILM_PART]!)) continue;
       const r = circles[o + FILM_R]! * scale,
         sizeClass = sizeClassFor(r * this.resolution()),
         texture = rings.body[sizeClass];

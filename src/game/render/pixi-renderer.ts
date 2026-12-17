@@ -617,6 +617,11 @@ export class GameRenderer {
     if (shown) node.drawFilm(t);
     return node;
   }
+  /** Where the player's tank is drawn and the draw's alpha, for the photoreal pinch-off journey. */
+  private journeyAvatar(world: World, transform: FieldTransform, alpha: number) {
+    const point = fieldPoint(world.player, transform);
+    return { avatar: { x: point.x, y: point.y, scale: transform.scale }, alpha };
+  }
   /**
    * `alpha` in [0, 1) is the fraction of a step that has passed since the latest rule step: the
    * picture blends from the previous step's placement to the latest (see `frame`). The default 1
@@ -775,7 +780,13 @@ export class GameRenderer {
           height,
         },
         settings.efficient,
+        this.appliedReduced ?? false,
+        // The pinch-off journey follows the tank where it is drawn.
+        this.journeyAvatar(world, motion.avatar(), alpha),
       );
+      // The journey's own bubble stands in for the rules' bubble under the avatar.
+      if (this.photorealHandle.journeyBubble)
+        for (const view of this.underAvatarNodes.values()) view.root.visible = false;
       this.photorealHandle.background.position.set(-origin.x, -origin.y);
       this.gates.root.visible = !replaced;
       if (replaced) for (const node of this.fieldNodes.values()) node.visible = false;
@@ -873,6 +884,7 @@ export class GameRenderer {
         this.fieldKeys.set(field, fieldKey);
       }
       this.fxSystem.placeField(fieldKey, transform.x, transform.y, transform.scale);
+      this.photorealHandle?.noteShots(field, runtime.bullets);
       for (const b of runtime.bullets) {
         if (b.dead) continue;
         const owner =
