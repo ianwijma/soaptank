@@ -16,7 +16,8 @@ import {
   type JourneyShapes,
   type JourneyVec,
 } from './journey-state';
-import { makeVariation, variationFor, type JourneyVariation } from './journey-variation';
+import { variationFor, type JourneyVariation } from './journey-variation';
+import { wallPressState } from './press';
 
 /** What the tracker reads of the world (a `World` fits; a test can fake it). */
 export interface JourneyWorld {
@@ -70,6 +71,8 @@ interface Run {
   rB: number;
   /** The frame the transit was seen to end on. */
   arrivedFrame: number | null;
+  /** The motion package's press at the jump, which the neck continues. */
+  press: JourneyPress | null;
 }
 
 const circle = (place: JourneyPlacement): JourneyCircle => ({
@@ -78,10 +81,24 @@ const circle = (place: JourneyPlacement): JourneyCircle => ({
   r: fieldBaseRadius(place.field) * place.transform.scale,
 });
 
-let pressVariation: JourneyVariation | null = null;
+/** The motion package's press on the player's wall (read only), or null: nothing touches it. */
+function readPress(): JourneyPress | null {
+  const state = wallPressState();
+  return state && state.amount > 0
+    ? { amount: state.amount, angle: state.angle, width: state.width }
+    : null;
+}
+
+interface JourneyPress {
+  amount: number;
+  angle: number;
+  width: number;
+}
 
 export class JourneyTrack {
   private run: Run | null = null;
+  /** The press of the last draw before the jump: the journey starts from it. */
+  private press: JourneyPress | null = null;
 
   reset() {
     this.run = null;
@@ -142,6 +159,7 @@ export class JourneyTrack {
           rA: a.r,
           rB: b.r,
           arrivedFrame: null,
+          press: this.press,
         };
       }
       const run = this.run;
@@ -158,6 +176,7 @@ export class JourneyTrack {
         tank: avatar,
         rb: run.rb,
         transit: { start: run.start, target: run.target, planned: run.planned },
+        press: run.press,
         age,
         sinceArrival: 0,
         closed: false,
@@ -247,33 +266,9 @@ export class JourneyTrack {
         planned: 0,
       };
     }
-    if (!world.journey || transit || world.player.dead || world.mode === 'transit') return null;
-    pressVariation ??= makeVariation(0);
-    const shapes = journeyShapes({
-      a,
-      b: null,
-      tank: avatar,
-      rb,
-      transit: null,
-      age: 0,
-      sinceArrival: 0,
-      closed: world.waveArenaClosed(pa.field),
-      depth: 0,
-      variation: pressVariation,
-      efficient,
-    });
-    if (!shapes.active) return null;
-    return {
-      shapes,
-      a,
-      b: null,
-      rb,
-      scaleA: pa.transform.scale,
-      scaleB: 1,
-      alpha: pa.transform.alpha ?? 1,
-      hidden: [pa.field],
-      age: 0,
-      planned: 0,
-    };
+    // Before the rules start the jump the journey layer is off: the arena film draws the motion
+    // package's squash and bulge. The last of that press is kept for the takeover.
+    this.press = world.journey && !transit ? readPress() : null;
+    return null;
   }
 }

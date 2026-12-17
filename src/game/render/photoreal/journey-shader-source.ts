@@ -127,7 +127,10 @@ void main() {
     float bandBig = useA ? uBands.x : uBands.z;
     float wT = 1.0 / (1.0 + exp(-clamp((dBig - dT) / max(0.18 * uCT.z, 1.0), -20.0, 20.0)));
     vec2 qb = p - cBig;
-    float yBig = clamp(inside / bandBig, 0.0, 1.0);
+    // The film thins along the stretch near the tank: its colour bands slide towards the rim.
+    float nearT = exp(-pow(length(p - uCT.xy) / (2.4 * uCT.z), 2.0));
+    float thin = uLook.y * nearT;
+    float yBig = clamp(inside / bandBig * (1.0 - 0.5 * thin), 0.0, 1.0);
     vec4 film = textureLod(uStrip, vec2(atan(qb.y, qb.x) * 0.15915494 + 0.5, yBig), 0.0);
     if (wT > 0.003) {
         vec2 qt = p - uCT.xy;
@@ -135,22 +138,46 @@ void main() {
                                               clamp(inside / uBands.y, 0.0, 1.0)), 0.0);
         film = mix(film, filmT, wT);
     }
+    // A moving shimmer on the thinned film.
+    float shimmer = thin * (1.0 - yBig) * (0.5 + 0.5 * sin(inside * 0.45 - uLook.z * 0.5 + atan(qb.y, qb.x) * 3.0));
+    film += vec4(0.62, 0.82, 0.95, 0.5) * shimmer * 0.55;
     vec4 veil = uVeil * coverage;
     vec4 col = film * coverage + veil * (1.0 - film.a * coverage);
 
     // The lens of the own bubble: the reef behind, looked at slightly displaced, more so near the rim;
     // only the light that is added is drawn, as the tank film does.
-    if (uLook.x > 0.5 && wT > 0.003 && uCT.w > 0.5) {
+    if (wT > 0.003 && uCT.w > 0.5) {
         vec2 qn = (p - uCT.xy) / uCT.z;
         float rn = length(qn);
-        if (rn < 1.0) {
+        if (uLook.x > 0.5 && rn < 1.0) {
             float fr = 1.0 - sqrt(1.0 - rn * rn);
             vec2 uv0 = (p + uView.xy) / uView.zw;
-            vec2 off = qn * uCT.z * 0.16 * fr / uView.zw;
+            vec2 off = qn * uCT.z * 0.34 * fr / uView.zw;
             vec3 bg0 = textureLod(uBg, uv0, 0.0).rgb;
             vec3 refr = textureLod(uBg, uv0 - off * 1.35, 0.0).rgb;
-            col.rgb += max(refr - bg0, 0.0) * (1.0 - col.a) * coverage * wT;
+            // The reef seen through the bubble, shifted; a darker edge where it bends most.
+            vec3 shift = refr - bg0;
+            col.rgb += max(shift, 0.0) * (1.0 - col.a) * coverage * wT;
+            col.a += max(-(shift.r + shift.g + shift.b) * 0.33, 0.0) * 0.5 * coverage * wT * (1.0 - col.a);
         }
+        // Rim and Fresnel: the own bubble must read on a light reef, as the tank film does.
+        float rim = exp(-pow(max(-dT, 0.0) / (0.12 * uCT.z), 2.0));
+        float fres = pow(clamp(rn, 0.0, 1.0), 3.0);
+        vec2 hl = qn - vec2(-0.42, -0.46);
+        float spec = exp(-dot(hl, hl) / 0.02) * 0.5;
+        vec3 tint = vec3(0.82, 0.93, 1.0);
+        col += vec4(tint * (rim * 0.5 + fres * 0.14 + spec), rim * 0.42 + fres * 0.1 + spec * 0.6) * coverage * wT;
+    }
+    // A soft shadow of the bubble on the reef, with a caustic where the light comes through.
+    if (uCT.w > 0.5) {
+        float scale = smoothstep(2.0, 10.0, uCT.z);
+        vec2 sq = (p - uCT.xy - vec2(0.2, 0.34) * uCT.z) / uCT.z;
+        float outside = 1.0 - clamp(-dT * vPixels + 0.5, 0.0, 1.0);
+        float shadow = smoothstep(1.2, 0.5, length(sq * vec2(1.0, 0.85))) * 0.2 * outside * scale;
+        vec2 cq = (p - uCT.xy - vec2(0.4, 0.62) * uCT.z) / uCT.z;
+        float caustic = exp(-dot(cq, cq) / 0.1) * 0.2 * outside * scale;
+        col.a += shadow * (1.0 - col.a);
+        col += vec4(vec3(0.92, 0.98, 1.0) * caustic, caustic * 0.4);
     }
 
     // The shared wall of the own bubble and arena B: a film seen edge on along the chord where the
@@ -223,5 +250,8 @@ void main() {
     vec2 h = q / r - vec2(-0.32, -0.38);
     float glint = exp(-dot(h, h) / 0.018) * 0.22 * smoothstep(3.0, 8.0, r * vPixels);
     col += vec4(vec3(0.97, 0.99, 1.0) * glint, glint) * coverage;
+    // A clear rim, so a droplet left behind reads on the light reef as well as on the dark one.
+    float rim = exp(-pow(max(inside, 0.0) / max(0.22 * r, 0.8 / vPixels), 2.0)) * 0.55;
+    col += vec4(vec3(0.85, 0.94, 1.0) * rim, rim * 0.8) * coverage;
     finalColor = col * vCircle.w;
 }`;

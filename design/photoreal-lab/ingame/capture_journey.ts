@@ -69,7 +69,7 @@ async function open(browser: Browser, depth: number, photoreal: boolean, scale =
   // Arrival, the light settling and the pictures loading, with the clock flowing; then it is held.
   await page.waitForTimeout(12000);
   const now = await page.evaluate(() => Date.now());
-  await page.clock.pauseAt(now + 3000);
+  await page.clock.pauseAt(now + 15000);
   await page.clock.runFor(16);
   return { context, page };
 }
@@ -79,12 +79,13 @@ async function open(browser: Browser, depth: number, photoreal: boolean, scale =
  * comes: one more 16 ms call makes one, and the picture is tried again.
  */
 async function snap(page: Page, path: string) {
+  // A loaded machine with software GL takes minutes for one picture: the timeout is long.
   for (let attempt = 1; ; attempt++)
     try {
-      await page.screenshot({ path, timeout: 45000 });
+      await page.screenshot({ path, timeout: 300000 });
       return;
     } catch (error) {
-      if (attempt >= 8) throw error;
+      if (attempt >= 4) throw error;
       await page.clock.runFor(16);
     }
 }
@@ -132,7 +133,9 @@ async function journey(browser: Browser, depth: number, dir: string, every = fal
       };
       if (every) {
         const step = j.phase === 'press' ? -1 : Math.floor(j.age);
-        if (j.phase !== 'press' && step !== lastStep) {
+        // JOURNEY_STRIDE=2 takes every second step (the video then plays each at two steps' length).
+        const stride = Math.max(1, Number(process.env.JOURNEY_STRIDE ?? 1));
+        if (j.phase !== 'press' && step !== lastStep && step % stride === 0) {
           lastStep = step;
           await snap(page, `${dir}/f${String(frame++).padStart(4, '0')}.png`);
         }
@@ -140,7 +143,9 @@ async function journey(browser: Browser, depth: number, dir: string, every = fal
         continue;
       }
       const e = j.events;
-      if (j.phase === 'press' && j.bump >= 0.75 * j.rb) await shoot('press');
+      // The journey layer is off before the jump: the first moment is the press the motion package
+      // draws, one step before the journey takes over from it.
+      if (j.age >= 1) await shoot('press');
       if (e && j.phase !== 'ring' && j.age >= e.pinch * 0.8 && j.age < e.pinch) await shoot('neck');
       if (e && j.age >= e.pinch + 5) await shoot('pinch off');
       if (e && j.age >= (e.pinch + e.touch) / 2) await shoot('travel');

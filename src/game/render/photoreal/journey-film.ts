@@ -328,7 +328,13 @@ export class JourneyFilm {
       const own = Math.max(MIN_OWN_BAND, (bandA * draw.rb) / draw.a.r);
       this.wall.set([shapes.wall[2], weight, shapes.spin, draw.rb / 164]);
       this.bands.set([bandA, own, bandB, draw.alpha]);
-      this.look.set([this.scene?.lens && !efficient ? 1 : 0, 0, 0, 0]);
+      // Lens on, the film's stretch (thins and shimmers), and the step counter as the shimmer's phase.
+      this.look.set([
+        this.scene?.lens && !efficient ? 1 : 0,
+        efficient ? 0 : shapes.stretch,
+        draw.age,
+        0,
+      ]);
       const uniforms = this.shader.resources.journeyUniforms;
       uniforms.update();
     }

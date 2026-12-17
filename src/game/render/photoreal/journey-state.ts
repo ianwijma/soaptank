@@ -30,7 +30,7 @@ export const MIN_MERGE_STEPS = 12;
 /** The next arena's film rings down over this many steps after arrival. */
 export const RING_STEPS = 60;
 /** Tiny bubbles are gone this many steps after arrival at the latest. */
-export const TINY_TAIL_STEPS = 90;
+export const TINY_TAIL_STEPS = 130;
 /** The shared wall's hole opens over this many steps from the pop. */
 const HOLE_STEPS = 6;
 /** The neck's join and the lean ramp in over these steps from the start of the transit. */
@@ -74,6 +74,12 @@ export interface JourneyInput {
   sinceArrival: number;
   /** The transit has ended: arena A is gone (its place is virtual) and the own bubble has merged. */
   arrived?: boolean;
+  /**
+   * The motion package's press on arena A's wall as the last frame before the transit drew it
+   * (`wallPressState()`): the journey continues exactly this bulge into the neck. Absent: the
+   * bulge the tank's own geometry gives.
+   */
+  press?: { amount: number; angle: number; width: number } | null;
   /** A closed wave arena's edge gets no press. */
   closed: boolean;
   /** The distance in fields of the arena the tank leaves from the centre: more tiny bubbles further out. */
@@ -130,6 +136,11 @@ export interface JourneyShapes {
   wall: [number, number, number];
   /** The own bubble's colour bands have turned this far (rad). */
   spin: number;
+  /**
+   * How far the film is stretched by the tank pushing in, 0..1: it rises to the pinch and lets go
+   * with the snap. The film thins along the stretch, so its colour bands slide and it shimmers.
+   */
+  stretch: number;
   /** The largest bend of any film from its circle, in layer px: 0 when everything is a circle. */
   deform: number;
   events: JourneyEvents | null;
@@ -143,6 +154,14 @@ const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const sstep = (a: number, b: number, x: number) => {
   const t = clamp((x - a) / (b - a), 0, 1);
   return t * t * (3 - 2 * t);
+};
+
+/** From angle `a` to angle `b` by the short way. */
+const lerpAngle = (a: number, b: number, t: number) => {
+  let d = (b - a) % (2 * Math.PI);
+  if (d > Math.PI) d -= 2 * Math.PI;
+  else if (d < -Math.PI) d += 2 * Math.PI;
+  return a + d * t;
 };
 
 function blob(x: number, y: number, r: number, on: boolean): JourneyBlob {
@@ -344,7 +363,7 @@ interface TinyBirth {
   vx: number;
   vy: number;
   r: number;
-  /** Lifetime in steps (40..90). */
+  /** Lifetime in steps (60..120): they stay behind and drift and rise. */
   life: number;
   grow: number;
   drift: [number, number];
@@ -358,7 +377,7 @@ interface TinyBirth {
 }
 
 const lifeSteps = (seconds: number) =>
-  Math.round(40 + 50 * clamp((seconds - 0.25) / (3.2 - 0.25), 0, 1));
+  Math.round(60 + 60 * clamp((seconds - 0.25) / (3.2 - 0.25), 0, 1));
 
 /** The tiny bubbles: the neck's droplet chain and the swarm at the pinch, the leftovers at the pop. */
 export function tinyBirths(
@@ -636,6 +655,7 @@ export function journeyShapes(input: JourneyInput): JourneyShapes {
     joinK: 0,
     wall: [0, 0, 0],
     spin: 0,
+    stretch: 0,
     deform: 0,
     events: null,
     tiny: [],
@@ -691,13 +711,19 @@ export function journeyShapes(input: JourneyInput): JourneyShapes {
   // --- Arena A: the press bulge eases into the neck's lean, then is let go as a dent and ripple.
   const A = blob(a.x, a.y, a.r, !afterArrival);
   const start = transit.start;
-  const bump0 = Math.max(0, Math.hypot(start.x, start.y) + rb - a.r);
+  const pressed0 = input.press ?? null;
+  const bump0 = pressed0 ? pressed0.amount : Math.max(0, Math.hypot(start.x, start.y) + rb - a.r);
   const stretch = clamp((dist - (a.r - 160 * sc)) / (360 * sc), 0, 1);
   const leanTarget = 70 * sc * Math.abs(V.lean) * stretch;
   const ease = sstep(0, BUMP_EASE_STEPS, age);
-  const width = (1.3 * rb) / a.r;
+  const width1 = (1.3 * rb) / a.r;
+  const width0 = pressed0 ? Math.max(pressed0.width, 1) / a.r : width1;
+  const width = lerp(width0, width1, ease);
+  // The bulge leaves the angle the motion package had it at and follows the tank as it eases.
+  const angle0 = pressed0 ? pressed0.angle : tankAngle;
+  const lean = V.lean * 0.11 * ease;
   if (!broken) {
-    A.bump = [tankAngle + V.lean * 0.11 * ease, width, lerp(bump0, leanTarget, ease)];
+    A.bump = [lerpAngle(angle0, tankAngle, ease) + lean, width, lerp(bump0, leanTarget, ease)];
   } else {
     const easeAt = sstep(0, BUMP_EASE_STEPS, events.pinch);
     const dPinch = Math.hypot(atPinch.x, atPinch.y);
@@ -746,7 +772,9 @@ export function journeyShapes(input: JourneyInput): JourneyShapes {
   }
   T.modes = wobbleModes(kicks, age, 0.55, 0.08, 0.1);
   T.rippleK = 8;
-  T.r = rb * (1 - sstep(0, 1, merging));
+  // The own bubble grows out of the tank's own bubble over the first steps of the transit.
+  const tankR = (rb - 6) / 1.18;
+  T.r = lerp(tankR, rb, sstep(0, 12, age)) * (1 - sstep(0, 1, merging));
 
   // --- Arena B: kicked and rippled when the wall gives way; its dent comes from the press.
   const B = blob(b.x, b.y, b.r, true);
@@ -825,6 +853,7 @@ export function journeyShapes(input: JourneyInput): JourneyShapes {
     joinK,
     wall: [wallAmount, hole, V.popAt],
     spin,
+    stretch: sstep(0, events.pinch, age) * (1 - sstep(events.pinch, events.pinch + 12, age)),
     deform,
     events,
     tiny,
@@ -885,6 +914,7 @@ export function plainShapes(
     joinK: 0,
     wall: [0, 0, 0],
     spin: 0,
+    stretch: 0,
     deform: 0,
     events: null,
     tiny: [],

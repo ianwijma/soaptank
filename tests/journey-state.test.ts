@@ -9,6 +9,7 @@ import {
   MIN_MERGE_STEPS,
   MIN_NECK_STEPS,
   RING_STEPS,
+  TINY_TAIL_STEPS,
   journeyEvents,
   journeyShapes,
   ownBubbleRadius,
@@ -95,7 +96,8 @@ test('at the transit start the shapes are the press shapes of the same position 
       expect(press.phase).toBe('press');
       expect(start.phase).toBe('neck');
       blobsEqual(press.a, start.a);
-      blobsEqual(press.t, start.t);
+      // The own bubble grows out of the tank's own bubble: at the start it is as large as that.
+      expect(start.t.r).toBeCloseTo((world.rb - 6) / 1.18, 6);
       expect(start.neckK).toBe(0);
       expect(press.neckK).toBe(0);
       expect(start.wall[0]).toBe(0);
@@ -105,6 +107,32 @@ test('at the transit start the shapes are the press shapes of the same position 
       expect(start.a.bump[2]).toBeLessThan(1.3 * world.rb);
     }
   }
+});
+
+test('the journey starts from the motion package press exactly', () => {
+  const world = scene(0);
+  const press = { amount: 17.5, angle: 0.4, width: 41 };
+  const at = (age: number) => journeyShapes({ ...input(world, 3, age), press });
+  const start = at(0);
+  expect(start.a.bump[2]).toBe(17.5);
+  expect(start.a.bump[0]).toBeCloseTo(0.4, 9);
+  expect(start.a.bump[1]).toBeCloseTo(41 / world.a.r, 9);
+  // It then eases into the neck without a step between two steps.
+  let last = at(0).a.bump[2];
+  for (let age = 1; age <= 30; age++) {
+    const now = at(age).a.bump[2];
+    expect(Math.abs(now - last)).toBeLessThan(0.5 * world.rb);
+    last = now;
+  }
+});
+
+test('the neck film stretches towards the pinch and lets go with the snap', () => {
+  const world = scene(0);
+  const events = journeyShapes(input(world, 3, 0)).events!;
+  const at = (age: number) => journeyShapes(input(world, 3, age)).stretch;
+  expect(at(0)).toBe(0);
+  expect(at(events.pinch - 2)).toBeGreaterThan(at(events.pinch * 0.4));
+  expect(at(events.pinch + 12)).toBe(0);
 });
 
 test('the press needs the front near the wall and an edge the player can cross', () => {
@@ -269,9 +297,12 @@ test('the tiny bubbles stay in the quad budget, fewer in Efficiency Mode, and ma
   }
   expect(most).toBeGreaterThan(8);
   expect(after).toBeGreaterThan(0);
-  // Nothing is left to draw 90 steps after arrival.
+  // Nothing is left to draw TINY_TAIL_STEPS after arrival.
   const gone = journeyShapes(
-    input(world, 1, world.planned + 90, { sinceArrival: 90, arrived: true }),
+    input(world, 1, world.planned + TINY_TAIL_STEPS, {
+      sinceArrival: TINY_TAIL_STEPS,
+      arrived: true,
+    }),
   );
   expect(gone.active).toBe(false);
 });
