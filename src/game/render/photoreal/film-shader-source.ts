@@ -9,7 +9,8 @@
 //
 // Target look: `design/photoreal-lab/out/round2/bubbles/L1.png`, the "Soap film" (decision 180),
 // composed as the lab's "layer" mode: what is under the film (the gun, the reef) stays visible and
-// the film only adds a faint tint, a soft rim, two small window highlights and a lens.
+// the film only adds a faint tint, an uneven soft rim, two soft curved window glints, a slow
+// thin-film sheen over the body and a lens.
 //
 // Cost per covered pixel: one data-texture read per neighbour of the bubble (a bubble has two to
 // four, at most eight; no other loop), three reads of the reef (the pixel unlensed, and two lensed
@@ -79,11 +80,17 @@ vec3 interference(float thickness, float c) {
     vec3 s = sin(vec3(0.012857, 0.015709, 0.018571) * thickness * c);
     return s * s;
 }
-// A small rounded window, in pixels: 1 inside, 0 outside, one pixel of edge.
-float window(vec2 p, vec2 size) {
-    float r = min(size.x, size.y) * 0.5;
-    vec2 b = abs(p) - size + r;
-    return clamp(0.5 - (length(max(b, 0.0)) + min(max(b.x, b.y), 0.0) - r), 0.0, 1.0);
+// A soft curved glint on the sphere: a band round the centre at angle a0 (half width hw radians
+// at most), at radius r0 (share of R), brightest in its middle. Its length along the rim is capped
+// at about 16 px and its thickness lies between 1.3 and 3.2 px, so it never smears.
+float glint(float ang, float rn, float Rp, float a0, float hw, float r0, float th) {
+    float da = abs(mod(ang - a0 + 3.14159265, 6.2831853) - 3.14159265);
+    float span = min(hw, 16.0 / max(r0 * Rp, 1.0));
+    float u = clamp(da / span, 0.0, 1.0);
+    float along = (1.0 - u * u) * (1.0 - u * u);
+    float w = clamp(th * Rp, 1.3, 3.2);
+    float dr = (rn - r0) * Rp / w;
+    return along * exp(-dr * dr);
 }
 
 void main() {
@@ -140,16 +147,20 @@ void main() {
     // Enemies (vA.w = 1) are warm pink at every depth (decision 177): a little more tint in the
     // middle and at the rim than the player's, whose middle stays as faint as before.
     float va = (0.035 * (1.0 + 2.8 * vA.w) + 0.27 * fr * fr * (1.0 + 0.5 * vA.w)) * mix(1.2, 1.0, L);
-    // The rim: a soft gradient over the outer 18% of the radius, the deeper team colour.
-    float rimW = smoothstep(0.80, 1.0, rn);
-    // Stronger on the shaded side (away from the light), so it never reads as an even ring.
-    float ra = rimW * rimW * 0.24 * rimK * (1.0 + 1.4 * lift + 0.4 * vA.w) * (0.65 + 0.35 * (1.0 - dot(q / max(rn, 1e-3), vec2(-0.62, -0.78))) * 0.5);
-    // A thin edge: bright only on the lit side (top left), a faint dark one on the far side.
+    // The rim: a soft gradient over the outer part of the radius, the deeper team colour. Uneven:
+    // wider and stronger on the lit side (top left), thin and darker on the far side, with a slow
+    // wobble round the bubble that is its own per bubble.
     vec2 n = q / max(rn, 1e-3);
-    float lit = smoothstep(-0.15, 0.75, dot(n, vec2(-0.62, -0.78)));
+    float litD = dot(n, vec2(-0.62, -0.78));
+    float litH = litD * 0.5 + 0.5;
+    float lit = smoothstep(-0.15, 0.75, litD);
+    float wob = 1.0 + 0.22 * sin(atan(n.y, n.x) * 2.0 + vB.x * 6.28 + uLook.y * 0.2);
+    float rimW = smoothstep(mix(0.90, 0.78, litH), 1.0, rn);
+    float ra = rimW * rimW * 0.24 * rimK * (1.0 + 1.4 * lift + 0.4 * vA.w) * mix(0.55, 1.25, litH) * wob;
+    // A thin edge: bright only on the lit side, a faint dark one on the far side.
     float edge = exp(-pow((1.0 - rn) * Rp / 1.1, 2.0));
-    float shade = edge * (1.0 - lit) * 0.20;
-    vec3 add = mix(vec3(0.93, 0.97, 1.0), tc, mix(0.25, 0.6, vA.w)) * edge * lit * 0.55 * edgeK;
+    float shade = edge * (1.0 - lit) * 0.26;
+    vec3 add = mix(vec3(0.93, 0.97, 1.0), tc, mix(0.25, 0.6, vA.w)) * edge * lit * 0.60 * edgeK * wob;
     add += mix(vec3(0.30, 0.50, 0.90), vec3(0.95, 0.40, 0.70), vA.w) * rimW * rimW
          * (0.20 * deepK * (1.0 + 1.2 * lift) + 0.07 * vA.w);
     // On dark water a pink veil alone reads purple: enemies get a light pink glow in their body.
@@ -158,17 +169,24 @@ void main() {
     // deep water where the baked ring is dim, so the gun reads at a glance at every depth.
     float ringBand = smoothstep(0.60, 0.72, rn) * (1.0 - smoothstep(0.96, 1.0, rn));
     add += vec3(1.0, 0.80, 0.36) * ringBand * vB.z * (0.10 + 0.34 * deepK);
-    // A calm interference sheen, only near the rim; it only drifts.
-    float thickness = 300.0 + 70.0 * sin(vB.x * 6.28 + q.x * 2.1 - q.y * 1.3 + uLook.y * 0.25);
+    // Thin-film interference over the whole body, weak in the middle and stronger to the rim, with
+    // the film thickness drifting slowly. The sheen has no brightness of its own (the mean over the
+    // colours is taken off), so the team colour stays the base: pink stays pink.
+    float thickness = 300.0 + 70.0 * sin(vB.x * 6.28 + q.x * 2.1 - q.y * 1.3 + uLook.y * 0.25)
+                    + 45.0 * sin(q.y * 3.3 + q.x * 1.7 - uLook.y * 0.18 + vB.x * 12.0);
     vec3 I = interference(thickness, nz);
-    add += (I - dot(I, vec3(0.333))) * 0.10 * rimW * mix(0.6, 1.0, L);
+    vec3 Ic = I - dot(I, vec3(0.333));
+    float sheenK = mix(0.6, 1.0, L) * mix(0.55, 1.0, vA.w);
+    add += Ic * sheenK * (0.045 * smoothstep(0.10, 0.9, rn) + 0.11 * rimW + 0.30 * edge * (0.4 + 0.6 * litH));
 
-    // Two small window highlights (top left, a smaller one lower right): their size is a share of
-    // the bubble but clamped in pixels, so a big bubble does not smear one over its face.
-    float s1 = clamp(0.11 * Rp, 1.2, 6.0);
-    float s2 = max(s1 * 0.5, 0.9);
-    float hl = window((q - vec2(-0.38, -0.44)) * Rp, vec2(s1, s1 * 0.62)) * 0.60
-             + window((q - vec2(0.42, 0.46)) * Rp, vec2(s2, s2 * 0.8)) * 0.35;
+    // Two soft window glints that follow the sphere (L1): a curved band in the top left that bends
+    // with the rim, a smaller one lower right. Built in sphere coordinates (the angle round the
+    // centre and the radius), softened by at least a pixel and a bit, and limited in pixels, so a
+    // big bubble does not smear one over its face.
+    float ang = atan(n.y, n.x);
+    float g1 = glint(ang, rn, Rp, atan(-0.78, -0.62), 0.52, 0.76, 0.060);
+    float g2 = glint(ang, rn, Rp, atan(0.74, 0.50), 0.30, 0.74, 0.045);
+    float hl = g1 * 0.62 + g2 * 0.34;
     add += vec3(0.97, 0.99, 1.0) * hl * hlK * smoothstep(5.0, 14.0, Rp);
 
     // The shared wall of two bubbles, a faint line about a pixel wide; brighter where three meet.
