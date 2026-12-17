@@ -18,6 +18,7 @@ import {
   GlProgram,
   ImageSource,
   Mesh,
+  Rectangle,
   Shader,
   Sprite,
   Texture,
@@ -109,7 +110,8 @@ interface GunAsset extends CachedGun {
    */
   warm(renderer: WebGLRenderer | null): boolean;
   reset(): void;
-  add(pose: GunPose, alpha: number, side: number): void;
+  /** `accent` is the model's own accent colour (packed 0xRRGGBB plus one), 0 for the side's. */
+  add(pose: GunPose, alpha: number, side: number, accent: number): void;
   commit(light: number): void;
   /** Instances added since `reset`. */
   readonly count: number;
@@ -262,7 +264,7 @@ class LiveGun implements GunAsset {
     this.count = 0;
   }
 
-  add(pose: GunPose, alpha: number, side: number) {
+  add(pose: GunPose, alpha: number, side: number, accent: number) {
     if (this.count >= MAX_GUN_INSTANCES) return;
     const o = this.count++ * GUN_INSTANCE_FLOATS,
       f = this.instances;
@@ -273,7 +275,7 @@ class LiveGun implements GunAsset {
     f[o + 4] = alpha;
     f[o + 5] = side;
     f[o + 6] = pose.kick;
-    f[o + 7] = 0;
+    f[o + 7] = accent;
   }
 
   commit(light: number) {
@@ -305,49 +307,48 @@ class SpriteGun implements GunAsset {
   private readonly accents: Sprite[] = [];
   private light = 1;
 
+  /**
+   * `base` and `accent` are frames of the shared atlas picture (it is the sheet's, not freed with
+   * the gun); each has its own anchor (the frame's pivot over its size) and its own pixels per unit
+   * (half its height: the accent layer is baked smaller).
+   */
   constructor(
     private readonly root: Container,
     readonly bodyRadius: number,
     private readonly base: Texture,
     private readonly accent: Texture,
+    private readonly anchors: { base: [number, number]; accent: [number, number] },
+    private readonly warmSheet: (renderer: WebGLRenderer | null) => boolean,
   ) {
-    this.bytes =
-      textureBytes(base.source.pixelWidth, base.source.pixelHeight) +
-      textureBytes(accent.source.pixelWidth, accent.source.pixelHeight);
+    // The frames' own pixels; the atlas picture is counted once, by the layer.
+    this.bytes = textureBytes(base.width, base.height) + textureBytes(accent.width, accent.height);
   }
 
-  private warmed = 0;
-
   warm(renderer: WebGLRenderer | null): boolean {
-    const sources = [this.base.source, this.accent.source];
-    if (this.warmed < sources.length) {
-      const source = sources[this.warmed++]!;
-      if (renderer) renderer.texture.initSource(source);
-    }
-    return this.warmed >= sources.length;
+    return this.warmSheet(renderer);
   }
 
   reset() {
     this.count = 0;
   }
 
-  add(pose: GunPose, alpha: number, side: number) {
+  add(pose: GunPose, alpha: number, side: number, accentColour: number) {
     const k = this.count++,
-      // The sprite frame: 1 unit = half the picture's height, the pivot 1 unit from the left and
-      // from the top (`bake_guns.py`).
-      perUnit = this.base.height / 2,
-      scale = pose.scale / perUnit,
+      // A frame's unit is half its height (`pack_guns.py`: the pivot 1 unit from the left and from
+      // the top of a frame 2.8 by 2 units).
+      scale = pose.scale / (this.base.height / 2),
+      accentScale = pose.scale / (this.accent.height / 2),
       back = pose.kick * pose.scale,
       cos = Math.cos(pose.turn),
       sin = Math.sin(pose.turn);
     // Made in drawing order: the shadow, then the picture, then its accent.
-    const shadow = (this.shadows[k] ??= this.newSprite(this.base, 0x000000)),
-      body = (this.bodies[k] ??= this.newSprite(this.base, 0xffffff)),
-      accent = (this.accents[k] ??= this.newSprite(this.accent, 0xffffff));
+    const shadow = (this.shadows[k] ??= this.newSprite(this.base, 0x000000, this.anchors.base)),
+      body = (this.bodies[k] ??= this.newSprite(this.base, 0xffffff, this.anchors.base)),
+      accent = (this.accents[k] ??= this.newSprite(this.accent, 0xffffff, this.anchors.accent));
     const dim = lightTint(this.light);
     for (const sprite of [shadow, body, accent]) {
       sprite.rotation = pose.turn;
-      sprite.scale.set(scale);
+      sprite.scale.set(sprite === accent ? accentScale : scale);
       sprite.position.set(pose.x - cos * back, pose.y - sin * back);
     }
     shadow.position.x += SHADOW_DX * pose.scale;
@@ -355,7 +356,10 @@ class SpriteGun implements GunAsset {
     shadow.alpha = 0.3 * alpha;
     body.alpha = accent.alpha = alpha;
     body.tint = dim;
-    accent.tint = mulColour(SIDE_COLOUR[side > 0.5 ? 1 : 0]!, dim);
+    accent.tint = mulColour(
+      accentColour > 0 ? accentColour - 1 : SIDE_COLOUR[side > 0.5 ? 1 : 0]!,
+      dim,
+    );
     shadow.visible = body.visible = accent.visible = true;
   }
 
@@ -365,10 +369,9 @@ class SpriteGun implements GunAsset {
       this.bodies[k]!.visible = this.accents[k]!.visible = this.shadows[k]!.visible = false;
   }
 
-  private newSprite(texture: Texture, tint: number) {
+  private newSprite(texture: Texture, tint: number, anchor: [number, number]) {
     const sprite = new Sprite(texture);
-    // The pivot sits 1 unit from the left of a frame 2.8 units wide, 1 from the top of 2 high.
-    sprite.anchor.set(1 / 2.8, 0.5);
+    sprite.anchor.set(anchor[0], anchor[1]);
     sprite.tint = tint;
     this.root.addChild(sprite);
     return sprite;
@@ -377,8 +380,9 @@ class SpriteGun implements GunAsset {
   destroy() {
     for (const sprite of [...this.shadows, ...this.bodies, ...this.accents]) sprite.destroy();
     this.shadows.length = this.bodies.length = this.accents.length = 0;
-    this.base.destroy(true);
-    this.accent.destroy(true);
+    // The frames only: the atlas picture belongs to the sheet.
+    this.base.destroy(false);
+    this.accent.destroy(false);
   }
 }
 
@@ -396,6 +400,25 @@ function mulColour(a: number, b: number): number {
     g = (((a >> 8) & 255) * ((b >> 8) & 255)) / 255,
     bl = ((a & 255) * (b & 255)) / 255;
   return (Math.round(r) << 16) | (Math.round(g) << 8) | Math.round(bl);
+}
+
+/** Where the sprite atlas is served: its table and its picture (one frame per weapon, plus its accent). */
+const SPRITE_BASE = '/photoreal/';
+const SPRITE_TABLE_URL = `${SPRITE_BASE}guns.json`;
+
+interface SpriteFrame {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  pivot: [number, number];
+}
+
+interface SpriteSheet {
+  source: ImageSource;
+  frames: Record<string, SpriteFrame>;
+  parts: Record<string, { gun?: string }>;
+  warmed: boolean;
 }
 
 /** The shot fields the recoil reads (`Projectile` has them; nothing is written). */
@@ -449,6 +472,9 @@ export class GunLive {
   private light = 1;
   private sweptAt = 0;
   private frameTriangles = 0;
+  private sheet?: Promise<SpriteSheet>;
+  private sheetBytes = 0;
+  private sheetReady = false;
 
   /**
    * `gl` is needed for `live` only: when its shader does not link, the layer draws sprites.
@@ -497,7 +523,9 @@ export class GunLive {
     const asset = cache.want(partType, renderTimeMs());
     if (!asset || !this.usable(asset)) return false;
     const s = Math.max(0, Math.min(1, sink));
-    asset.add(
+    this.put(
+      asset,
+      partType,
       { x, y, scale: radius * (1 - 0.3 * s), turn: angle, kick: 0 },
       alpha * (1 - s),
       side,
@@ -542,17 +570,62 @@ export class GunLive {
     return new LiveGun(this.root, geometry, { base, normal, orm });
   }
 
+  /** The sprite atlas (`guns.json` + its picture), fetched once, when the first sprite gun is wanted. */
+  private loadSheet(): Promise<SpriteSheet> {
+    return (this.sheet ??= (async () => {
+      const table = (await (await fetch(SPRITE_TABLE_URL)).json()) as {
+        image: string;
+        frames: SpriteSheet['frames'];
+        parts: SpriteSheet['parts'];
+      };
+      const bytes = await fetchBytes(SPRITE_BASE + table.image),
+        bitmap = await createImageBitmap(new Blob([bytes as BlobPart], { type: 'image/webp' }), {
+          premultiplyAlpha: 'none',
+          colorSpaceConversion: 'none',
+        });
+      this.sheetBytes = textureBytes(bitmap.width, bitmap.height);
+      this.sheetReady = true;
+      return {
+        source: mipSource(bitmap, false),
+        frames: table.frames,
+        parts: table.parts,
+        warmed: false,
+      };
+    })().catch((error: unknown) => {
+      this.sheet = undefined;
+      throw error;
+    }));
+  }
+
   private async loadSprite(id: number): Promise<GunAsset> {
-    const bitmaps = await Promise.all(
-      [`${id}.png`, `${id}-accent.png`].map(async (name) => {
-        const bytes = await fetchBytes(this.models.spriteBase() + name);
-        return createImageBitmap(new Blob([bytes], { type: 'image/png' }));
-      }),
+    const sheet = await this.loadSheet(),
+      name = sheet.parts[String(id)]?.gun ?? String(id),
+      base = sheet.frames[name],
+      accent = sheet.frames[`${name}-accent`];
+    if (!base || !accent) throw new Error(`photoreal: no sprite frame for gun ${id}`);
+    const frame = (f: SpriteFrame) =>
+      new Texture({ source: sheet.source, frame: new Rectangle(f.x, f.y, f.w, f.h) });
+    const anchor = (f: SpriteFrame): [number, number] => [f.pivot[0] / f.w, f.pivot[1] / f.h];
+    return new SpriteGun(
+      this.root,
+      this.models.body(id),
+      frame(base),
+      frame(accent),
+      { base: anchor(base), accent: anchor(accent) },
+      (renderer) => {
+        if (!sheet.warmed) {
+          sheet.warmed = true;
+          renderer?.texture.initSource(sheet.source);
+        }
+        return true;
+      },
     );
-    const [base, accent] = bitmaps.map(
-      (bitmap) => new Texture({ source: mipSource(bitmap, false) }),
-    ) as [Texture, Texture];
-    return new SpriteGun(this.root, this.models.body(id), base, accent);
+  }
+
+  /** Adds one gun instance, with the table's scale and accent for its weapon. */
+  private put(asset: GunAsset, type: number, pose: GunPose, alpha: number, side: number) {
+    pose.scale *= this.models.scale(type);
+    asset.add(pose, alpha, side, this.models.accent(type));
   }
 
   /** The world light now, once per draw. */
@@ -620,7 +693,9 @@ export class GunLive {
       for (const kick of this.recent)
         if (kick.owner === tank.uid && kick.part === place.part && kick.at > kickedAt)
           kickedAt = kick.at;
-      asset.add(
+      this.put(
+        asset,
+        place.type,
         gunPose(place, asset.bodyRadius, kickedAt < 0 ? -1 : now - kickedAt),
         place.alpha,
         side,
@@ -660,7 +735,17 @@ export class GunLive {
     }
   }
 
+  /** Puts the next loaded gun that is not up yet on the GPU (one texture a frame, drawn or not). */
+  private warmNext() {
+    this.eachCache((cache) =>
+      cache.each((asset) => {
+        if (!this.warmedThisFrame && !this.ready.has(asset)) this.usable(asset);
+      }),
+    );
+  }
+
   end() {
+    this.warmNext();
     this.eachCache((cache) => cache.each((asset) => asset.commit(this.light)));
     const now = renderTimeMs();
     if (now - this.sweptAt > 1000) {
@@ -707,7 +792,7 @@ export class GunLive {
   get bytes(): number {
     let total = 0;
     this.eachCache((cache) => (total += cache.bytes));
-    return total;
+    return total + (this.sheetReady ? this.sheetBytes : 0);
   }
 
   /** Guns drawn in the last frame (those out of view are not counted). */
@@ -727,6 +812,8 @@ export class GunLive {
 
   destroy() {
     this.eachCache((cache) => cache.destroy());
+    this.sheet?.then((sheet) => sheet.source.destroy()).catch(() => undefined);
+    this.sheetReady = false;
     this.root.destroy({ children: true });
   }
 }

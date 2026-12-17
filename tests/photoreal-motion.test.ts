@@ -376,6 +376,37 @@ test('a bubble that reaches the arena wall is squashed against it, and springs b
   expect(last).toBe(0);
 });
 
+test('during the rules transit the wall squash is let go by the spring, after it held the press', () => {
+  const motion = new FilmMotion();
+  motion.setRules(motionRules(true, false));
+  motion.setArenas([{ x: 0, y: 0, r: 400 }]);
+  const tank = tankOf();
+  const here: FilmMatrix = { ...identity, tx: 385, ty: 0 };
+  const circles = circlesOf([[0, 0, 30, 0]]);
+  const run = (from: number, frames: number) => {
+    let oval = 0;
+    for (let f = 0; f < frames; f++) {
+      motion.beginFrame();
+      const { shapes } = motion.shape(tank, here, circles, 1, 1000 + (from + f) * FRAME_MS);
+      oval = shapes ? shapes[0]! : 0;
+    }
+    return oval;
+  };
+  // Pressed against the wall: squashed, and held while the tank keeps touching it.
+  expect(run(0, 80)).toBeCloseTo(-DENT_MAX, 2);
+  expect(run(80, 60)).toBeCloseTo(-DENT_MAX, 2);
+  // The press is still told at the moment the transit starts (the journey reads it once).
+  motion.setTransit(true);
+  motion.beginFrame();
+  motion.shape(tank, here, circles, 1, 1000 + 140 * FRAME_MS);
+  expect(wallPress.n).toBe(1);
+  // Then the spring lets it go although the tank still touches the wall.
+  expect(Math.abs(run(141, 120))).toBeLessThan(0.01);
+  // Transit over: it presses again.
+  motion.setTransit(false);
+  expect(run(261, 80)).toBeCloseTo(-DENT_MAX, 2);
+});
+
 test('the wall squash keeps the bubble roughly its size (area) and never cuts a corner', () => {
   // The oval 1 - s cos 2(theta): along the normal 1 - s, along the wall 1 + s.
   const s = DENT_MAX;
@@ -585,7 +616,7 @@ test('the arena film shader keeps its uniform vectors far under 224 and carries 
   // The film's data is in the texture, still no uniform array in the film shader.
   expect(FILM_FRAGMENT).not.toMatch(/uniform\s+\w+\s+\w+\s*\[/);
   expect(FILM_VERTEX).not.toMatch(/uniform\s+\w+\s+\w+\s*\[/);
-  expect(FILM_FLOATS).toBe(20);
+  expect(FILM_FLOATS).toBe(24);
 });
 
 test('the motion files do not import the simulation', () => {

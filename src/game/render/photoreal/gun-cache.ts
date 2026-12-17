@@ -4,30 +4,17 @@
 // much memory). It counts the graphics memory its entries hold. It knows nothing of Pixi: what an
 // entry is, and how it is made and freed, come from the caller, so a test can use plain objects.
 
-/** The weapon parts that have a gun model so far (the proof: 2001, 2011, 2024). */
-export const GUN_PROOF_IDS: readonly number[] = [2001, 2011, 2024];
-
-/** Where the proof's files are served (`public/photoreal/gun-proof/`, only with the switch). */
-export const GUN_PROOF_BASE = '/photoreal/gun-proof/';
-
 /**
- * How far each model's housing reaches from its pivot, in units (`bodyRadiusOf` of its glb). The
- * sprite path has no mesh to measure, so it scales up inside the bubble by this, the same as live.
+ * One model of the table (`public/photoreal/gun-models.json`): its file (default `<id>.glb` in the
+ * base folder), how far its housing reaches from its pivot in units (the sprite path has no mesh to
+ * measure, so it fits inside the bubble by this, the same as live), a scale for the whole model, and
+ * its accent: `side` takes the side's colour, `#rrggbb` is a fixed colour.
  */
-export const GUN_PROOF_BODY: Readonly<Record<number, number>> = {
-  2001: 0.601,
-  2011: 0.827,
-  2024: 0.661,
-};
-
-export function hasGunModel(partType: number): boolean {
-  return GUN_PROOF_IDS.includes(partType);
-}
-
-/** One model of the table: its file (default `<id>.glb` in the base folder) and its housing reach. */
 export interface GunModelEntry {
   file?: string;
   body: number;
+  scale?: number;
+  tint?: string;
 }
 
 /** The table of the gun models: where the files are and which weapon parts have one. */
@@ -36,20 +23,15 @@ export interface GunManifest {
   models: Record<string, GunModelEntry>;
 }
 
-/** Where the table of the full export is served, when it is there (`public/photoreal/`). */
+/** Where the table of the models is served (`public/photoreal/`). */
 export const GUN_MANIFEST_URL = '/photoreal/gun-models.json';
 
 /**
- * The models the renderer knows: the three of the proof until the export's table
- * (`gun-models.json`) is fetched, then that table. Nothing is hard-coded per weapon outside it.
+ * The models the renderer knows, from the table once it is fetched; until then no weapon has one
+ * (its gold ring shows). Nothing is hard-coded per weapon.
  */
 export class GunModels {
-  private manifest: GunManifest = {
-    base: GUN_PROOF_BASE,
-    models: Object.fromEntries(
-      GUN_PROOF_IDS.map((id) => [String(id), { body: GUN_PROOF_BODY[id] ?? 0.7 }]),
-    ),
-  };
+  private manifest: GunManifest = { base: '', models: {} };
 
   set(manifest: GunManifest) {
     this.manifest = manifest;
@@ -68,9 +50,18 @@ export class GunModels {
     return this.manifest.base + (this.manifest.models[String(partType)]?.file ?? `${partType}.glb`);
   }
 
-  /** The sprite pictures' base address (the proof's baked pictures), by the same base folder. */
-  spriteBase(): string {
-    return this.manifest.base;
+  /** The scale of the whole model (1 when the table gives none). */
+  scale(partType: number): number {
+    return this.manifest.models[String(partType)]?.scale ?? 1;
+  }
+
+  /**
+   * The accent's fixed colour as a packed 0xRRGGBB plus one (what the shader reads), or 0 for the
+   * side's colour.
+   */
+  accent(partType: number): number {
+    const tint = this.manifest.models[String(partType)]?.tint;
+    return tint && /^#[0-9a-f]{6}$/i.test(tint) ? parseInt(tint.slice(1), 16) + 1 : 0;
   }
 }
 
@@ -81,10 +72,12 @@ export function parseGunManifest(value: unknown): GunManifest | null {
   const models: Record<string, GunModelEntry> = {};
   for (const [id, entry] of Object.entries(v.models)) {
     if (!entry || typeof entry.body !== 'number') continue;
-    models[id] =
-      entry.file === undefined
-        ? { body: entry.body }
-        : { body: entry.body, file: String(entry.file) };
+    models[id] = {
+      body: entry.body,
+      ...(entry.file === undefined ? {} : { file: String(entry.file) }),
+      ...(typeof entry.scale === 'number' ? { scale: entry.scale } : {}),
+      ...(typeof entry.tint === 'string' ? { tint: entry.tint } : {}),
+    };
   }
   return { base: v.base, models };
 }
@@ -131,7 +124,7 @@ export class GunCache<T extends CachedGun> {
   ) {
     this.freeAfter = options.freeAfterMs ?? FREE_AFTER_MS;
     this.retryAfter = options.retryAfterMs ?? RETRY_AFTER_MS;
-    this.has = options.has ?? hasGunModel;
+    this.has = options.has ?? (() => true);
   }
 
   /**

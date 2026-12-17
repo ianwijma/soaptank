@@ -25,6 +25,7 @@ import {
 } from '../tank-film-hook';
 import { CollarLayer, GunRingLayer } from './collars';
 import { GunLive } from './gun-live';
+import { PopSpriteLayer } from './pop-layer';
 import { filmClass, type FilmAtlas } from './film-atlas';
 
 /** The film body's alpha in light water and in the abyss. */
@@ -74,8 +75,18 @@ export class SpriteFilm implements TankFilmHook {
     this.live = live;
     this.collars = new CollarLayer(resolution);
     this.rings = new GunRingLayer(resolution);
-    this.root.addChild(this.rings.root, this.live.root, this.bodies, this.rims, this.collars.root);
+    this.root.addChild(
+      this.rings.root,
+      this.bodies,
+      this.rims,
+      this.live.root,
+      this.popLayer.root,
+      this.collars.root,
+    );
   }
+
+  /** The droplets, tiny bubbles and loose guns of the pops (package 6), as sprites. */
+  private readonly popLayer: PopSpriteLayer = new PopSpriteLayer(() => this.resolution());
 
   noteHit(tank: FilmTank, partIndex: number, angleRad: number, now: number) {
     this.motion.noteHit(tank, partIndex, angleRad, now);
@@ -106,6 +117,7 @@ export class SpriteFilm implements TankFilmHook {
     this.collars.begin();
     this.rings.begin();
     this.live.begin();
+    this.popLayer.begin();
   }
 
   drawTank(
@@ -117,7 +129,14 @@ export class SpriteFilm implements TankFilmHook {
   ) {
     const atlas = this.atlas;
     if (!atlas) return;
-    const shaped = this.motion.shape(tank, matrix, circles, count, renderTimeMs());
+    // Popping (package 6): a simpler pop here, the bubble swells and fades; the droplets and tiny
+    // bubbles are sprites. `all` counts the ghosts too; the gun layers get the first `count`.
+    const popped = this.motion.popTank(tank, matrix, circles, count, renderTimeMs(), gunRings);
+    circles = popped.circles;
+    const all = popped.count,
+      popState = popped.pop;
+    count = popped.shown;
+    const shaped = this.motion.shape(tank, matrix, circles, all, renderTimeMs());
     circles = shaped.circles;
     const shapes = shaped.shapes;
     const side = tank.side === 'enemy' ? 'pink' : 'blue',
@@ -129,7 +148,7 @@ export class SpriteFilm implements TankFilmHook {
         tank.side === 'player' || side === 'pink' ? OWN_RIM_ALPHA : RIM_ALPHA,
         this.light,
       );
-    for (let i = 0; i < count; i++) {
+    for (let i = 0; i < all; i++) {
       const o = i * FILM_STRIDE,
         x = circles[o + FILM_X]!,
         y = circles[o + FILM_Y]!,
@@ -139,7 +158,7 @@ export class SpriteFilm implements TankFilmHook {
         rim = atlas.frame(`rim-${side}-${sizeClass}`);
       if (!body || !rim) continue;
       const k = this.used++,
-        a = circles[o + FILM_ALPHA]!,
+        a = circles[o + FILM_ALPHA]! * (popState ? 1 - popState[i * 4 + 1]! : 1),
         px = matrix.a * x + matrix.c * y + matrix.tx,
         py = matrix.b * x + matrix.d * y + matrix.ty;
       const bodySprite = (this.bodyPool[k] ??= this.newSprite(this.bodies)),
@@ -192,6 +211,7 @@ export class SpriteFilm implements TankFilmHook {
 
   endFrame() {
     this.rings.end();
+    this.popLayer.end(this.motion.pops.fx, this.atlas, this.live);
     this.live.end();
     for (let k = this.used; k < this.bodyPool.length; k++)
       this.bodyPool[k]!.visible = this.rimPool[k]!.visible = false;

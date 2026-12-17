@@ -44,6 +44,12 @@ export interface FilmTank {
    * film's wobble reads its change as the tank's acceleration; render only, never written.
    */
   velocity?: { x: number; y: number };
+  /**
+   * The tank's life and its largest life (a `Tank` has both). Package 6 reads them for the player:
+   * bubbles pop visually as life falls (decision 178); render only, never written.
+   */
+  life?: number;
+  maxLife?: number;
 }
 
 /** A 2D matrix in Pixi's layout: x' = a x + c y + tx, y' = b x + d y + ty. */

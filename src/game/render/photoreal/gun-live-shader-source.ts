@@ -31,7 +31,7 @@ out vec3 vN;
 out vec2 vUv;
 out float vAccent;
 out float vKind;
-flat out vec2 vInst;
+flat out vec3 vInst;
 void main() {
     mat3 m = uProjectionMatrix * uWorldTransformMatrix * uTransformMatrix;
     float c = cos(aI0.w), s = sin(aI0.w);
@@ -48,7 +48,9 @@ void main() {
     vUv = aUv;
     vAccent = aKind.x;
     vKind = aKind.y;
-    vInst = aI1.xy;
+    // alpha, side (0 player, 1 enemy), and the accent colour of a weapon that keeps its own (a
+    // packed 24-bit 0xRRGGBB plus one; 0 means the side's colour).
+    vInst = vec3(aI1.xy, aI1.w);
 }`;
 
 export const GUN_FRAGMENT = `#version 300 es
@@ -59,7 +61,7 @@ in vec3 vN;
 in vec2 vUv;
 in float vAccent;
 in float vKind;
-flat in vec2 vInst;
+flat in vec3 vInst;
 out vec4 finalColor;
 uniform sampler2D uBase;
 uniform sampler2D uNormalMap;
@@ -76,7 +78,7 @@ const vec3 FILL_DIR = vec3(0.62, 0.52, 0.58);
 vec3 environment(vec3 r, float rough, float L) {
     // A dim studio under the water: dark in general, so the metal shows contrast, with the light
     // coming from boxes. The sky is a little brighter above, the sand's bounce lights from below.
-    vec3 zenith = mix(vec3(0.06, 0.09, 0.16), vec3(0.40, 0.50, 0.62), L);
+    vec3 zenith = mix(vec3(0.06, 0.09, 0.16), vec3(0.46, 0.50, 0.55), L);
     vec3 horizon = mix(vec3(0.03, 0.05, 0.09), vec3(0.20, 0.25, 0.30), L);
     vec3 ground = mix(vec3(0.02, 0.025, 0.04), vec3(0.24, 0.20, 0.13), L);
     float h = clamp(r.z, -1.0, 1.0);
@@ -90,7 +92,7 @@ vec3 environment(vec3 r, float rough, float L) {
     // A long thin strip light across the top: lines of light run along the barrels.
     float strip = smoothstep(0.55, 0.9, r.z) * smoothstep(0.30, 0.0, abs(r.y - 0.15)) * 0.9;
     float lightK = mix(0.45, 1.0, L);
-    return c + lightK * (vec3(1.0, 0.97, 0.90) * key + vec3(0.65, 0.82, 1.0) * fill + vec3(0.9, 0.95, 1.0) * strip);
+    return c + lightK * (vec3(1.0, 0.97, 0.90) * key + vec3(0.80, 0.88, 1.0) * fill + vec3(0.9, 0.95, 1.0) * strip);
 }
 
 float ggx(float NoH, float a) {
@@ -136,10 +138,16 @@ void main() {
     // The accent paint takes the side's colour (player blue, enemy pink); it is paint, not metal.
     float acc = smoothstep(0.35, 0.65, vAccent);
     vec3 team = mix(vec3(0.06, 0.27, 0.95), vec3(0.95, 0.12, 0.50), vInst.y);
+    if (vInst.z > 0.5) {
+        float pk = vInst.z - 1.0;
+        float pr = floor(pk / 65536.0), pg = floor(mod(pk / 256.0, 256.0)), pb = mod(pk, 256.0);
+        team = pow(vec3(pr, pg, pb) / 255.0, vec3(2.2));
+    }
     float lum = dot(base, vec3(0.30, 0.59, 0.11));
-    base = mix(base, team * (0.30 + 1.5 * lum), acc);
-    metal *= 1.0 - 0.75 * acc;
-    rough = mix(rough, max(rough, 0.35), acc);
+    // Only the accent vertices take it, and only half way: the model's own colour stays.
+    base = mix(base, team * (0.25 + 1.3 * lum), 0.5 * acc);
+    metal *= 1.0 - 0.4 * acc;
+    rough = mix(rough, max(rough, 0.3), acc);
 
     vec3 tn = texture(uNormalMap, vUv).xyz * 2.0 - 1.0;
     tn.xy *= vec2(1.0, NORMAL_Y);
@@ -164,12 +172,24 @@ void main() {
     vec3 refl = environment(R, rough, L) * Fe * mix(1.0, ao, 0.85);
 
     // Grooves go dark (the occlusion map in full, squared a little), the lit steel gets a bright lift.
-    float occ = mix(ao, ao * ao, 0.6);
-    vec3 col = diffuse * occ + spec * 1.35 * mix(0.5, 1.0, occ) + refl * 1.45 * occ;
+    float occ = mix(ao, ao * ao, 0.8);
+    // Deep water: the metal must still read at phone size. A little more reflection and speculars and
+    // a cold rim light on the edges that turn away (the colour of the film's cold rim); the grooves
+    // and the shadow side stay dark (the rim light is scaled by the occlusion too).
+    float deepK = 1.0 - L;
+    vec3 cold = vec3(0.45, 0.64, 0.95);
+    float edgeK = pow(1.0 - NoV, 1.8);
+    vec3 col = diffuse * occ * (1.0 + 0.35 * deepK)
+             + spec * 1.35 * mix(0.5, 1.0, occ) * (1.0 + 0.6 * deepK)
+             + refl * 1.45 * occ * (1.0 + 0.8 * deepK);
+    col += cold * (edgeK * 0.6 + 0.02) * deepK * occ * occ;
     // A light clear film over the steel: a faint, even sheen, the only thing the bubble adds on it.
-    col += vec3(0.020, 0.026, 0.034) * mix(0.4, 1.0, L);
+    col += vec3(0.012, 0.016, 0.022) * mix(0.4, 1.0, L);
     // A filmic shoulder (ACES fit), then the screen's gamma.
     col = clamp((col * (2.51 * col + 0.03)) / (col * (2.43 * col + 0.59) + 0.14), 0.0, 1.0);
     col = pow(col, vec3(1.0 / 2.2));
+    // The tone curve pales colour: give brass and paint back some of their saturation.
+    float grey = dot(col, vec3(0.30, 0.59, 0.11));
+    col = clamp(mix(vec3(grey), col, 1.3), 0.0, 1.0);
     finalColor = vec4(col * alpha, alpha);
 }`;

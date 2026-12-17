@@ -37,6 +37,7 @@ import { CollarLayer, GunRingLayer } from './collars';
 import type { FilmAtlas } from './film-atlas';
 import { FilmMotion } from './film-motion';
 import { GunLive } from './gun-live';
+import { PopShaderLayer } from './pop-layer';
 import { renderTimeMs } from '../render-clock';
 
 /** The first capacity of the data texture, in bubbles; it doubles when a frame needs more. */
@@ -124,7 +125,11 @@ export class ShaderFilm implements TankFilmHook {
   /** The guns drawn under the film (`gun-live.ts`); the renderer module owns and frees it. */
   private readonly live: GunLive;
 
-  constructor(resolution: () => number, motion = new FilmMotion(), live = new GunLive('ring')) {
+  constructor(
+    private readonly resolution: () => number,
+    motion = new FilmMotion(),
+    live = new GunLive('ring'),
+  ) {
     this.motion = motion;
     this.live = live;
     this.collars = new CollarLayer(resolution);
@@ -149,13 +154,24 @@ export class ShaderFilm implements TankFilmHook {
     });
     this.mesh = new Mesh({ geometry: this.geometry, shader: this.shader });
     this.mesh.visible = false;
-    // The rings, then the live guns (a part with a gun model has no ring), the film over them, the collars on top.
-    this.root.addChild(this.rings.root, this.live.root, this.mesh, this.collars.root);
+    // The rings, the film, then the live guns over the film (a part with a gun model has no ring, and
+    // the body's veil and lens must not tint the steel), the collars on top.
+    this.root.addChild(
+      this.rings.root,
+      this.mesh,
+      this.live.root,
+      this.popLayer.root,
+      this.collars.root,
+    );
   }
+
+  /** The droplets, tiny bubbles and loose guns of the pops (package 6). */
+  private readonly popLayer: PopShaderLayer = new PopShaderLayer(() => this.resolution());
+  private popLight = 1;
 
   /** The graphics memory of the film's data texture, in bytes (rgba32float). */
   get dataBytes() {
-    return this.capacity * FILM_TEXELS * 16;
+    return this.capacity * FILM_TEXELS * 16 + this.popLayer.dataBytes;
   }
 
   private newSource() {
@@ -187,6 +203,7 @@ export class ShaderFilm implements TankFilmHook {
     // The scene is only set once the reef is in (`drawScene`): before that the tanks keep today's bubbles.
     this.ready = true;
     this.live.setLight(scene.light);
+    this.popLight = scene.light;
     this.live.setView(scene.rootX, scene.rootY, scene.width, scene.height);
     if (scene.background !== this.background) {
       this.background = scene.background;
@@ -215,6 +232,7 @@ export class ShaderFilm implements TankFilmHook {
     this.collars.begin();
     this.rings.begin();
     this.live.begin();
+    this.popLayer.begin();
   }
 
   noteHit(tank: FilmTank, partIndex: number, angleRad: number, now: number) {
@@ -232,15 +250,21 @@ export class ShaderFilm implements TankFilmHook {
     count: number,
     gunRings?: GunRings,
   ) {
-    if (count === 0 || this.count + this.gunCount >= MAX_FILM_BUBBLES) return;
+    // Popping (package 6): the list with the popping and regrowing bubbles in it. `all` counts them
+    // and the ghosts of gun bubbles; the gun layers get the first `count` (the guns that are there).
+    const popped = this.motion.popTank(tank, matrix, circles, count, renderTimeMs(), gunRings);
+    circles = popped.circles;
+    const all = popped.count;
+    count = popped.shown;
+    if (all === 0 || this.count + this.gunCount >= MAX_FILM_BUBBLES) return;
     let cache = this.caches.get(tank);
     if (!cache) {
       cache = newNeighbourCache();
       this.caches.set(tank, cache);
     }
     // The neighbours come from the tank's own circles; the wobble moves them a few pixels.
-    if (!neighbourCacheFits(cache, circles, count)) buildNeighbours(cache, circles, count);
-    const shaped = this.motion.shape(tank, matrix, circles, count, renderTimeMs());
+    if (!neighbourCacheFits(cache, circles, all)) buildNeighbours(cache, circles, all);
+    const shaped = this.motion.shape(tank, matrix, circles, all, renderTimeMs());
     circles = shaped.circles;
     const shapes = shaped.shapes;
     const tint = tank.side === 'enemy' ? TINT_ENEMY : TINT_PLAYER;
@@ -257,10 +281,12 @@ export class ShaderFilm implements TankFilmHook {
       tint,
       matrix,
       circles,
-      count,
+      all,
       false,
       MAX_FILM_BUBBLES - this.gunCount,
       shapes,
+      null,
+      popped.pop,
     );
     if (cache.guns > 0) {
       const need = (this.gunCount + cache.guns) * FILM_FLOATS;
@@ -277,11 +303,12 @@ export class ShaderFilm implements TankFilmHook {
         tint,
         matrix,
         circles,
-        count,
+        all,
         true,
         MAX_FILM_BUBBLES - this.count,
         shapes,
         covered,
+        popped.pop,
       );
     }
     this.collars.addTank(this.atlas, matrix, circles, count);
@@ -291,6 +318,8 @@ export class ShaderFilm implements TankFilmHook {
   endFrame() {
     this.collars.end();
     this.rings.end();
+    // The pops' droplets and loose guns (a loose gun is a live gun drawn before the live layer ends).
+    this.popLayer.end(this.motion.pops.fx, this.popLight, this.live);
     this.live.end();
     this.appendGuns();
     this.mesh.visible = this.count > 0;

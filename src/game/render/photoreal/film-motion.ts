@@ -18,8 +18,11 @@ import {
   FILM_Y,
   type FilmMatrix,
   type FilmTank,
+  type GunRings,
 } from '../tank-film-hook';
+import { renderTimeMs } from '../render-clock';
 import { bubbleSeed } from './film-data';
+import { PopSystem, popModeOf, type Popped } from './pop';
 import { TankDents, wallTarget } from './dent';
 import { wallPress } from './press';
 import {
@@ -85,12 +88,54 @@ export class FilmMotion {
   private readonly wobble = newWobble();
   private readonly angle = { angle: 0 };
   private readonly drive: Drive = { ax: 0, ay: 0, turn: 0 };
+  /** The popping of bubbles and what a pop throws (package 6). */
+  readonly pops = new PopSystem();
 
   setRules(rules: MotionRules) {
     if (!rules.wobble && this.rules.wobble)
       for (const tm of this.tanks.values()) tm.springs.reset();
     if (!rules.dent && this.rules.dent) for (const tm of this.tanks.values()) tm.dents.clear();
     this.rules = rules;
+  }
+
+  /**
+   * Popping (package 6, `pop.ts`): the tank's list of this draw with the bubbles that pop, regrow or
+   * are popped by the player's life taken in. Call before the neighbours and `shape`; the first
+   * `shown` circles of the result are what the gun layers get. Pushes the neighbours of a pop.
+   */
+  popTank(
+    tank: FilmTank,
+    matrix: FilmMatrix,
+    circles: Float64Array,
+    count: number,
+    now: number,
+    rings?: GunRings,
+  ): Popped {
+    const tm = this.tankOf(tank.uid),
+      hit = this.angle,
+      mode = popModeOf(this.rules.wobble, this.rules.dent),
+      popped = this.pops.apply(
+        tank,
+        matrix,
+        circles,
+        count,
+        now,
+        mode,
+        (part) => (tm.dents.depthOf(part, now, hit) > 0 ? hit.angle : NaN),
+        rings,
+      );
+    for (let k = 0; k < this.pops.pushCount; k++) {
+      const p = this.pops.pushes[k]!;
+      this.impulse(p.uid, p.part, p.dx, p.dy, p.swell);
+    }
+    return popped;
+  }
+
+  private transit = false;
+
+  /** True while the rules' transit between two fields runs: the wall squash is released. */
+  setTransit(on: boolean) {
+    this.transit = on;
   }
 
   /** The arena walls of this frame, in layer units (the tank's wall dent reads them). */
@@ -107,6 +152,7 @@ export class FilmMotion {
   /** Once per draw, before the tanks: forgets tanks that were not drawn for a while. */
   beginFrame() {
     this.frame++;
+    this.pops.beginFrame(renderTimeMs());
     wallPress.reset();
     if (this.frame % 240 === 0)
       for (const [uid, tm] of this.tanks) if (tm.seen < this.frame - 240) this.tanks.delete(uid);
@@ -261,10 +307,14 @@ export class FilmMotion {
             y = moved[o + FILM_Y]!;
           cx = matrix.a * x + matrix.c * y + matrix.tx;
           cy = matrix.b * x + matrix.d * y + matrix.ty;
-          target = wallTarget(
-            arena.r - Math.hypot(cx - arena.x, cy - arena.y),
-            moved[o + FILM_R]! * scale,
-          );
+          // During the rules' transit the tank keeps "touching" the wall: the press is let go, the
+          // spring eases the squash out (the wall press still reports the value it had at the start).
+          target = this.transit
+            ? 0
+            : wallTarget(
+                arena.r - Math.hypot(cx - arena.x, cy - arena.y),
+                moved[o + FILM_R]! * scale,
+              );
         }
         const wall = easeWall(state, slot, target, u);
         if (arena && wall !== 0) {

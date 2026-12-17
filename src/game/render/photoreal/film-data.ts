@@ -28,8 +28,14 @@ import {
 } from '../tank-film-hook';
 
 /** Texels per bubble, and floats per bubble. */
-export const FILM_TEXELS = 5;
+export const FILM_TEXELS = 6;
 export const FILM_FLOATS = FILM_TEXELS * 4;
+/**
+ * Where the pop texel starts (package 6, `pop.ts`): texel 5 holds stretch (0..1, the film swells and
+ * thins), tear progress (0..1, a hole crosses the bubble), the tear's origin angle in the layer, and
+ * a spare. All zero for a bubble that is not popping.
+ */
+export const FILM_POP_AT = 20;
 /** Where the shape texel starts in a bubble's floats. */
 export const FILM_SHAPE_AT = 16;
 /** The most neighbours a bubble keeps (those of its own tank whose circles overlap it). */
@@ -187,6 +193,8 @@ export function packTank(
   shapes: Float32Array | null = null,
   /** Weapon parts drawn as a model (`gun-live.ts`): their bubble leaves its inside to the gun. */
   covered: ReadonlySet<number> | null = null,
+  /** Per circle (index in `circles`): the pop state, `POP_FLOATS` (4) each (`pop.ts`). */
+  pops: Float32Array | null = null,
 ): number {
   const scale = Math.sqrt(Math.abs(matrix.a * matrix.d - matrix.b * matrix.c));
   const room = Math.max(0, Math.min(guns ? cache.guns : cache.bodies, limit - base));
@@ -213,6 +221,7 @@ export function packTank(
       out[at + 8 + k] = n >= 0 && cache.rank[n]! < room ? base + cache.rank[n]! : -1;
     }
     for (let k = 0; k < 4; k++) out[at + FILM_SHAPE_AT + k] = shapes ? shapes[i * 4 + k]! : 0;
+    for (let k = 0; k < 4; k++) out[at + FILM_POP_AT + k] = pops ? pops[i * 4 + k]! : 0;
   }
   return room;
 }

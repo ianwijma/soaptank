@@ -1,4 +1,6 @@
 import { expect, spyOn, test } from 'bun:test';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { Container } from 'pixi.js';
 import { barrelHeading, forEachCollar } from '../src/game/render/photoreal/collars';
 import { parseGlb, readAccessor, readGltfMesh } from '../src/game/render/photoreal/gltf-lite';
@@ -19,10 +21,8 @@ import {
   toGameFrame,
 } from '../src/game/render/photoreal/gun-geometry';
 import {
-  GUN_PROOF_IDS,
   GunCache,
   GunModels,
-  hasGunModel,
   parseGunManifest,
   type CachedGun,
 } from '../src/game/render/photoreal/gun-cache';
@@ -301,12 +301,61 @@ test('a failed load keeps the ring and is tried again later', async () => {
   warn.mockRestore();
 });
 
-test('only the proof weapons have a model', () => {
-  expect(GUN_PROOF_IDS).toEqual([2001, 2011, 2024]);
-  expect(hasGunModel(2001)).toBe(true);
-  expect(hasGunModel(2002)).toBe(false);
-  expect(hasGunModel(1003)).toBe(false);
+const PHOTOREAL = join(import.meta.dir, '..', 'public', 'photoreal');
+const table = parseGunManifest(
+  JSON.parse(readFileSync(join(PHOTOREAL, 'gun-models.json'), 'utf8')),
+)!;
+
+test('every weapon of the model table has a glb that parses, a sprite frame, and a valid tint', () => {
+  expect(table).not.toBeNull();
+  const ids = Object.keys(table.models);
+  expect(ids.length).toBe(75);
+  const sprites = JSON.parse(readFileSync(join(PHOTOREAL, 'guns.json'), 'utf8')) as {
+    frames: Record<string, unknown>;
+    parts: Record<string, { gun: string }>;
+  };
+  const models = new GunModels();
+  models.set(table);
+  const failed: string[] = [];
+  for (const id of ids) {
+    const file = join(
+      PHOTOREAL,
+      table.base.replace('/photoreal/', ''),
+      table.models[id]!.file ?? `${id}.glb`,
+    );
+    try {
+      expect(existsSync(file)).toBe(true);
+      const mesh = readGltfMesh(new Uint8Array(readFileSync(file)).buffer);
+      const geometry = buildGunGeometry(mesh);
+      expect(geometry.triangles).toBeGreaterThan(50);
+      expect(mesh.base && mesh.normal && mesh.orm).toBeTruthy();
+      expect(geometry.bodyRadius).toBeGreaterThan(0.2);
+      // The table's housing reach is the model's own (within rounding).
+      expect(Math.abs(geometry.bodyRadius - models.body(Number(id)))).toBeLessThan(0.02);
+      const tint = table.models[id]!.tint ?? 'side';
+      expect(tint === 'side' || /^#[0-9a-f]{6}$/i.test(tint)).toBe(true);
+      expect(models.scale(Number(id))).toBeGreaterThanOrEqual(1);
+      const gun = sprites.parts[id]?.gun ?? id;
+      expect(sprites.frames[gun]).toBeDefined();
+      expect(sprites.frames[`${gun}-accent`]).toBeDefined();
+    } catch (error) {
+      failed.push(`${id}: ${(error as Error).message.split('\n')[0]}`);
+    }
+  }
+  expect(failed).toEqual([]);
 });
+
+test('weapon parts without a model keep the ring', () => {
+  expect(models75().has(2001)).toBe(true);
+  expect(models75().has(1003)).toBe(false);
+  expect(models75().has(6001)).toBe(false);
+});
+
+function models75() {
+  const models = new GunModels();
+  models.set(table);
+  return models;
+}
 
 const tank = (side: FilmTank['side'] = 'player'): FilmTank => ({ uid: 7, side });
 function gunCircles(type: number) {
@@ -432,11 +481,10 @@ test('the readout shows the estimated graphics memory and how the guns are drawn
   expect(new GunLive('ring').root).toBeInstanceOf(Container);
 });
 
-test('the model table: the proof until a table is read, then the table, nothing hard-coded per gun', () => {
+test('the model table: no weapon has a model until a table is read, nothing is hard-coded per gun', () => {
   const models = new GunModels();
-  expect(models.has(2001)).toBe(true);
+  expect(models.has(2001)).toBe(false);
   expect(models.has(4001)).toBe(false);
-  expect(models.url(2011)).toBe('/photoreal/gun-proof/2011.glb');
   const manifest = parseGunManifest({
     base: '/photoreal/guns/',
     models: { '4001': { body: 0.9 }, '2001': { body: 0.6, file: 'basic.glb' }, '9': { nope: 1 } },
@@ -446,6 +494,22 @@ test('the model table: the proof until a table is read, then the table, nothing 
   expect(models.has(4001)).toBe(true);
   expect(models.has(2011)).toBe(false);
   expect(models.has(9)).toBe(false);
+  // A fixed accent colour is read as packed colour plus one; "side" and nothing are the side's.
+  const tinted = parseGunManifest({
+    base: '/x/',
+    models: {
+      '1': { body: 1, tint: '#9be3ff', scale: 1.2 },
+      '2': { body: 1, tint: 'side' },
+      '3': { body: 1 },
+    },
+  })!;
+  models.set(tinted);
+  expect(models.accent(1)).toBe(0x9be3ff + 1);
+  expect(models.accent(2)).toBe(0);
+  expect(models.accent(3)).toBe(0);
+  expect(models.scale(1)).toBe(1.2);
+  expect(models.scale(3)).toBe(1);
+  models.set(manifest!);
   expect(models.url(4001)).toBe('/photoreal/guns/4001.glb');
   expect(models.url(2001)).toBe('/photoreal/guns/basic.glb');
   expect(models.body(4001)).toBe(0.9);

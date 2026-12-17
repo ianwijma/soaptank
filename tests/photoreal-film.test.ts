@@ -165,17 +165,19 @@ test('the data texture holds five texels per bubble: centre, radius, tint, seed,
   expect(at(4).slice(8, 9)).toEqual([5]);
   expect(at(6).slice(8, 16)).toEqual([-1, -1, -1, -1, -1, -1, -1, -1]);
   // The shape texel (oval x, oval y, dent angle, dent param) is zero without motion ...
-  expect(second.slice(16)).toEqual([0, 0, 0, 0]);
+  expect(second.slice(16, 20)).toEqual([0, 0, 0, 0]);
+  // ... and so is the pop texel (package 6).
+  expect(second.slice(20)).toEqual([0, 0, 0, 0]);
   // ... and holds the circle's own numbers when the motion gives them (index = circle index).
   const shapes = Float32Array.from([0, 0, 0, 0, 0.05, -0.02, 1.5, -0.9, 0, 0, 0, 0.1]);
   packTank(out, 4, cache, 77, 1, matrix, circles, 3, false, MAX_FILM_BUBBLES, shapes);
-  expect(at(5).slice(16)).toEqual([
+  expect(at(5).slice(16, 20)).toEqual([
     Math.fround(0.05),
     Math.fround(-0.02),
     Math.fround(1.5),
     Math.fround(-0.9),
   ]);
-  expect(at(6).slice(16)[3]).toBeCloseTo(0.1, 6);
+  expect(at(6).slice(16, 20)[3]).toBeCloseTo(0.1, 6);
   // A rotated tank keeps the radius (the scale is the matrix's determinant root).
   const turned: FilmMatrix = { a: 0, b: 3, c: -3, d: 0, tx: 0, ty: 0 };
   packTank(out, 0, cache, 1, 0, turned, circles, 3);

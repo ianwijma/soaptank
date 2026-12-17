@@ -66,11 +66,18 @@ export function forEachCollar(
     place: CollarPlace = { x: 0, y: 0, radius: 0, heading: 0, part: 0, type: 0, alpha: 1 };
   let last = -1;
   for (let i = 0; i < count; i++) {
-    const o = i * FILM_STRIDE,
-      part = circles[o + FILM_PART]!,
+    let o = i * FILM_STRIDE;
+    const part = circles[o + FILM_PART]!,
       type = circles[o + FILM_TYPE]!;
     if (type < FILM_FIRST_GUN_TYPE || part === last) continue;
     last = part;
+    // The part's own bubble is its biggest one (a part may list small satellite bubbles first):
+    // the collar and the gun sit there, and the gun's unit is that bubble's radius.
+    for (let j = i + 1; j < count; j++) {
+      const q = j * FILM_STRIDE;
+      if (circles[q + FILM_PART] !== part) break;
+      if (circles[q + FILM_R]! > circles[o + FILM_R]!) o = q;
+    }
     const x = circles[o + FILM_X]!,
       y = circles[o + FILM_Y]!;
     place.x = matrix.a * x + matrix.c * y + matrix.tx;

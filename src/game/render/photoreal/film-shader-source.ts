@@ -35,6 +35,7 @@ flat out vec4 vB;
 flat out vec4 vN0;
 flat out vec4 vN1;
 flat out vec4 vS;
+flat out vec4 vQ;
 void main() {
     int id = gl_InstanceID;
     vec4 a = texelFetch(uData, ivec2(0, id), 0);
@@ -54,6 +55,8 @@ void main() {
     vN0 = texelFetch(uData, ivec2(2, id), 0);
     vN1 = texelFetch(uData, ivec2(3, id), 0);
     vS = sh;
+    // The pop (package 6): stretch, tear progress, tear angle in the layer.
+    vQ = texelFetch(uData, ivec2(5, id), 0);
 }`;
 
 /**
@@ -71,6 +74,7 @@ flat in vec4 vB;
 flat in vec4 vN0;
 flat in vec4 vN1;
 flat in vec4 vS;
+flat in vec4 vQ;
 out vec4 finalColor;
 uniform sampler2D uData;
 uniform sampler2D uBg;
@@ -92,6 +96,10 @@ float edgeR(vec2 e, float len, float R, vec4 sh) {
     }
     return r;
 }
+
+// A popping bubble gives up its ownership as the tear crosses it (t = tear progress 0..1), so the
+// walls of its neighbours slide into their new shape instead of jumping when it is gone.
+float ownK(float t) { return 1.0 - 0.8 * t * t * (3.0 - 2.0 * t); }
 
 // Light blue for the player (decision 177), warm pink for enemies; the deeper tone is the rim's.
 vec3 teamLight(float t) { return mix(vec3(0.50, 0.74, 1.00), vec3(1.00, 0.46, 0.74), t); }
@@ -120,7 +128,8 @@ void main() {
     float len = length(d);
     // The bubble's edge in this direction: its radius with the wobble and the dent in it.
     float R = edgeR(d, len, vA.z, vS);
-    float p1 = len * len - R * R;
+    float Ro = R * ownK(vQ.y);
+    float p1 = len * len - Ro * Ro;
 
     // Ownership: where bubbles of one tank overlap, the one with the smallest power distance
     // (to its dented edge) draws the pixel (ties: the smaller index), so nothing is drawn twice.
@@ -134,7 +143,8 @@ void main() {
         vec4 nb = texelFetch(uData, ivec2(0, int(nf)), 0);
         vec2 e = P - nb.xy;
         float el = length(e);
-        float Rj = edgeR(e, el, nb.z, texelFetch(uData, ivec2(4, int(nf)), 0));
+        float Rj = edgeR(e, el, nb.z, texelFetch(uData, ivec2(4, int(nf)), 0))
+                 * ownK(texelFetch(uData, ivec2(5, int(nf)), 0).y);
         float pj = el * el - Rj * Rj;
         if (pj < p1 || (pj == p1 && nf < vId)) discard;
         if (pj < p2) { p3 = p2; c3 = c2; R3 = R2; p2 = pj; c2 = nb.xy; R2 = Rj; }
@@ -145,7 +155,31 @@ void main() {
     float cov = clamp(0.5 - (len - R) * pxu, 0.0, 1.0);
     if (cov <= 0.0) discard;
 
-    float L = clamp(uLook.x, 0.0, 1.0);
+    // The pop (package 6, decision 199). vQ.x: the film swells and thins (its rim brightens and its
+    // colours shift). vQ.y: a hole opened on the rim at angle vQ.z and grows until it has crossed the
+    // whole bubble; the film that is left is cut by the hole's edge, which curls up bright.
+    float popS = vQ.x;
+    float curl = 0.0;
+    float bead = 0.0;
+    if (vQ.y > 0.0) {
+        vec2 h0 = vA.xy + vec2(cos(vQ.z), sin(vQ.z)) * R * 0.96;
+        float hr = vQ.y * R * 2.1;
+        float hd = length(P - h0) - hr;
+        cov *= smoothstep(-0.7 / pxu, 0.7 / pxu, hd);
+        if (cov <= 0.0) discard;
+        // The torn edge: a thin curled lip (coloured below by the film's own interference) with small
+        // liquid beads strung along it, about 7 px apart, that are about to leave as droplets.
+        float edgeD = max(hd, 0.0) * pxu;
+        float ew = 0.8 + 0.02 * R * pxu;
+        curl = exp(-pow(edgeD / ew, 2.0)) * (1.0 - 0.45 * vQ.y);
+        float circ = 6.2832 * max(hr, 1e-3) * pxu;
+        float nb = max(floor(circ / 7.0), 3.0);
+        float cell = fract(atan(P.y - h0.y, P.x - h0.x) / 6.2832 * nb + vB.x * 7.0);
+        float along = (cell - 0.5) * circ / nb;
+        bead = exp(-(pow(along / 1.5, 2.0) + pow((edgeD - 1.8) / 1.5, 2.0))) * (1.0 - 0.5 * vQ.y);
+    }
+
+    float L =clamp(uLook.x, 0.0, 1.0);
     float deepK = 1.0 - L;
     // Deep water: cooler tones, dimmer rims and highlights, but a faint cold rim so the film reads.
     vec3 cold = vec3(0.45, 0.64, 0.95);
@@ -171,10 +205,6 @@ void main() {
     // Enemies (vA.w = 1) are warm pink at every depth (decision 177): a little more tint in the
     // middle and at the rim than the player's, whose middle stays as faint as before.
     float va = (0.035 * (1.0 + 2.8 * vA.w) + 0.27 * fr * fr * (1.0 + 0.5 * vA.w)) * mix(1.2, 1.0, L);
-    // Where a gun model is drawn (vB.w = 1) the steel stays steel: the body veil, the lens and the
-    // sheen leave the inside of the bubble to the gun, only the rim and the highlights stay on top.
-    float modelK = vB.w * (1.0 - smoothstep(0.62, 0.92, min(len / R, 0.999)));
-    va *= 1.0 - 0.94 * modelK;
     // The rim: a soft gradient over the outer part of the radius, the deeper team colour. Uneven:
     // wider and stronger on the lit side (top left), thin and darker on the far side, with a slow
     // wobble round the bubble that is its own per bubble.
@@ -184,7 +214,7 @@ void main() {
     float lit = smoothstep(-0.15, 0.75, litD);
     float wob = 1.0 + 0.22 * sin(atan(n.y, n.x) * 2.0 + vB.x * 6.28 + uLook.y * 0.2);
     float rimW = smoothstep(mix(0.90, 0.78, litH), 1.0, rn);
-    float ra = rimW * rimW * 0.24 * rimK * (1.0 + 1.4 * lift + 0.4 * vA.w) * mix(0.55, 1.25, litH) * wob;
+    float ra = rimW * rimW * 0.24 * rimK * (1.0 + 1.4 * lift + 0.4 * vA.w) * mix(0.55, 1.25, litH) * wob * (1.0 + 1.6 * popS);
     // A thin edge: bright only on the lit side, a faint dark one on the far side.
     float edge = exp(-pow((1.0 - rn) * Rp / 1.1, 2.0));
     float shade = edge * (1.0 - lit) * 0.26;
@@ -194,18 +224,20 @@ void main() {
     // On dark water a pink veil alone reads purple: enemies get a light pink glow in their body.
     add += vec3(1.0, 0.58, 0.80) * (0.04 + 0.12 * fr * fr) * vA.w * deepK;
     // A gun bubble (vB.z = 1) sits over today's gold ring: the film's glow lifts the ring, more so in
-    // deep water where the baked ring is dim, so the gun reads at a glance at every depth.
+    // deep water where the baked ring is dim, so the gun reads at a glance at every depth. Where a
+    // model is drawn instead (vB.w = 1) there is no ring and no glow; the gun lies over the film.
     float ringBand = smoothstep(0.60, 0.72, rn) * (1.0 - smoothstep(0.96, 1.0, rn));
     add += vec3(1.0, 0.80, 0.36) * ringBand * vB.z * (1.0 - vB.w) * (0.10 + 0.34 * deepK);
-    add *= 1.0 - 0.8 * modelK;
     // Thin-film interference over the whole body, weak in the middle and stronger to the rim, with
     // the film thickness drifting slowly. The sheen has no brightness of its own (the mean over the
     // colours is taken off), so the team colour stays the base: pink stays pink.
     float thickness = 300.0 + 70.0 * sin(vB.x * 6.28 + q.x * 2.1 - q.y * 1.3 + uLook.y * 0.25)
                     + 45.0 * sin(q.y * 3.3 + q.x * 1.7 - uLook.y * 0.18 + vB.x * 12.0);
+    // A stretched film is thinner: its colours shift and strengthen.
+    thickness *= 1.0 - 0.5 * popS;
     vec3 I = interference(thickness, nz);
     vec3 Ic = I - dot(I, vec3(0.333));
-    float sheenK = mix(0.6, 1.0, L) * mix(0.55, 1.0, vA.w);
+    float sheenK = mix(0.6, 1.0, L) * mix(0.55, 1.0, vA.w) * (1.0 + 1.5 * popS);
     add += Ic * sheenK * (0.045 * smoothstep(0.10, 0.9, rn) + 0.11 * rimW + 0.30 * edge * (0.4 + 0.6 * litH));
 
     // Two soft window glints that follow the sphere (L1): a curved band in the top left that bends
@@ -241,8 +273,11 @@ void main() {
     vec2 off = q * R * 0.16 * fr * uLook.z / uView.zw;
     vec3 refr = mix(texture(uBg, uv0 - off).rgb, texture(uBg, uv0 - off * 1.7).rgb, 0.5);
 
+    // The torn edge curls up bright, with the thin film's colours in it.
+    add += (vec3(0.5) + Ic * 3.2) * curl * 0.6 + vec3(0.95, 0.98, 1.0) * bead * 0.9;
     float A = 1.0 - (1.0 - va) * (1.0 - ra) * (1.0 - shade);
-    vec3 rgb = tc * va + deep * ra * (1.0 - va) + add + (refr - bg0) * (1.0 - A) * (1.0 - modelK);
+    A = max(A, max(curl * 0.5, bead * 0.8));
+    vec3 rgb = tc * va + deep * ra * (1.0 - va) + add + (refr - bg0) * (1.0 - A);
     float k = cov * vB.y;
     finalColor = vec4(max(rgb, 0.0) * k, A * k);}`;
 
