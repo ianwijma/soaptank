@@ -67,7 +67,15 @@ test('with the switch the reef and arena pictures load, within the 2 MB budget',
   });
   await enterRunFromLanding(page, '/?photoreal=1');
   await expect(readout(page)).toBeVisible({ timeout: 30000 });
-  const wanted = [0, 1, 2, 3, 4].map((i) => `/photoreal/reef-${i}.webp`);
+  // The reef is loaded when its list and every piece the list names have come.
+  await expect
+    .poll(() => pictures.has('/photoreal/reef-pieces.json'), { timeout: 15000 })
+    .toBe(true);
+  const list = (await (await page.request.get('/photoreal/reef-pieces.json')).json()) as {
+    pieces: { file: string }[];
+  };
+  const wanted = list.pieces.map((piece) => `/photoreal/${piece.file}`);
+  expect(wanted.length).toBeGreaterThan(20);
   wanted.push('/photoreal/arena-film.webp');
   await expect
     .poll(() => wanted.filter((path) => pictures.has(path)).length, { timeout: 15000 })
@@ -235,6 +243,12 @@ test('the journey layer with nothing bent draws the arena edge as the arena film
 }) => {
   test.setTimeout(120000);
   await page.setViewportSize({ width: 1200, height: 1000 });
+  // The reef's caustics and snow run on the page's clock: once the picture has settled the clock
+  // is frozen, so the two screenshots differ only by what the journey layer draws.
+  await page.addInitScript(() => {
+    const real = performance.now.bind(performance);
+    performance.now = () => (window as unknown as { __frozenNow?: number }).__frozenNow ?? real();
+  });
   await enterRunFromLanding(page, '/?photoreal=1');
   await expect(readout(page)).toBeVisible({ timeout: 30000 });
   await page.addStyleTag({ content: '[data-photoreal-readout]{display:none !important}' });
@@ -243,6 +257,10 @@ test('the journey layer with nothing bent draws the arena edge as the arena film
   const canvas = page.locator('.game-canvas canvas');
   const box = (await canvas.boundingBox())!;
   const shoot = async () => page.screenshot({ animations: 'disabled' });
+  await page.evaluate(() => {
+    (window as unknown as { __frozenNow?: number }).__frozenNow = performance.now();
+  });
+  await page.waitForTimeout(300);
   const plain = await shoot();
   await page.evaluate(() => {
     window.__soaptankJourneyForce = true;
