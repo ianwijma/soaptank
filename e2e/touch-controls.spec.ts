@@ -29,6 +29,17 @@ async function startRun(page: Page) {
   return page.context().newCDPSession(page);
 }
 
+/** The starter has no secondary weapon, and then the button is not there (decision 181). */
+const giveSecondary = (page: Page) =>
+  withWorld(
+    page,
+    (world, design) => {
+      world.secondaryHelpSeen = true;
+      world.install(design);
+    },
+    SHIELDED,
+  );
+
 test('two floating sticks move, aim and fire, and lifting a thumb releases its stick', async ({
   page,
 }) => {
@@ -181,6 +192,20 @@ async function openBindings(page: Page) {
   return { settings, swap: settings.getByRole('switch', { name: 'Swap sticks' }) };
 }
 
+test('the button shows only while the tank has a secondary weapon', async ({ page }) => {
+  const session = await startRun(page);
+  const button = page.locator('.touch-sticks [data-button]');
+  const move = { x: 150, y: 300, id: 1 };
+  // The starter has none: touch is in control and there is no button.
+  await touch(session, 'touchStart', move);
+  await expect(stick(page, 'move')).toBeVisible();
+  await expect(button).toBeHidden();
+  // A tank with a secondary shows it, with no new touch.
+  await giveSecondary(page);
+  await expect(button).toBeVisible();
+  await touch(session, 'touchEnd');
+});
+
 test('swapped on the hot keys screen, the right half moves and the left half aims', async ({
   page,
 }) => {
@@ -197,6 +222,7 @@ test('swapped on the hot keys screen, the right half moves and the left half aim
   await settings.getByRole('button', { name: 'DONE' }).click();
   // A new load of the page reads the stored profile.
   const session = await startRun(page);
+  await giveSecondary(page);
   const before = await read(page);
   const right = { x: 650, y: 250, id: 1 },
     left = { x: 200, y: 250, id: 2 };
@@ -247,6 +273,7 @@ for (const phone of [
     }) => {
       await emulateInsets(page, insets);
       const session = await startRun(page);
+      await giveSecondary(page);
       await waitForHud(page);
       // The ring's line, 2 pixels wide, reaches 1 pixel past the button's radius.
       const stroke = 1;
@@ -330,6 +357,7 @@ test('a touch in the play area makes a stick, one on a button makes none and tap
   page,
 }) => {
   const session = await startRun(page);
+  await giveSecondary(page);
   // The control: the same kind of touch on the play area is seen, and touch is now in control.
   await touch(session, 'touchStart', { x: 200, y: 250, id: 1 });
   await expect(stick(page, 'move')).toBeVisible();

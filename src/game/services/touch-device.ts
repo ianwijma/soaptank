@@ -18,12 +18,13 @@ import type { DeviceAction, DeviceInput, InputDevice } from './input-device';
 
 /**
  * What is under the player's thumbs, in client pixels: the two sticks, each null while it is not
- * held, and the secondary-fire button, which is always there.
+ * held, and the secondary-fire button, which is null while the tank has no secondary weapon
+ * (decision 181).
  */
 export interface TouchSticks {
   move: StickTouch | null;
   aim: StickTouch | null;
-  button: { at: Vec; pressed: boolean };
+  button: { at: Vec; pressed: boolean } | null;
 }
 
 /** What the game knows and the device does not; the defaults are those of fixtures and tests. */
@@ -36,6 +37,8 @@ export interface TouchOptions {
   insets?: () => { top: number; right: number; bottom: number; left: number };
   /** Whether the controls are on the screen now. The button can only be pressed where it shows. */
   shown?: () => boolean;
+  /** Whether the tank has a secondary weapon now; without one there is no button. */
+  secondary?: () => boolean;
 }
 const NO_INSETS = { top: 0, right: 0, bottom: 0, left: 0 };
 type Side = 'move' | 'aim';
@@ -66,6 +69,7 @@ export class TouchDevice implements InputDevice {
   private abort = new AbortController();
   private area: () => HTMLElement;
   private swapped: () => boolean;
+  private secondary: () => boolean;
   private insets: NonNullable<TouchOptions['insets']>;
   /** `host` takes the events. */
   constructor(
@@ -76,8 +80,10 @@ export class TouchDevice implements InputDevice {
       swapped = () => false,
       insets = () => NO_INSETS,
       shown = () => true,
+      secondary = () => true,
     }: TouchOptions = {},
   ) {
+    this.secondary = secondary;
     this.area = area;
     this.swapped = swapped;
     this.insets = insets;
@@ -89,8 +95,8 @@ export class TouchDevice implements InputDevice {
         if ((e.target as HTMLElement).closest('button,input,select,textarea,[role="dialog"]'))
           return;
         const at = { x: e.clientX, y: e.clientY };
-        // The button comes first: a touch on it is never a stick.
-        if (shown() && this.onButton(at)) {
+        // The button comes first: a touch on it is never a stick. With no secondary it is not there.
+        if (shown() && secondary() && this.onButton(at)) {
           if (this.pressing === null) {
             this.pressing = e.pointerId;
             this.used = true;
@@ -174,16 +180,22 @@ export class TouchDevice implements InputDevice {
     if (e.pointerType !== 'touch') return undefined;
     return SIDES.find((side) => this.held[side]?.id === e.pointerId);
   }
+  /** Lets go of a held button when the tank has lost its secondary; its finger then does nothing. */
+  private dropButton() {
+    if (this.pressing !== null && !this.secondary()) this.pressing = null;
+  }
   /** What to draw. A stick is replaced, never changed, so a caller may keep what it was given. */
   sticks(): TouchSticks {
+    this.dropButton();
     const copy = (stick: Held | null) => stick && { origin: stick.origin, at: stick.at };
     return {
       move: copy(this.held.move),
       aim: copy(this.held.aim),
-      button: { at: this.buttonAt(), pressed: this.pressing !== null },
+      button: this.secondary() ? { at: this.buttonAt(), pressed: this.pressing !== null } : null,
     };
   }
   poll(_: Settings, view: ViewGeometry = viewGeometry()): DeviceInput {
+    this.dropButton();
     const used = this.used;
     this.used = false;
     const { move, aim } = this.held;
