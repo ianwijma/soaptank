@@ -22,7 +22,12 @@ const sizes =
   process.env.CAPTURE_SET === 'hires'
     ? [
         { name: 'phone', viewport: { width: 390, height: 844 }, scale: 3, depths: [0, 20, 40, 60] },
-        { name: 'desktop', viewport: { width: 2560, height: 1440 }, scale: 1, depths: [0, 60] },
+        {
+          name: 'desktop',
+          viewport: { width: 2560, height: 1440 },
+          scale: 1,
+          depths: only ? [0, 20, 40, 60] : [0, 60],
+        },
       ]
     : [
         { name: 'phone', viewport: { width: 390, height: 844 }, scale: 2, depths: [0, 20, 40, 60] },
@@ -59,6 +64,9 @@ async function shot(browser: Browser, size: Size, depth: number) {
     // Arrival, the light settling and the background pictures loading. Software GL draws few
     // frames a second, and the arrival plays out frame by frame: give it time.
     await page.waitForTimeout(16000);
+    // Optional env CAPTURE_CLEAN=1: the picture without the photoreal readout
+    if (process.env.CAPTURE_CLEAN === '1')
+      await page.addStyleTag({ content: '[data-photoreal-readout]{display:none!important}' });
     const path = `${out}/${size.name}-d${depth}.png`;
     // software GL takes long for one frame of a large screen
     await page.screenshot({ path, timeout: 240000 });

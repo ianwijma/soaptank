@@ -42,25 +42,34 @@ export const REEF_SAND_COLOURS: readonly ReefSandColours[] = [
     caustics: 0.77,
     haze: 0.22,
   },
+  // Steps 2 to 4 set by hand (round 6): the bake's own colours went nearly black from A-4 on, so
+  // the reef was gone at depth 40. Now four even steps: blue-green, blue, deep blue with the reef's
+  // shapes and muted colour and a weak light from above, then the dark with faint silhouettes.
   {
-    dark: [0.0618, 0.1158, 0.2061],
-    light: [0.1015, 0.1749, 0.3027],
-    key: [0.0645, 0.1185, 0.2065],
+    dark: [0.085, 0.19, 0.29],
+    light: [0.14, 0.28, 0.39],
+    key: [0.15, 0.25, 0.33],
     caustics: 0.35,
+    haze: 0.28,
+  },
+  {
+    dark: [0.045, 0.12, 0.215],
+    light: [0.085, 0.185, 0.3],
+    key: [0.12, 0.21, 0.3],
+    caustics: 0.16,
     haze: 0.3,
   },
   {
-    dark: [0.0061, 0.0648, 0.11],
-    light: [0.0113, 0.0973, 0.1654],
-    key: [0.0074, 0.0683, 0.1136],
+    dark: [0.012, 0.042, 0.088],
+    light: [0.022, 0.065, 0.125],
+    key: [0.06, 0.1, 0.16],
     caustics: 0,
-    haze: 0.3,
-  },
-  {
-    dark: [0.003, 0.0347, 0.0768],
-    light: [0.0039, 0.0556, 0.1185],
-    key: [0.0033, 0.0382, 0.08],
-    caustics: 0,
-    haze: 0.3,
+    haze: 0.32,
   },
 ];
+
+/**
+ * How strongly the reef's bioluminescence shows per depth step (A-1 to A-5): soft spots on the
+ * pieces, only in the deep.
+ */
+export const REEF_GLOW = [0, 0, 0, 0.3, 1] as const;

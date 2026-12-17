@@ -31,7 +31,7 @@ import {
 import { fieldBaseRadius } from '../../core/field-radius';
 import type { Field } from '../../core/types';
 import { PHOTOREAL_ASSET_BASE } from './assets';
-import { REEF_SAND_COLOURS, type ReefSandColours } from './reef-colours';
+import { REEF_GLOW, REEF_SAND_COLOURS, type ReefSandColours } from './reef-colours';
 import {
   REEF_CELL_PIXELS,
   REEF_HASH_PERIOD,
@@ -44,6 +44,7 @@ import {
   placeReefPieces,
   REEF_PIECE_SCALE,
   type PieceArena,
+  type PlacedPiece,
   type ReefPieceSet,
 } from './reef-pieces';
 
@@ -235,7 +236,8 @@ void main() {
     float flake = 0.0;
 ${snowSource}
     float speckA = flake * 0.55;
-    vec3 speck = light * 1.25 + 0.02;
+    // (in the deep the particles keep a faint blue-green, as lit by the glowing reef)
+    vec3 speck = max(light * 1.25 + 0.02, vec3(0.07, 0.13, 0.18));
     float alpha = 1.0 - (1.0 - hazeA) * (1.0 - speckA);
     vec3 colour = add * (1.0 - hazeA) * (1.0 - speckA) + haze * hazeA * (1.0 - speckA) + speck * speckA;
     finalColor = vec4(colour, alpha);
@@ -308,6 +310,27 @@ function program(fragment: string, name: string) {
   });
 }
 
+/** The glow spot's picture side, texels. */
+const GLOW_SIDE = 32;
+/** The bioluminescence's colours: blue-green, blue, a little violet. */
+const GLOW_COLOURS = [0x4fe3d0, 0x5ab4ff, 0x7dffc4, 0x9a86ff] as const;
+
+/** A soft round spot (a bright core in a wide falloff), drawn once on a canvas. */
+function glowTexture(): Texture {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = GLOW_SIDE;
+  const context = canvas.getContext('2d')!;
+  const r = GLOW_SIDE / 2;
+  const gradient = context.createRadialGradient(r, r, 0, r, r, r);
+  gradient.addColorStop(0, 'rgba(255,255,255,1)');
+  gradient.addColorStop(0.18, 'rgba(255,255,255,0.7)');
+  gradient.addColorStop(0.5, 'rgba(255,255,255,0.18)');
+  gradient.addColorStop(1, 'rgba(255,255,255,0)');
+  context.fillStyle = gradient;
+  context.fillRect(0, 0, GLOW_SIDE, GLOW_SIDE);
+  return Texture.from(canvas);
+}
+
 const channel = (value: number) => Math.round(Math.min(1, Math.max(0, value)) * 255);
 
 export class ReefView {
@@ -337,6 +360,10 @@ export class ReefView {
   private light: Mesh<Geometry, Shader>;
   private pieceLayer = new Container();
   private sprites: Sprite[] = [];
+  /** The deep's glowing spots, over the pieces and the water's light. */
+  private glowLayer = new Container();
+  private glows: Sprite[] = [];
+  private glowTexture = glowTexture();
   /** The layers' own root, rendered into `target`; not in the stage. */
   private offstage = new Container();
   private target: RenderTexture | null = null;
@@ -363,7 +390,7 @@ export class ReefView {
     });
     this.sand = new Mesh({ geometry: this.geometry, shader: this.sandShader });
     this.light = new Mesh({ geometry: this.geometry, shader: this.lightShader });
-    this.offstage.addChild(this.sand, this.pieceLayer, this.light);
+    this.offstage.addChild(this.sand, this.pieceLayer, this.light, this.glowLayer);
     this.root.addChild(this.picture);
     this.root.visible = false;
   }
@@ -486,7 +513,9 @@ export class ReefView {
       }))
       .sort((p, q) => Math.hypot(p.x - cx, p.y - cy) - Math.hypot(q.x - cx, q.y - cy))
       .slice(0, ARENAS);
-    this.placePieces(pictures, view, origin, places, blend.t, a.colours, b.colours);
+    const glow =
+      REEF_GLOW[blend.lower]! + (REEF_GLOW[blend.upper]! - REEF_GLOW[blend.lower]!) * blend.t;
+    this.placePieces(pictures, view, origin, places, blend.t, a.colours, b.colours, glow);
 
     // as many reef pixels as the screen shows per layer pixel, at most as many as the pieces hold
     const m = this.root.worldTransform;
@@ -515,6 +544,7 @@ export class ReefView {
     t: number,
     a: ReefSandColours,
     b: ReefSandColours,
+    glow: number,
   ) {
     const first = REEF_SAND_COLOURS[0]!.key;
     const depth = [0, 1, 2].map((c) => (a.key[c]! + (b.key[c]! - a.key[c]!) * t) / first[c]!);
@@ -541,6 +571,47 @@ export class ReefView {
         (channel(piece.tint[1] * depth[1]!) << 8) |
         channel(piece.tint[2] * depth[2]!);
     });
+    this.placeGlows(pictures, placed, glow);
+  }
+
+  /**
+   * The deep's bioluminescence: a few soft spots on some pieces, slowly breathing, in blue-green
+   * to violet. Sparse and dim, calmer than the shots and the tanks.
+   */
+  private placeGlows(pictures: ReefPictures, placed: readonly PlacedPiece[], strength: number) {
+    let used = 0;
+    if (strength > 0.01) {
+      for (const piece of placed) {
+        const core = pictures.set.pieces[piece.kind]!.core * piece.scale;
+        let h = Math.imul(piece.key ^ 0x5bd1e995, 0x2c1b3c6d) >>> 0;
+        const next = () => {
+          h = Math.imul(h ^ (h >>> 15), 0x297a2d39) >>> 0;
+          h = (h ^ (h >>> 13)) >>> 0;
+          return h / 0x100000000;
+        };
+        // about half the pieces glow, with one to three spots
+        const spots = next() < 0.5 ? 0 : 1 + Math.floor(next() * 3);
+        for (let s = 0; s < spots; s++) {
+          if (used === this.glows.length) {
+            const sprite = new Sprite(this.glowTexture);
+            sprite.anchor.set(0.5);
+            sprite.blendMode = 'add';
+            this.glows.push(sprite);
+            this.glowLayer.addChild(sprite);
+          }
+          const sprite = this.glows[used++]!;
+          const angle = next() * Math.PI * 2,
+            reach = Math.sqrt(next()) * core * 0.38;
+          sprite.visible = true;
+          sprite.position.set(piece.x + Math.cos(angle) * reach, piece.y + Math.sin(angle) * reach);
+          sprite.scale.set((16 + 22 * next()) / GLOW_SIDE);
+          sprite.tint = GLOW_COLOURS[Math.floor(next() * GLOW_COLOURS.length)]!;
+          const breath = 0.65 + 0.35 * Math.sin(this.clock * (0.3 + 0.3 * next()) + next() * 6.28);
+          sprite.alpha = strength * piece.alpha * (0.35 + 0.4 * next()) * breath;
+        }
+      }
+    }
+    for (let i = used; i < this.glows.length; i++) this.glows[i]!.visible = false;
   }
 
   destroy() {
@@ -550,6 +621,7 @@ export class ReefView {
     this.geometry.destroy(true);
     this.sandShader.destroy();
     this.lightShader.destroy();
+    this.glowTexture.destroy(true);
     if (this.pictures) destroyReefPictures(this.pictures);
   }
 }
