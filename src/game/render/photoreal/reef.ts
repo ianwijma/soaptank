@@ -316,6 +316,15 @@ export class ReefView {
   }
 
   /**
+   * The reef's picture of this frame (the half-resolution render texture) for the tank film to
+   * refract; null until the reef is drawn. Use this rather than `root`'s children: the reef's
+   * own structure may change.
+   */
+  get filmBackdrop(): RenderTexture | null {
+    return this.root.visible ? this.target : null;
+  }
+
+  /**
    * Covers `view` (the visible area, in this layer's pixels), with the reef's origin at `origin`
    * in the same pixels, at world light `light`, keeping the mounds out of the arenas' middles.
    */
