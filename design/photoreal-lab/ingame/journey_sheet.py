@@ -123,10 +123,12 @@ def video(capture, out):
     segments = []
     # Every `stride`-th rule step was shot (capture_journey.ts, JOURNEY_STRIDE); a picture is shown
     # for `stride` steps, so the crossing plays at real speed (50 steps a second).
+    # JOURNEY_STRIDE (the capture's) overrides the strides: 1 when every step was shot.
+    forced = os.environ.get("JOURNEY_STRIDE")
     parts = [
-        ("turnback-d0", 3, "depth 0: runs at the wall, turns back"),
-        ("video-d0", 3, "depth 0"),
-        ("video-d60", 2, "depth 60"),
+        ("turnback-d0", int(forced or 3), "depth 0 - runs at the wall, turns back"),
+        ("video-d0", int(forced or 3), "depth 0"),
+        ("video-d60", int(forced or 2), "depth 60"),
     ]
     for name, stride, label in parts:
         folder = os.path.join(capture, name)
