@@ -1,0 +1,146 @@
+// Which shots the photoreal test draws itself (decision 205, "Steel tracers"), and the small pure
+// parts of that: the mapping table, side and band colours, the drawn size, and the bounded wake
+// history. Render only; pure numbers, no Pixi, no import from the simulation.
+
+import type { ProjectileKind, Status } from '../../core/types';
+
+/** `slug`: steel slug with a tracer; `torpedo`: small finned torpedo; `today`: the shot's own look. */
+export type ShotLook = 'slug' | 'torpedo' | 'today';
+
+/**
+ * THE mapping table, one entry per kind (the type makes a missing kind a compile error). The two
+ * judgement calls, `rocket` and `infect`, may flip to `slug` here and nowhere else.
+ */
+export const SHOT_LOOK: Record<ProjectileKind, ShotLook> = {
+  shell: 'slug',
+  pierce: 'slug',
+  ricochet: 'slug',
+  leech: 'slug',
+  star: 'slug',
+  spin: 'slug',
+  cluster: 'slug',
+  seeker: 'torpedo',
+  orbital: 'torpedo',
+  rocket: 'torpedo',
+  infect: 'torpedo',
+  grow: 'today',
+  push: 'today',
+  mine: 'today',
+  seekerMine: 'today',
+  singularity: 'today',
+  apocalypse: 'today',
+  beam: 'today',
+  healBeam: 'today',
+  whip: 'today',
+  buster: 'today',
+  flak: 'today',
+  sapper: 'today',
+  turret: 'today',
+  builder: 'today',
+};
+
+/**
+ * Status shells are slugs with the side-colour tracer and a small band of the effect's colour on
+ * the body (packed 0xRRGGBB). One entry per status; flip or remove an entry to change it.
+ */
+export const STATUS_BAND: Partial<Record<Status, number>> = {
+  sticky: 0x8fd84a,
+  ink: 0x7a3fc8,
+  jam: 0xffe033,
+};
+
+/** The look of a shot of this kind. */
+export const shotLook = (kind: ProjectileKind): ShotLook => SHOT_LOOK[kind];
+
+/** The side: 0 player (and ally), 1 enemy (decision 177: player blue, enemy pink). */
+export const shotSide = (b: { enemy: boolean }): 0 | 1 => (b.enemy ? 1 : 0);
+
+/** The side colours, packed 0xRRGGBB (the shader has its own, in linear light). */
+export const SIDE_TRACER = [0x3d9bff, 0xff5fb0] as const;
+
+/** The effect band of a shot, packed plus one (0: none), for slugs only. */
+export function shotBand(b: { kind: ProjectileKind; status?: Status }): number {
+  if (SHOT_LOOK[b.kind] !== 'slug' || !b.status) return 0;
+  const colour = STATUS_BAND[b.status];
+  return colour === undefined ? 0 : colour + 1;
+}
+
+/** The angle a shot is drawn at, in radians, from its velocity direction (degrees in the rules). */
+export const shotAngle = (degrees: number): number => (degrees * Math.PI) / 180;
+
+/**
+ * The drawn size unit of a shot, in screen pixels: the hit radius (2 times the weapon's size) and
+ * the field's scale decide, with a floor so that a plain slug reads on a phone. Hit size is not
+ * changed by this.
+ */
+export const BASE_UNIT = 7;
+export function shotUnit(radius: number, fieldScale: number): number {
+  const heavy = Math.max(0, radius - 2) * fieldScale * 2.4;
+  return Math.min(16, BASE_UNIT + heavy);
+}
+
+/** Most points of wake one shot remembers, and the spacing between them (field pixels). */
+export const WAKE_POINTS = 8;
+export const WAKE_STEP = 5;
+/** Most shots the history tracks at once; a shot beyond this has no wake. */
+export const MAX_TRACKED = 512;
+
+/** The recent positions of one shot, newest first, in field pixels. */
+export class Wake {
+  readonly xs = new Float32Array(WAKE_POINTS);
+  readonly ys = new Float32Array(WAKE_POINTS);
+  count = 0;
+  seen = 0;
+
+  /** Notes the shot at (x, y); a point is kept once the shot is `WAKE_STEP` from the last. */
+  push(x: number, y: number) {
+    if (this.count > 0) {
+      const dx = x - this.xs[0]!,
+        dy = y - this.ys[0]!;
+      if (dx * dx + dy * dy < WAKE_STEP * WAKE_STEP) return;
+    }
+    const keep = Math.min(this.count, WAKE_POINTS - 1);
+    for (let i = keep; i > 0; i--) {
+      this.xs[i] = this.xs[i - 1]!;
+      this.ys[i] = this.ys[i - 1]!;
+    }
+    this.xs[0] = x;
+    this.ys[0] = y;
+    this.count = keep + 1;
+  }
+}
+
+/** The wake histories keyed by shot identity (`uid`); one that is not seen for a frame is dropped. */
+export class WakeBook {
+  private readonly wakes = new Map<number, Wake>();
+  private frame = 0;
+
+  begin() {
+    this.frame++;
+  }
+
+  /** The wake of shot `uid` after noting its place, or undefined when the book is full. */
+  note(uid: number, x: number, y: number): Wake | undefined {
+    let wake = this.wakes.get(uid);
+    if (!wake) {
+      if (this.wakes.size >= MAX_TRACKED) return undefined;
+      this.wakes.set(uid, (wake = new Wake()));
+    }
+    wake.seen = this.frame;
+    wake.push(x, y);
+    return wake;
+  }
+
+  /** Drops the wakes of shots that were not noted this frame. */
+  end() {
+    for (const [uid, wake] of this.wakes) if (wake.seen !== this.frame) this.wakes.delete(uid);
+  }
+
+  get size() {
+    return this.wakes.size;
+  }
+
+  clear() {
+    this.wakes.clear();
+  }
+}

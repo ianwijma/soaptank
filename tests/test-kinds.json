@@ -195,6 +195,7 @@
     "photoreal-motion.test.ts": "presentation",
     "photoreal-pop.test.ts": "presentation",
     "photoreal-readout.test.ts": "presentation",
+    "photoreal-shots.test.ts": "presentation",
     "photoreal-reef.test.ts": "presentation",
     "photoreal-switch.test.ts": "engine",
     "photoreal-test-run.test.ts": "engine",
