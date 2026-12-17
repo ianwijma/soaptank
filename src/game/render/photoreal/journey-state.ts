@@ -35,6 +35,10 @@ export const TINY_TAIL_STEPS = 130;
 const HOLE_STEPS = 6;
 /** The neck's join and the lean ramp in over these steps from the start of the transit. */
 const NECK_RAMP_STEPS = 10;
+/** The waist thins over this many steps before the snap (at least 10). */
+export const WAIST_STEPS = 12;
+/** The brightening where the neck snapped lasts this many steps. */
+export const SNAP_FLASH_STEPS = 4;
 const BUMP_EASE_STEPS = 20;
 /** Most tiny bubbles (the quads of one mesh) and the cap in Efficiency Mode. */
 export const MAX_TINY = 64;
@@ -141,6 +145,10 @@ export interface JourneyShapes {
    * with the snap. The film thins along the stretch, so its colour bands slide and it shimmers.
    */
   stretch: number;
+  /** How thick the neck still is, 1 (full) to 0 (snapped): it falls over the steps before the snap. */
+  waist: number;
+  /** Where the neck snapped (layer px) and how bright the snap still is, 1 to 0 over a few steps. */
+  snap: [number, number, number];
   /** The largest bend of any film from its circle, in layer px: 0 when everything is a circle. */
   deform: number;
   events: JourneyEvents | null;
@@ -656,6 +664,8 @@ export function journeyShapes(input: JourneyInput): JourneyShapes {
     wall: [0, 0, 0],
     spin: 0,
     stretch: 0,
+    waist: 1,
+    snap: [0, 0, 0],
     deform: 0,
     events: null,
     tiny: [],
@@ -799,9 +809,34 @@ export function journeyShapes(input: JourneyInput): JourneyShapes {
   B.r = b.r + 6 * sc * merging * (popped ? fade : 1);
 
   // --- The neck and the join.
+  // The waist thins over the WAIST_STEPS before the snap: the neck's width shrinks towards the
+  // break, but never below what keeps a bridge (twice the gap), so it holds until the pinch.
+  const neckAt = (step: number) => {
+    const p = pathAt(transit, step);
+    const gap = Math.max(0, Math.hypot(p.x, p.y) - rb - a.r);
+    const shrink = sstep(events.pinch - WAIST_STEPS, events.pinch, step);
+    const k = Math.max(kNeckFull * (1 - 0.55 * shrink), 2.05 * gap);
+    return { k: k * sstep(0, NECK_RAMP_STEPS, step), waist: 1 - clamp((2 * gap) / k, 0, 1) };
+  };
   let neckK = 0;
-  if (!broken) neckK = kNeckFull * sstep(0, NECK_RAMP_STEPS, age);
-  else neckK = kNeckFull * Math.max(0, 1 - sincePinch / NECK_DECAY_STEPS);
+  let waist = 1;
+  if (!broken) {
+    const neck = neckAt(age);
+    neckK = neck.k;
+    waist = neck.waist;
+  } else {
+    waist = 0;
+    neckK = neckAt(events.pinch).k * Math.max(0, 1 - sincePinch / NECK_DECAY_STEPS);
+  }
+  // A brief brightening where the neck snapped: midway between arena A's edge and the bubble.
+  const dPinch = Math.hypot(atPinch.x, atPinch.y);
+  const snapAt = (a.r + dPinch - rb) / 2;
+  const snapFlash = broken && sincePinch < SNAP_FLASH_STEPS ? 1 - sincePinch / SNAP_FLASH_STEPS : 0;
+  const snap: [number, number, number] = [
+    a.x + Math.cos(pinchAngle) * snapAt,
+    a.y + Math.sin(pinchAngle) * snapAt,
+    snapFlash,
+  ];
   const touched = age >= events.touch;
   const holeEnd = 1.05 + Math.abs(V.popAt);
   const hole = popped ? Math.min(holeEnd, (sincePop / HOLE_STEPS) * holeEnd) : 0;
@@ -854,6 +889,8 @@ export function journeyShapes(input: JourneyInput): JourneyShapes {
     wall: [wallAmount, hole, V.popAt],
     spin,
     stretch: sstep(0, events.pinch, age) * (1 - sstep(events.pinch, events.pinch + 12, age)),
+    waist,
+    snap,
     deform,
     events,
     tiny,
@@ -915,6 +952,8 @@ export function plainShapes(
     wall: [0, 0, 0],
     spin: 0,
     stretch: 0,
+    waist: 1,
+    snap: [0, 0, 0],
     deform: 0,
     events: null,
     tiny: [],

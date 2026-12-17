@@ -133,6 +133,7 @@ export class JourneyFilm {
   private readonly wall = vec4();
   private readonly bands = vec4();
   private readonly look = vec4();
+  private readonly snap = vec4();
   private readonly view = vec4();
   private background: TextureSource | null = null;
   private strip: LoadedPicture | null = null;
@@ -154,6 +155,7 @@ export class JourneyFilm {
       uBands: { value: this.bands, type: 'vec4<f32>' },
       uVeil: { value: veil, type: 'vec4<f32>' },
       uLook: { value: this.look, type: 'vec4<f32>' },
+      uSnap: { value: this.snap, type: 'vec4<f32>' },
     };
     for (const [name, blob] of [
       ['A', this.blobs.A],
@@ -335,6 +337,7 @@ export class JourneyFilm {
         draw.age,
         0,
       ]);
+      this.snap.set([shapes.snap[0], shapes.snap[1], shapes.snap[2], 0.9 * draw.rb]);
       const uniforms = this.shader.resources.journeyUniforms;
       uniforms.update();
     }

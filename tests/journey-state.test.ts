@@ -9,6 +9,7 @@ import {
   MIN_MERGE_STEPS,
   MIN_NECK_STEPS,
   RING_STEPS,
+  SNAP_FLASH_STEPS,
   TINY_TAIL_STEPS,
   journeyEvents,
   journeyShapes,
@@ -124,6 +125,37 @@ test('the journey starts from the motion package press exactly', () => {
     expect(Math.abs(now - last)).toBeLessThan(0.5 * world.rb);
     last = now;
   }
+});
+
+test('the waist thins steadily over the last 10 steps before the snap, at 75 and 350 steps', () => {
+  for (const [depth, planned] of [
+    [60, 75],
+    [0, 350],
+  ] as const) {
+    const world = scene(depth, planned);
+    for (let seed = 1; seed <= 8; seed++) {
+      const events = journeyShapes(input(world, seed, 0)).events!;
+      const waist = (age: number) => journeyShapes(input(world, seed, age)).waist;
+      let last = waist(events.pinch - 10);
+      for (let age = events.pinch - 9; age < events.pinch; age++) {
+        const now = waist(age);
+        expect(now).toBeLessThanOrEqual(last + 1e-9);
+        last = now;
+      }
+      expect(waist(events.pinch - 10)).toBeGreaterThan(waist(events.pinch - 1) + 0.02);
+      expect(waist(events.pinch)).toBe(0);
+    }
+  }
+});
+
+test('the snap flashes for a few steps and then not', () => {
+  const world = scene(0);
+  const events = journeyShapes(input(world, 2, 0)).events!;
+  const flash = (age: number) => journeyShapes(input(world, 2, age)).snap[2];
+  expect(flash(events.pinch - 1)).toBe(0);
+  expect(flash(events.pinch)).toBe(1);
+  expect(flash(events.pinch + 2)).toBeGreaterThan(0);
+  expect(flash(events.pinch + SNAP_FLASH_STEPS)).toBe(0);
 });
 
 test('the neck film stretches towards the pinch and lets go with the snap', () => {

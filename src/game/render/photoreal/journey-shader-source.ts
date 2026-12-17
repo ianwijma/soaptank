@@ -67,6 +67,8 @@ uniform vec4 uBands;
 uniform vec4 uVeil;
 // x lens on (0 or 1)
 uniform vec4 uLook;
+// x, y where the neck snapped (layer px), z how bright the snap still is, w its reach
+uniform vec4 uSnap;
 
 float smin(float a, float b, float k) {
     if (k <= 0.0) return min(a, b);
@@ -161,12 +163,16 @@ void main() {
             col.a += max(-(shift.r + shift.g + shift.b) * 0.33, 0.0) * 0.5 * coverage * wT * (1.0 - col.a);
         }
         // Rim and Fresnel: the own bubble must read on a light reef, as the tank film does.
-        float rim = exp(-pow(max(-dT, 0.0) / (0.12 * uCT.z), 2.0));
-        float fres = pow(clamp(rn, 0.0, 1.0), 3.0);
+        // Thin and uneven, in the strip's own thin-film colours (the arena edge and the tank film).
+        float ang = atan(qn.y, qn.x);
+        float uneven = 0.45 + 0.55 * sin(ang * 3.0 + uWall.z) * sin(ang * 5.0 - 1.3 * uWall.z + 1.0);
+        float rim = exp(-pow(max(-dT, 0.0) / (0.055 * uCT.z), 2.0)) * uneven;
+        float fres = pow(clamp(rn, 0.0, 1.0), 4.0);
         vec2 hl = qn - vec2(-0.42, -0.46);
-        float spec = exp(-dot(hl, hl) / 0.02) * 0.5;
+        float spec = exp(-dot(hl, hl) / 0.012) * 0.3;
         vec3 tint = vec3(0.82, 0.93, 1.0);
-        col += vec4(tint * (rim * 0.5 + fres * 0.14 + spec), rim * 0.42 + fres * 0.1 + spec * 0.6) * coverage * wT;
+        col += vec4(film.rgb * rim * 1.4 + tint * (rim * 0.12 + fres * 0.07 + spec), rim * 0.3 + fres * 0.05 + spec * 0.5)
+            * coverage * wT;
     }
     // A soft shadow of the bubble on the reef, with a caustic where the light comes through.
     if (uCT.w > 0.5) {
@@ -178,6 +184,12 @@ void main() {
         float caustic = exp(-dot(cq, cq) / 0.1) * 0.2 * outside * scale;
         col.a += shadow * (1.0 - col.a);
         col += vec4(vec3(0.92, 0.98, 1.0) * caustic, caustic * 0.4);
+    }
+    // A brief brightening where the neck snapped.
+    if (uSnap.z > 0.0) {
+        vec2 sd = p - uSnap.xy;
+        float g = exp(-dot(sd, sd) / (uSnap.w * uSnap.w * 0.5)) * uSnap.z;
+        col += vec4(vec3(0.9, 0.96, 1.0) * g * 0.55, g * 0.4);
     }
 
     // The shared wall of the own bubble and arena B: a film seen edge on along the chord where the
