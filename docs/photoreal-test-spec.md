@@ -84,7 +84,7 @@ Without the option every branch is skipped, so replays, recorded runs, saves, ta
 
 ## 6. Assets
 
-No download budget exists in the docs; memory budget is 256 MB of artwork (`v2-plan.md:162`). Test budget (technical default): at most 2 MB download, at most 64 MB GPU, all lazy.
+No download budget exists in the docs; memory budget is 256 MB of artwork (`v2-plan.md:162`). Test budget: download below 20 MB (decision 200), graphics memory up to 512 MB as the working limit (decisions 203, 204), aimed at high-end phones and desktop first; all lazy, and per-weapon gun assets load only for weapons in play or about to come and are freed afterwards, so a long run does not grow (iOS Safari reloads a page that uses too much memory). The readout shows the estimated graphics memory. Quality bar (decision 199): it must look like an actual game, not a mobile or browser game; looks come before download size. Drawing (decision 201): render live by the engine where possible, a sprite only where live is not possible. Efficiency Mode and route A stay the light version.
 
 | Asset | Content | Format, size | Download | GPU |
 |---|---|---|---|---|
@@ -92,9 +92,9 @@ No download budget exists in the docs; memory budget is 256 MB of artwork (`v2-p
 | `public/photoreal/reef-0.webp` ... `reef-3.webp` | Reef to abyss key images at world light 1.0, 0.66, 0.33, 0 (Natural colour, our own coral, decision 184), pre-blurred | 1536x1024 WebP q 75 | ~0.9 MB | 2 resident x 6 MB |
 | `public/photoreal/arena-film.webp` | Giant-bubble film strip for the arena edge, wraps around the circle | 1024x64 WebP | ~0.04 MB | 0.25 MB |
 
-| `public/photoreal/guns.webp` + `guns.json` | Real metal guns (decision 196): about 10 shared top-down gun models, brighter metal than the mock-up, size classes like the bubble atlas; `guns.json` maps every weapon part ID (type >= 2000) to a model plus scale and tint (`pkg8/gun-families.txt` grouping: single, heavy, machine gun, twin/parallel, spread, beam, burst ring, launcher, bay, utility) | WebP with alpha; JSON frame map + part ID table | ~0.3 MB | 4 MB |
+| Gun models, one per weapon part (decisions 196, 197, 201) | 75 guns, each its own model and textures (no shared gun textures); first route: live 3D models (`.glb`, quantized positions/normals/UVs, colour + normal + occlusion/roughness/metal maps, side-colour accent as vertex attribute `_ACCENT`); fallback: one sprite frame per part ID in `public/photoreal/guns.webp` + `guns.json` (same format, frame per part ID) | glb + WebP maps; WebP atlas | to be measured, within the 20 MB | per weapon loaded, freed when out of play |
 
-Gun art (decision 196, replaces "no new gun art"): each weapon part's gun hangs inside its film bubble, drawn untinted over the film so the enemy pink does not wash it; the barrel leaves the bubble through the collar and turns with the part's aim (`FILM_ANGLE` + barrel heading of `collars.ts`). Behaviour-mark parts with no gun (6001-6005) and any part missing from `guns.json` keep today's gold ring. If `guns.webp`/`guns.json` fail to load, all guns fall back to the gold ring.
+Gun art (decisions 196, 197, 201; replaces "no new gun art"): each weapon part's gun hangs inside its film bubble and is seen through the film (film reflection and highlight over the metal, shading by depth light), with no pink wash on the steel: only the accent takes the side colour. Live route: drawn in Pixi's WebGL2 context with a small mesh shader, metal reflections from one environment map, light by depth, turning with the aim, recoil on firing; no second canvas, no new 3D library. The barrel leaves the bubble through the collar and turns with the part's aim (`FILM_ANGLE` + barrel heading of `collars.ts`). Lookup per part ID from the table, nothing hard-coded per family. Behaviour-mark parts with no gun (6001-6005) and any part missing keep today's gold ring; the sprite is the fallback for route A and failing shaders, the gold ring when the files fail to load.
 Production (a new folder `design/photoreal-lab/ingame/`, scripts only; outputs go to `public/photoreal/`):
 - `bake_bubbles.py`: Blender, uses look L1 from `tanks2/look_lib.py` and `tanks2/single.py`; renders each frame on a transparent background with film transmission as alpha (no ground behind, so no lensing), then packs the atlas with Pillow. Run: `blender -b -noaudio --python ingame/bake_bubbles.py -- public/photoreal`.
 - `export_reef.py`: takes the `backgrounds3/reef3.py` + `post3.py` output, cuts the 4 depth keys, blurs, writes WebP.
@@ -118,7 +118,7 @@ Check before commit: sizes above, and that the coral is our own render (decision
 | 6 | **Popping.** Section 5 for enemies (hide/show events), 4013 gun falling, player mapping. | new `render/photoreal/pop.ts` | unit: player pop order and count per life, heal reverse, never last bubble; images | 3; parallel with 5 if it stays in its own file |
 | 7a | **Planned transit (rules).** Section 4.2: run option `journey`, `JOURNEY_STEPS` table, eased path, next-field tick window, sticky/secondary freeze, replay header key. | `simulation/world.ts`, new `simulation/journey-steps.ts`, `tools/recorded-runs/{codec,recording}.ts`, `core/app-frame.ts` (pass option) | unit with option: transit lasts exactly 350/280/145/75 steps at d 0/20/40/60, ends on `target`, no sideways move or heading change, next field ticks only in the last 55 steps, sticky/secondary frozen; two runs with the option give the same fingerprint; header round-trip; without option: `bun run test:recorded` and all crossing tests unchanged, header bytes identical | 1; parallel with 2-6 |
 | 7b | **Pinch off journey (view).** Journey view ported from `journeys.js` (neck, own bubble, tiny bubbles, leftovers, seed variation), driven by `transit.age / plannedSteps`. | new `render/photoreal/journey.ts` | unit: same seed = same variation, no `simulation/` writes; e2e crossing with switch arrives at the right field; images | 4, 7a |
-| 9 | **Real guns (decision 196).** Gun atlas loader (`guns.json` part ID table), gun sprite per weapon part inside its bubble in both routes, barrel through the collar, turned to the aim, not tinted by the film; gun falls loose when its bubble pops (package 6). Gold ring fallback when the files fail. | new `render/photoreal/guns.ts`, hook in `tank-film-sprites.ts` / `film-shader.ts` / `collars.ts`; assets by the designer (package 2 scripts) | unit: part ID to model lookup, unknown part and failed load fall back to the ring, heading = aim; images phone d 0/40 | 2 (guns bake), 8 |
+| 9 | **Real guns (decision 196).** Live gun models per part ID (route B; decision 201), sprite frame per part ID as the fallback (route A, failing shader), loaded per weapon in play and freed after; gun inside its bubble, barrel through the collar, turned to the aim, not tinted by the film; gun falls loose when its bubble pops (package 6). Gold ring fallback when the files fail. | new `render/photoreal/guns.ts`, hook in `tank-film-sprites.ts` / `film-shader.ts` / `collars.ts`; assets by the designer (package 2 scripts) | unit: part ID to model lookup, unknown part and failed load fall back to the ring, heading = aim; images phone d 0/40 | 2 (guns bake), 8 |
 | 8 | **Route B, the default (decision 194).** Per-tank film shader (`film=shader`, default), blurred background texture, fallback to package 3. | new `render/photoreal/film-shader.ts`, hook in `tank-view.ts` | unit: fallback path, switch off; readout shows B | 1, 2, 3 (fallback); 5 and 6 hook into it later |
 
 Order: 1 and 2 in parallel; then 4, 7a and 8 (with 3 as its fallback) in parallel; then 5, 6 and 7b in parallel (separate files); 9 when the gun bake lands. Steps for `JOURNEY_STEPS` at d 20/40 are rounded from the table in `FEASIBILITY.md` (5.6 s, 2.9 s); the generated table is the source.
@@ -144,13 +144,17 @@ Every package: `bun run check`, `bun run format`, `bun run test:e2e` for affecte
 - 192: the next field's enemies start moving only in the last 1.1 s (55 steps) of the journey.
 - 193: enemy bullets already in flight can still hit the player during the journey; no new enemy shots.
 - 195: the reef, arena edge and soap film tanks as built are approved; next come wobble, popping and the journey.
-- 196: real metal guns inside the bubbles, barrel out, about 10 shared models (package 9).
+- 196: real metal guns inside the bubbles, barrel out (package 9).
+- 197: every weapon its own gun texture/model, no shared ones.
+- 198-200, 202-204: budgets as in section 6 (download below 20 MB, graphics memory 512 MB working limit).
+- 199: looks like an actual game; looks before download size.
+- 201: render live by the engine where possible; sprites only where not.
 
 No open QUESTIONs.
 
 ## 11. Coder briefs
 
-Rules for both: AGENTS.md (keep render, browser services and simulation separate; per-step units), `docs/delivery.md`, this spec, decisions 175-196. Edit files only with Read/Edit/Write. If a step cannot be done as written, report `BLOCKED:` with one question; do not invent a rule.
+Rules for both: AGENTS.md (keep render, browser services and simulation separate; per-step units), `docs/delivery.md`, this spec, decisions 175-204. Edit files only with Read/Edit/Write. If a step cannot be done as written, report `BLOCKED:` with one question; do not invent a rule.
 
 ### Package 1: switch, readout, depth jump
 Files:

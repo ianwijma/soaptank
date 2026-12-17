@@ -207,3 +207,4 @@ Append only. Feedback items refer to `docs/feedback-plan.md` section 12.
 | 201 | Photoreal test, drawing: ideally the photoreal graphics are rendered live by the engine, also because that downloads less; a sprite only where live rendering is not possible (user, 2026-12-17). | docs/photoreal-test-spec.md |
 | 202 | Photoreal test, budget: when graphics memory needs more than the 96 MB in 198, ask the user instead of lowering quality (user, 2026-12-17). | docs/photoreal-test-spec.md |
 | 203 | Photoreal test, budget and target: graphics memory up to 512 MB, replacing the 96 MB in 198 and 202. Aim for high-end phones and desktop first; lower-end phones may struggle for now (user, 2026-12-17). | docs/photoreal-test-spec.md |
+| 204 | Photoreal test, budget: more than the 512 MB in 203 is also fine with the user (user, 2026-12-17). The lead keeps 512 MB as the working limit until a part needs more. | docs/photoreal-test-spec.md |
