@@ -28,6 +28,7 @@ import {
 import type { FilmMatrix, FilmTank } from '../tank-film-hook';
 import { renderTimeMs } from '../render-clock';
 import { forEachCollar } from './collars';
+import { fixedGunRadius } from './gun-rest';
 import { readGltfMesh, type GltfImage } from './gltf-lite';
 import {
   GUN_INSTANCE_FLOATS,
@@ -676,11 +677,17 @@ export class GunLive {
     const view = this.view;
     // The gun's size is its bubble's radius before the wobble (`base`): a steel gun does not
     // breathe; its place follows the wobbling bubble, and only the recoil slides it along its barrel.
+    const designParts = (tank as { design?: { parts?: { scale?: number }[] } }).design?.parts,
+      layerScale = Math.sqrt(Math.abs(matrix.a * matrix.d - matrix.b * matrix.c)) || 1;
     forEachCollar(
       matrix,
       circles,
       count,
       (place) => {
+        // A fixed size: the part's rest radius and design scale, not the animated circle.
+        place.radius =
+          fixedGunRadius(place.type, designParts?.[place.part]?.scale, place.radius / layerScale) *
+          layerScale;
         const asset = cache.want(place.type, now);
         if (!asset || !this.usable(asset)) return;
         // Covered even when off screen: the film then draws no ring glow for it either.

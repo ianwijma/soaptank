@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Container } from 'pixi.js';
 import { GunArtFilter, barrelHeading, forEachCollar } from '../src/game/render/photoreal/collars';
+import { fixedGunRadius, restRadius } from '../src/game/render/photoreal/gun-rest';
 import { parseGlb, readAccessor, readGltfMesh } from '../src/game/render/photoreal/gltf-lite';
 import {
   BIG_PX,
@@ -446,6 +447,17 @@ test('a gun keeps its size while its bubble breathes, and follows the bubble pla
   expect(sizes[0]).toBe(sizes[1]);
   expect(sizes[2]).toBe(sizes[1]);
   expect(xs[0]).not.toBe(xs[2]);
+});
+
+test('a gun has a fixed size from the part layout, whatever its animated bubble does', () => {
+  expect(restRadius(2001)).toBeCloseTo(8.5, 2);
+  expect(restRadius(1)).toBe(0);
+  // The fire clip scales the bubble by a quarter: the gun's size does not follow.
+  for (const animated of [6, 8.5, 10.6])
+    expect(fixedGunRadius(2001, 1.2, animated)).toBeCloseTo(8.5 * 1.2, 3);
+  // No layout or no design scale: the circle's own radius, as before.
+  expect(fixedGunRadius(1, 1.2, 7)).toBe(7);
+  expect(fixedGunRadius(2001, undefined, 7)).toBe(7);
 });
 
 test('recoil is a short kick back that is gone after its time, and small guns scale up to a limit', () => {
