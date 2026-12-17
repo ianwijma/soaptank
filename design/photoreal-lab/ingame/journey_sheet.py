@@ -44,6 +44,16 @@ def load(path):
     return image.resize((TILE_W, height), Image.LANCZOS)
 
 
+def load_crop(path):
+    """The region round the tank (the view's centre) at twice the tile's scale: a tile wide, 260 high."""
+    image = Image.open(path).convert("RGB")
+    scale = image.width / 390
+    cx, cy = image.width / 2, image.height / 2
+    half_w = 65 * scale
+    box = (round(cx - half_w), round(cy - half_w), round(cx + half_w), round(cy + half_w))
+    return image.crop(box).resize((TILE_W, TILE_W), Image.LANCZOS)
+
+
 def find(folder, prefix, name):
     hits = sorted(glob.glob(os.path.join(folder, f"{prefix}-*-{name}.png")))
     return hits[0] if hits else None
@@ -54,7 +64,16 @@ def block(folder, depth, draw_target, y, font, small, bold):
     image, draw = draw_target
     draw.text((MARGIN, y), f"Depth {depth}", font=bold, fill=INK)
     y += 30
-    for prefix, title in (("journey", "photoreal journey"), ("today", "today's crossing (no ?photoreal)")):
+    today = "today's crossing (no ?photoreal)"
+    if depth != 0:
+        # The depth jump needs the switch, so without it the run stays at depth 0 water.
+        today += " - depth 0 water: the depth jump needs the switch"
+    rows = (
+        ("journey", "photoreal journey", False),
+        ("journey", "photoreal journey, the tank region at 2x", True),
+        ("today", today, False),
+    )
+    for prefix, title, crop in rows:
         draw.text((MARGIN, y), title, font=font, fill=SOFT)
         y += 22
         tiles = [find(folder, prefix, m) for m in MOMENTS]
@@ -62,7 +81,7 @@ def block(folder, depth, draw_target, y, font, small, bold):
         for i, (name, path) in enumerate(zip(MOMENTS, tiles)):
             x = MARGIN + i * (TILE_W + GAP)
             if path:
-                tile = load(path)
+                tile = load_crop(path) if crop else load(path)
                 image.paste(tile, (x, y))
                 height = max(height, tile.height)
             else:
@@ -86,7 +105,7 @@ def sheet(capture, out):
     if not sample:
         sys.exit("no journey stills found")
     tile_h = load(sample).height
-    height = len(folders) * (30 + 2 * (22 + tile_h + 18) + 10) + MARGIN
+    height = len(folders) * (30 + 2 * (22 + tile_h + 18) + (22 + TILE_W + 18) + 10) + MARGIN
     image = Image.new("RGB", (width, height), BG)
     draw = ImageDraw.Draw(image)
     y = MARGIN
@@ -99,7 +118,11 @@ def sheet(capture, out):
 
 def video(capture, out):
     segments = []
+    # Every `stride`-th rule step was shot (capture_journey.ts, JOURNEY_STRIDE); a picture is shown
+    # for `stride` steps, so the crossing plays at real speed (50 steps a second).
+    strides = {0: 3, 60: 2}
     for depth in (0, 60):
+        stride = strides[depth]
         folder = os.path.join(capture, f"video-d{depth}")
         if not glob.glob(os.path.join(folder, "f*.png")):
             print("no video frames for depth", depth)
@@ -108,7 +131,7 @@ def video(capture, out):
         label = f"depth {depth}"
         subprocess.run(
             [
-                "ffmpeg", "-loglevel", "error", "-y", "-framerate", "50",
+                "ffmpeg", "-loglevel", "error", "-y", "-framerate", str(50 / stride),
                 "-i", os.path.join(folder, "f%04d.png"),
                 "-vf",
                 f"scale=390:844:flags=lanczos,drawtext=fontfile={FONT}:text='{label}':x=14:y=h-30:fontsize=18:"

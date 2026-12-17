@@ -139,8 +139,8 @@ void main() {
         film = mix(film, filmT, wT);
     }
     // A moving shimmer on the thinned film.
-    float shimmer = thin * (1.0 - yBig) * (0.5 + 0.5 * sin(inside * 0.45 - uLook.z * 0.5 + atan(qb.y, qb.x) * 3.0));
-    film += vec4(0.62, 0.82, 0.95, 0.5) * shimmer * 0.55;
+    float shimmer = thin * (1.0 - yBig) * (0.55 + 0.45 * sin(inside * 0.09 - uLook.z * 0.3 + atan(qb.y, qb.x) * 2.0));
+    film += vec4(0.62, 0.82, 0.95, 0.5) * shimmer * 0.4;
     vec4 veil = uVeil * coverage;
     vec4 col = film * coverage + veil * (1.0 - film.a * coverage);
 
