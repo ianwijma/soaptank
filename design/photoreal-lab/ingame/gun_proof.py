@@ -322,6 +322,7 @@ def proof(pid):
     print("PROOF", info)
 
 
-os.makedirs(OUT, exist_ok=True)
-for pid in IDS:
-    proof(pid)
+if __name__ == "__main__":  # also imported by export_guns.py for its baking helpers
+    os.makedirs(OUT, exist_ok=True)
+    for pid in IDS:
+        proof(pid)

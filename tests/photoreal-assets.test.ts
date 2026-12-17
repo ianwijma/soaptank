@@ -29,8 +29,26 @@ function webpSize(bytes: Uint8Array): { width: number; height: number } {
   };
 }
 
-const files = readdirSync(DIR).sort();
+// The pictures of the folder itself; the live-gun proof models sit in its `gun-proof` folder.
+const files = readdirSync(DIR, { withFileTypes: true })
+  .filter((entry) => entry.isFile())
+  .map((entry) => entry.name)
+  .sort();
+const proofDir = join(DIR, 'gun-proof');
+const proofFiles = readdirSync(proofDir).sort();
+// The live guns' models, one per weapon part, in its `guns` folder.
+const gunDir = join(DIR, 'guns');
+const gunFiles = readdirSync(gunDir).sort();
 const size = (file: string) => webpSize(new Uint8Array(readFileSync(join(DIR, file))));
+// The weapon parts: every part from 2000 up, but the behaviour marks (6001 to 6005).
+const NO_GUN = [6001, 6002, 6003, 6004, 6005];
+const weaponParts = (
+  JSON.parse(
+    readFileSync(join(import.meta.dir, '..', 'src', 'game', 'data', 'parts.json'), 'utf8'),
+  ) as { id: number }[]
+)
+  .map((part) => part.id)
+  .filter((id) => id >= 2000 && !NO_GUN.includes(id));
 
 test('the baked pictures are all there', () => {
   expect(files).toEqual(
@@ -38,6 +56,7 @@ test('the baked pictures are all there', () => {
       'arena-film.webp',
       'bubbles.json',
       'bubbles.webp',
+      'gun-models.json',
       'guns.json',
       'guns.webp',
       ...Array.from({ length: REEF_KEYS }, (_, i) => `reef-${i}.webp`),
@@ -50,12 +69,82 @@ test('the baked pictures are all there', () => {
   ])
     expect(size(file)).toEqual({ width: REEF_TEXTURE_SIDE, height: REEF_TEXTURE_SIDE });
   expect(size('arena-film.webp')).toEqual({ width: 1024, height: 64 });
-  expect(size('guns.webp')).toEqual({ width: 2048, height: 512 });
+  expect(size('guns.webp').width).toBe(2048);
+});
+
+test('the live-gun proof models are the three proof weapons, as glb and sprite', () => {
+  expect(proofFiles).toEqual(
+    [2001, 2011, 2024].flatMap((id) => [`${id}-accent.png`, `${id}.glb`, `${id}.png`]).sort(),
+  );
 });
 
 test('the whole test downloads at most 20 MB', () => {
-  const bytes = files.reduce((sum, file) => sum + statSync(join(DIR, file)).size, 0);
+  const bytes =
+    files.reduce((sum, file) => sum + statSync(join(DIR, file)).size, 0) +
+    proofFiles.reduce((sum, file) => sum + statSync(join(proofDir, file)).size, 0) +
+    gunFiles.reduce((sum, file) => sum + statSync(join(gunDir, file)).size, 0);
   expect(bytes).toBeLessThanOrEqual(20 * MB);
+});
+
+test('every weapon part has its own live model, and the models stay within 15 MB', () => {
+  const table = JSON.parse(readFileSync(join(DIR, 'gun-models.json'), 'utf8')) as {
+    base: string;
+    models: Record<
+      string,
+      {
+        file: string;
+        body: number;
+        pivot: [number, number];
+        muzzles: [number, number][];
+        scale: number;
+        tint: string;
+      }
+    >;
+  };
+  expect(table.base).toBe('/photoreal/guns/');
+  const ids = Object.keys(table.models).sort();
+  expect(ids).toEqual(weaponParts.map(String).sort());
+  const named = ids.map((id) => table.models[id]!.file);
+  expect(new Set(named).size).toBe(ids.length);
+  expect(gunFiles).toEqual([...named].sort());
+  // no two weapons share a model: every file is different
+  const contents = new Set(
+    gunFiles.map((file) => readFileSync(join(gunDir, file)).toString('base64')),
+  );
+  expect(contents.size).toBe(gunFiles.length);
+  for (const id of ids) {
+    const model = table.models[id]!;
+    // a glb 2 whose JSON names the part, a quantized mesh, its three maps as WebP and no tangents
+    const bytes = readFileSync(join(gunDir, model.file));
+    expect(bytes.readUInt32LE(0)).toBe(0x46546c67); // "glTF"
+    expect(bytes.readUInt32LE(4)).toBe(2);
+    const gltf = JSON.parse(bytes.subarray(20, 20 + bytes.readUInt32LE(12)).toString('utf8')) as {
+      extensionsRequired: string[];
+      nodes: { extras: { part: number; muzzles: number[] }; scale: number[] }[];
+      meshes: { primitives: { attributes: Record<string, number> }[] }[];
+      images: { mimeType: string }[];
+    };
+    expect(gltf.extensionsRequired.sort()).toEqual(['EXT_texture_webp', 'KHR_mesh_quantization']);
+    expect(gltf.nodes[0]!.extras.part).toBe(Number(id));
+    const muzzles = gltf.nodes[0]!.extras.muzzles;
+    expect(muzzles).toHaveLength(model.muzzles.length * 2);
+    model.muzzles.flat().forEach((v, i) => expect(muzzles[i]!).toBeCloseTo(v, 2));
+    expect(Object.keys(gltf.meshes[0]!.primitives[0]!.attributes).sort()).toEqual([
+      'NORMAL',
+      'POSITION',
+      'TEXCOORD_0',
+      '_ACCENT',
+    ]);
+    expect(gltf.images.map((image) => image.mimeType)).toEqual(Array(3).fill('image/webp'));
+    // 1 unit = the part's radius: the gun lies within its sprite frame (-1..1.8 forward)
+    expect(gltf.nodes[0]!.scale[0]!).toBeLessThan(2);
+    expect(model.body).toBeGreaterThan(0);
+    expect(model.scale).toBeGreaterThan(0);
+    expect(model.pivot).toEqual([0, 0]);
+    expect(model.muzzles.length).toBeGreaterThan(0);
+  }
+  const total = gunFiles.reduce((sum, file) => sum + statSync(join(gunDir, file)).size, 0);
+  expect(total).toBeLessThanOrEqual(15 * MB);
 });
 
 test('the whole test holds at most 512 MB of graphics memory', () => {
@@ -99,7 +188,7 @@ test('the bubble atlas frame map fits its picture and has every frame', () => {
   }
 });
 
-test('the gun atlas has the 10 families, a frame and accent per gun, and every gun part', () => {
+test('the gun sprite atlas has its own frame and accent per weapon part, within 1.5 MB', () => {
   type Frame = {
     x: number;
     y: number;
@@ -121,8 +210,10 @@ test('the gun atlas has the 10 families, a frame and accent per gun, and every g
   expect(map.image).toBe('guns.webp');
   const { width, height } = size('guns.webp');
   expect(map.size).toEqual([width, height]);
-  const families = new Set(map.guns.map((gun) => gun.replace(/-.*$/, '')));
-  expect(families.size).toBe(10);
+  expect(statSync(join(DIR, 'guns.webp')).size).toBeLessThanOrEqual(1.5 * MB);
+  // one frame per weapon part, named by its ID, none shared
+  expect([...map.guns].sort()).toEqual(weaponParts.map(String).sort());
+  for (const [id, part] of Object.entries(map.parts)) expect(part.gun).toBe(id);
   const { back, front, side } = map.extent;
   for (const gun of map.guns) {
     for (const name of [gun, `${gun}-accent`]) {
@@ -140,13 +231,9 @@ test('the gun atlas has the 10 families, a frame and accent per gun, and every g
     }
   }
   // every part from 2000 up has a gun or is a behaviour mark without one
-  const parts = JSON.parse(
-    readFileSync(join(import.meta.dir, '..', 'src', 'game', 'data', 'parts.json'), 'utf8'),
-  ) as { id: number }[];
-  const guns = parts.filter((part) => part.id >= 2000).map((part) => part.id);
   expect(Object.keys(map.parts).length).toBe(75);
-  expect(map.none).toEqual([6001, 6002, 6003, 6004, 6005]);
-  expect([...Object.keys(map.parts).map(Number), ...map.none].sort()).toEqual(guns.sort());
+  expect(map.none).toEqual(NO_GUN);
+  expect(Object.keys(map.parts).sort()).toEqual(weaponParts.map(String).sort());
   for (const part of Object.values(map.parts)) {
     expect(map.guns).toContain(part.gun);
     expect(part.scale).toBeGreaterThan(0);
