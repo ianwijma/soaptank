@@ -23,7 +23,8 @@ test('with the switch the readout shows and its numbers change', async ({ page }
   await expect(readout(page)).toHaveAttribute('data-photoreal-readout', '');
   await expect(readout(page)).toHaveAttribute('aria-hidden', 'true');
   const first = await readout(page).innerText();
-  expect(first).toContain('route A');
+  // The live film shader is the default route (decision 194).
+  expect(first).toContain('route B');
   expect(first).toContain('depth 0');
   await expect
     .poll(async () => (await readout(page).innerText()) !== first, { timeout: 4000 })
@@ -35,6 +36,23 @@ test('with the switch the readout shows and its numbers change', async ({ page }
   await expect(readout(page)).toContainText('depth 40');
   await readout(page).locator('button[data-depth="0"]').click();
   await expect(position(page)).toContainText('Position (0, 0)', { timeout: 15000 });
+});
+
+test('film=sprite draws the tanks with the baked sprites (route A) and says why', async ({
+  page,
+}) => {
+  await enterRunFromLanding(page, '/?photoreal=1&film=sprite');
+  await expect(readout(page)).toBeVisible({ timeout: 30000 });
+  await expect(readout(page)).toContainText('route A (film=sprite)');
+});
+
+test('film=shader draws the tanks with the live film shader (route B), not the sprites', async ({
+  page,
+}) => {
+  await enterRunFromLanding(page, '/?photoreal=1&film=shader');
+  await expect(readout(page)).toBeVisible({ timeout: 30000 });
+  await expect(readout(page)).toContainText('route B');
+  await expect(readout(page)).not.toContainText('route A');
 });
 
 test('with the switch the reef and arena pictures load, within the 2 MB budget', async ({

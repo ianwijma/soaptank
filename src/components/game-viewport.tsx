@@ -201,6 +201,7 @@ export function GameViewport({
       renderer.holdBehindScreens = true;
       // The hidden photoreal test (docs/photoreal-test-spec.md): off, the renderer is as before.
       renderer.photoreal = photorealSwitch().on;
+      renderer.photorealFilm = photorealSwitch().film;
       const drawing = renderer;
       renderer.menuOpen = () => upgradeOpenRef.current?.() ?? false;
       const fallbackView = viewGeometry(),

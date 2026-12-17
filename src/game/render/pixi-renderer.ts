@@ -248,7 +248,11 @@ export class GameRenderer {
     if (this.photoreal) {
       const { attachPhotoreal } = await import('./photoreal/index');
       if (!this.destroyed)
-        this.photorealHandle = attachPhotoreal(this.app.renderer as WebGLRenderer, host);
+        this.photorealHandle = attachPhotoreal(
+          this.app.renderer as WebGLRenderer,
+          host,
+          this.photorealFilm,
+        );
     }
     this.appliedResolution = resolution;
     this.keepViewSize();
@@ -301,6 +305,11 @@ export class GameRenderer {
       this.root.addChildAt(
         this.photorealHandle.walls,
         this.root.getChildIndex(this.gates.root) + 1,
+      );
+      // The tanks' soap film: above every tank, below the shots and effects.
+      this.root.addChildAt(
+        this.photorealHandle.filmLayer,
+        this.root.getChildIndex(this.projectiles),
       );
     }
     const gl = (this.app.renderer as WebGLRenderer).gl;
@@ -357,6 +366,8 @@ export class GameRenderer {
    * `photoreal/` module fetched; left off, nothing of it is loaded or run.
    */
   photoreal = false;
+  /** Which route the photoreal test draws the tank film with (the switch's `film`). */
+  photorealFilm: 'sprite' | 'shader' = 'shader';
   private photorealHandle?: import('./photoreal/index').PhotorealHandle;
   private drawnWorld?: World;
   /**
@@ -576,6 +587,8 @@ export class GameRenderer {
     blended?: Placement,
     /** The avatar sits at its transform's origin: only its angles are blended. */
     avatar = false,
+    /** False when the tank is not shown this draw: its bubbles are then not given to the film. */
+    shown = true,
   ) {
     let node = this.tankNodes.get(t);
     if (node && (node.design !== t.design || node.look !== this.appliedLook)) {
@@ -595,10 +608,13 @@ export class GameRenderer {
       this.tankNodes.set(t, node);
     }
     if (node.container.parent !== parent) parent.addChild(node.container);
+    // The photoreal film draws this tank's bubbles instead of its sprites (`tank-film-hook.ts`).
+    node.film = this.photorealHandle?.film;
     node.update(t, blended?.angles);
     const point = fieldPoint(blended && !avatar ? { x: blended.x, y: blended.y } : t, transform);
     node.container.position.set(point.x, point.y);
     node.container.scale.set(transform.scale);
+    if (shown) node.drawFilm(t);
     return node;
   }
   /**
@@ -774,6 +790,7 @@ export class GameRenderer {
       this.app.stage.swapChildren(this.screenEffects, this.mapArt);
     // Actual enemyLayer children, including empty/deactivated and display-only clips.
     // Field transforms remain the separate presentation adapter above.
+    this.photorealHandle?.film?.beginFrame();
     const tanks = states.flatMap(({ field, transform }, index) => {
       let layer = this.actorLayers.get(field);
       if (!layer) {
@@ -784,7 +801,15 @@ export class GameRenderer {
       this.entities.setChildIndex(layer, index);
       layer.visible = (transform.alpha ?? 1) !== 0;
       return [...world.actorParents.owned(field)].map((tank, childIndex) => {
-        const view = this.tank(tank, transform, layer, world.poses, motion.tank(tank, field));
+        const view = this.tank(
+          tank,
+          transform,
+          layer,
+          world.poses,
+          motion.tank(tank, field),
+          false,
+          layer.visible,
+        );
         layer.setChildIndex(view.container, childIndex);
         return { tank, transform, field: field as Field | undefined };
       });
@@ -797,7 +822,9 @@ export class GameRenderer {
       world.poses,
       motion.tank(world.player),
       true,
+      avatar,
     );
+    this.photorealHandle?.film?.endFrame();
     playerNode.container.visible = avatar;
     tanks.push({ tank: world.player, transform: playerTransform, field: undefined });
     const retained = new Set(tanks.map(({ tank }) => tank));

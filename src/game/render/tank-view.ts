@@ -17,6 +17,17 @@ import { DEWDROP_SIZE_CLASSES, sizeClassFor, type DewdropFrames } from './dewdro
 import { GROWTH_BUBBLE, pinataMatrix, pinataTint } from './growth-colors';
 import { FLASH_END, hitAge, newSquash, shrinkEase, squashAt } from './fx/hit-sequence';
 import { renderTimeMs } from './render-clock';
+import {
+  FILM_ALPHA,
+  FILM_ANGLE,
+  FILM_PART,
+  FILM_R,
+  FILM_STRIDE,
+  FILM_TYPE,
+  FILM_X,
+  FILM_Y,
+  type TankFilmHook,
+} from './tank-film-hook';
 
 type ColorMatrix = ColorMatrixFilter['matrix'];
 
@@ -122,6 +133,48 @@ export class TankView {
       }
       body.alpha = film.alpha = alpha;
       body.visible = film.visible = true;
+    }
+  };
+  /**
+   * The photoreal test's film (`tank-film-hook.ts`), set by the renderer. While it is active the
+   * bubbles of this view are not drawn as sprites: their circles are kept in `filmCircles` and
+   * handed to it by `drawFilm`. Left unset, none of this runs.
+   */
+  film?: TankFilmHook;
+  /** True while the last update gave the bubbles to the film (so the sprites are hidden). */
+  private filming = false;
+  /** The circles of the last film update, `FILM_STRIDE` numbers each (see `tank-film-hook.ts`). */
+  private filmCircles = new Float64Array(0);
+  private filmUsed = 0;
+  private filmPart = 0;
+  /** Like `walks`, for the film's circles: what the last walk of each part saw and where it wrote. */
+  private readonly filmWalks: {
+    stamp: number;
+    start: number;
+    count: number;
+    local: Float64Array;
+  }[] = [];
+  private readonly visitFilm = (view: SymbolView, m: Affine, alpha: number) => {
+    const circles = view.bubble!.circles,
+      part = this.design.parts[this.filmPart]!,
+      angle = this.parts[this.filmPart]!.root.rotation;
+    for (let ci = 0; ci < circles.length; ci++) {
+      const circle = circles[ci]!,
+        k = this.filmUsed++;
+      if ((k + 1) * FILM_STRIDE > this.filmCircles.length) {
+        const grown = new Float64Array(Math.max(16 * FILM_STRIDE, this.filmCircles.length * 2));
+        grown.set(this.filmCircles);
+        this.filmCircles = grown;
+      }
+      const f = this.filmCircles,
+        o = k * FILM_STRIDE;
+      f[o + FILM_X] = m.a * circle.x + m.c * circle.y + m.tx;
+      f[o + FILM_Y] = m.b * circle.x + m.d * circle.y + m.ty;
+      f[o + FILM_R] = Math.sqrt(Math.abs((m.a * m.d - m.b * m.c) * circle.rx * circle.ry));
+      f[o + FILM_PART] = this.filmPart;
+      f[o + FILM_TYPE] = part.type;
+      f[o + FILM_ANGLE] = angle;
+      f[o + FILM_ALPHA] = alpha;
     }
   };
   /** The look this view draws in. */
@@ -405,6 +458,18 @@ export class TankView {
    * parts in order, so bubbles keep the draw order of the classic leaves inside their layer.
    */
   private updateBubbles(t: Tank, look: TankLook) {
+    if (this.film?.active) {
+      // Today's gold rings of the gun bubbles go under the film (decision 161), baked for this light.
+      const filmLight = look.light();
+      this.weaponFrames = look.atlas.frames(filmLight, bubbleColor('weapon', filmLight), 'weapon');
+      this.updateFilm();
+      return;
+    }
+    if (this.filming) {
+      // The film let go: every part is walked again, so the sprites come back.
+      this.filming = false;
+      this.walkedScale = NaN;
+    }
     const light = look.light();
     // The atlas keeps its newest entries alive; asking every frame keeps this tank's in them.
     this.frames = look.atlas.frames(light, bubbleColor(bubbleSide(t), light));
@@ -481,6 +546,76 @@ export class TankView {
       local[5] = lt.ty;
     }
     for (let k = this.used; k < before; k++) this.bodies[k].visible = this.films[k].visible = false;
+  }
+  /**
+   * With the film: walks the parts like `updateBubbles` does, but keeps each bubble's circle (centre
+   * and radius in the tank's space) instead of placing sprites. The squash and shrink of a part
+   * are in its matrix, so they are in the circles.
+   */
+  private updateFilm() {
+    if (!this.filming) {
+      this.filming = true;
+      for (let k = 0; k < this.used; k++) this.bodies[k].visible = this.films[k].visible = false;
+      this.used = 0;
+      for (const walk of this.filmWalks) walk.stamp = -1;
+    }
+    const now = renderTimeMs();
+    this.filmUsed = 0;
+    for (const [i, part] of this.parts.entries()) {
+      const walk = (this.filmWalks[i] ??= {
+        stamp: -1,
+        start: 0,
+        count: 0,
+        local: new Float64Array(6),
+      });
+      if (!part.animation || !part.root.visible) {
+        walk.stamp = -1;
+        continue;
+      }
+      part.root.updateLocalTransform();
+      const lt = this.effective(i, part.root.localTransform, now),
+        local = walk.local;
+      if (
+        walk.stamp === part.animation.stamp &&
+        walk.start === this.filmUsed &&
+        local[0] === lt.a &&
+        local[1] === lt.b &&
+        local[2] === lt.c &&
+        local[3] === lt.d &&
+        local[4] === lt.tx &&
+        local[5] === lt.ty
+      ) {
+        this.filmUsed += walk.count;
+        continue;
+      }
+      this.filmPart = i;
+      walk.start = this.filmUsed;
+      part.animation.walkBubbles(lt, 1, this.visitFilm);
+      walk.count = this.filmUsed - walk.start;
+      walk.stamp = part.animation.stamp;
+      local[0] = lt.a;
+      local[1] = lt.b;
+      local[2] = lt.c;
+      local[3] = lt.d;
+      local[4] = lt.tx;
+      local[5] = lt.ty;
+    }
+  }
+  /**
+   * Hands the circles of the last update to the film, with the matrix that takes them into the
+   * layer above. Call after the container has been placed. Does nothing unless the film is active.
+   */
+  drawFilm(t: Tank) {
+    const hook = this.film;
+    if (!hook?.active || !this.filming) return;
+    this.container.updateLocalTransform();
+    hook.drawTank(
+      t,
+      this.container.localTransform,
+      this.filmCircles,
+      this.filmUsed,
+      this.weaponFrames,
+    );
   }
   /** Moves the films of slots `start` to `start + count` to where the tank's turn puts them. */
   private turnFilms(start: number, count: number) {

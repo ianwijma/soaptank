@@ -14,6 +14,24 @@ export const REEF_KEY_FILES = Array.from({ length: REEF_KEYS }, (_, i) => `reef-
 /** The giant arena bubble's film strip. */
 export const ARENA_FILM_FILE = 'arena-film.webp';
 
+/** The bubble atlas (film and rim sprites of route A, the gun collars of both routes) and its frames. */
+export const BUBBLE_ATLAS_FILE = 'bubbles.webp';
+export const BUBBLE_ATLAS_FRAMES = 'bubbles.json';
+
+/** The atlas's frame map: pixel rectangles and the bake radius of each frame. */
+export interface BubbleAtlasFrames {
+  classes: number[];
+  frames: Record<string, { x: number; y: number; w: number; h: number; r: number }>;
+}
+
+/** Fetches the atlas's frame map. */
+export async function loadBubbleFrames(): Promise<BubbleAtlasFrames> {
+  const response = await fetch(PHOTOREAL_ASSET_BASE + BUBBLE_ATLAS_FRAMES);
+  if (!response.ok)
+    throw new Error(`photoreal: ${BUBBLE_ATLAS_FRAMES} answered ${response.status}`);
+  return (await response.json()) as BubbleAtlasFrames;
+}
+
 /** A picture as uploaded, with its mean colour (straight RGB, 0..1). */
 export interface LoadedPicture {
   source: ImageSource;

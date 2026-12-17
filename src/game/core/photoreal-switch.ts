@@ -9,7 +9,10 @@ export const PHOTOREAL_STORAGE_KEY = 'soaptank.photoreal';
 export const PHOTOREAL_DEPTHS = [0, 20, 40, 60] as const;
 export type PhotorealDepth = (typeof PHOTOREAL_DEPTHS)[number];
 
-/** `sprite`: baked sprites (route A); `shader`: per-tank film shader (route B, a later package). */
+/**
+ * `shader`: the live film shader (route B, the default, decision 194); `sprite`: baked sprites
+ * (route A), which is also the fallback when WebGL2 or the shader is not there.
+ */
 export type PhotorealFilm = 'sprite' | 'shader';
 
 /** The window event the readout sends to ask for a run at a depth (`detail`: the depth). */
@@ -27,7 +30,7 @@ export interface PhotorealSwitch {
 export const PHOTOREAL_OFF: PhotorealSwitch = {
   on: false,
   depth: null,
-  film: 'sprite',
+  film: 'shader',
   store: null,
 };
 
@@ -43,7 +46,7 @@ export function parsePhotoreal(search: string, stored: string | null): Photoreal
   if (!on) return PHOTOREAL_OFF;
   const depthText = params.get('depth');
   const depth = PHOTOREAL_DEPTHS.find((d) => String(d) === depthText) ?? null;
-  const film: PhotorealFilm = params.get('film') === 'shader' ? 'shader' : 'sprite';
+  const film: PhotorealFilm = params.get('film') === 'sprite' ? 'sprite' : 'shader';
   return { on: true, depth, film, store: '1' };
 }
 

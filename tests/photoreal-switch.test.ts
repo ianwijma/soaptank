@@ -11,7 +11,7 @@ import {
 } from '../src/game/services/photoreal-store';
 
 test('the switch parses the address and the stored value', () => {
-  const on: PhotorealSwitch = { on: true, depth: null, film: 'sprite', store: '1' };
+  const on: PhotorealSwitch = { on: true, depth: null, film: 'shader', store: '1' };
   const rows: [string, string | null, PhotorealSwitch][] = [
     ['', null, PHOTOREAL_OFF],
     ['?photoreal=1', null, on],
@@ -30,8 +30,8 @@ test('the switch parses the address and the stored value', () => {
     ['?photoreal=1&depth=30', null, on],
     ['?photoreal=1&depth=-20', null, on],
     ['?photoreal=1&depth=abc', null, on],
-    ['?photoreal=1&film=shader', null, { ...on, film: 'shader' }],
-    ['?photoreal=1&film=sprite', null, on],
+    ['?photoreal=1&film=shader', null, on],
+    ['?photoreal=1&film=sprite', null, { ...on, film: 'sprite' }],
     ['?photoreal=1&film=other', null, on],
   ];
   for (const [search, stored, expected] of rows)
@@ -39,7 +39,7 @@ test('the switch parses the address and the stored value', () => {
 });
 
 test('without the switch the answer holds no depth, no film change and clears the store', () => {
-  expect(PHOTOREAL_OFF).toEqual({ on: false, depth: null, film: 'sprite', store: null });
+  expect(PHOTOREAL_OFF).toEqual({ on: false, depth: null, film: 'shader', store: null });
 });
 
 // The store is the tab's `sessionStorage`; a test double stands in for it.

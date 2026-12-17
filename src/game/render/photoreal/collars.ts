@@ -1,0 +1,183 @@
+// The Core gun's collar (decision 175): the gun sits inside its bubble and the barrel comes out
+// through a sealed collar, a small wet ring on the bubble's rim where the barrel leaves. Both film
+// routes draw it the same way, as a sprite from the bubble atlas over the film, so a gun's bubble
+// is a weapon part's bubble: `FILM_TYPE` 2000 and up in the tank's circle list.
+//
+// Where the barrel leaves: the rules fire a gun from its first emitter point (`world.muzzle`,
+// `data/emitters.json`, in the part's own space, turned by the gun's angle; 13 units ahead when
+// the part has none), so the barrel points from the part's origin towards that point. The collar
+// frame is the bubble's own frame with the ring on the +x side of the rim, so the sprite is put on
+// the bubble's centre and turned to the barrel's heading.
+
+import { Container, Sprite } from 'pixi.js';
+import emitterData from '../../data/emitters.json';
+import { DEWDROP_SIZE_CLASSES, sizeClassFor } from '../dewdrop-atlas';
+import {
+  FILM_ALPHA,
+  FILM_ANGLE,
+  FILM_FIRST_GUN_TYPE,
+  FILM_PART,
+  FILM_R,
+  FILM_STRIDE,
+  FILM_TYPE,
+  FILM_X,
+  FILM_Y,
+  type FilmMatrix,
+  type GunRings,
+} from '../tank-film-hook';
+import { filmClass, type FilmAtlas } from './film-atlas';
+
+/** How much larger than its bubble's frame the collar is drawn. */
+export const COLLAR_SCALE = 2;
+/** Where the collar's pill sits in its frame, as a share of the bubble's radius, on the +x side. */
+export const COLLAR_AT = 0.94;
+
+/** Where a gun's barrel points, in the part's frame: the direction of its first emitter. */
+export function barrelHeading(partType: number): number {
+  const points = (emitterData as Record<string, { x: number; y: number }[]>)[partType];
+  const first = points?.[0];
+  return first ? Math.atan2(first.y, first.x) : 0;
+}
+
+/** One collar: where its bubble is in the film layer, how big, and which way the barrel points. */
+export interface CollarPlace {
+  x: number;
+  y: number;
+  radius: number;
+  heading: number;
+}
+
+/**
+ * The collars of one tank's circle list: one for each weapon part, on the first bubble of that
+ * part. Calls `put` for each. `matrix` takes the tank's space into the film layer's.
+ */
+export function forEachCollar(
+  matrix: FilmMatrix,
+  circles: Float64Array,
+  count: number,
+  put: (place: CollarPlace) => void,
+): void {
+  const scale = Math.sqrt(Math.abs(matrix.a * matrix.d - matrix.b * matrix.c)),
+    turn = Math.atan2(matrix.b, matrix.a),
+    place: CollarPlace = { x: 0, y: 0, radius: 0, heading: 0 };
+  let last = -1;
+  for (let i = 0; i < count; i++) {
+    const o = i * FILM_STRIDE,
+      part = circles[o + FILM_PART]!,
+      type = circles[o + FILM_TYPE]!;
+    if (type < FILM_FIRST_GUN_TYPE || part === last) continue;
+    last = part;
+    const x = circles[o + FILM_X]!,
+      y = circles[o + FILM_Y]!;
+    place.x = matrix.a * x + matrix.c * y + matrix.tx;
+    place.y = matrix.b * x + matrix.d * y + matrix.ty;
+    place.radius = circles[o + FILM_R]! * scale;
+    place.heading = turn + circles[o + FILM_ANGLE]! + barrelHeading(type);
+    put(place);
+  }
+}
+
+/**
+ * The gold rings of the gun bubbles (decision 161, today's weapon art), one sprite per gun bubble
+ * from the weapon set of the Dewdrop atlas (one texture source, so they batch). They sit under the
+ * film in the film layer: the film then tints the ring like any other bubble, but the gun keeps
+ * its gold at full strength whatever bubble of the body lies under it.
+ */
+export class GunRingLayer {
+  readonly root = new Container();
+  private readonly pool: Sprite[] = [];
+  private used = 0;
+
+  constructor(private resolution: () => number) {}
+
+  begin() {
+    this.used = 0;
+  }
+
+  addTank(rings: GunRings | undefined, matrix: FilmMatrix, circles: Float64Array, count: number) {
+    if (!rings) return;
+    const scale = Math.sqrt(Math.abs(matrix.a * matrix.d - matrix.b * matrix.c));
+    for (let i = 0; i < count; i++) {
+      const o = i * FILM_STRIDE;
+      if (circles[o + FILM_TYPE]! < FILM_FIRST_GUN_TYPE) continue;
+      const r = circles[o + FILM_R]! * scale,
+        sizeClass = sizeClassFor(r * this.resolution()),
+        texture = rings.body[sizeClass];
+      if (!texture) continue;
+      const x = circles[o + FILM_X]!,
+        y = circles[o + FILM_Y]!,
+        sprite = (this.pool[this.used] ??= this.newSprite());
+      this.used++;
+      sprite.texture = texture;
+      sprite.position.set(
+        matrix.a * x + matrix.c * y + matrix.tx,
+        matrix.b * x + matrix.d * y + matrix.ty,
+      );
+      sprite.scale.set(r / DEWDROP_SIZE_CLASSES[sizeClass]!);
+      sprite.alpha = circles[o + FILM_ALPHA]!;
+      sprite.visible = true;
+    }
+  }
+
+  end() {
+    for (let i = this.used; i < this.pool.length; i++) this.pool[i]!.visible = false;
+  }
+
+  private newSprite() {
+    const sprite = new Sprite();
+    sprite.anchor.set(0.5);
+    this.root.addChild(sprite);
+    return sprite;
+  }
+}
+
+/** The collar sprites of one frame, pooled; they sit above the film in the film layer. */
+export class CollarLayer {
+  readonly root = new Container();
+  private readonly pool: Sprite[] = [];
+  private used = 0;
+
+  constructor(private resolution: () => number) {}
+
+  begin() {
+    this.used = 0;
+  }
+
+  /** Adds the collars of one tank. Nothing is drawn until the atlas is in. */
+  addTank(atlas: FilmAtlas | null, matrix: FilmMatrix, circles: Float64Array, count: number) {
+    if (!atlas) return;
+    forEachCollar(matrix, circles, count, (place) => {
+      const frame = atlas.frame(`collar-${filmClass(place.radius * this.resolution())}`);
+      if (!frame) return;
+      const sprite = (this.pool[this.used] ??= this.newSprite());
+      this.used++;
+      sprite.texture = frame.texture;
+      // Larger than the bubble's frame so the pill reads at phone size, grown about the pill itself
+      // (it sits at 0.94 of the radius along the heading), not about the bubble's centre.
+      const back = (COLLAR_SCALE - 1) * COLLAR_AT * place.radius;
+      sprite.position.set(
+        place.x - Math.cos(place.heading) * back,
+        place.y - Math.sin(place.heading) * back,
+      );
+      sprite.rotation = place.heading;
+      sprite.scale.set((place.radius / frame.r) * COLLAR_SCALE);
+      sprite.visible = true;
+    });
+  }
+
+  end() {
+    for (let i = this.used; i < this.pool.length; i++) this.pool[i]!.visible = false;
+  }
+
+  private newSprite() {
+    const sprite = new Sprite();
+    sprite.anchor.set(0.5);
+    this.root.addChild(sprite);
+    return sprite;
+  }
+
+  destroy() {
+    this.root.destroy({ children: true });
+    this.pool.length = 0;
+  }
+}

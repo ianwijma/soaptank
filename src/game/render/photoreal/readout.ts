@@ -38,6 +38,8 @@ export interface ReadoutValues {
   drawCalls: number;
   bubbles: number;
   route: 'A' | 'B';
+  /** Why route A was taken (shown after it); route B needs no reason. */
+  reason?: string;
   depth: number;
 }
 
@@ -47,7 +49,7 @@ export function readoutText(v: ReadoutValues): string {
     `worst ${v.worstMs.toFixed(1)} ms`,
     `draws ${v.drawCalls.toFixed(1)}`,
     `bubbles ${v.bubbles}`,
-    `route ${v.route}`,
+    `route ${v.route}${v.route === 'A' && v.reason ? ` (${v.reason})` : ''}`,
     `depth ${v.depth}`,
   ].join('\n');
 }
