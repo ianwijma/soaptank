@@ -97,6 +97,21 @@ export function siteHash(i: number, j: number, salt: number): [number, number, n
   return out as [number, number, number, number];
 }
 
+/** The colours of the lattice's sites: two sites within three steps never share one. */
+export const REEF_PIECE_COLOURS = 37;
+
+/**
+ * A site's colour: (i + 7 j) mod 37 is different for every pair of sites less than four lattice
+ * steps apart. Taken from the indices modulo the hash period, so it repeats with the lattice (at
+ * the period's seam, once every 64 rows and columns, two near sites may share a colour).
+ */
+export function pieceColour(i: number, j: number): number {
+  const p = REEF_HASH_PERIOD;
+  const a = ((i % p) + p) % p,
+    b = ((j % p) + p) % p;
+  return (a + 7 * b) % REEF_PIECE_COLOURS;
+}
+
 /**
  * The pieces seen in a view of `width` x `height` pixels whose reef origin lies at `origin`
  * (a site at reef point q is drawn at origin + q). `reach` is the largest piece's half-diagonal
@@ -123,8 +138,9 @@ export function placeReefPieces(
       const g = siteHash(i, j, 2);
       const x = origin.x + i * SPACING + shift + (h[0] - 0.5) * JITTER * SPACING;
       const y = origin.y + j * ROW + (h[1] - 0.5) * JITTER * SPACING;
-      // small pieces are more common than large ones
-      const kind = Math.min(count - 1, Math.floor(Math.pow(h[2], 1.35) * count));
+      // No piece twice close together: the lattice is coloured with 37 colours so that every
+      // site within three steps has its own (a perfect hexagonal code), one piece per colour.
+      const kind = pieceColour(i, j) % count;
       const rank = count > 1 ? kind / (count - 1) : 0;
       const strength = h[3] + SMALL_BONUS * (1 - rank);
       let threshold = OUTSIDE;

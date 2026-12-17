@@ -13,6 +13,7 @@ import {
 import { worldLight } from '../src/game/core/world-light';
 import {
   OUTSIDE_GROWTH,
+  pieceColour,
   placeReefPieces,
   REEF_PIECE_SCALE,
 } from '../src/game/render/photoreal/reef-pieces';
@@ -62,6 +63,24 @@ test('pieces are larger well outside the arena, by at most the outside growth', 
     if (site.share < 1) expect(site.scale).toBeLessThanOrEqual(REEF_PIECE_SCALE * 1.18 + 1e-9);
   }
   expect(sites.some((s) => s.scale > REEF_PIECE_SCALE * 1.18)).toBe(true);
+});
+
+test('no piece shows twice close together: sites within three steps differ', () => {
+  // (away from the hash period's seam at multiples of 64)
+  for (let i = 4; i < 60; i++)
+    for (let j = 4; j < 60; j++)
+      for (let di = -3; di <= 3; di++)
+        for (let dj = -3; dj <= 3; dj++) {
+          if ((di === 0 && dj === 0) || Math.max(Math.abs(di), Math.abs(dj), Math.abs(di + dj)) > 3)
+            continue;
+          expect(pieceColour(i, j)).not.toBe(pieceColour(i + di, j + dj));
+        }
+  // on a floor the size of a desktop, a piece comes back no nearer than four sites away
+  const floor = placeReefPieces(KINDS, { width: 3000, height: 1800 }, { x: 0, y: 0 }, [], 0);
+  for (const a of floor)
+    for (const b of floor)
+      if (a !== b && a.kind === b.kind)
+        expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(2.5 * REEF_CELL_PIXELS);
 });
 
 test('the pieces repeat with the lattice: wrapping the origin moves none of them', () => {
