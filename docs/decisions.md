@@ -178,3 +178,17 @@ Append only. Feedback items refer to `docs/feedback-plan.md` section 12.
 | 172 | Wording of the settings entries: "Look: Classic / New" and "Reduced motion" (user, 2026-12-14). | docs/art-direction-plan.md |
 | 173 | In Efficiency Mode the beam sheath is drawn without wobble, like the heavy shot (user, 2026-12-14). | docs/art-direction-plan.md, src/game/render/pixi-renderer.ts |
 | 174 | The app icon is the branding icon from the repo (`assets/branding/soaptank-icon.png`), not the stand-in drawn in code. This replaces decision 96 for the app icon only; the rest of the stand-in art stays as decision 96 says. Installed app icons use the version with background; the favicon uses whichever of the two versions reads best at 16-32 px (user, 2026-12-15). | assets/branding/README.md |
+| 175 | Photoreal concept, weapon mount: "Core gun". The gun hangs inside its bubble and the barrel comes out through a sealed collar; when that bubble pops, the gun falls loose. Concept only: the look of decisions 137-143 stays in the game until the user approves a build (user, 2026-12-17). | design/photoreal-lab |
+| 176 | Photoreal concept, background: "Reef to abyss", a blurred coral reef that fades step by step into the deep dark ocean, with colourful corals dotted around the bottom (user, 2026-12-17). | design/photoreal-lab |
+| 177 | Photoreal concept, sides: the player's bubble film is tinted cool blue, enemy film warm pink (user, 2026-12-17). | design/photoreal-lab |
+| 178 | Photoreal concept, damage: bubbles pop as a tank takes damage. Enemies really lose those parts; on the player's tank the popping is visual only (user, 2026-12-17). | design/photoreal-lab |
+| 179 | Photoreal concept, arena: the arena is the inside of one giant soap bubble, and changing arenas means leaving that bubble with your tank (user, 2026-12-17). | design/photoreal-lab |
+| 180 | Photoreal concept, bubble look: "Soap film", thin, soft and calm (user, 2026-12-17). | design/photoreal-lab/out/round2/bubbles |
+| 181 | Photoreal concept, reef colour: "Natural" (user, 2026-12-17). | design/photoreal-lab/out/round3/backgrounds |
+| 182 | Photoreal concept, arena journey: "Pinch off", with slight variation every time: the wobble of the bubble you leave, the number and kind of tiny bubbles on leaving, and how you enter the next arena (user, 2026-12-17). | design/photoreal-lab/live/journeys |
+| 183 | Photoreal concept, journey length: always the full journey (about 7 s), at every arena change (user, 2026-12-17). | design/photoreal-lab/live/journeys |
+| 184 | Photoreal concept, reef art: keep improving our own 3D coral; no photos from others (user, 2026-12-17). | design/photoreal-lab/backgrounds3 |
+| 185 | Photoreal concept, journey length: the journey gets gradually faster the further the player is from the centre. Slow at the start, quick when the tank is larger and slower. This replaces decision 183 (user, 2026-12-17). | design/photoreal-lab/live/journeys |
+| 186 | Photoreal concept, journey speed: 7 s at the centre, falling smoothly to 1.5 s at 60 fields out (user, 2026-12-17). | design/photoreal-lab/live/journeys |
+| 187 | Photoreal concept, journey control: moving from one arena bubble to the next stays automatic, as in the game today; the player cannot steer outside a bubble, and the arenas stay on their fixed grid (user, 2026-12-17). | design/photoreal-lab/live/journeys |
+| 188 | If the photoreal look is built, it replaces the "New" look in the settings; "Classic" stays. Until then decisions 137-143 hold (user, 2026-12-17). | design/photoreal-lab |
