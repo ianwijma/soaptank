@@ -90,6 +90,9 @@ def block(folder, depth, draw_target, y, font, small, bold):
         for i, name in enumerate(MOMENTS):
             x = MARGIN + i * (TILE_W + GAP)
             if not tiles[i]:
+                if prefix == "today" and any(tiles):
+                    # Keeps the columns lined up with the rows above.
+                    draw.text((x + 6, y + 6), "not in today's game", font=small, fill=SOFT)
                 continue
             draw.text((x + 6, y + 6), LABELS[name], font=small, fill=(255, 255, 255), stroke_width=2, stroke_fill=(10, 20, 30))
         y += height + 18
@@ -97,7 +100,11 @@ def block(folder, depth, draw_target, y, font, small, bold):
 
 
 def sheet(capture, out):
-    folders = [(0, os.path.join(capture, "stills-d0")), (40, os.path.join(capture, "stills-d40"))]
+    folders = [
+        (d, f)
+        for d, f in ((0, os.path.join(capture, "stills-d0")), (40, os.path.join(capture, "stills-d40")))
+        if glob.glob(os.path.join(f, "journey-*.png"))  # a depth without pictures gets no block
+    ]
     font = ImageFont.truetype(FONT, 15)
     small = ImageFont.truetype(FONT, 14)
     bold = ImageFont.truetype(BOLD, 20)
