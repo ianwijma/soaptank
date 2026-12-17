@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Soap Tank speed test</title>
+<style>
+  :root{--bg:#070d13;--ink:#e6f4f8;--dim:#93b0bb;--line:#26404f;--card:#0e1b25;--accent:#2f9fc4;--good:#46d68c;--border:#f0c24b;--slow:#ff6b6b}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:17px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  body{overscroll-behavior:none}
+  #app{height:100vh;height:100dvh;display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+  button{font:inherit;color:var(--ink);background:#16303f;border:2px solid #2c5568;border-radius:16px;min-height:60px;padding:10px 18px;touch-action:manipulation}
+  button:active{background:#1d4256}
+  button:disabled{opacity:.45}
+  button.big{background:linear-gradient(#2fa8d0,#1e7fa3);border-color:#6fd0ee;color:#03141b;font-weight:700;font-size:28px;min-height:116px;border-radius:24px;width:100%}
+  button.big:active{background:#1e7fa3}
+  button.on{background:#235f78;border-color:#7ad6f2}
+  h1{font-size:28px;margin:0 0 4px;letter-spacing:.2px}
+  .dim{color:var(--dim)}
+  small{color:var(--dim);font-size:.82em}
+
+  /* which screen shows */
+  #home,#runBar,#freeBar,#result,#stageBox{display:none}
+  body.s-home #home{display:flex}
+  body.s-run #runBar,body.s-run #stageBox{display:flex}
+  body.s-free #freeBar,body.s-free #stageBox{display:flex}
+  body.s-result #result{display:block}
+
+  #home{flex:1;flex-direction:column;justify-content:center;gap:16px;padding:20px;max-width:640px;width:100%;margin:0 auto;
+    background:linear-gradient(rgba(7,13,19,.78),rgba(7,13,19,.9)),var(--reef,none) center/cover no-repeat}
+  #home .row{display:flex;gap:12px}
+  #home .row button{flex:1}
+  #homeNote{color:var(--slow);min-height:1.2em;margin:0}
+
+  /* the scene fills the screen; the bars float over its top edge */
+  #stageBox{position:fixed;inset:0;overflow:hidden;background:#000}
+  #stage{position:absolute;inset:0}
+  #cv{display:block;width:100%;height:100%;touch-action:none;user-select:none;-webkit-user-select:none}
+  #runBar,#freeBar{position:fixed;left:0;right:0;top:0;z-index:2;flex-direction:column;gap:4px;
+    padding:calc(env(safe-area-inset-top) + 6px) calc(env(safe-area-inset-right) + 10px) 8px calc(env(safe-area-inset-left) + 10px);
+    background:linear-gradient(rgba(4,10,15,.72),rgba(4,10,15,0));pointer-events:none}
+  #runBar *,#freeBar *{pointer-events:auto}
+  #track{height:5px;border-radius:3px;background:rgba(255,255,255,.14);overflow:hidden}
+  #bar{height:100%;width:0;background:linear-gradient(90deg,#2fa8d0,#7ae0c0);transition:width .25s linear}
+  #runBar .line,#freeBar .line{display:flex;gap:8px;align-items:center;justify-content:space-between}
+  #runLabel{font-size:13px;font-weight:600;text-shadow:0 1px 3px #000}
+  #awakeNote{font-size:11px;text-shadow:0 1px 3px #000}
+  #runBar button,#freeBar button{min-height:32px;font-size:13px;padding:3px 10px;border-radius:10px;background:rgba(22,48,63,.8)}
+  #abortNote{color:var(--border);margin:0;min-height:0;font-size:13px;text-shadow:0 1px 3px #000}
+  #freeFps{min-width:56px;text-align:right;font-variant-numeric:tabular-nums;color:var(--ink);font-size:13px;text-shadow:0 1px 3px #000}
+  #freeNote{font-size:11px;text-shadow:0 1px 3px #000}
+  #errBox{position:fixed;left:8px;right:8px;bottom:calc(env(safe-area-inset-bottom) + 8px);z-index:5;margin:0;padding:8px 10px;
+    background:rgba(90,10,14,.92);border:1px solid #ff6b6b;border-radius:10px;color:#ffe3e3;font:12px/1.35 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;max-height:40vh;overflow:auto}
+
+  #result{flex:1;overflow:auto;padding:16px;max-width:720px;width:100%;margin:0 auto}
+  #result .btns{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}
+  #result .btns button{flex:1 1 140px}
+  table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:16px}
+  th,td{padding:7px 6px;border-bottom:1px solid var(--line);text-align:right}
+  thead th{color:var(--dim);font-weight:500;font-size:14px}
+  tbody th{text-align:left;font-weight:500}
+  tr.grp th{background:#0e1f2a;text-align:left;padding-top:10px;font-weight:700}
+  td.v{font-weight:700;text-align:right;white-space:nowrap}
+  td.v.good{color:var(--good)} td.v.border{color:var(--border)} td.v.slow{color:var(--slow)} td.v.failed,td.na{color:var(--slow);text-align:left}
+  #summary{margin:10px 0;padding:10px 12px;background:var(--card);border:1px solid var(--line);border-radius:12px}
+  #device{margin:2px 0;word-break:break-word}
+  #detail,#hzNote,#copyNote{margin:2px 0;color:var(--dim);font-size:14px}
+  #hzNote{color:var(--border)}
+  #resultText{width:100%;min-height:210px;margin-top:8px;background:#0a141b;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:8px;font:13px/1.35 ui-monospace,Menlo,Consolas,monospace}
+  .legend{font-size:14px;color:var(--dim);margin:8px 0}
+
+  @media (orientation:landscape) and (max-height:560px){
+    #home{padding:10px 20px;gap:10px}
+    button.big{min-height:84px;font-size:24px}
+    h1{font-size:22px}
+  }
+</style>
+</head>
+<body class="s-home">
+<div id="app">
+  <section id="home">
+    <div>
+      <h1>Soap Tank speed test</h1>
+      <div class="dim">About 1 minute. Keep the phone in front and the screen on.</div>
+    </div>
+    <button class="big" id="start">Start speed test</button>
+    <div class="row">
+      <button id="free">Play freely</button>
+    </div>
+    <p id="homeNote"></p>
+    <small>It draws bubbles two ways and counts missed frames. Nothing is sent anywhere. <span id="timerNote"></span></small>
+  </section>
+
+  <header id="runBar">
+    <div id="track"><div id="bar"></div></div>
+    <div class="line"><span id="runLabel">Getting ready</span><button id="stop">Stop</button></div>
+    <small id="awakeNote"></small>
+    <p id="abortNote"></p>
+  </header>
+
+  <header id="freeBar">
+    <div class="line"><button id="freeBack">Back</button><button id="rtSprite" class="on">Sprites</button><button id="rtFilm">Live film</button><span id="freeFps"></span></div>
+    <small id="freeNote">Drag: the tank follows your finger. Tap a bubble to pop it. Tap water to fire.</small>
+  </header>
+
+  <main id="stageBox">
+    <div id="stage">
+      <canvas id="cv" width="550" height="450"></canvas>
+    </div>
+  </main>
+
+  <section id="result">
+    <h1>Result</h1>
+    <div id="device"></div>
+    <div id="detail"></div>
+    <div id="hzNote"></div>
+    <div id="summary"></div>
+    <table id="table"></table>
+    <p class="legend">Avg fps: higher is better. Worst 5%: time of the slowest 5% of frames (lower is better). Missed: frames the screen showed twice or more. Good = smooth 60 fps. Borderline = some stutter. Too slow = under 40 fps or long stalls.</p>
+    <div class="btns">
+      <button class="big" id="copy" style="min-height:84px;font-size:24px">Copy result</button>
+      <button id="again">Run again</button>
+      <button id="freeFromResult">Play freely</button>
+    </div>
+    <div id="copyNote"></div>
+    <textarea id="resultText" readonly hidden></textarea>
+  </section>
+</div>
+<pre id="errBox" hidden></pre>
+<script src="assets.js"></script>
+<script src="film.js"></script>
+<script src="main.js"></script>
+</body>
+</html>

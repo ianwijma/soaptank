@@ -2,10 +2,18 @@
    Rendering-only. World units are game screen px at 3x stage scale (arena radius 423.75*3 = 1271).
    The film physics steps at 50 steps/s (the game's rule rate); the camera eases 9% per step like the game. */
 'use strict';
-(function () {
-  const QS = new URLSearchParams(location.search);
-  const RS = Math.max(1, Math.min(2, +QS.get('scale') || 1));   // render scale: 2 = the game's full 1650x1350 frame
-  const W = 825 * RS, H = 675 * RS, SPS = 50, DT = 1 / SPS;
+/* Two ways to run:
+   - the lab page (journeys/index.html): runs on load, on its own canvas #cv, with its own loop and controls;
+   - hosted (the phone speed test): the page sets window.JOURNEY_HOSTED = true before loading this file, then calls
+     createJourneyLab({ gl, canvas, images: { bg: [5 urls], light, dark } }) when it needs it. The host owns the canvas,
+     the one WebGL2 context and the frame loop (lab.advance(seconds)); no iframe, no DOM of its own. Errors throw. */
+function createJourneyLab(HOST) {
+  const QS = HOST ? new URLSearchParams('') : new URLSearchParams(location.search);
+  // RS: canvas px per stage px. Zoom 1 shows the game's scale: 550 game px across 825*RS canvas px.
+  let RS = Math.max(1, Math.min(2, +QS.get('scale') || 1));   // render scale: 2 = the game's full 1650x1350 frame
+  let W = 825 * RS, H = 675 * RS;
+  const SPS = 50, DT = 1 / SPS;
+  if (HOST) { W = HOST.canvas.width; H = HOST.canvas.height; RS = (2 / 3) * Math.min(W / 550, H / 450); }
   /* ---- assets: the ONLY place the background and sprite paths live (the reef is being re-rendered) ---- */
   const BG_DIR = '../../out/round3/backgrounds/';
   const BG_FILES = ['A-1.png', 'A-2.png', 'A-3.png', 'A-4.png', 'A-5.png'];   // one step deeper each (already soft; the shader adds the same light mip blur)
@@ -47,12 +55,17 @@
   const NB = 14, NP = 64;   // blobs: 0 old field, 1 own bubble, 2 new field, 3.. dimmed neighbours on the grid
 
   /* ------------------------------------------------------------------ GL */
-  const cv = document.getElementById('cv');
-  cv.width = W; cv.height = H; cv.style.width = W + 'px'; cv.style.height = H + 'px';
-  const stageEl = document.getElementById('stage'); stageEl.style.width = W + 'px'; stageEl.style.height = H + 'px'; stageEl.style.zoom = '';
-  if (RS > 1) stageEl.classList.add('big');
-  const gl = cv.getContext('webgl2', { preserveDrawingBuffer: true, antialias: false, alpha: false });
-  if (!gl) { document.getElementById('capName').textContent = 'WebGL2 not available'; return; }
+  const setText = (id, s) => { if (HOST) return; const el = document.getElementById(id); if (el) el.textContent = s; };
+  let gl;
+  if (HOST) gl = HOST.gl;
+  else {
+    const cv = document.getElementById('cv');
+    cv.width = W; cv.height = H; cv.style.width = W + 'px'; cv.style.height = H + 'px';
+    const stageEl = document.getElementById('stage'); stageEl.style.width = W + 'px'; stageEl.style.height = H + 'px'; stageEl.style.zoom = '';
+    if (RS > 1) stageEl.classList.add('big');
+    gl = cv.getContext('webgl2', { preserveDrawingBuffer: true, antialias: false, alpha: false });
+  }
+  if (!gl) { setText('capName', 'WebGL2 not available'); throw new Error('WebGL2 not available'); }
 
   const VS = `#version 300 es
 in vec2 aP; void main(){ gl_Position = vec4(aP, 0.0, 1.0); }`;
@@ -127,8 +140,10 @@ uniform vec4 uDrain;       // x, y, spread, target thickness nm
 uniform float uDrainAmt;
 uniform vec4 uThin[2];     // x, y, spread, factor
 uniform vec4 uRing[2];     // x, y, radius, amplitude nm
-uniform vec4 uPart[NP];    // x, y, r, alpha
-uniform vec4 uPart2[NP];   // wobble (ellipse) amount, wobble axis angle, player tint, pop flash
+// tiny bubbles live in a NP x 2 float texture, not in uniforms, so the shader stays under WebGL2's minimum of
+// 224 fragment uniform vectors (iPhone and low-end Android only promise that much).
+// row 0: x, y, r, alpha; row 1: wobble (ellipse) amount, wobble axis angle, player tint, pop flash
+uniform highp sampler2D uPartTex;
 uniform int uNPart;
 uniform vec4 uSpin;        // own bubble: centre x, y, band rotation angle, radius
 uniform float uRS;
@@ -360,7 +375,7 @@ void main(){
   // tiny bubbles in the same soap film: clear centre, thin pale rim with faint interference, a small window
   for (int i = 0; i < NP; i++) {
     if (i >= uNPart) break;
-    vec4 pt = uPart[i], p2 = uPart2[i];
+    vec4 pt = texelFetch(uPartTex, ivec2(i, 0), 0), p2 = texelFetch(uPartTex, ivec2(i, 1), 0);
     vec2 dq = p - pt.xy;
     if (dot(dq, dq) < pt.z * pt.z * 1.8) {
       float cw = cos(p2.y), sw = sin(p2.y);
@@ -415,17 +430,32 @@ void main(){
     return { p, loc };
   }
   const P_SCENE = prog(SCENE_FS), P_FILM = prog(FILM_FS);
+  // own vertex array, so a host sharing this context keeps its own state
+  const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
   const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  gl.bindVertexArray(null);
 
-  const sceneTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, sceneTex);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, W, H, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-  const fbo = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, sceneTex, 0);
-  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  // tiny bubbles: NP x 2 RGBA32F, read with texelFetch (no filtering needed)
+  const partTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, partTex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, NP, 2, 0, gl.RGBA, gl.FLOAT, null);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  const partData = new Float32Array(NP * 8);
+
+  const sceneTex = gl.createTexture(), fbo = gl.createFramebuffer();
+  function allocScene() {
+    gl.bindTexture(gl.TEXTURE_2D, sceneTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, W, H, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, sceneTex, 0);
+    const st = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    if (st !== gl.FRAMEBUFFER_COMPLETE) throw new Error('scene framebuffer incomplete (' + st + ') at ' + W + 'x' + H);
+  }
+  allocScene();
 
   function texFromImage(img, wrap, premult) {
     const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
@@ -442,12 +472,17 @@ void main(){
     return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('cannot load ' + src)); i.src = src; });
   }
   const TEX = { bg: [], tank: null, tanks: {} };
-  const ready = Promise.all(BG_FILES.map(f => loadImg(BG_DIR + f)).concat([loadImg(TANK_SPRITES.light.src), loadImg(TANK_SPRITES.dark.src)]))
+  const srcs = HOST ? HOST.images.bg.concat([HOST.images.light, HOST.images.dark])
+    : BG_FILES.map(f => BG_DIR + f).concat([TANK_SPRITES.light.src, TANK_SPRITES.dark.src]);
+  const ready = Promise.all(srcs.map(loadImg))
     .then(imgs => {
+      while (gl.getError()) { /* clear errors that are not ours */ }
       for (let i = 0; i < 5; i++) TEX.bg.push(texFromImage(imgs[i], gl.MIRRORED_REPEAT, false));
       TEX.tanks.light = texFromImage(imgs[5], gl.CLAMP_TO_EDGE, true);
       TEX.tanks.dark = texFromImage(imgs[6], gl.CLAMP_TO_EDGE, true);
       TEX.tank = TEX.tanks.light;
+      const err = gl.getError();
+      if (err) throw new Error('texture upload failed (GL error ' + err + ')');
     });
 
   /* ------------------------------------------------------------------ state + film physics */
@@ -971,8 +1006,8 @@ void main(){
     if (RUN.camFix && j === 1) { S.cam.x = S.dirV[0] * S.plan.spacing / 2; S.cam.y = S.dirV[1] * S.plan.spacing / 2; } else
     S.cam.x = S.tank.x; S.cam.y = S.tank.y;
     const nm = RUN.label || (j === 1 ? `${jj.name} · ${RUN.dist} fields · ${S.plan.t6.toFixed(1)} s` + (RUN.vary ? ` · seed ${RUN.seed}` : ' · no variation') : jj.name);
-    document.getElementById('capName').textContent = nm;
-    for (const b of document.querySelectorAll('button[data-j]')) b.classList.toggle('on', +b.dataset.j === j);
+    setText('capName', nm); S.name = nm;
+    if (!HOST) for (const b of document.querySelectorAll('button[data-j]')) b.classList.toggle('on', +b.dataset.j === j);
   }
   function simStep() {
     const jj = J[cur]; const t = S.step * DT;
@@ -988,11 +1023,12 @@ void main(){
 
   const U = {
     blob: new Float32Array(NB * 4), blobB: new Float32Array(NB * 4), modes: new Float32Array(NB * 8), bump: new Float32Array(NB * 4), rip: new Float32Array(NB * 4),
-    link: new Float32Array(8), part: new Float32Array(NP * 4), part2: new Float32Array(NP * 4), thin: new Float32Array(8), ring: new Float32Array(8)
+    link: new Float32Array(8), thin: new Float32Array(8), ring: new Float32Array(8)
   };
   function draw() {
     if (!TEX.tank) return;
     const t = S.t, c = S.cam, bg = S.bg;
+    gl.bindVertexArray(vao); gl.disable(gl.BLEND);
     // pass 1: background + tank into the scene texture
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.viewport(0, 0, W, H);
     let p = P_SCENE; gl.useProgram(p.p); let L = p.loc;
@@ -1028,15 +1064,16 @@ void main(){
     for (let i = 0; i < 2; i++) U.link.set([S.links[i].k, S.links[i].wall, S.links[i].hole, S.links[i].w || 0], i * 4);
     for (let i = 0; i < 2; i++) U.thin.set([S.thin[i].x, S.thin[i].y, S.thin[i].s, S.thin[i].f], i * 4);
     U.ring.fill(0); S.rings.forEach((r, i) => U.ring.set([r.x, r.y, r.rad, r.amp], i * 4));
-    U.part.fill(0); U.part2.fill(0);
+    partData.fill(0);
     S.parts.forEach((q, i) => {
-      U.part.set([q.x, q.y, q.r, q.a], i * 4);
-      U.part2.set([q.wob * Math.sin(6.283 * q.wf * q.age + q.wph), q.wang + 0.4 * q.age, q.tint, q.flash], i * 4);
+      partData.set([q.x, q.y, q.r, q.a], i * 4);
+      partData.set([q.wob * Math.sin(6.283 * q.wf * q.age + q.wph), q.wang + 0.4 * q.age, q.tint, q.flash], (NP + i) * 4);
     });
-    gl.uniform4fv(L.uPart2, U.part2);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, partTex);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, NP, 2, gl.RGBA, gl.FLOAT, partData); gl.uniform1i(L.uPartTex, 1);
     gl.uniform4fv(L.uBlob, U.blob); gl.uniform4fv(L.uBlobB, U.blobB); gl.uniform4fv(L.uModes, U.modes);
     gl.uniform4fv(L.uBump, U.bump); gl.uniform4fv(L.uRip, U.rip); gl.uniform4fv(L.uLink, U.link);
-    gl.uniform4fv(L.uThin, U.thin); gl.uniform4fv(L.uRing, U.ring); gl.uniform4fv(L.uPart, U.part); gl.uniform1i(L.uNPart, S.parts.length);
+    gl.uniform4fv(L.uThin, U.thin); gl.uniform4fv(L.uRing, U.ring); gl.uniform1i(L.uNPart, S.parts.length);
     const h = S.hole; gl.uniform4f(L.uHole, h.x, h.y, h.h, h.w); gl.uniform2f(L.uHoleDir, h.dx, h.dy);
     const d = S.drain; gl.uniform4f(L.uDrain, d.x, d.y, d.spread, d.nm); gl.uniform1f(L.uDrainAmt, d.amt);
     const a0 = BG_AVG[bg.i0], a1 = BG_AVG[bg.i1], avg = [0, 1, 2].map(k => lerp(a0[k], a1[k], bg.mix) * bg.dark);
@@ -1056,8 +1093,9 @@ void main(){
       gl.uniform1fv(L.uGridY, [-2, -1, 0, 1, 2].map(dr => cellPos(g.c0, g.r0, g.c0, g.r0 + dr)[1]));
     }
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    document.getElementById('capPhase').textContent = S.phase;
-    document.getElementById('clock').textContent = S.t.toFixed(2) + ' s';
+    gl.bindVertexArray(null);
+    setText('capPhase', S.phase);
+    setText('clock', S.t.toFixed(2) + ' s');
   }
 
   /* realtime player + recording API */
@@ -1070,9 +1108,18 @@ void main(){
     }
     last = now; requestAnimationFrame(loop);
   }
-  window.lab = {
+  const lab = {
     ready, J,
     load(j) { load(j); draw(); },
+    /* hosted: step the journey by real seconds (50 sim steps/s) and draw; returns true while it still runs */
+    advance(sec) {
+      acc += Math.min(0.1, sec);
+      while (acc >= DT) { acc -= DT; if (S.t < J[cur].dur) simStep(); }
+      draw(); return S.t < J[cur].dur;
+    },
+    /* hosted: the host's canvas changed size */
+    resize(w, h) { W = w; H = h; RS = (2 / 3) * Math.min(W / 550, H / 450); allocScene(); },
+    name() { return S.name || ''; },
     pause(p) { playing = !p; },
     /* advance to video frame k at fps (sim steps at 50/s) and draw */
     frame(k, fps) { const target = Math.floor(k * SPS / (fps || 30) + 1e-6); while (S.step < target) simStep(); draw(); return S.t; },
@@ -1101,6 +1148,11 @@ void main(){
     variation(seed) { return makeVariation(seed, true); },
     journeySeconds
   };
+  if (HOST) {
+    lab.set = o => Object.assign(RUN, o);
+    return lab;
+  }
+  window.lab = lab;
   const $ = id => document.getElementById(id);
   function syncUI() {
     if (!$('seed')) return;
@@ -1122,4 +1174,6 @@ void main(){
   $('dist').addEventListener('input', e => { RUN.dist = +e.target.value; syncUI(); });
   $('dist').addEventListener('change', restart);
   $('slow').addEventListener('click', e => { slow = !slow; e.target.classList.toggle('on', slow); });
-})();
+  return lab;
+}
+if (!window.JOURNEY_HOSTED) createJourneyLab(null);
