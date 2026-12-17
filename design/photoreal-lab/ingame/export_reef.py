@@ -5,20 +5,23 @@ Run: python3 design/photoreal-lab/ingame/export_reef.py [src_dir] [out_dir]
   out_dir: default public/photoreal
 Writes, per depth step A-1..A-5 (world light 1, 0.75, 0.5, 0.25 and 0; our own coral render,
 decision 184):
+  reef-<i>.webp  1024 x 1024, the key picture as a seamless tile, with "reef strength" in alpha;
   sand-<i>.webp  512 x 512, a seamless tile of the clear sand between the mounds;
-  reef-<i>.webp  1024 x 1024 with alpha, the coral mounds cut out one by one.
-and prints the mound table that render/photoreal/reef-patches.ts holds (the same for every step:
-the five renders share one scene and camera).
+and prints the numbers render/photoreal/reef-colours.ts holds: per step the sand's mean, light
+and dark colours, and for the whole tile how much of it is reef at each strength.
 
-The game (render/photoreal/reef.ts) lays the sand everywhere and drops the mounds one by one onto
-it, each turned and sized at random and some left out, so corals stand apart on pale sand as in the
-key picture (decision 181, "Natural"), instead of one dense repeated picture.
+The game (render/photoreal/reef.ts) shows the key tile as it is outside the arenas (as full as
+the key picture), and inside lets the reef thin out toward the middle: a pixel shows reef where
+its strength is above a threshold that rises toward the arena's centre. Strength is high in the
+mounds' cores and low at their ragged edges, so mounds shrink into their cores and break apart;
+loose small corals and rubble on the open sand are strongest of all, so the middle keeps them.
+Where the reef is gone the sand shows: large soft light and dark patches made in the shader
+between the sand's light and dark colours, with this tile's caustics faint on top.
 
-Round 2 fixes for the blocky look in game:
+Fixes for the blocky look in game (round 2):
   - no lossy blocks: high WebP quality (the old q75 turned the soft picture into 16 px blocks);
   - no sensor grain: post3.py's grain is smoothed out before scaling down;
-  - no seams: blurs run around the tile (FFT, periodic), after Moisan's periodic split;
-  - the dark rubble speckle on the sand is filled in from the sand around it.
+  - no seams: blurs run around the tile (FFT, periodic), after Moisan's periodic split.
 Per step the vignette post3.py put on is taken out again (the game moves the picture, so a darker
 corner would travel with it), and A-3 is made less saturated (it stood out too blue next to A-4).
 """
@@ -36,12 +39,10 @@ OUT = sys.argv[2] if len(sys.argv) > 2 else "public/photoreal"
 SATURATION = [1.0, 1.0, 0.62, 1.0, 1.0]
 # A-3 also leans a little toward A-4's teal: green gain in linear light.
 GREEN = [1.0, 1.0, 1.08, 1.0, 1.0]
+SIDE = 1024
 # The sand tile: a square this big of the key picture (the clearest sand), as 512 x 512.
 SAND_SIDE_SOURCE = 560
 SAND_SIDE = 512
-# The mound atlas.
-ATLAS = 1024
-GUTTER = 8
 QUALITY = 92
 
 
@@ -117,90 +118,46 @@ def step(i):
     return gauss(to_srgb(lin), 1.2)
 
 
-def label(mask):
-    """Connected parts (4-neighbours) of a boolean mask: (labels, count)."""
-    lab = np.zeros(mask.shape, np.int32)
-    n = 0
-    for y, x in zip(*np.nonzero(mask)):
-        if lab[y, x]:
-            continue
-        n += 1
-        stack = [(y, x)]
-        lab[y, x] = n
-        while stack:
-            cy, cx = stack.pop()
-            for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-                yy, xx = cy + dy, cx + dx
-                if 0 <= yy < mask.shape[0] and 0 <= xx < mask.shape[1] and mask[yy, xx] and not lab[yy, xx]:
-                    lab[yy, xx] = n
-                    stack.append((yy, xx))
-    return lab, n
-
-
-def coral_mask(a1):
-    """Where A-1 shows coral rather than sand: dark rock or strong colour, softened."""
-    lum = a1 @ np.array([0.2126, 0.7152, 0.0722], np.float32)
-    mx, mn = a1.max(-1), a1.min(-1)
+def coral_mask(img):
+    """Where A-1 shows coral, rock or rubble rather than sand: dark or strongly coloured."""
+    lum = img @ np.array([0.2126, 0.7152, 0.0722], np.float32)
+    mx, mn = img.max(-1), img.min(-1)
     sat = (mx - mn) / np.maximum(mx, 1e-3)
     return np.maximum(np.clip((0.42 - lum) / 0.14, 0, 1), np.clip((sat - 0.3) / 0.15, 0, 1))
 
 
-def mounds(a1):
-    """The mounds (and outcrops) of the key picture: per mound its box and its alpha in that box.
-    A mound cut by the picture's edge fades out toward that edge."""
-    coral = coral_mask(a1)
-    body = gauss(coral, 18)
-    q = 5  # label on a coarse grid
-    lab, n = label(body[::q, ::q] > 0.3)
-    soft = smooth(0.12, 0.42, gauss(coral, 8))
-    h, w = coral.shape
-    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
-    edge = smooth(0, 70, np.minimum(np.minimum(xx, w - 1 - xx), np.minimum(yy, h - 1 - yy)))
-    out = []
-    for k in range(1, n + 1):
-        ys, xs = np.nonzero(lab == k)
-        if len(xs) * q * q < 15000:  # single coral heads: left to the mounds' own edges
-            continue
-        x0, y0 = max(0, xs.min() * q - 40), max(0, ys.min() * q - 40)
-        x1, y1 = min(w, (xs.max() + 1) * q + 40), min(h, (ys.max() + 1) * q + 40)
-        own = np.kron(lab == k, np.ones((q, q)))[:h, :w].astype(np.float32)
-        own = np.clip(gauss(own, 14) * 4, 0, 1)
-        box = (slice(y0, y1), slice(x0, x1))
-        bh, bw = y1 - y0, x1 - x0
-        by, bx = np.mgrid[0:bh, 0:bw].astype(np.float32)
-        rim = smooth(0, 24, np.minimum(np.minimum(bx, bw - 1 - bx), np.minimum(by, bh - 1 - by)))
-        # A mound cut by the picture's edge is rounded off: only the part within a circle round
-        # its middle that stays clear of the cut is kept, so no straight edge shows in game.
-        cx, cy = xs.mean() * q - x0, ys.mean() * q - y0
-        cut = [d for d, touches in ((cx + x0, x0 == 0), (w - cx - x0, x1 == w), (cy + y0, y0 == 0), (h - cy - y0, y1 == h)) if touches]
-        if cut:
-            r = min(cut) + 40
-            rim = rim * smooth(r, r - 110, np.hypot(bx - cx, by - cy))
-        alpha = soft[box] * own[box] * edge[box] * rim
-        if alpha.sum() < 8000:  # an outcrop that the rounding left almost nothing of
-            continue
-        # the box shrunk to what shows
-        ys2, xs2 = np.nonzero(alpha > 0.004)
-        ax0, ay0, ax1, ay1 = xs2.min(), ys2.min(), xs2.max() + 1, ys2.max() + 1
-        out.append(((x0 + ax0, y0 + ay0, ax1 - ax0, ay1 - ay0), alpha[ay0:ay1, ax0:ax1]))
-    return out
+def key_tile(img):
+    """The centre square of a step, 1024 x 1024 and seamless."""
+    h, w = img.shape[:2]
+    s = min(h, w)
+    y0, x0 = (h - s) // 2, (w - s) // 2
+    crop = Image.fromarray((np.clip(img[y0 : y0 + s, x0 : x0 + s], 0, 1) * 255 + 0.5).astype(np.uint8))
+    arr = periodic(np.asarray(crop.resize((SIDE, SIDE), Image.LANCZOS), np.float32) / 255)
+    return np.clip(gauss(arr, 0.6, wrap=True), 0, 1)
 
 
-def pack(sizes, scale):
-    """Shelf packing of boxes (w, h) scaled by `scale` into the atlas: their places, or None."""
-    order = sorted(range(len(sizes)), key=lambda k: -sizes[k][1])
-    places = [None] * len(sizes)
-    x = y = shelf = 0
-    for k in order:
-        w, h = (int(np.ceil(s * scale)) for s in sizes[k])
-        if x + w > ATLAS:
-            x, y, shelf = 0, y + shelf + GUTTER, 0
-        if y + h > ATLAS or w > ATLAS:
-            return None
-        places[k] = (x, y, w, h)
-        x += w + GUTTER
-        shelf = max(shelf, h)
-    return places
+def strength(tile):
+    """Reef strength 0..1 per texel of A-1's tile (shared by all steps).
+
+    Mounds: 0.15 at their ragged edge up to 0.8 in their cores, so a rising threshold shrinks
+    them into their cores, which break into separate reefs. Loose bits on the open sand (small
+    corals, stones, rubble): up to 1, so they stay longest. Open sand: 0."""
+    coral = coral_mask(tile)
+    body = gauss(coral, 12, wrap=True)
+    mound = smooth(0.22, 0.4, body)
+    # how deep inside a mound: the mound region blurred wide (high in big mounds' middles)
+    core = gauss(mound, 40, wrap=True)
+    core = core / core.max()
+    # ragged: the cores' shape broken up by noise at a few sizes
+    rng = np.random.default_rng(5)
+    noise = sum(gauss(rng.normal(0, 1, coral.shape).astype(np.float32), s, wrap=True) * s for s in (4, 10, 24))
+    noise = noise / np.abs(noise).max()
+    inner = np.clip((core - 0.2) / 0.75 + 0.3 * noise, 0, 1)
+    mounds = mound * (0.1 + 0.7 * inner)
+    loose = smooth(0.15, 0.4, gauss(coral, 2.5, wrap=True)) * (1 - mound) * 0.95
+    # soft-edged, so a loose coral fades into the sand instead of being cut out
+    loose = gauss(loose, 2.5, wrap=True)
+    return np.maximum(mounds, loose)
 
 
 def sand_box(coral):
@@ -241,10 +198,19 @@ def sand_tile(img, coral, box):
     crop = crop * keep[..., None] + fill * (1 - keep[..., None])
     tile = Image.fromarray((np.clip(crop, 0, 1) * 255 + 0.5).astype(np.uint8)).resize((SAND_SIDE, SAND_SIDE), Image.LANCZOS)
     arr = periodic(np.asarray(tile, np.float32) / 255)
-    # Even out the broad light and dark across the tile (keeping the caustic ripples): the game
-    # gives each lattice cell its own part of the tile, and broad patches would show the cells.
-    arr = arr - gauss(arr, 45, wrap=True) + arr.reshape(-1, 3).mean(0)
+    # only the caustics are wanted from it (the game makes the broad light and dark itself)
+    arr = arr - gauss(arr, 30, wrap=True) + arr.reshape(-1, 3).mean(0)
     return np.clip(gauss(arr, 0.8, wrap=True), 0, 1)
+
+
+def sand_colours(tile, coral):
+    """The open sand's light and dark colours: the mean of its brightest tenth and darkest
+    fifth, taken broadly (blurred), so they are the sand's big patches rather than its ripples."""
+    sand = coral < 0.02
+    broad = gauss(tile, 20, wrap=True)
+    lum = broad @ np.array([0.2126, 0.7152, 0.0722], np.float32)
+    lo, hi = np.percentile(lum[sand], [10, 90])
+    return broad[sand & (lum <= lo)].mean(0), broad[sand & (lum >= hi)].mean(0)
 
 
 def save(arr, path, mode="RGB"):
@@ -256,32 +222,24 @@ def save(arr, path, mode="RGB"):
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     steps = [step(i) for i in range(5)]
+    tiles = [key_tile(img) for img in steps]
+    reef = strength(tiles[0])
+    tile_coral = coral_mask(tiles[0])
     coral = coral_mask(steps[0])
     box = sand_box(coral)
-    print("sand box", box)
-    found = mounds(steps[0])
-    sizes = [(b[2], b[3]) for b, _ in found]
-    scale = 1.0
-    while pack(sizes, scale) is None:
-        scale -= 0.01
-    places = pack(sizes, scale)
     total = 0
+    print("sand box", box)
     for i, img in enumerate(steps):
-        sand = sand_tile(img, coral, box)
-        path = os.path.join(OUT, f"sand-{i}.webp")
-        total += save(sand, path)
-        mean = sand.reshape(-1, 3).mean(0)
-        print(f"sand-{i} mean [{mean[0]:.4f}, {mean[1]:.4f}, {mean[2]:.4f}]")
-        atlas = np.zeros((ATLAS, ATLAS, 4), np.float32)
-        # under alpha 0 the atlas holds the sand's mean colour, so filtering adds no dark rim
-        atlas[..., :3] = mean
-        for ((x0, y0, bw, bh), alpha), (px, py, pw, ph) in zip(found, places):
-            rgba = np.concatenate([img[y0 : y0 + bh, x0 : x0 + bw], alpha[..., None]], -1)
-            part = Image.fromarray((np.clip(rgba, 0, 1) * 255 + 0.5).astype(np.uint8), "RGBA").resize((pw, ph), Image.LANCZOS)
-            atlas[py : py + ph, px : px + pw] = np.asarray(part, np.float32) / 255
         path = os.path.join(OUT, f"reef-{i}.webp")
-        total += save(atlas, path, "RGBA")
-    print("reef total", total, "bytes; atlas scale", round(scale, 3))
-    print("mounds (atlas x, y, w, h; key picture w, h):")
-    for ((x0, y0, bw, bh), _), (px, py, pw, ph) in zip(found, places):
-        print(f"  [{px}, {py}, {pw}, {ph}, {bw}, {bh}],  // from {x0},{y0}")
+        total += save(np.concatenate([tiles[i], reef[..., None]], -1), path, "RGBA")
+        sand = sand_tile(img, coral, box)
+        total += save(sand, os.path.join(OUT, f"sand-{i}.webp"))
+        dark, light = sand_colours(tiles[i], tile_coral)
+        mean = sand.reshape(-1, 3).mean(0)
+        f = lambda c: "[" + ", ".join(f"{v:.4f}" for v in c) + "]"
+        print(f"step {i}: mean {f(mean)} dark {f(dark)} light {f(light)} key {f(tiles[i].reshape(-1, 3).mean(0))}")
+    print("reef total", total, "bytes")
+    print("share of the tile shown as reef at threshold t (a texel shows where strength > t):")
+    for t in (0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.95):
+        print(f"  t {t:.2f}: {(reef > t).mean():.3f}")
+    print("A-1 itself, coral share:", round(float((tile_coral > 0.3).mean()), 3))

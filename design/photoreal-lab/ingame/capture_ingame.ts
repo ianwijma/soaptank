@@ -16,7 +16,7 @@ mkdirSync(out, { recursive: true });
 
 const sizes = [
   { name: 'phone', viewport: { width: 390, height: 844 }, scale: 2, depths: [0, 20, 40, 60] },
-  { name: 'desktop', viewport: { width: 1440, height: 900 }, scale: 1, depths: [60] },
+  { name: 'desktop', viewport: { width: 1440, height: 900 }, scale: 1, depths: [0, 60] },
 ];
 type Size = (typeof sizes)[number];
 

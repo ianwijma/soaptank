@@ -2,16 +2,23 @@
 // picture, inside and outside the arena. Five depth steps (A-1 shallow to A-5 abyss) are cross-faded
 // by the world light, so the reef darkens smoothly on the way out and during a crossing.
 //
-// Each step is two pictures cut from our coral render: a small seamless tile of clear sand, and an
-// atlas of the coral mounds cut out one by one. The sand covers everything; repeated as it is the
-// same ripple would come back every couple of hundred pixels, so the shader lays a triangle lattice
-// over it and gives each lattice point its own random place in the tile, blending the three around
-// a pixel (with the contrast kept, Heitz and Neyret 2018): no tile is seen twice in a row and none
-// is mirrored. The mounds are dropped onto the sand one per point of a wider lattice, each turned,
-// sized and moved at random and some left out, so corals stand apart on pale sand as in the key
-// picture ("Natural", decision 181), and they keep out of the middle of the arenas, where the tanks
-// and the help text are. The reef keeps its place in the world (with a slight parallax: it lies
-// below the arena), whatever the screen's size or the arena's.
+// Each step is two pictures cut from our coral render: the key picture as a seamless tile, with a
+// "reef strength" per texel in its alpha, and a small tile of the sand's caustics. Repeated as they
+// are, the same coral would come back every few hundred pixels, so the shader lays triangle lattices
+// over the floor and gives each lattice point its own random place in the tile (and, for the key,
+// its own turn and a slight colour shift), blending the three around a pixel with the contrast kept
+// (Heitz and Neyret 2018): no tile is seen twice in a row and none is mirrored.
+//
+// Outside the arenas the key shows whole, as full as the key picture. Inside, the reef thins toward
+// the middle: a texel shows reef only where its strength is above a threshold that rises toward the
+// arena's centre (`reefThreshold`), so mounds shrink into their ragged cores and break apart, and
+// the middle keeps only loose small corals and rubble. Elsewhere the sand shows: large soft light
+// and dark patches (value noise between the sand's two colours) with faint caustics on top. The reef
+// keeps its place in the world (with a slight parallax: it lies below the arena), whatever the
+// screen's size or the arena's.
+//
+// Cost per pixel of the half-resolution reef picture: 6 texture reads (3 key, 3 sand); 12 while two
+// depth steps cross-fade (none in Efficiency Mode, which shows the nearest step alone).
 
 import {
   Container,
@@ -29,30 +36,33 @@ import {
 import { fieldBaseRadius } from '../../core/field-radius';
 import type { Field } from '../../core/types';
 import { PHOTOREAL_ASSET_BASE, REEF_KEY_FILES } from './assets';
+import { REEF_SAND_COLOURS, type ReefSandColours } from './reef-colours';
 import {
-  REEF_ARENA_CLEAR,
-  REEF_ATLAS_SIDE,
   REEF_CELL,
   REEF_CELL_PIXELS,
   REEF_HASH_PERIOD,
   REEF_KEYS,
-  REEF_MOUND_JITTER,
-  REEF_MOUND_KEEP,
-  REEF_MOUND_SCALE,
-  REEF_MOUND_SPACING,
-  REEF_PIXELS_PER_SOURCE,
+  REEF_THRESHOLD_STOPS,
   reefBlend,
   type Point,
 } from './reef-keys';
-import { REEF_MOUNDS, REEF_SAND_MEANS } from './reef-mounds';
 
-/** The sand tiles, shallow first (the coral atlases are `REEF_KEY_FILES`). */
+/** The sand tiles, shallow first (the key tiles are `REEF_KEY_FILES`). */
 export const REEF_SAND_FILES = Array.from({ length: REEF_KEYS }, (_, i) => `sand-${i}.webp`);
 
-/** Arenas the shader keeps the mounds away from: the two nearest are enough. */
+/** Arenas the shader thins the reef in: the two nearest are enough. */
 const ARENAS = 2;
-const MOUNDS = REEF_MOUNDS.length;
 const f = (value: number) => value.toFixed(6);
+const stops = REEF_THRESHOLD_STOPS;
+const outside = stops[stops.length - 1]![1];
+
+// The threshold curve of `reefThreshold`, unrolled.
+const thresholdSource = stops
+  .slice(1)
+  .map(
+    ([x1, y1], i) => `    t = mix(t, ${f(y1)}, smoothstep(${f(stops[i]![0])}, ${f(x1)}, share));`,
+  )
+  .join('\n');
 
 // GLSL ES 3.00 (WebGL2): the fragment shader needs `textureGrad`, `dFdx` and integer hashing.
 const vertex = `#version 300 es
@@ -71,12 +81,12 @@ void main() {
     vSt = (vPos - uOrigin) / ${f(REEF_CELL_PIXELS)};
 }`;
 
-// Lattice: Mikkelsen's triangle grid (2022), in cells. A lattice point's random numbers come from
-// its index modulo the hash period (half of it for the mounds' lattice, which is twice as wide),
-// so the picture is the same after a whole period (the origin is kept small by that, see
-// `wrapReefOrigin`). The hash works on integers: the usual fract(sin(x) * 43758.5) breaks down on
-// GPUs whose sine is coarse for large x, which gave neighbouring cells the same place in the tile
-// and repeated the same corals a few dozen pixels apart.
+// Lattice: Mikkelsen's triangle grid (2022), in cells of the sand's lattice; the key's lattice is
+// twice as wide. A lattice point's random numbers come from its index modulo the hash period (half
+// of it for the key), so the picture is the same after a whole period (the origin is kept small by
+// that, see `wrapReefOrigin`). The hash works on integers: the usual fract(sin(x) * 43758.5) breaks
+// down on GPUs whose sine is coarse for large x, which gave neighbouring cells the same place in
+// the tile and repeated the same corals a few dozen pixels apart.
 const fragment = `#version 300 es
 precision highp float;
 precision highp int;
@@ -85,14 +95,17 @@ in vec2 vSt;
 out vec4 finalColor;
 uniform sampler2D uSandA;
 uniform sampler2D uSandB;
-uniform sampler2D uCoralA;
-uniform sampler2D uCoralB;
-uniform vec3 uMeanA;
-uniform vec3 uMeanB;
+uniform sampler2D uKeyA;
+uniform sampler2D uKeyB;
+uniform vec3 uSandMeanA;
+uniform vec3 uSandMeanB;
+uniform vec3 uDarkA;
+uniform vec3 uDarkB;
+uniform vec3 uLightA;
+uniform vec3 uLightB;
+uniform vec3 uKeyMeanA;
+uniform vec3 uKeyMeanB;
 uniform float uMix;
-uniform vec2 uOrigin;
-uniform vec4 uMound[${MOUNDS}];
-uniform vec2 uMoundHalf[${MOUNDS}];
 uniform vec4 uArena[${ARENAS}];
 
 vec4 hash4(vec2 v, float period, uint salt) {
@@ -103,11 +116,12 @@ vec4 hash4(vec2 v, float period, uint salt) {
     u.x += u.y * u.w; u.y += u.z * u.x; u.z += u.x * u.y; u.w += u.y * u.z;
     return vec4(u >> 8u) * (1.0 / 16777216.0);
 }
+vec2 skew(vec2 st) { return vec2(st.x - st.y * 0.57735027, st.y * 1.15470054); }
 vec2 pointOf(vec2 v) { return vec2(v.x + 0.5 * v.y, v.y * 0.8660254); }
 
-// The triangle around st: its three corners and their weights.
+// The triangle around st: its three corners and their (sharpened) weights.
 void triangle(vec2 st, out vec2 v1, out vec2 v2, out vec2 v3, out vec3 w) {
-    vec2 sk = vec2(st.x - st.y * 0.57735027, st.y * 1.15470054);
+    vec2 sk = skew(st);
     vec2 base = floor(sk);
     vec2 g = sk - base;
     float z = 1.0 - g.x - g.y;
@@ -117,87 +131,88 @@ void triangle(vec2 st, out vec2 v1, out vec2 v2, out vec2 v3, out vec3 w) {
     v1 = base + vec2(s, s);
     v2 = base + vec2(s, 1.0 - s);
     v3 = base + vec2(1.0 - s, s);
-}
-
-vec3 sand(sampler2D key, vec3 mean, vec2 uv1, vec2 uv2, vec2 uv3, vec3 w, vec2 gx, vec2 gy) {
-    vec3 c = w.x * (textureGrad(key, uv1, gx, gy).rgb - mean)
-           + w.y * (textureGrad(key, uv2, gx, gy).rgb - mean)
-           + w.z * (textureGrad(key, uv3, gx, gy).rgb - mean);
-    // Half of the full contrast restore: the full one turns the blend zones grainy.
-    return mean + c * inversesqrt(sqrt(dot(w, w)));
-}
-
-// The mound of coral lattice point v over this pixel: colour and alpha, and its stacking order.
-vec4 mound(vec2 v, vec2 q, vec2 dqx, vec2 dqy, out float order) {
-    vec4 a = hash4(v, ${f(REEF_HASH_PERIOD / 2)}, 1u);
-    vec4 b = hash4(v, ${f(REEF_HASH_PERIOD / 2)}, 2u);
-    order = b.w;
-    if (a.x > ${f(REEF_MOUND_KEEP)}) return vec4(0.0);
-    int k = min(int(a.y * ${f(MOUNDS)}), ${MOUNDS - 1});
-    float angle = a.z * 6.2831853;
-    float scale = mix(${f(REEF_MOUND_SCALE[0])}, ${f(REEF_MOUND_SCALE[1])}, a.w);
-    vec2 centre = pointOf(v) * ${f(REEF_MOUND_SPACING)} + (b.xy * 2.0 - 1.0) * ${f(REEF_MOUND_JITTER)};
-    // keep out of the arenas' middles
-    float keep = 1.0;
-    for (int i = 0; i < ${ARENAS}; i++) {
-        vec4 arena = uArena[i];
-        if (arena.z <= 0.0) continue;
-        float d = length(centre + uOrigin - arena.xy) / arena.z;
-        keep *= mix(1.0, smoothstep(${f(REEF_ARENA_CLEAR[1])}, ${f(REEF_ARENA_CLEAR[0])}, d), arena.w);
-    }
-    if (keep <= 0.0) return vec4(0.0);
-    // nearing the middle a mound mostly shrinks, and only fades at the last
-    scale *= mix(0.45, 1.0, keep);
-    mat2 turn = mat2(cos(angle), -sin(angle), sin(angle), cos(angle));
-    vec2 half_ = uMoundHalf[k];
-    vec2 local = turn * (q - centre) / scale;
-    if (abs(local.x) >= half_.x || abs(local.y) >= half_.y) return vec4(0.0);
-    vec4 box = uMound[k];
-    vec2 uv = box.xy + (local / half_ * 0.5 + 0.5) * box.zw;
-    // Derivatives from the pixel's place (smooth everywhere), not from uv (which jumps between
-    // mounds), so the mip level is right up to a mound's edge.
-    vec2 toUv = 0.5 * box.zw / (half_ * scale);
-    vec2 gx = (turn * dqx) * toUv;
-    vec2 gy = (turn * dqy) * toUv;
-    vec4 c = textureGrad(uCoralA, uv, gx, gy);
-    if (uMix > 0.0) c = mix(c, textureGrad(uCoralB, uv, gx, gy), uMix);
-    return vec4(c.rgb, c.a * smoothstep(0.0, 0.35, keep));
-}
-
-void main() {
-    vec2 v1, v2, v3;
-    vec3 w;
-    triangle(vSt, v1, v2, v3, w);
     w = w * w;
     w = w * w * w;
     w /= (w.x + w.y + w.z);
-    vec2 uv1 = (vSt - pointOf(v1)) * ${f(REEF_CELL)} + hash4(v1, ${f(REEF_HASH_PERIOD)}, 0u).xy;
-    vec2 uv2 = (vSt - pointOf(v2)) * ${f(REEF_CELL)} + hash4(v2, ${f(REEF_HASH_PERIOD)}, 0u).xy;
-    vec2 uv3 = (vSt - pointOf(v3)) * ${f(REEF_CELL)} + hash4(v3, ${f(REEF_HASH_PERIOD)}, 0u).xy;
-    vec2 gx = dFdx(vSt) * ${f(REEF_CELL)};
-    vec2 gy = dFdy(vSt) * ${f(REEF_CELL)};
-    vec3 c = sand(uSandA, uMeanA, uv1, uv2, uv3, w, gx, gy);
-    if (uMix > 0.0) c = mix(c, sand(uSandB, uMeanB, uv1, uv2, uv3, w, gx, gy), uMix);
+}
 
-    // The mounds of the three coral lattice points around the pixel, stacked in their own order
-    // (the same on both sides of a triangle's edge, so overlapping mounds never swap there).
-    vec2 q = vPos - uOrigin;
-    vec2 m1, m2, m3;
-    vec3 unused;
-    triangle(q / ${f(REEF_MOUND_SPACING)}, m1, m2, m3, unused);
-    vec2 dqx = dFdx(q), dqy = dFdy(q);
-    float o1, o2, o3;
-    vec4 c1 = mound(m1, q, dqx, dqy, o1);
-    vec4 c2 = mound(m2, q, dqx, dqy, o2);
-    vec4 c3 = mound(m3, q, dqx, dqy, o3);
-    vec4 t; float ot;
-    if (o1 > o2) { t = c1; c1 = c2; c2 = t; ot = o1; o1 = o2; o2 = ot; }
-    if (o2 > o3) { t = c2; c2 = c3; c3 = t; ot = o2; o2 = o3; o3 = ot; }
-    if (o1 > o2) { t = c1; c1 = c2; c2 = t; }
-    c = mix(c, c1.rgb, c1.a);
-    c = mix(c, c2.rgb, c2.a);
-    c = mix(c, c3.rgb, c3.a);
-    finalColor = vec4(clamp(c, 0.0, 1.0), 1.0);
+// Smooth value noise on the skewed lattice, period whole hash periods (cells of size 1).
+float valueNoise(vec2 p, float period, uint salt) {
+    vec2 i = floor(p);
+    vec2 g = p - i;
+    g = g * g * (3.0 - 2.0 * g);
+    float a = hash4(i, period, salt).x;
+    float b = hash4(i + vec2(1.0, 0.0), period, salt).x;
+    float c = hash4(i + vec2(0.0, 1.0), period, salt).x;
+    float d = hash4(i + vec2(1.0, 1.0), period, salt).x;
+    return mix(mix(a, b, g.x), mix(c, d, g.x), g.y);
+}
+
+void main() {
+    // --- sand: broad light and dark patches, faint caustics ---
+    vec2 sk = skew(vSt);
+    float patches = 0.65 * valueNoise(sk / 2.0, ${f(REEF_HASH_PERIOD / 2)}, 3u)
+                  + 0.35 * valueNoise(sk / 0.8, ${f(REEF_HASH_PERIOD / 0.8)}, 4u);
+    patches = smoothstep(0.15, 0.85, patches);
+    vec2 v1, v2, v3;
+    vec3 w;
+    triangle(vSt, v1, v2, v3, w);
+    float restore = inversesqrt(sqrt(dot(w, w)));
+    vec2 su1 = (vSt - pointOf(v1)) * ${f(REEF_CELL)} + hash4(v1, ${f(REEF_HASH_PERIOD)}, 0u).xy;
+    vec2 su2 = (vSt - pointOf(v2)) * ${f(REEF_CELL)} + hash4(v2, ${f(REEF_HASH_PERIOD)}, 0u).xy;
+    vec2 su3 = (vSt - pointOf(v3)) * ${f(REEF_CELL)} + hash4(v3, ${f(REEF_HASH_PERIOD)}, 0u).xy;
+    vec2 sgx = dFdx(vSt) * ${f(REEF_CELL)};
+    vec2 sgy = dFdy(vSt) * ${f(REEF_CELL)};
+    vec3 caustA = w.x * textureGrad(uSandA, su1, sgx, sgy).rgb + w.y * textureGrad(uSandA, su2, sgx, sgy).rgb
+                + w.z * textureGrad(uSandA, su3, sgx, sgy).rgb - uSandMeanA;
+    vec3 sand = mix(uDarkA, uLightA, patches) + 0.8 * restore * caustA;
+    if (uMix > 0.0) {
+        vec3 caustB = w.x * textureGrad(uSandB, su1, sgx, sgy).rgb + w.y * textureGrad(uSandB, su2, sgx, sgy).rgb
+                    + w.z * textureGrad(uSandB, su3, sgx, sgy).rgb - uSandMeanB;
+        sand = mix(sand, mix(uDarkB, uLightB, patches) + 0.8 * restore * caustB, uMix);
+    }
+
+    // --- reef: the key tile, each cell turned and tinted, with strength in alpha ---
+    vec2 kst = vSt * 0.5;
+    triangle(kst, v1, v2, v3, w);
+    float krestore = inversesqrt(sqrt(dot(w, w)));
+    vec2 kv[3] = vec2[3](v1, v2, v3);
+    vec2 dkx = dFdx(kst) * ${f(REEF_CELL)};
+    vec2 dky = dFdy(kst) * ${f(REEF_CELL)};
+    vec4 keyA = vec4(0.0);
+    vec3 keyB = vec3(0.0);
+    vec3 tint = vec3(0.0);
+    for (int i = 0; i < 3; i++) {
+        vec4 h = hash4(kv[i], ${f(REEF_HASH_PERIOD / 2)}, 1u);
+        vec4 g = hash4(kv[i], ${f(REEF_HASH_PERIOD / 2)}, 2u);
+        float angle = h.z * 6.2831853;
+        mat2 turn = mat2(cos(angle), -sin(angle), sin(angle), cos(angle));
+        vec2 uv = turn * ((kst - pointOf(kv[i])) * ${f(REEF_CELL)}) + h.xy;
+        vec2 gx = turn * dkx, gy = turn * dky;
+        float wi = w[i];
+        keyA += wi * (textureGrad(uKeyA, uv, gx, gy) - vec4(uKeyMeanA, 0.0));
+        if (uMix > 0.0) keyB += wi * (textureGrad(uKeyB, uv, gx, gy).rgb - uKeyMeanB);
+        // brightness and hue a little different per cell (reef only, not its sand)
+        tint += wi * ((g.x - 0.5) * 0.2 + (g.yzw - 0.5) * 0.12);
+    }
+    vec3 reef = uKeyMeanA + keyA.rgb * krestore;
+    if (uMix > 0.0) reef = mix(reef, uKeyMeanB + keyB * krestore, uMix);
+    float strength = keyA.a;
+    reef *= 1.0 + tint * smoothstep(0.1, 0.3, strength);
+
+    // --- how much reef: full outside the arenas, thinning toward their middles ---
+    float threshold = ${f(outside)};
+    for (int i = 0; i < ${ARENAS}; i++) {
+        vec4 arena = uArena[i];
+        if (arena.z <= 0.0) continue;
+        float share = length(vPos - arena.xy) / arena.z;
+        float t = ${f(stops[0]![1])};
+${thresholdSource}
+        threshold = max(threshold, mix(${f(outside)}, t, arena.w));
+    }
+    // a soft edge: the reef's own blurred rim fades into the sand rather than being cut out
+    float shown = smoothstep(threshold - 0.12, threshold + 0.06, strength);
+    finalColor = vec4(clamp(mix(sand, reef, shown), 0.0, 1.0), 1.0);
 }`;
 
 /**
@@ -206,12 +221,12 @@ void main() {
  */
 export const REEF_RENDER_SCALE = 0.5;
 
-/** One depth step's pictures, as uploaded. */
+/** One depth step's pictures, as uploaded, and its colours. */
 export interface ReefStep {
   sand: TextureSource;
+  /** The key tile: reef and its sand, with the reef's strength in alpha. */
   coral: TextureSource;
-  /** The sand's mean colour (sRGB, 0..1). */
-  mean: readonly [number, number, number];
+  colours: ReefSandColours;
 }
 
 /** Fetches and decodes one picture, keeping its alpha straight (not premultiplied). */
@@ -232,11 +247,11 @@ async function loadReefPicture(file: string): Promise<ImageSource> {
 
 /** All five depth steps at once: the reef cross-fades between any two, so all stay resident. */
 export async function loadReefSteps(): Promise<ReefStep[]> {
-  const [sands, corals] = await Promise.all([
+  const [sands, keys] = await Promise.all([
     Promise.all(REEF_SAND_FILES.map(loadReefPicture)),
     Promise.all(REEF_KEY_FILES.map(loadReefPicture)),
   ]);
-  return sands.map((sand, i) => ({ sand, coral: corals[i]!, mean: REEF_SAND_MEANS[i]! }));
+  return sands.map((sand, i) => ({ sand, coral: keys[i]!, colours: REEF_SAND_COLOURS[i]! }));
 }
 
 /** A field as the renderer places its disc (see `PhotorealField`). */
@@ -244,6 +259,8 @@ interface ReefArena {
   field: Field;
   transform: { x: number; y: number; scale: number; alpha?: number };
 }
+
+const vec3 = () => ({ value: new Float32Array(3), type: 'vec3<f32>' as const });
 
 export class ReefView {
   /** Goes under everything in the stage; placed over the visible area by `update`. */
@@ -262,18 +279,6 @@ export class ReefView {
   private shown: [number, number] = [-1, -1];
 
   constructor(private renderer: Renderer) {
-    const box = new Float32Array(4 * MOUNDS);
-    const half = new Float32Array(2 * MOUNDS);
-    REEF_MOUNDS.forEach((m, i) => {
-      box.set(
-        [m.x, m.y, m.w, m.h].map((v) => v / REEF_ATLAS_SIDE),
-        4 * i,
-      );
-      half.set(
-        [(m.sourceW * REEF_PIXELS_PER_SOURCE) / 2, (m.sourceH * REEF_PIXELS_PER_SOURCE) / 2],
-        2 * i,
-      );
-    });
     this.shader = new Shader({
       glProgram: GlProgram.from({
         vertex,
@@ -285,16 +290,20 @@ export class ReefView {
       resources: {
         uSandA: Texture.EMPTY.source,
         uSandB: Texture.EMPTY.source,
-        uCoralA: Texture.EMPTY.source,
-        uCoralB: Texture.EMPTY.source,
+        uKeyA: Texture.EMPTY.source,
+        uKeyB: Texture.EMPTY.source,
         reefUniforms: {
           uSize: { value: new Float32Array([1, 1]), type: 'vec2<f32>' },
           uOrigin: { value: new Float32Array([0, 0]), type: 'vec2<f32>' },
-          uMeanA: { value: new Float32Array(3), type: 'vec3<f32>' },
-          uMeanB: { value: new Float32Array(3), type: 'vec3<f32>' },
+          uSandMeanA: vec3(),
+          uSandMeanB: vec3(),
+          uDarkA: vec3(),
+          uDarkB: vec3(),
+          uLightA: vec3(),
+          uLightB: vec3(),
+          uKeyMeanA: vec3(),
+          uKeyMeanB: vec3(),
           uMix: { value: 0, type: 'f32' },
-          uMound: { value: box, type: 'vec4<f32>', size: MOUNDS },
-          uMoundHalf: { value: half, type: 'vec2<f32>', size: MOUNDS },
           uArena: { value: new Float32Array(4 * ARENAS), type: 'vec4<f32>', size: ARENAS },
         },
       },
@@ -326,7 +335,7 @@ export class ReefView {
 
   /**
    * Covers `view` (the visible area, in this layer's pixels), with the reef's origin at `origin`
-   * in the same pixels, at world light `light`, keeping the mounds out of the arenas' middles.
+   * in the same pixels, at world light `light`, thinning the reef toward the arenas' middles.
    */
   update(
     view: { rootX: number; rootY: number; width: number; height: number },
@@ -345,15 +354,22 @@ export class ReefView {
     if (this.shown[0] !== blend.lower || this.shown[1] !== blend.upper) {
       resources.uSandA = a.sand;
       resources.uSandB = b.sand;
-      resources.uCoralA = a.coral;
-      resources.uCoralB = b.coral;
+      resources.uKeyA = a.coral;
+      resources.uKeyB = b.coral;
       this.shown = [blend.lower, blend.upper];
     }
     const uniforms = resources.reefUniforms.uniforms;
     (uniforms.uSize as Float32Array).set([view.width, view.height]);
     (uniforms.uOrigin as Float32Array).set([origin.x, origin.y]);
-    (uniforms.uMeanA as Float32Array).set(a.mean);
-    (uniforms.uMeanB as Float32Array).set(b.mean);
+    for (const [suffix, step] of [
+      ['A', a],
+      ['B', b],
+    ] as const) {
+      (uniforms[`uSandMean${suffix}`] as Float32Array).set(step.colours.mean);
+      (uniforms[`uDark${suffix}`] as Float32Array).set(step.colours.dark);
+      (uniforms[`uLight${suffix}`] as Float32Array).set(step.colours.light);
+      (uniforms[`uKeyMean${suffix}`] as Float32Array).set(step.colours.key);
+    }
     uniforms.uMix = blend.t;
     // the arenas nearest the middle of the view
     const cx = view.width / 2,

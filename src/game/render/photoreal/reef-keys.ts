@@ -35,53 +35,58 @@ export function reefBlend(light: number, efficient = false): ReefBlend {
 /** How much of the camera's move the reef makes: 1 would be fixed to the arena floor. */
 export const REEF_PARALLAX = 0.85;
 /**
- * Stage pixels one pixel of the key pictures (A-1..A-5, 1650 x 1350) covers: a coral mound is a
- * few tanks wide.
+ * Stage pixels one texel of a reef key tile (`reef-<i>.webp`, 1024 x 1024, cut from the key
+ * pictures' middle 1350 x 1350) covers: a coral mound is a few tanks wide, the largest about half
+ * a phone's width.
  */
-export const REEF_PIXELS_PER_SOURCE = (0.5 * 1024) / 1350;
-/** The sand tile (`sand-<i>.webp`): its side in texels, and in key-picture pixels it was cut from. */
-export const REEF_SAND_SIDE = 512;
-export const REEF_SAND_SOURCE = 560;
-/** The coral atlas (`reef-<i>.webp`): its side in texels. */
-export const REEF_ATLAS_SIDE = 1024;
-/** The side of one cell of the tiling that breaks the sand's repetition, in sand tiles. */
+export const REEF_PIXELS_PER_TEXEL = 0.5;
+export const REEF_TEXTURE_SIDE = 1024;
+/** The side of one cell of the key's tiling, in key tiles. */
 export const REEF_CELL = 0.9;
-/** Stage pixels per cell of the sand's tiling. */
-export const REEF_CELL_PIXELS = REEF_CELL * REEF_SAND_SOURCE * REEF_PIXELS_PER_SOURCE;
+/**
+ * Stage pixels per cell of the sand's tiling: half the key's cells, so both lattices repeat
+ * together (the key's points are every other point of the sand's lattice).
+ */
+export const REEF_CELL_PIXELS = (REEF_CELL * REEF_TEXTURE_SIDE * REEF_PIXELS_PER_TEXEL) / 2;
+/** The sand tile (`sand-<i>.webp`): its side in texels, and in stage pixels as shown. */
+export const REEF_SAND_SIDE = 512;
+export const REEF_SAND_PIXELS = REEF_CELL_PIXELS / REEF_CELL;
 /**
  * The cells' random offsets repeat after this many cells in each lattice direction (the shader's
- * hash takes the cell index modulo this, the mounds' hash modulo half of it). Only so the reef's
- * origin can be kept small, for the float precision of phone GPUs; it is about 12 000 stage
+ * hash takes the cell index modulo this, the key's hash modulo half of it). Only so the reef's
+ * origin can be kept small, for the float precision of phone GPUs; it is about 15 000 stage
  * pixels, far beyond any screen.
  */
 export const REEF_HASH_PERIOD = 64;
 
 /**
- * The coral mounds: at most one on each point of a triangle lattice twice as wide as the sand's
- * cells, moved off the point by up to `REEF_MOUND_JITTER` stage pixels in x and y, turned at
- * random, sized within `REEF_MOUND_SCALE` and shown with chance `REEF_MOUND_KEEP`. A mound must
- * stay within the reach of its lattice point (`moundReach`), so the shader only needs the three
- * points around a pixel.
+ * How full of reef the floor is, by distance from an arena's centre in shares of its radius: a
+ * texel of the key shows reef where its strength (the key's alpha) is above the threshold at that
+ * distance, smoothly between these stops. Outside the arena all of the key's reef shows, as full
+ * as the key picture (its open sand is drawn by the shader, as everywhere); toward the edge
+ * inside about a third of the floor is reef; the middle third of the radius keeps only loose small
+ * corals and rubble on the sand, so tanks and the help text read well.
  */
-export const REEF_MOUND_SPACING = 2 * REEF_CELL_PIXELS;
-export const REEF_MOUND_JITTER = 100;
-export const REEF_MOUND_SCALE = [0.6, 1] as const;
-export const REEF_MOUND_KEEP = 0.8;
-/**
- * The middle of an arena stays sand, so tanks and the help text read well: a mound shrinks, then
- * fades, as it comes nearer the arena's centre than these shares of the arena's radius (its
- * middle, from full to gone).
- */
-export const REEF_ARENA_CLEAR = [0.9, 0.5] as const;
+export const REEF_THRESHOLD_STOPS: readonly (readonly [number, number])[] = [
+  [0.33, 0.8],
+  [0.6, 0.64],
+  [1, 0.35],
+  [1.15, 0.1],
+];
 
-/** How far a mound can reach from its lattice point, and how far it may: in stage pixels. */
-export function moundReach(sizes: readonly { sourceW: number; sourceH: number }[]) {
-  const half = Math.max(...sizes.map((m) => Math.hypot(m.sourceW, m.sourceH) / 2));
-  return {
-    reach: half * REEF_PIXELS_PER_SOURCE * REEF_MOUND_SCALE[1] + REEF_MOUND_JITTER * Math.SQRT2,
-    // the nearest point of the lattice that is not a corner of a pixel's triangle
-    limit: (REEF_MOUND_SPACING * Math.sqrt(3)) / 2,
-  };
+/** The threshold at `share` of an arena's radius from its centre (see `REEF_THRESHOLD_STOPS`). */
+export function reefThreshold(share: number): number {
+  const stops = REEF_THRESHOLD_STOPS;
+  if (share <= stops[0]![0]) return stops[0]![1];
+  for (let i = 1; i < stops.length; i++) {
+    const [x1, y1] = stops[i]!;
+    const [x0, y0] = stops[i - 1]!;
+    if (share <= x1) {
+      const t = (share - x0) / (x1 - x0);
+      return y0 + (y1 - y0) * t * t * (3 - 2 * t);
+    }
+  }
+  return stops[stops.length - 1]![1];
 }
 
 const CELL_PIXELS = REEF_CELL_PIXELS;

@@ -3,7 +3,11 @@
 import { expect, test } from 'bun:test';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { REEF_ATLAS_SIDE, REEF_KEYS, REEF_SAND_SIDE } from '../src/game/render/photoreal/reef-keys';
+import {
+  REEF_KEYS,
+  REEF_SAND_SIDE,
+  REEF_TEXTURE_SIDE,
+} from '../src/game/render/photoreal/reef-keys';
 
 const DIR = join(import.meta.dir, '..', 'public', 'photoreal');
 const MB = 1024 * 1024;
@@ -42,7 +46,10 @@ test('the baked pictures are all there', () => {
     ].sort(),
   );
   for (let i = 0; i < REEF_KEYS; i++) {
-    expect(size(`reef-${i}.webp`)).toEqual({ width: REEF_ATLAS_SIDE, height: REEF_ATLAS_SIDE });
+    expect(size(`reef-${i}.webp`)).toEqual({
+      width: REEF_TEXTURE_SIDE,
+      height: REEF_TEXTURE_SIDE,
+    });
     expect(size(`sand-${i}.webp`)).toEqual({ width: REEF_SAND_SIDE, height: REEF_SAND_SIDE });
   }
   expect(size('arena-film.webp')).toEqual({ width: 1024, height: 64 });

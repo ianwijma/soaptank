@@ -3,7 +3,7 @@
 Run: python3 design/photoreal-lab/ingame/reef_edge_sheet.py <before_dir> <after_dir> [out.webp]
 Default out: design/photoreal-lab/out/ingame/reef-edge.webp. Each pair: today's look (left,
 switch off look) and the photoreal test (right): phone upright at depth 0, 20, 40, 60, then
-the desktop size at depth 60.
+the desktop size at depth 0 and 60.
 """
 
 import os
@@ -32,16 +32,18 @@ def panel(path, width):
 
 
 phones = [0, 20, 40, 60]
+desks = [0, 60]
 PW = 360  # phone panel width
-DW = 1100  # desktop panel width
+DW = 740  # desktop panel width
 title, label, small = font(40, True), font(24, True), font(20)
 
 phone_pairs = [(panel(f"{BEFORE}/phone-d{d}.png", PW), panel(f"{AFTER}/phone-d{d}.png", PW)) for d in phones]
-desk = (panel(f"{BEFORE}/desktop-d60.png", DW), panel(f"{AFTER}/desktop-d60.png", DW))
+desk_pairs = [(panel(f"{BEFORE}/desktop-d{d}.png", DW), panel(f"{AFTER}/desktop-d{d}.png", DW)) for d in desks]
 pair_w = 2 * PW + GAP
-width = max(PAD * 2 + 4 * pair_w + 3 * 3 * GAP, PAD * 2 + 2 * DW + GAP)
+width = max(PAD * 2 + 4 * pair_w + 3 * 3 * GAP, PAD * 2 + 4 * DW + 3 * GAP + 2 * GAP)
 ph = phone_pairs[0][0].height
-height = PAD + 56 + 70 + ph + 50 + 70 + desk[0].height + 30 + PAD
+dh = desk_pairs[0][0].height
+height = PAD + 56 + 70 + ph + 50 + 70 + dh + 30 + PAD
 sheet = Image.new("RGB", (width, height), BG)
 d = ImageDraw.Draw(sheet)
 d.text((PAD, PAD), "Photoreal test in the real game: reef background and giant arena edge", font=title, fill=FG)
@@ -55,10 +57,13 @@ for depth, (a, b) in zip(phones, phone_pairs):
     sheet.paste(b, (x + PW + GAP, y + 30))
     x += pair_w + 3 * GAP
 y += 30 + ph + 50
-d.text((PAD, y), "Desktop (1440 x 900), depth 60   ·   left: today's look   ·   right: ?photoreal=1", font=label, fill=FG)
+d.text((PAD, y), "Desktop (1440 x 900), depth 0 and 60   ·   each pair: today's look, then ?photoreal=1", font=label, fill=FG)
 y += 40
-sheet.paste(desk[0], (PAD, y))
-sheet.paste(desk[1], (PAD + DW + GAP, y))
+x = PAD
+for depth, (a, b) in zip(desks, desk_pairs):
+    sheet.paste(a, (x, y))
+    sheet.paste(b, (x + DW + GAP, y))
+    x += 2 * DW + 3 * GAP
 os.makedirs(os.path.dirname(OUT) or ".", exist_ok=True)
 sheet.save(OUT, "WEBP", quality=82, method=6)
 print("WROTE", OUT, sheet.size, os.path.getsize(OUT), "bytes")

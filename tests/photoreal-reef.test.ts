@@ -1,35 +1,53 @@
 import { expect, test } from 'bun:test';
 import {
-  REEF_ATLAS_SIDE,
   REEF_CELL_PIXELS,
   REEF_HASH_PERIOD,
   REEF_KEY_LIGHTS,
   REEF_PARALLAX,
-  REEF_PIXELS_PER_SOURCE,
-  moundReach,
   ReefAnchor,
   reefBlend,
+  reefThreshold,
   wrapReefOrigin,
   type FieldPlace,
 } from '../src/game/render/photoreal/reef-keys';
-import { REEF_MOUNDS } from '../src/game/render/photoreal/reef-mounds';
+import { REEF_SHARE_AT } from '../src/game/render/photoreal/reef-colours';
 import { worldLight } from '../src/game/core/world-light';
 
-test('every mound lies in the atlas and stays within reach of its lattice point', () => {
-  expect(REEF_MOUNDS.length).toBeGreaterThanOrEqual(4);
-  for (const m of REEF_MOUNDS) {
-    expect(m.x + m.w).toBeLessThanOrEqual(REEF_ATLAS_SIDE);
-    expect(m.y + m.h).toBeLessThanOrEqual(REEF_ATLAS_SIDE);
-    // the atlas holds each mound at one scale, near the key picture's own
-    expect(m.w / m.sourceW).toBeCloseTo(m.h / m.sourceH, 1);
+/** The share of the key tile that shows reef at a threshold (the bake's table, interpolated). */
+function reefShare(threshold: number): number {
+  if (threshold <= REEF_SHARE_AT[0]![0]) return 1;
+  for (let i = 1; i < REEF_SHARE_AT.length; i++) {
+    const [x1, y1] = REEF_SHARE_AT[i]!;
+    const [x0, y0] = REEF_SHARE_AT[i - 1]!;
+    if (threshold <= x1) return y0 + ((y1 - y0) * (threshold - x0)) / (x1 - x0);
   }
-  // otherwise a mound would be cut off where the shader stops looking for it
-  const { reach, limit } = moundReach(REEF_MOUNDS);
-  expect(reach).toBeLessThanOrEqual(limit);
-  // a mound is a few tanks wide (a tank is about 40 stage pixels)
-  const widest = Math.max(...REEF_MOUNDS.map((m) => m.sourceW)) * REEF_PIXELS_PER_SOURCE;
-  expect(widest).toBeGreaterThan(120);
-  expect(widest).toBeLessThan(320);
+  return 0;
+}
+
+test('an arena is about a third reef, toward its edge; its middle stays sand', () => {
+  // area-weighted over the disc
+  const steps = 400;
+  let reef = 0,
+    area = 0,
+    middle = 0,
+    middleArea = 0;
+  for (let i = 0; i < steps; i++) {
+    const share = (i + 0.5) / steps;
+    const ring = share;
+    const shown = reefShare(reefThreshold(share));
+    reef += shown * ring;
+    area += ring;
+    if (share < 1 / 3) {
+      middle += shown * ring;
+      middleArea += ring;
+    }
+  }
+  expect(reef / area).toBeGreaterThan(0.25);
+  expect(reef / area).toBeLessThan(0.35);
+  expect(middle / middleArea).toBeLessThan(0.03);
+  // fuller toward the edge, and outside as full as the key picture (about two fifths reef)
+  expect(reefThreshold(0.9)).toBeLessThan(reefThreshold(0.5));
+  expect(reefShare(reefThreshold(1.3))).toBeGreaterThan(0.4);
 });
 
 test('each key shows alone at its own light, and neighbours blend linearly between', () => {
