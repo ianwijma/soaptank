@@ -41,6 +41,8 @@ test('the baked pictures are all there', () => {
       'arena-film.webp',
       'bubbles.json',
       'bubbles.webp',
+      'guns.json',
+      'guns.webp',
       ...Array.from({ length: REEF_KEYS }, (_, i) => `reef-${i}.webp`),
       ...Array.from({ length: REEF_KEYS }, (_, i) => `sand-${i}.webp`),
     ].sort(),
@@ -53,6 +55,8 @@ test('the baked pictures are all there', () => {
     expect(size(`sand-${i}.webp`)).toEqual({ width: REEF_SAND_SIDE, height: REEF_SAND_SIDE });
   }
   expect(size('arena-film.webp')).toEqual({ width: 1024, height: 64 });
+  expect(size('guns.webp')).toEqual({ width: 2048, height: 512 });
+  expect(statSync(join(DIR, 'guns.webp')).size).toBeLessThanOrEqual(300 * 1024);
 });
 
 test('the whole test downloads at most 2 MB', () => {
@@ -66,7 +70,8 @@ test('the whole test holds at most 64 MB of graphics memory', () => {
     const { width, height } = size(file);
     return width * height * 4 * (mipmaps ? 4 / 3 : 1);
   };
-  let bytes = texture('arena-film.webp', false) + texture('bubbles.webp', true);
+  let bytes =
+    texture('arena-film.webp', false) + texture('bubbles.webp', true) + texture('guns.webp', true);
   for (let i = 0; i < REEF_KEYS; i++)
     bytes += texture(`reef-${i}.webp`, true) + texture(`sand-${i}.webp`, true);
   // the reef's half-resolution picture: a 3x phone at 1290 x 2796 pixels, at half resolution
@@ -100,6 +105,61 @@ test('the bubble atlas frame map fits its picture and has every frame', () => {
   }
 });
 
+test('the gun atlas has the 10 families, a frame and accent per gun, and every gun part', () => {
+  type Frame = {
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+    r: number;
+    pivot: [number, number];
+    muzzles: [number, number][];
+  };
+  const map = JSON.parse(readFileSync(join(DIR, 'guns.json'), 'utf8')) as {
+    image: string;
+    size: [number, number];
+    extent: { back: number; front: number; side: number };
+    guns: string[];
+    frames: Record<string, Frame>;
+    parts: Record<string, { gun: string; scale: number; tint: string }>;
+    none: number[];
+  };
+  expect(map.image).toBe('guns.webp');
+  const { width, height } = size('guns.webp');
+  expect(map.size).toEqual([width, height]);
+  const families = new Set(map.guns.map((gun) => gun.replace(/-.*$/, '')));
+  expect(families.size).toBe(10);
+  const { back, front, side } = map.extent;
+  for (const gun of map.guns) {
+    for (const name of [gun, `${gun}-accent`]) {
+      const frame = map.frames[name]!;
+      expect(frame.x + frame.w).toBeLessThanOrEqual(width);
+      expect(frame.y + frame.h).toBeLessThanOrEqual(height);
+      expect(frame.w).toBe(Math.round((back + front) * frame.r));
+      expect(frame.h).toBe(Math.round(2 * side * frame.r));
+      expect(frame.pivot).toEqual([Math.round(back * frame.r), Math.round(side * frame.r)]);
+      expect(frame.muzzles.length).toBeGreaterThan(0);
+      for (const [forward, across] of frame.muzzles) {
+        expect(Math.abs(forward)).toBeLessThanOrEqual(front);
+        expect(Math.abs(across)).toBeLessThanOrEqual(side);
+      }
+    }
+  }
+  // every part from 2000 up has a gun or is a behaviour mark without one
+  const parts = JSON.parse(
+    readFileSync(join(import.meta.dir, '..', 'src', 'game', 'data', 'parts.json'), 'utf8'),
+  ) as { id: number }[];
+  const guns = parts.filter((part) => part.id >= 2000).map((part) => part.id);
+  expect(Object.keys(map.parts).length).toBe(75);
+  expect(map.none).toEqual([6001, 6002, 6003, 6004, 6005]);
+  expect([...Object.keys(map.parts).map(Number), ...map.none].sort()).toEqual(guns.sort());
+  for (const part of Object.values(map.parts)) {
+    expect(map.guns).toContain(part.gun);
+    expect(part.scale).toBeGreaterThan(0);
+    expect(part.tint === 'side' || /^#[0-9a-f]{6}$/.test(part.tint)).toBe(true);
+  }
+});
+
 test('only the photoreal module asks for its pictures', () => {
   const src = join(import.meta.dir, '..', 'src');
   const askers: string[] = [];
@@ -111,7 +171,7 @@ test('only the photoreal module asks for its pictures', () => {
         const text = readFileSync(path, 'utf8');
         if (
           /['"`]\/photoreal\//.test(text) ||
-          /(reef|sand)-\d\.webp|arena-film\.webp|bubbles\.webp/.test(text)
+          /(reef|sand)-\d\.webp|arena-film\.webp|bubbles\.webp|guns\.webp/.test(text)
         )
           askers.push(relative(src, path));
       }
