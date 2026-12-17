@@ -342,7 +342,6 @@ export interface Projectile extends Vec {
   removeAfterFrame?: boolean;
   /** The movement gate is independent of the queued-removal vector. */
   movementEnabled?: boolean;
-  infectionTries?: number;
   mineState?: { armed: boolean; movement: Vec };
   wipe?: boolean;
   readyForDelete?: boolean;
