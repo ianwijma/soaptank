@@ -68,9 +68,29 @@ async function shot(browser: Browser, size: Size, depth: number) {
   }
 }
 
+// Opt-in real GPU: PHOTOREAL_GPU=1. Default stays SwiftShader (software GL).
+const useGpu = process.env.PHOTOREAL_GPU === '1';
 const browser = await chromium.launch({
-  args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+  args: useGpu
+    ? ['--no-sandbox', '--use-angle=gl', '--ignore-gpu-blocklist', '--enable-gpu']
+    : ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
 });
+if (useGpu) {
+  // A silent fall back to SwiftShader is a failure: print the renderer and stop.
+  const probe = await browser.newPage();
+  const renderer = await probe.evaluate(() => {
+    const gl = document.createElement('canvas').getContext('webgl2');
+    const info = gl?.getExtension('WEBGL_debug_renderer_info');
+    return gl && info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : 'no webgl';
+  });
+  await probe.close();
+  console.log('WebGL renderer:', renderer);
+  if (/swiftshader|no webgl/i.test(renderer)) {
+    console.error('PHOTOREAL_GPU=1 but the renderer is software; stopping.');
+    await browser.close();
+    process.exit(1);
+  }
+}
 try {
   for (const size of sizes)
     for (const depth of size.depths)

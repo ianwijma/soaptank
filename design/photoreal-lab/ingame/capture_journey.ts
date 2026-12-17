@@ -249,8 +249,28 @@ async function turnBack(
 
 const browser = await chromium.launch({
   executablePath: existsSync('/usr/bin/google-chrome') ? '/usr/bin/google-chrome' : undefined,
-  args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+  // Opt-in real GPU: PHOTOREAL_GPU=1. Default stays SwiftShader (software GL).
+  args:
+    process.env.PHOTOREAL_GPU === '1'
+      ? ['--no-sandbox', '--use-angle=gl', '--ignore-gpu-blocklist', '--enable-gpu']
+      : ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
 });
+if (process.env.PHOTOREAL_GPU === '1') {
+  // A silent fall back to SwiftShader is a failure: print the renderer and stop.
+  const probe = await browser.newPage();
+  const renderer = await probe.evaluate(() => {
+    const gl = document.createElement('canvas').getContext('webgl2');
+    const info = gl?.getExtension('WEBGL_debug_renderer_info');
+    return gl && info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : 'no webgl';
+  });
+  await probe.close();
+  console.log('WebGL renderer:', renderer);
+  if (/swiftshader|no webgl/i.test(renderer)) {
+    console.error('PHOTOREAL_GPU=1 but the renderer is software; stopping.');
+    await browser.close();
+    process.exit(1);
+  }
+}
 try {
   for (const depth of depths) {
     if (what === 'video') {
