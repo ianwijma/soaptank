@@ -245,6 +245,11 @@ export class GameRenderer {
     // Added after Pixi's own listener, so Pixi has rebuilt its GPU state when this one runs.
     this.app.canvas.addEventListener('webglcontextrestored', this.contextRestored);
     host.appendChild(this.app.canvas);
+    if (this.photoreal) {
+      const { attachPhotoreal } = await import('./photoreal/index');
+      if (!this.destroyed)
+        this.photorealHandle = attachPhotoreal(this.app.renderer as WebGLRenderer, host);
+    }
     this.appliedResolution = resolution;
     this.keepViewSize();
     this.appliedEfficient = settings.efficient;
@@ -337,7 +342,15 @@ export class GameRenderer {
   private render() {
     this.app.render();
     this.renderedRestores = this.contextRestores;
+    if (this.photorealHandle && this.drawnWorld) this.photorealHandle.frame(this.drawnWorld);
   }
+  /**
+   * The hidden photoreal test switch, set by whoever shows the game before `init`. Only then is the
+   * `photoreal/` module fetched; left off, nothing of it is loaded or run.
+   */
+  photoreal = false;
+  private photorealHandle?: import('./photoreal/index').PhotorealHandle;
+  private drawnWorld?: World;
   /**
    * Renders the picture as last drawn once more, so the canvas can be read in this same task:
    * `preserveDrawingBuffer` is off, so a shown WebGL canvas reads empty. Behind a screen that holds
@@ -587,6 +600,7 @@ export class GameRenderer {
    */
   draw(world: World, settings: Settings, alpha = 1) {
     if (this.contextLost) return;
+    if (this.photorealHandle) this.drawnWorld = world;
     const motion = this.motion(world, alpha);
     const resolution = this.stageResolution(settings),
       { width, height } = this.view.visible;
@@ -994,6 +1008,9 @@ export class GameRenderer {
     if (this.destroyed) return;
     this.destroyed = true;
     this.stopDeviceWatch();
+    this.photorealHandle?.destroy();
+    this.photorealHandle = undefined;
+    this.drawnWorld = undefined;
     this.minimap?.destroy();
     this.hud?.destroy();
     this.editSlider?.destroy();

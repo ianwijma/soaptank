@@ -1,0 +1,124 @@
+// The photoreal test's readout (docs/photoreal-test-spec.md, section 7): a small DOM box over the
+// canvas, top left, outside the HUD. It is for the person testing, so it is hidden from assistive
+// technology and only its depth buttons take the pointer.
+
+import { PHOTOREAL_DEPTHS, type PhotorealDepth } from '../../core/photoreal-switch';
+
+/** Frame times of the last few seconds: the fps over one second and the worst frame over five. */
+export class FrameStats {
+  private frames: { at: number; ms: number }[] = [];
+
+  push(now: number, ms: number) {
+    this.frames.push({ at: now, ms });
+    const keep = now - 5000;
+    let drop = 0;
+    while (drop < this.frames.length && this.frames[drop].at < keep) drop++;
+    if (drop > 0) this.frames.splice(0, drop);
+  }
+
+  /** The frames in the last second. */
+  fps(now: number): number {
+    let count = 0;
+    for (let i = this.frames.length - 1; i >= 0 && this.frames[i].at > now - 1000; i--) count++;
+    return count;
+  }
+
+  /** The longest frame time in the last five seconds, in milliseconds. */
+  worst(now: number): number {
+    let worst = 0;
+    for (const { at, ms } of this.frames) if (at > now - 5000 && ms > worst) worst = ms;
+    return worst;
+  }
+}
+
+export interface ReadoutValues {
+  fps: number;
+  worstMs: number;
+  drawCalls: number;
+  bubbles: number;
+  route: 'A' | 'B';
+  depth: number;
+}
+
+export function readoutText(v: ReadoutValues): string {
+  return [
+    `fps ${v.fps}`,
+    `worst ${v.worstMs.toFixed(1)} ms`,
+    `draws ${v.drawCalls.toFixed(1)}`,
+    `bubbles ${v.bubbles}`,
+    `route ${v.route}`,
+    `depth ${v.depth}`,
+  ].join('\n');
+}
+
+export class Readout {
+  readonly root = document.createElement('div');
+  private readonly text = document.createElement('pre');
+  private readonly buttons = new Map<PhotorealDepth, HTMLButtonElement>();
+
+  constructor(
+    host: HTMLElement,
+    private readonly onDepth: (depth: PhotorealDepth) => void,
+  ) {
+    const { root, text } = this;
+    root.setAttribute('aria-hidden', 'true');
+    root.dataset.photorealReadout = '';
+    Object.assign(root.style, {
+      position: 'absolute',
+      left: 'calc(var(--view-left, 0px) * -1 + 4px)',
+      top: 'calc(var(--view-top, 0px) * -1 + env(safe-area-inset-top, 0px) + 4px)',
+      zIndex: '3',
+      pointerEvents: 'none',
+      padding: '4px 6px',
+      borderRadius: '4px',
+      background: 'rgba(8, 23, 30, 0.72)',
+      color: '#e1f5f7',
+      font: '11px/1.3 ui-monospace, Menlo, Consolas, monospace',
+      userSelect: 'none',
+    });
+    Object.assign(text.style, { margin: '0 0 4px', font: 'inherit', whiteSpace: 'pre' });
+    root.append(text);
+    const row = document.createElement('div');
+    row.style.display = 'flex';
+    row.style.gap = '4px';
+    for (const depth of PHOTOREAL_DEPTHS) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = String(depth);
+      button.dataset.depth = String(depth);
+      Object.assign(button.style, {
+        pointerEvents: 'auto',
+        font: 'inherit',
+        minWidth: '30px',
+        minHeight: '30px',
+        border: '1px solid #b5e8f588',
+        borderRadius: '4px',
+        background: 'rgba(181, 232, 245, 0.18)',
+        color: 'inherit',
+        cursor: 'pointer',
+      });
+      // The run underneath listens on the host: a press on a button is not a shot or a stick.
+      for (const type of ['pointerdown', 'mousedown', 'touchstart', 'pointerup', 'touchend'])
+        button.addEventListener(type, (event) => event.stopPropagation());
+      button.addEventListener('click', (event) => {
+        event.stopPropagation();
+        this.onDepth(depth);
+      });
+      this.buttons.set(depth, button);
+      row.append(button);
+    }
+    root.append(row);
+    host.append(root);
+  }
+
+  show(values: ReadoutValues) {
+    this.text.textContent = readoutText(values);
+    for (const [depth, button] of this.buttons)
+      button.style.background =
+        depth === values.depth ? 'rgba(181, 232, 245, 0.5)' : 'rgba(181, 232, 245, 0.18)';
+  }
+
+  destroy() {
+    this.root.remove();
+  }
+}

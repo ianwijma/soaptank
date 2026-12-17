@@ -232,7 +232,7 @@ function keptField(world: World, field: Field): CheckpointField['kept'] {
 }
 
 /** Why the run cannot be captured at this moment. */
-export type CaptureRefusal = 'arena' | 'wave-arena' | 'crossing' | 'upgrade' | 'death';
+export type CaptureRefusal = 'arena' | 'test-run' | 'wave-arena' | 'crossing' | 'upgrade' | 'death';
 
 /**
  * Whether the run is out of ordinary play in one of the ways that postpone a save (plan,
@@ -243,6 +243,8 @@ export type CaptureRefusal = 'arena' | 'wave-arena' | 'crossing' | 'upgrade' | '
 export function captureRefusal(world: World): CaptureRefusal | null {
   // The test arena is no run: it is never saved.
   if (world.arena) return 'arena';
+  // A run of the photoreal test is never saved.
+  if (world.testRun) return 'test-run';
   // Nothing is saved inside a wave arena (decision 35): a reload resumes before it.
   if (world.insideWaveArena) return 'wave-arena';
   // A pause can interrupt a crossing, so the crossing itself is asked for, not the mode.

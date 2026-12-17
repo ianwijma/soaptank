@@ -17,6 +17,7 @@ import { drawnShake } from '@/game/render/drawn-shake';
 import { screenHoldsFlashes } from '@/game/render/held-picture';
 import { GameInput } from '@/game/services/game-input';
 import { GamepadDevice } from '@/game/services/gamepad-device';
+import { photorealSwitch } from '@/game/services/photoreal-store';
 import { coveredByDialog } from '@/game/services/keyboard-mouse-device';
 import { SlowMotion, type Pace } from '@/game/services/slow-motion';
 import type { World } from '@/game/simulation/world';
@@ -198,6 +199,8 @@ export function GameViewport({
       if (cancelled || !host.current) return;
       renderer = new GameRenderer(pack, true);
       renderer.holdBehindScreens = true;
+      // The hidden photoreal test (docs/photoreal-test-spec.md): off, the renderer is as before.
+      renderer.photoreal = photorealSwitch().on;
       const drawing = renderer;
       renderer.menuOpen = () => upgradeOpenRef.current?.() ?? false;
       const fallbackView = viewGeometry(),

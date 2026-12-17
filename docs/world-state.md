@@ -49,6 +49,7 @@ Checked against the code on 2026-12-02; `growth`, `cameFrom` and `editMenu` adde
 | `avatarLibrary` | plain | Start configuration: avatar designs; a command can replace it | no |
 | `secondaryHelpSeen` | plain | Start configuration: help already seen | yes |
 | `arena` | plain | Start configuration: this world is the test arena | no |
+| `testRun` | plain | Start configuration: a run of the photoreal test; nothing of it is saved (a capture is refused) | no |
 | `arenaSites` | plain | `Set` of map keys of wave arenas left unfinished; met again, they start over | no |
 | `invulnerable` | plain | Arena only: the player takes no damage | no |
 | `enemyFire` | plain | Arena only: whether enemy shots are made; true in every other world | no |

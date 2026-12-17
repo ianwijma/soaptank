@@ -192,3 +192,8 @@ Append only. Feedback items refer to `docs/feedback-plan.md` section 12.
 | 186 | Photoreal concept, journey speed: 7 s at the centre, falling smoothly to 1.5 s at 60 fields out (user, 2026-12-17). | design/photoreal-lab/live/journeys |
 | 187 | Photoreal concept, journey control: moving from one arena bubble to the next stays automatic, as in the game today; the player cannot steer outside a bubble, and the arenas stay on their fixed grid (user, 2026-12-17). | design/photoreal-lab/live/journeys |
 | 188 | If the photoreal look is built, it replaces the "New" look in the settings; "Classic" stays. Until then decisions 137-143 hold (user, 2026-12-17). | design/photoreal-lab |
+| 189 | Photoreal concept, next step: a small playable test in the real game behind a hidden switch, after a speed test page on the user's own phone. The normal game stays as it is (user, 2026-12-17). | docs/photoreal-test-spec.md |
+| 190 | Photoreal concept, journey rules: the rest of the game keeps running during the longer journey between arenas (user, 2026-12-17). | docs/photoreal-test-spec.md |
+| 191 | Photoreal concept, reduced motion: players with reduced motion see the full journey too (user, 2026-12-17). | docs/photoreal-test-spec.md |
+| 192 | Photoreal concept, journey rules: enemies in the next arena start moving in the last 1.1 s of the journey, so arriving is as safe as before (user, 2026-12-17). | docs/photoreal-test-spec.md |
+| 193 | Photoreal concept, journey rules: enemy bullets already in flight can still hit the player during the journey; enemies fire no new shots at the player on the way (user, 2026-12-17). | docs/photoreal-test-spec.md |

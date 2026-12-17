@@ -133,6 +133,9 @@ import { account as accountApi } from '@/game/services/account-client';
 import { RunKeeper, runSaves, type RunSaves } from '@/game/services/run-saves';
 import { findSavedRun, savesForNewRun, type SavedRun } from '@/game/services/continue-run';
 import { restoreCheckpoint } from '@/game/simulation/checkpoint-restore';
+import { PHOTOREAL_DEPTH_EVENT, isPhotorealDepth } from '@/game/core/photoreal-switch';
+import { photorealSwitch } from '@/game/services/photoreal-store';
+import { placeAtDepth } from '@/game/simulation/test-run';
 import {
   defaultProfile,
   recordLevelReached,
@@ -495,6 +498,11 @@ export default function GameShell() {
   const [hudEnvironment] = useState(() => new HudEnvironmentSource());
   // Session-only: the page starts with a new allowance.
   const [profileClass] = useState(() => new ProfileClassAllowance());
+  // The hidden photoreal test switch, read once at boot (docs/photoreal-test-spec.md). Off, none of
+  // its code runs. On, every run is a test run: nothing of it is saved, and a depth in the address
+  // places the first run there.
+  const [photoreal] = useState(photorealSwitch);
+  const pendingDepth = useRef(photoreal.on ? photoreal.depth : null);
   // Which Play the profile in state belongs to. Everything that changes the profile later (a tank
   // file read after a slow disk, a world's progression callback) remembers the session it started
   // in and is ignored once that session is over: it must not reach another one.
@@ -971,7 +979,7 @@ export default function GameShell() {
     setRunUnsaved(false);
     const at = liveSession.current;
     const saves =
-      slot.current === null
+      slot.current === null || photoreal.on
         ? null
         : savesForNewRun(slot.current, profile.id, {
             replace,
@@ -980,24 +988,29 @@ export default function GameShell() {
               if (at === liveSession.current) setRunUnsaved(true);
             },
           });
-    enterRun(
-      new World(
-        localTanks,
-        history,
-        undefined,
-        stage.effects,
-        profileClass,
-        [...tanks, ...withoutEditedTank(subscribed, edited)].filter((tank) => tank.avatar),
-        undefined,
-        profile.secondaryHelpSeen,
-        false,
-        sources,
-      ),
-      saves,
+    const run = new World(
+      localTanks,
+      history,
+      undefined,
+      stage.effects,
+      profileClass,
+      [...tanks, ...withoutEditedTank(subscribed, edited)].filter((tank) => tank.avatar),
+      undefined,
+      profile.secondaryHelpSeen,
+      false,
+      sources,
+      { testRun: photoreal.on },
     );
+    // `?depth=` of the photoreal test: the first run starts at that depth, once.
+    if (pendingDepth.current !== null) {
+      placeAtDepth(run, pendingDepth.current);
+      pendingDepth.current = null;
+    }
+    enterRun(run, saves);
     // Told after the run has begun, and outside the game's rules: it changes nothing in the run.
     // A player with no subscribed tank can take none in the run: nothing is kept for them.
-    if (counts) {
+    // A test run reports nothing.
+    if (counts && !photoreal.on) {
       if (profile.subscriptions.length > 0)
         usesReporter().startRun(profile.id, usesOfDesigns(localTanks, profile.subscriptions));
       else usesReporter().endRun(profile.id);
@@ -1041,6 +1054,7 @@ export default function GameShell() {
             mainEffects: stage.effects,
             profileClass,
             secondaryHelpSeen: profile.secondaryHelpSeen,
+            testRun: photoreal.on,
           })
         : null;
     if (restored?.ok) {
@@ -1053,8 +1067,9 @@ export default function GameShell() {
       // The restore moved the field before anything listened: the background follows now.
       stage.background.move(next.player.x, next.player.y);
       // Saving over the backup of a newer save would push that save out: nothing is written.
-      const saves = found.status === 'older-backup' ? null : runSaves;
-      setRunUnsaved(!saves);
+      // A test run of the photoreal switch writes nothing, so the saved run stays as it is.
+      const saves = found.status === 'older-backup' || photoreal.on ? null : runSaves;
+      setRunUnsaved(!saves && !photoreal.on);
       enterRun(next, saves);
     } else {
       // The save is gone, or cannot be continued any more: the menu shows what is there now.
@@ -1084,21 +1099,29 @@ export default function GameShell() {
     next.fxEnabled = true;
     startingWorld.current = next;
     keeper.current =
-      slot.current === null || !saves ? null : new RunKeeper(next, slot.current, profile.id, saves);
-    next.onSecondaryHelp = () => updateProfile((p) => ({ ...p, secondaryHelpSeen: true }));
+      slot.current === null || !saves || next.testRun
+        ? null
+        : new RunKeeper(next, slot.current, profile.id, saves);
+    // A test run of the photoreal switch writes nothing to the profile: no help latch, level,
+    // achievement or record.
+    const keep = !next.testRun;
+    if (keep)
+      next.onSecondaryHelp = () => updateProfile((p) => ({ ...p, secondaryHelpSeen: true }));
     // The highest level only goes up: a fresh run replaces the history and never lowers it.
     // A run started from the editor is a try-out of a tank that is not saved: the levels it reaches
     // do not enter the profile, which would then name a tank the library does not have.
     const triedOut = runReturn.current !== null;
-    next.onProgression = (history) => {
-      if (!triedOut) updateProfile((p) => recordProgression(p, history));
-    };
-    next.onAchievement = (name) =>
-      updateProfile((p) => ({ ...p, achievements: [...new Set([...p.achievements, name])] }));
+    if (keep)
+      next.onProgression = (history) => {
+        if (!triedOut) updateProfile((p) => recordProgression(p, history));
+      };
+    if (keep)
+      next.onAchievement = (name) =>
+        updateProfile((p) => ({ ...p, achievements: [...new Set([...p.achievements, name])] }));
     next.onUpgradeMenuOpen = () => {
       // A level counts once it is reached, not once its tank is chosen: a reload while the choices
       // are open must still show it.
-      updateProfile((p) => recordLevelReached(p, next.progression.level));
+      if (keep) updateProfile((p) => recordLevelReached(p, next.progression.level));
       openUpgradeMenu(next, true);
     };
     next.onWinScreenOpen = () => {
@@ -1133,6 +1156,43 @@ export default function GameShell() {
     showScreen('game');
     setOverlay(null);
   }
+  /**
+   * The photoreal test's depth jump (docs/photoreal-test-spec.md, section 7): a new test run with
+   * the tank and enemy sources of the run shown, placed at field (depth, 0). It replaces the run
+   * shown and is never saved.
+   */
+  function startDepthRun(depth: number) {
+    if (!photoreal.on || !profile || !world || world.arena) return;
+    const next = new World(
+      world.localTanks,
+      world.progression.history.slice(0, world.progression.level + 1),
+      undefined,
+      stage.effects,
+      new ProfileClassAllowance(),
+      world.avatarLibrary,
+      undefined,
+      true,
+      false,
+      world.enemySources,
+      { testRun: true },
+    );
+    placeAtDepth(next, depth);
+    upgradeRef.current?.menu.dispose();
+    upgradeRef.current = null;
+    setUpgrade(null);
+    enterRun(next, null);
+  }
+  const depthRunner = useRef(startDepthRun);
+  depthRunner.current = startDepthRun;
+  useEffect(() => {
+    if (!photoreal.on) return;
+    const onDepth = (event: Event) => {
+      const depth = (event as CustomEvent<unknown>).detail;
+      if (isPhotorealDepth(depth)) depthRunner.current(depth);
+    };
+    window.addEventListener(PHOTOREAL_DEPTH_EVENT, onDepth);
+    return () => window.removeEventListener(PHOTOREAL_DEPTH_EVENT, onDepth);
+  }, [photoreal.on]);
   /**
    * A World with the arena option, driving the chosen, the last-used or the basic tank. It has no
    * callbacks and no run keeper: nothing that happens in it reaches the profile or a run save.

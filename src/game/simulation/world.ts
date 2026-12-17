@@ -550,6 +550,11 @@ export class World {
   roster: UnitRoster;
   /** The run's enemy sources: chosen when it starts, never changed, kept in its save. */
   readonly enemySources: EnemySources;
+  /**
+   * A run of the photoreal test: nothing of it is saved (no checkpoint, profile write or record).
+   * The browser services read it; the rules do not.
+   */
+  readonly testRun: boolean;
   /*
    * The tank shapes, from the numbers in `src/game/data` and this world's animation poses
    * (`core/art/tank-shapes.ts`). They are the same in a browser, in a test and on a server.
@@ -604,7 +609,10 @@ export class World {
      * run had before sources existed: the player's tanks in `localTanks`, if any, mixed in.
      */
     enemySources: EnemySources = enemySourcesOf(localTanks.length > 0),
+    /** The photoreal test's options (`testRun`); none is set in a normal run. */
+    options: { testRun?: boolean } = {},
   ) {
+    this.testRun = options.testRun === true;
     this.enemySources = validEnemySources(enemySources);
     this.fieldDisplays = new FieldDisplays(underAvatarSizeResolver);
     this.worldDisplays = new WorldDisplays(this.fieldDisplays, this.effectEngine);
