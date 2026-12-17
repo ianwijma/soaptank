@@ -1,7 +1,7 @@
 // The GLSL of the steel tracers (decision 205): the shot bodies and their wake, each one instanced
 // quad per item in one draw call, numbers in a float texture (row = item):
 //   body, texel 0: centre x, centre y, unit (layer px), angle (radians)
-//   body, texel 1: side (0 player, 1 enemy), band (0xRRGGBB plus one, 0 none), look (0 slug), alpha
+//   body, texel 1: side (0 player, 1 enemy), band (0xRRGGBB plus one, 0 none), look (0 slug, 1 torpedo), alpha
 //   wake, texel 0: centre x, centre y, radius (layer px), alpha
 // Source text only, so a test can check it without Pixi. GLSL ES 3.00 (WebGL2).
 //
@@ -56,14 +56,25 @@ void main() {
     float dim = mix(0.62, 1.0, L);
     vec3 tracer = mix(vec3(0.24, 0.61, 1.0), vec3(1.0, 0.37, 0.69), vB.x);
     vec2 p = vL;
-    // The slug: a capsule, a little narrower at the nose.
-    float hl = 0.95, hw = 0.40;
+    // Look 0, the slug: a capsule, a little narrower at the nose. Look 1, the torpedo: longer and
+    // slimmer, a pointed nose and four fins at the tail (two seen from the side).
+    bool torp = vB.z > 0.5;
+    float hl = torp ? 1.25 : 0.95, hw = torp ? 0.33 : 0.40;
     float nose = smoothstep(0.1, 1.0, p.x / hl);
-    float width = hw * (1.0 - 0.35 * nose);
+    float width = hw * (1.0 - (torp ? 0.75 : 0.35) * nose);
     float sd = length(vec2(max(abs(p.x) - (hl - hw), 0.0), p.y)) - width;
     float body = 1.0 - smoothstep(-aa, aa, sd);
-    // The streak behind the slug: bright at the tail, thinning and fading away.
-    float back = clamp((-p.x - hl * 0.6) / 3.0, 0.0, 1.0);
+    // The fins: swept triangles on both sides of the tail.
+    float fin = 0.0;
+    if (torp) {
+        float t = clamp((-p.x - 0.1) / (hl - 0.1), 0.0, 1.0);
+        float finD = max(abs(p.y) - (hw + 0.45 * t), max(-hl - p.x, p.x + 0.1));
+        fin = (1.0 - smoothstep(-aa, aa, finD)) * (1.0 - body);
+    }
+    // The streak behind the shot: bright at the tail, thinning and fading away; the torpedo's is
+    // a short propeller trail.
+    float reach = torp ? 1.5 : 3.0;
+    float back = clamp((-p.x - hl * 0.6) / reach, 0.0, 1.0);
     float halfW = mix(0.30, 0.04, back);
     float across = 1.0 - smoothstep(halfW * 0.4, halfW, abs(p.y));
     float along = (1.0 - back) * smoothstep(-4.2, -hl * 0.6, p.x);
@@ -85,11 +96,17 @@ void main() {
     int bandBits = max(int(vB.y) - 1, 0);
     vec3 bandRgb = vec3(float((bandBits >> 16) & 255), float((bandBits >> 8) & 255), float(bandBits & 255)) / 255.0;
     steel = mix(steel, bandRgb * (0.55 + 0.6 * lit), bandOn);
+    if (torp) {
+        // The torpedo: a darker hull, the side colour as a ring near the nose and on the fins.
+        steel = mix(steel * 0.85, tracer * (0.6 + 0.5 * lit), 1.0 - smoothstep(0.07, 0.07 + 2.0 * aa, abs(p.x - 0.45)));
+    }
     steel *= dim;
     // Premultiplied, like the film: the body over the streak, the streak glowing (alpha under rgb).
     float glowA = clamp(streak * 0.85, 0.0, 1.0);
     vec3 glow = tracer * (0.75 + 0.9 * core) * mix(0.85, 1.0, L);
     vec4 outc = vec4(glow * glowA, glowA * 0.7);
+    vec3 finRgb = mix(vec3(0.18, 0.21, 0.26), tracer, 0.35) * dim;
+    outc = vec4(finRgb * fin, fin) + outc * (1.0 - fin);
     outc = vec4(steel * body, body) + outc * (1.0 - body);
     if (outc.a <= 0.002) discard;
     finalColor = outc * vB.w;

@@ -81,7 +81,7 @@ export class ShotBatch {
    */
   add(place: ShotPlace, b: ShotInput, moved: ShotMoved | undefined, light: number): boolean {
     const look = shotLook(b.kind);
-    if (look !== 'slug') return false;
+    if (look === 'today') return false;
     if (this.bodies >= MAX_SHOTS) return false;
     this.light = light;
     const fx = moved ? moved.x : b.x,
@@ -96,7 +96,7 @@ export class ShotBatch {
     d[o + 3] = shotAngle(moved ? (moved.angles[0] ?? b.angle) : b.angle);
     d[o + 4] = shotSide(b);
     d[o + 5] = shotBand(b);
-    d[o + 6] = LOOK_SLUG;
+    d[o + 6] = look === 'slug' ? LOOK_SLUG : LOOK_TORPEDO;
     d[o + 7] = alpha;
     this.addWake(place, b.uid, fx, fy, unit, alpha);
     return true;

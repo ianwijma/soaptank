@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import type { ProjectileKind } from '../src/game/core/types';
 import {
   LOOK_SLUG,
+  LOOK_TORPEDO,
   MAX_SHOTS,
   MAX_WAKE,
   SHOT_FLOATS,
@@ -55,6 +56,28 @@ test('the batch takes every slug kind', () => {
     expect(batch.add(PLACE, shot(kind, { uid: i + 1 }), undefined, 1)).toBe(true),
   );
   expect(batch.bodies).toBe(7);
+});
+
+test('the batch takes every torpedo kind, with the torpedo look and no band', () => {
+  const batch = new ShotBatch();
+  batch.begin();
+  const torpedoes = kindsOf('torpedo');
+  expect(torpedoes.length).toBe(4);
+  torpedoes.forEach((kind, i) =>
+    expect(
+      batch.add(PLACE, shot(kind, { uid: i + 1, enemy: true, status: 'ink' }), undefined, 1),
+    ).toBe(true),
+  );
+  expect(batch.bodies).toBe(4);
+  for (let i = 0; i < 4; i++) {
+    expect(batch.body[i * SHOT_FLOATS + 4]).toBe(1);
+    expect(batch.body[i * SHOT_FLOATS + 5]).toBe(0);
+    expect(batch.body[i * SHOT_FLOATS + 6]).toBe(LOOK_TORPEDO);
+  }
+});
+
+test('the shader tells the torpedo from the slug by its look number', () => {
+  expect(SHOT_FRAGMENT).toContain('bool torp = vB.z > 0.5;');
 });
 
 test('a body instance holds the place, unit, angle, side, band, look and alpha', () => {
