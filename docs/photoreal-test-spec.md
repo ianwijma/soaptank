@@ -1,7 +1,7 @@
 # Photoreal playable test: spec
 
 Status: proposal (2026-12-17). Answers open question 1 in `docs/open-questions.md` with "a small playable test behind a switch".
-Follows decisions 137-143, 157, 170-191 (`docs/decisions.md`; 189-191 are the coordinator's answers worked in below). Lab sources: `design/photoreal-lab/README.md`, `live/FEASIBILITY.md`, `live/journeys/journeys.js`.
+Follows decisions 137-143, 157, 170-194 (`docs/decisions.md`; 189-191 are the coordinator's answers worked in below; 194 picks the rendering route). Lab sources: `design/photoreal-lab/README.md`, `live/FEASIBILITY.md`, `live/journeys/journeys.js`.
 
 ## 1. Goal
 
@@ -13,22 +13,23 @@ Without the switch the game, its download and its tests stay exactly as today.
 - URL parameter `?photoreal=1` (any page that starts a run). Read once at boot in `src/game/core/app-frame.ts`, kept in `sessionStorage` (`soaptank.photoreal`) so in-app navigation keeps it; `?photoreal=0` clears it.
 - Not a setting, not in the profile, not in `Look` (`core/types.ts:426`). Settings, menus and HUD are untouched (decision 188 applies only to a real build).
 - Code: everything lives in a new folder `src/game/render/photoreal/`, loaded with one dynamic `import()` inside the switch branch in `pixi-renderer.ts`. Assets live in `public/photoreal/` and are fetched only by that module. Without the switch: no extra chunk, no extra request (checked by an e2e test).
-- Extra parameters (only with the switch): `depth=0|20|40|60` (start depth, see 7), `film=sprite|shader` (rendering route, see 3; `sprite` until package 8 exists).
+- Extra parameters (only with the switch): `depth=0|20|40|60` (start depth, see 7), `film=shader|sprite` (rendering route, see 3; default `shader`).
 
-## 3. Rendering route (OPEN until phone numbers are in)
+## 3. Rendering route (decided: B, live film shader; A is the fallback)
 
-The choice waits for the separate phone speed page (`design/photoreal-lab/live/phone-test/`). Both routes stay in this spec; packages 3-6 are written for route A, package 8 adds B. Whichever wins becomes the default `film=` value.
+Decision 194: the live film shader (route B) is the default. The phone speed page (`design/photoreal-lab/live/phone-test/`) held 60 fps with 400 live-film bubbles on the user's iPhone; slower phones were not measured. Baked sprites (route A) stay as the fallback: when WebGL2 is missing, when a shader fails to compile or link, and with `film=sprite`. Package 8 builds B; package 3 is the fallback and is kept simple.
 
 | | A. Baked sprites + light by alpha | B. Per-tank film shader (lab route) |
 |---|---|---|
 | How | Blender-baked Soap film bubble frames (transparent film, rim, highlight) in one atlas; 2 Sprites per bubble like Dewdrop today (`tank-view.ts:76-126`); world light sets the film/highlight layer alpha (no colour tint, so 157's reason holds); blue/pink baked in | One `Mesh` + custom `Shader` per tank over its bounds, bubble data in a uniform block; needs a half-res blurred background `RenderTexture` |
 | Draw calls | Same as today: one atlas, auto-batched; about 3-6 per frame for tanks | 1 per tank + 2 blur passes; 40 tanks = 40+ calls |
-| Mid-range phone (estimate) | Fill rate as Dewdrop today, about 2-4 ms GPU at 10 tanks, < 1 ms JS | 1 vs 1 fine (est. 4-6 ms); 30-40 overlapping tanks est. 15-30 ms, over the 16.7 ms frame (`v2-plan.md:141`). Lab only measured software raster (16 fps at 40 tanks) |
+| Phone (measured) | Fill rate as Dewdrop today | iPhone (iOS 18.7, Apple GPU): 60 fps with 13, 80 and 400 bubbles on the phone page; slower phones not measured |
 | Look loss | No shared walls, no lensing, wobble only as squash/skew, dent as sprite squash + ripple overlay | Full lab look |
 
 - Efficiency Mode: route A only (forces `film=sprite`), no wobble, no ripple animation, background without cross-fade (nearest key image), max 12 tiny bubbles per pop/journey. Journey length unchanged.
 - Reduced motion (`reduced-motion.ts`): no bubble wobble in fights, no dent/ripple, pops are a fade. The journey plays in full, same length and animation (decision 190). Kept separate from Efficiency Mode.
-- Route B falls back to A when WebGL2 is missing or a shader fails to compile.
+- Route B falls back to A when WebGL2 is missing or a shader fails to compile or link; the readout then shows route A and the reason.
+- Route B keeps every shader under WebGL2's minimum of 224 fragment uniform vectors (iPhone and low-end Android promise no more).
 
 ## 4. Longer journey: planned transit length in the sim (switch only)
 
@@ -109,15 +110,15 @@ Check before commit: sizes above, and that the coral is our own render (decision
 |---|---|---|---|---|
 | 1 | **Switch, readout, depth jump.** Switch plumbing, lazy `photoreal/` module, readout, depth jump; renders today's New look unchanged. The route question is answered by the separate phone-test page, not here. | `core/app-frame.ts`, `render/pixi-renderer.ts`, new `render/photoreal/{index,readout,depth-jump}.ts`, `services/stage-runtime.ts` (read only) | unit: switch parse + storage; e2e: no switch = no `photoreal` chunk or request, no readout; switch = readout visible, depth 40 jump lands at light of d 40 | - |
 | 2 | **Asset bake.** Scripts of section 6, outputs in `public/photoreal/`, sizes checked. | `design/photoreal-lab/ingame/*`, `public/photoreal/*` | script size check; contact sheet image for the user | parallel with 1 |
-| 3 | **Soap film tanks, route A.** Bubble atlas loader, film sprites per bubble with blue/pink, light by alpha, Core gun collar. | new `render/photoreal/{atlas,tank-film}.ts`, hook in `tank-view.ts` look branch | unit: frame pick per size, alpha by light; before/after images at d 0/40 | 1, 2 |
+| 3 | **Soap film tanks, route A (fallback, kept simple).** Bubble atlas loader, film sprites per bubble with blue/pink, light by alpha, Core gun collar. | new `render/photoreal/{atlas,tank-film}.ts`, hook in `tank-view.ts` look branch | unit: frame pick per size, alpha by light; before/after images at d 0/40 | 1, 2 |
 | 4 | **Reef background + giant arena edge.** Key image cross-fade by world light inside and outside the arena (`world-light-source.ts`, `transitLight`), arena film ring at `fieldRadius` replacing `field-gates.ts` drawing in the switch. | new `render/photoreal/{reef,arena-film}.ts` | unit: key pick and blend weights; images at d 0/20/40/60 | 1, 2; parallel with 3 |
 | 5 | **Motion.** Render-only wobble springs per bubble (seeded by tank id + part index), dent on the struck bubble from hit records (#156), ripple on the arena film where shots die at the wall (render detects a projectile ending within 12 px of `415*s`, no new FX kind). Efficiency and reduced-motion rules of section 3. | new `render/photoreal/{wobble,dent-ripple}.ts` | unit: spring stays within 18% of r and 3 px offset; no reads in `simulation/` | 3, 4 |
 | 6 | **Popping.** Section 5 for enemies (hide/show events), 4013 gun falling, player mapping. | new `render/photoreal/pop.ts` | unit: player pop order and count per life, heal reverse, never last bubble; images | 3; parallel with 5 if it stays in its own file |
 | 7a | **Planned transit (rules).** Section 4.2: run option `journey`, `JOURNEY_STEPS` table, eased path, next-field tick window, sticky/secondary freeze, replay header key. | `simulation/world.ts`, new `simulation/journey-steps.ts`, `tools/recorded-runs/{codec,recording}.ts`, `core/app-frame.ts` (pass option) | unit with option: transit lasts exactly 350/280/145/75 steps at d 0/20/40/60, ends on `target`, no sideways move or heading change, next field ticks only in the last 55 steps, sticky/secondary frozen; two runs with the option give the same fingerprint; header round-trip; without option: `bun run test:recorded` and all crossing tests unchanged, header bytes identical | 1; parallel with 2-6 |
 | 7b | **Pinch off journey (view).** Journey view ported from `journeys.js` (neck, own bubble, tiny bubbles, leftovers, seed variation), driven by `transit.age / plannedSteps`. | new `render/photoreal/journey.ts` | unit: same seed = same variation, no `simulation/` writes; e2e crossing with switch arrives at the right field; images | 4, 7a |
-| 8 | **Route B** (if the phone test picks it or both are wanted). Per-tank film shader behind `film=shader`, blurred background texture, WebGL2 fallback. | new `render/photoreal/film-shader.ts` | unit: fallback path; readout shows B | 3, 4, 5 |
+| 8 | **Route B, the default (decision 194).** Per-tank film shader (`film=shader`, default), blurred background texture, fallback to package 3. | new `render/photoreal/film-shader.ts`, hook in `tank-view.ts` | unit: fallback path, switch off; readout shows B | 1, 2, 3 (fallback); 5 and 6 hook into it later |
 
-Order: 1 and 2 in parallel; then 3, 4 and 7a in parallel; then 5, 6 and 7b in parallel (separate files); 8 last, depending on the phone-test page. Steps for `JOURNEY_STEPS` at d 20/40 are rounded from the table in `FEASIBILITY.md` (5.6 s, 2.9 s); the generated table is the source.
+Order: 1 and 2 in parallel; then 4, 7a and 8 (with 3 as its fallback) in parallel; then 5, 6 and 7b in parallel (separate files). Steps for `JOURNEY_STEPS` at d 20/40 are rounded from the table in `FEASIBILITY.md` (5.6 s, 2.9 s); the generated table is the source.
 Every package: `bun run check`, `bun run format`, `bun run test:e2e` for affected flows, before/after images (user rule). Coders read `node_modules/next/dist/docs/` on serving files from `public/` first.
 
 ## 9. Not in the test
@@ -133,13 +134,14 @@ Every package: `bun run check`, `bun run format`, `bun run test:e2e` for affecte
 
 ## 10. Decisions applied
 
-- 189: route open until the phone test; the game keeps running during the journey.
+- 189: a small playable test behind a hidden switch; the game keeps running during the journey.
+- 194: rendering route B (live film shader) is the default, baked sprites the fallback.
 - 190: reduced motion shows the full journey; Efficiency Mode is separate.
 - 191: depth jump moves the run for real, never saved.
 - 192: the next field's enemies start moving only in the last 1.1 s (55 steps) of the journey.
 - 193: enemy bullets already in flight can still hit the player during the journey; no new enemy shots.
 
-No open QUESTIONs. Route A or B waits for the phone-test page only.
+No open QUESTIONs.
 
 ## 11. Coder briefs
 
@@ -147,7 +149,7 @@ Rules for both: AGENTS.md (keep render, browser services and simulation separate
 
 ### Package 1: switch, readout, depth jump
 Files:
-- new `src/game/core/photoreal-switch.ts`: pure `parsePhotoreal(search: string, stored: string | null) -> { on: boolean, depth: 0|20|40|60 | null, film: 'sprite'|'shader', store: string | null }`. `photoreal=1` turns on, `photoreal=0` turns off and clears, otherwise `stored` decides. Invalid `depth`/`film` values are ignored.
+- new `src/game/core/photoreal-switch.ts`: pure `parsePhotoreal(search: string, stored: string | null) -> { on: boolean, depth: 0|20|40|60 | null, film: 'sprite'|'shader', store: string | null }` (`film` defaults to `shader`, decision 194). `photoreal=1` turns on, `photoreal=0` turns off and clears, otherwise `stored` decides. Invalid `depth`/`film` values are ignored.
 - new `src/game/services/photoreal-store.ts`: reads and writes `sessionStorage['soaptank.photoreal']`; no-op when storage throws.
 - `src/game/core/app-frame.ts`: read the switch once at boot next to the `tank`/`enemy` params (`:65`, `:112-114`) and expose it to the viewport.
 - `src/game/render/pixi-renderer.ts`: when on, `await import('./photoreal/index')` once; when off, no import and no other change.
