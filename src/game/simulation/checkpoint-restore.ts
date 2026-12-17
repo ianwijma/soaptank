@@ -17,7 +17,8 @@ export interface RestoreOptions {
   mainEffects?: MainEffects;
   profileClass?: ProfileClassAllowance;
   secondaryHelpSeen?: boolean;
-  /** The photoreal test's option; it comes from the switch, never from a checkpoint. */
+  /** The photoreal test's options; they come from the switch, never from a checkpoint. */
+  journey?: boolean;
   testRun?: boolean;
 }
 
@@ -63,7 +64,7 @@ function rebuild(checkpoint: Checkpoint, options: RestoreOptions): World {
     enemySources.mix
       ? { mix: enemySources.mix, sources: enemySources.sources ?? [] }
       : enemySourcesOf(enemySources.localTanks.length > 0),
-    { testRun: options.testRun },
+    { journey: options.journey, testRun: options.testRun },
   );
   world.progression = { level, history: checkpoint.history.map(normalizeDesign) };
   world.growth = checkpoint.growth;

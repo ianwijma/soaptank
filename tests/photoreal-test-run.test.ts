@@ -115,9 +115,7 @@ test('placeAtDepth puts a new run at field (d, 0) with the field of that distanc
       false,
       false,
       undefined,
-      {
-        testRun: true,
-      },
+      { journey: true, testRun: true },
     );
     expect(placeAtDepth(world, depth)).toBe(true);
     expect(world.transit).toBeNull();

@@ -1,5 +1,6 @@
 import type { WorldCommand } from '../core/commands';
 import * as exactMath from '../core/exact-math';
+import { NEXT_FIELD_WAKE_STEPS, journeySteps, smootherstep } from './journey-steps';
 import { enemySourcesOf, validEnemySources, type EnemySources } from '../core/enemy-sources';
 import { BOSS_TRIGGER_GROWTH, GROWTH_LENGTH, SIMULATION_BOX } from '../core/constants';
 import { fieldRadius } from '../core/field-radius';
@@ -142,6 +143,13 @@ export interface Transit {
   direction: Vec;
   age: number;
   stopShoot: boolean;
+  /**
+   * Only with the `journey` option (docs/photoreal-test-spec.md, section 4): the transit's planned
+   * length in steps, and where the avatar was when it began. The avatar then goes in a straight
+   * line from `start` to `target` over `plannedSteps` steps. The renderer reads `age / plannedSteps`.
+   */
+  plannedSteps?: number;
+  start?: Vec;
 }
 export interface FieldConnection {
   from: Pick<Field, 'col' | 'row'>;
@@ -551,6 +559,11 @@ export class World {
   /** The run's enemy sources: chosen when it starts, never changed, kept in its save. */
   readonly enemySources: EnemySources;
   /**
+   * The photoreal test's planned transit (docs/photoreal-test-spec.md, section 4): set only by the
+   * hidden switch. Without it every branch of it is skipped and the rules are as they were.
+   */
+  readonly journey: boolean;
+  /**
    * A run of the photoreal test: nothing of it is saved (no checkpoint, profile write or record).
    * The browser services read it; the rules do not.
    */
@@ -609,9 +622,10 @@ export class World {
      * run had before sources existed: the player's tanks in `localTanks`, if any, mixed in.
      */
     enemySources: EnemySources = enemySourcesOf(localTanks.length > 0),
-    /** The photoreal test's options (`testRun`); none is set in a normal run. */
-    options: { testRun?: boolean } = {},
+    /** The photoreal test's options (`journey`, `testRun`); none is set in a normal run. */
+    options: { journey?: boolean; testRun?: boolean } = {},
   ) {
+    this.journey = options.journey === true;
     this.testRun = options.testRun === true;
     this.enemySources = validEnemySources(enemySources);
     this.fieldDisplays = new FieldDisplays(underAvatarSizeResolver);
@@ -1019,7 +1033,12 @@ export class World {
     // Interface direction/input is independent of the avatar's stunned Run branch.
     controlPlayerDirection(tank, input);
     if (!this.transit) this.movePlayer(input);
-    if (this.secondaryCounter > 0) this.secondaryCounter--;
+    // A planned journey freezes the player's cooldowns like its other timers: it gives no free
+    // charge or wear-off (docs/photoreal-test-spec.md, section 4.3, effect 4).
+    const frozen = this.journey && this.transit !== null;
+    if (frozen) {
+      // Nothing counts down.
+    } else if (this.secondaryCounter > 0) this.secondaryCounter--;
     else if (this.secondaryCounter === 0) this.secondaryCounter = -1;
     if (!this.transit?.stopShoot) {
       if (input.fire) {
@@ -1049,7 +1068,7 @@ export class World {
       firePanelHeight(tank),
     );
     this.hud.capture(tank, this.secondaryCounter, this.growth, this.growthLength);
-    if (tank.status.sticky > 0) tank.status.sticky--;
+    if (tank.status.sticky > 0 && !frozen) tank.status.sticky--;
     this.checkProgression();
     this.editSlider.advance();
   }
@@ -1101,7 +1120,12 @@ export class World {
     this.tacticalHud.updateAllies(this.allies, this.player, this.hudViewNow());
     this.inField(this.currentField, () => this.tickField(input, this.fieldVisit));
     const transit = this.transit;
-    if (transit) this.inField(transit.next, () => this.tickField(input, transit.visit));
+    // A planned journey wakes the next field's enemies only in its last steps, so arriving is as
+    // safe as in an ordinary crossing (docs/photoreal-test-spec.md, 4.2 step 4, decision 192).
+    const asleep =
+      transit?.plannedSteps !== undefined &&
+      transit.plannedSteps - transit.age > NEXT_FIELD_WAKE_STEPS;
+    if (transit && !asleep) this.inField(transit.next, () => this.tickField(input, transit.visit));
   }
   private tickField(input: InputFrame, visit: FieldVisit) {
     this.flushEnemyRemovals();
@@ -2048,6 +2072,13 @@ export class World {
       age: 0,
       stopShoot,
     };
+    if (this.journey) {
+      // The field being left is the one the player was in: its distance sets the planned length.
+      this.transit.plannedSteps = journeySteps(
+        exactMath.hypot(this.previousMapPosition.col, this.previousMapPosition.row),
+      );
+      this.transit.start = this.avatarPosition();
+    }
     const currentRoot = this.fieldDisplays.read(this.currentField).root.pose;
     this.fieldDisplays.attach(next, { x: currentRoot.x + offset.x, y: currentRoot.y + offset.y });
     this.fieldDisplays.attachBottom(next);
@@ -2084,7 +2115,17 @@ export class World {
     const avatar = this.fieldDisplays.readAvatar().pose;
     const dx = target.x / 20 - avatar.x,
       dy = target.y / 20 - avatar.y;
-    if (dx * dx + dy * dy < 25) {
+    // A planned journey (`journey` option): each step covers the share of the remaining way that
+    // the eased path asks for, in a straight line to the marker, so it ends on the marker at
+    // exactly `plannedSteps`. An ordinary crossing ends when the marker is near.
+    const planned = tr.plannedSteps;
+    if (planned !== undefined) {
+      const done = tr.age >= planned;
+      const before = smootherstep((tr.age - 1) / planned);
+      const share = done ? 1 : (smootherstep(tr.age / planned) - before) / (1 - before);
+      this.moveTransit(tr, dx * share, dy * share);
+    }
+    if (planned !== undefined ? tr.age >= planned : dx * dx + dy * dy < 25) {
       const outgoingField = this.currentField;
       this.actorParents.sync(this);
       // The engine is cleared before deactivation/cache writes and layer promotion.
@@ -2148,18 +2189,22 @@ export class World {
       this.saveDue = true;
       this.stopUnloadedArtwork(outgoingField);
       this.revision++;
-    } else {
+    } else if (planned === undefined) {
       const angle = (360 * exactMath.atan2(dy, dx)) / (2 * Math.PI),
         speed = (Math.sqrt(dx * dx + dy * dy) / 10) * 0.9,
         moveX = exactMath.cos((Math.PI * angle) / 180) * speed,
         moveY = exactMath.sin((Math.PI * angle) / 180) * speed;
-      this.fieldDisplays.moveCurrent(this.currentField, { x: moveX, y: moveY });
-      this.projectAvatar(this.currentField);
-      this.onCameraMove(moveX, moveY);
-      this.fieldDisplays.moveNext(this.currentField, tr.next, tr.offset, this.stats.frames);
-      this.worldDisplays.follow(this.currentField, tr.next);
-      this.fieldDisplays.updateMasks(this.currentField, tr.next);
+      this.moveTransit(tr, moveX, moveY);
     }
+  }
+  /** One step of the avatar towards the next field: the field moves under it by (moveX, moveY). */
+  private moveTransit(tr: Transit, moveX: number, moveY: number) {
+    this.fieldDisplays.moveCurrent(this.currentField, { x: moveX, y: moveY });
+    this.projectAvatar(this.currentField);
+    this.onCameraMove(moveX, moveY);
+    this.fieldDisplays.moveNext(this.currentField, tr.next, tr.offset, this.stats.frames);
+    this.worldDisplays.follow(this.currentField, tr.next);
+    this.fieldDisplays.updateMasks(this.currentField, tr.next);
   }
   /** Field unload, on arrival. The outgoing wrapper is gone and superseded wrappers stay
    * painted but never run: playback that nothing can advance into view again stops here.

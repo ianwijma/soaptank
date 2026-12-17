@@ -999,7 +999,7 @@ export default function GameShell() {
       profile.secondaryHelpSeen,
       false,
       sources,
-      { testRun: photoreal.on },
+      { journey: photoreal.on, testRun: photoreal.on },
     );
     // `?depth=` of the photoreal test: the first run starts at that depth, once.
     if (pendingDepth.current !== null) {
@@ -1054,6 +1054,7 @@ export default function GameShell() {
             mainEffects: stage.effects,
             profileClass,
             secondaryHelpSeen: profile.secondaryHelpSeen,
+            journey: photoreal.on,
             testRun: photoreal.on,
           })
         : null;
@@ -1174,7 +1175,7 @@ export default function GameShell() {
       true,
       false,
       world.enemySources,
-      { testRun: true },
+      { journey: true, testRun: true },
     );
     placeAtDepth(next, depth);
     upgradeRef.current?.menu.dispose();
