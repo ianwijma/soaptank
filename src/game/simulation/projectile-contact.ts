@@ -16,7 +16,8 @@ export function projectileCallback(
   projectileImpact(world, bullet);
   // Sticky's sound follows its target status calls, in the tank callback below.
   if (bullet.symbol !== 1802) collisionSound(world, bullet, enemy);
-  if (bullet.kind === 'leech') spawnPickups(world, bullet, 1, world.pickups, true);
+  // An enemy's leech is a plain hit: it must not hand the player pickups.
+  if (bullet.kind === 'leech' && !bullet.enemy) spawnPickups(world, bullet, 1, world.pickups, true);
   if (bullet.explode && bullet.kind !== 'apocalypse')
     world.explode(bullet, bullet.explode, bullet.splashDamage ?? bullet.damage, target);
 }

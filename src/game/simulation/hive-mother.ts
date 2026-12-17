@@ -20,7 +20,8 @@ export function bossBadge(id: string | null): string {
 
 /**
  * The player weapons a hand-set boss fires besides the enemy ones: the Prism Beam and the
- * Singularity (decision 47). A regular enemy never fires them.
+ * Singularity (decision 47). Since decision 180 a regular enemy also fires every primary,
+ * secondary and passive part it is built with; a boss still fires only these two.
  */
 export const BOSS_PLAYER_WEAPONS: readonly number[] = [2024, 3020];
 

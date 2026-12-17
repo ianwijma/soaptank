@@ -35,6 +35,13 @@ export function tickBullet(world: World, b: Projectile, _input: InputFrame) {
     killShot(b, 'leave');
     return;
   }
+  // The arena's "enemy fire off" switch ends every enemy beam that is out, whatever its owner is
+  // doing (stunned, jammed, in a crossing): the owner's next trigger would be too late or never
+  // come. The mount makes its beam again once the switch is back on.
+  if (b.kind === 'beam' && b.enemy && !world.enemyFire) {
+    killShot(b, 'leave');
+    return;
+  }
   b.age++;
   if (--b.life <= 0) {
     killShot(b, 'leave');
@@ -89,6 +96,11 @@ export function tickBullet(world: World, b: Projectile, _input: InputFrame) {
       return;
     }
     if (projectileOutside(world, b)) {
+      // An enemy's shot only hits the player side; it never detonates or collapses a field.
+      if (b.enemy) {
+        killShot(b, 'leave');
+        return;
+      }
       if (
         world.bullets.some(
           (other) => other !== b && !other.dead && other.kind === 'apocalypse' && other.detonating,
@@ -216,8 +228,9 @@ export function explode(
     for (const tank of world.field.enemies)
       if (tank !== directTarget && !tank.dead && inRange(tank, b)) world.damage(tank, damage);
   }
-  // Enemy area cleanup centers on the direct target (the contact), unlike tank damage centered on the shot.
-  const center = b.enemy ? directTarget : b;
+  // Enemy area cleanup centers on the direct target (the contact), unlike tank damage centered on the
+  // shot. The flak bursts in the air and clears around itself, whoever fired it.
+  const center = b.enemy && b.kind !== 'flak' ? directTarget : b;
   if (center)
     for (let index = 0; index < world.bullets.length; index++) {
       const shot = world.bullets[index];

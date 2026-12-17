@@ -13,6 +13,7 @@ import { createWallFlower, setupSkittish } from './behavior-destinations';
 import { acquireBehaviorTarget, createBehaviorTarget } from './behavior-targets';
 import { acquireHealerTarget, requireHealerData } from './healer-target';
 import { weaponAimFlags } from '../core/weapon-aim';
+import { isBayDesign } from './ally-bays';
 export function createTank(
   uid: number,
   design: TankDesign,
@@ -34,7 +35,18 @@ export function createTank(
     maxLife =
       maxLifeOverride ?? stats?.life ?? (side === 'player' ? playerHealth(design) : design.life),
     life = lifeOverride ?? maxLife;
-  const cats = side === 'player' ? [2, 3, 5] : side === 'ally' ? [4, 6, 7] : [4, 6];
+  // Decision 180: an enemy that is not a boss keeps its primary, secondary and passive parts too.
+  // Decision 186: an enemy bay minion (an ally design) also fires the 7xxx guns of that design.
+  const cats =
+    side === 'player'
+      ? [2, 3, 5]
+      : side === 'ally'
+        ? [4, 6, 7]
+        : isBoss
+          ? [4, 6]
+          : isBayDesign(design)
+            ? [2, 3, 4, 5, 6, 7]
+            : [2, 3, 4, 5, 6];
   // A hand-set boss may also fire the two player weapons it is built with (never a regular enemy).
   const bossWeapons = isBoss ? BOSS_PLAYER_WEAPONS : [];
   const rng = world?.rng ?? new Random(uid || 1),

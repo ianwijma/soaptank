@@ -104,6 +104,8 @@ const npc = shape<CheckpointNpc>({
   design,
   boss: boolean,
   pinata: optional(boolean),
+  bayId: optional(integer(0)),
+  bayOwner: optional(integer(0)),
   escortRings: optional(integer(0, 2)),
   life: number,
   maxLife: number,

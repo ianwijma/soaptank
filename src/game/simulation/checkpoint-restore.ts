@@ -88,8 +88,15 @@ function rebuild(checkpoint: Checkpoint, options: RestoreOptions): World {
     ...enemySources.roster,
     units: enemySources.roster.units.map(({ key, tanks }) => ({ key, tanks: tanks.map(shared) })),
   });
-  const build = (saved: CheckpointNpc, side: 'enemy' | 'ally') =>
-    buildNpc(world, saved, shared(saved.design), side, shared);
+  // Rebuilt tanks get new uids: bay minions find their owner again by the uid the save knew it by.
+  const bayTanks = new Map<number, Tank>(),
+    bayMinions: [Tank, number][] = [];
+  const build = (saved: CheckpointNpc, side: 'enemy' | 'ally') => {
+    const tank = buildNpc(world, saved, shared(saved.design), side, shared);
+    if (saved.bayId !== undefined) bayTanks.set(saved.bayId, tank);
+    if (saved.bayOwner !== undefined) bayMinions.push([tank, saved.bayOwner]);
+    return tank;
+  };
 
   // The field the player is in takes the place of the start field, with its displays. The other
   // fields come first: while no tank stands in the current one, a cached enemy picks no target
@@ -139,6 +146,10 @@ function rebuild(checkpoint: Checkpoint, options: RestoreOptions): World {
     world.attachActor(ally, current);
     runtime.allies.push(ally);
   }
+  for (const [minion, owner] of bayMinions) {
+    const tank = bayTanks.get(owner);
+    if (tank) minion.bayOwner = tank.uid;
+  }
   // A living piñata does not hold the field: the slider shows as if the field were empty.
   if (holdsNoField(current.enemies)) world.editSlider.trigger(level, world.mapMode);
   // A destroyed enemy that still waited for its removal: a stand-in for the removal to count.
@@ -161,6 +172,9 @@ function rebuild(checkpoint: Checkpoint, options: RestoreOptions): World {
   if (checkpoint.suggestRng !== undefined) world.suggestRng.state = checkpoint.suggestRng;
   return world;
 }
+
+/** The part categories a regular enemy fired up to v0.4.0, so the ones an older save has clocks for. */
+const OLD_ENEMY_CATEGORIES: readonly number[] = [4, 6];
 
 /** A tank as a new one of its design, with the saved values written over it. */
 function buildNpc(
@@ -204,7 +218,8 @@ function buildNpc(
   tank.forcefieldCounter = saved.forcefield.counter;
   tank.alpha = saved.alpha;
   // A part that has left the tank has no clocks any more; every other one must have them.
-  const unread = [...tank.guns];
+  const made = [...tank.guns],
+    unread = [...tank.guns];
   tank.guns = saved.guns.map((clocks) => {
     const index = unread.findIndex((gun) => gun.part.key === clocks.key);
     if (index < 0) throw new Error(`No part ${clocks.key} in ${design.id}`);
@@ -220,7 +235,18 @@ function buildNpc(
     if (spawnDesign) gun.spawnDesign = shared(spawnDesign);
     return gun;
   });
-  if (unread.some((gun) => !tank.removedParts.has(gun.part.key)))
+  // A save from before decisions 180 and 186 kept an enemy's clocks for its 4xxx and 6xxx parts
+  // only. The parts it fires since then start with fresh clocks, in the tank's own part order.
+  const fresh = unread.filter(
+    (gun) =>
+      side === 'enemy' &&
+      !boss &&
+      !OLD_ENEMY_CATEGORIES.includes(Math.floor(gun.part.type / 1000)) &&
+      !tank.removedParts.has(gun.part.key),
+  );
+  if (unread.some((gun) => !tank.removedParts.has(gun.part.key) && !fresh.includes(gun)))
     throw new Error(`Parts of ${design.id} have no clocks`);
+  if (fresh.length)
+    tank.guns = made.filter((gun) => fresh.includes(gun) || tank.guns.includes(gun));
   return tank;
 }

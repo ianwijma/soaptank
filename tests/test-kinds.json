@@ -98,6 +98,8 @@
     "effect-playback.test.ts": "presentation",
     "effect-projection.test.ts": "presentation",
     "encounter-selection.test.ts": "engine",
+    "enemy-player-weapons.test.ts": "engine",
+    "enemy-weapons-fixes.test.ts": "engine",
     "enemy-pool.test.ts": "engine",
     "enemy-sources.test.ts": "engine",
     "enemy-stats-reads.test.ts": "engine",

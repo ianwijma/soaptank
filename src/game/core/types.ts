@@ -203,6 +203,11 @@ export interface Tank extends Vec {
    * of small bubbles. The renderer reads it for the shimmer.
    */
   pinata?: boolean;
+  /**
+   * Decision 186: set on an enemy spawned by another enemy's ally bay (3007, 3016, 3019) to that
+   * enemy's uid. It is worth no reward and is removed when its owner dies.
+   */
+  bayOwner?: number;
   /** The Hive Mother only: how many escort rings it has called (at most two). */
   escortRings?: number;
   radius: number;

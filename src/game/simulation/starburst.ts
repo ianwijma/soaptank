@@ -37,7 +37,8 @@ export function starSplit(world: World, b: Projectile) {
     world.addBullet(
       createProjectile(world.nextId(), {
         owner: b.owner,
-        enemy: false,
+        // The pieces stay on the side of the shot that split.
+        enemy: b.enemy,
         kind: 'shell',
         symbol: 1721,
         x: b.x,
