@@ -75,7 +75,7 @@ def _mix(nt, fac, a, b):
     m.data_type = "RGBA"
     for sock, v in ((m.inputs[0], fac), (m.inputs[6], a), (m.inputs[7], b)):
         if isinstance(v, (int, float)):
-            sock.default_value = v
+            sock.default_value = v if sock is m.inputs[0] else (v, v, v, 1)
         elif isinstance(v, tuple):
             sock.default_value = (*v, 1) if len(v) == 3 else v
         else:
@@ -123,7 +123,7 @@ def _ramp(nt, fac, e0, e1):
     return mr.outputs["Result"]
 
 
-def mat(key, base, metal, rough, lo=None, hi=None, grime=0.35, edge=0.0, edge_col=None, scratch=0.0, brushed=0.0, pitted=0.0, **extra):
+def mat(key, base, metal, rough, lo=None, hi=None, grime=0.35, edge=0.0, edge_col=None, scratch=0.0, brushed=0.0, pitted=0.0, panels=0.0, oil=0.0, salt=0.0, **extra):
     @pl.maker(key)
     def _make():
         m, nt = bl.mat_new(key)
@@ -166,14 +166,17 @@ def mat(key, base, metal, rough, lo=None, hi=None, grime=0.35, edge=0.0, edge_co
             vor = nt.nodes.new("ShaderNodeTexVoronoi")
             vor.feature = "DISTANCE_TO_EDGE"
             vor.voronoi_dimensions = "3D"
-            vor.inputs["Scale"].default_value = 6.0
+            # long thin cells (squashed along Y) give mostly lengthwise scratches; a sparse
+            # noise mask keeps only short pieces of them
+            vor.inputs["Scale"].default_value = 5.0
             vor.inputs["Randomness"].default_value = 1.0
             mp = nt.nodes.new("ShaderNodeMapping")
-            mp.inputs["Scale"].default_value = (1.0, 3.0, 1.0)
+            mp.inputs["Scale"].default_value = (5.0, 0.6, 5.0)
+            mp.inputs["Rotation"].default_value = (0.0, 0.0, 0.35)
             nt.links.new(vec, mp.inputs["Vector"])
             nt.links.new(mp.outputs[0], vor.inputs["Vector"])
-            line = _math(nt, "SUBTRACT", 1.0, _ramp(nt, vor.outputs["Distance"], 0.0, 0.07))
-            line = _math(nt, "MULTIPLY", line, _ramp(nt, _noise(nt, vec, 7.0, 2.0), 0.45, 0.6))
+            line = _math(nt, "SUBTRACT", 1.0, _ramp(nt, vor.outputs["Distance"], 0.0, 0.05))
+            line = _math(nt, "MULTIPLY", line, _ramp(nt, _noise(nt, vec, 9.0, 2.0), 0.56, 0.66))
             line = _math(nt, "MULTIPLY", line, scratch)
             col = _mix(nt, line, col, tuple(min(1.0, c * 1.2 + 0.1) for c in (hi or base)))
             rough_s = _math(nt, "SUBTRACT", rough_s, _math(nt, "MULTIPLY", line, 0.15))
@@ -187,6 +190,34 @@ def mat(key, base, metal, rough, lo=None, hi=None, grime=0.35, edge=0.0, edge_co
         if pitted > 0:
             ph = _math(nt, "MULTIPLY", _noise(nt, vec, 60.0, 8.0, 0.7), pitted)
             height = ph if height is None else _math(nt, "ADD", height, ph)
+        # panel lines: a few thin grooves across the part, broken up so not every ring shows
+        if panels > 0:
+            sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+            nt.links.new(vec, sep.inputs[0])
+            yy = _math(nt, "ADD", _math(nt, "MULTIPLY", sep.outputs["Y"], 2.4), _math(nt, "MULTIPLY", _noise(nt, vec, 2.0, 1.0), 0.15))
+            fr = _math(nt, "FRACT", yy)
+            groove = _math(nt, "SUBTRACT", 1.0, _ramp(nt, _math(nt, "ABSOLUTE", _math(nt, "SUBTRACT", fr, 0.5)), 0.0, 0.025))
+            groove = _math(nt, "MULTIPLY", groove, _ramp(nt, _noise(nt, vec, 1.5, 1.0), 0.45, 0.55))
+            groove = _math(nt, "MULTIPLY", groove, panels)
+            col = _mix(nt, groove, col, tuple(c * 0.3 for c in (lo or base)))
+            gh = _math(nt, "MULTIPLY", groove, -1.0)
+            height = gh if height is None else _math(nt, "ADD", height, gh)
+        # oil: dark, glossy streaks running along the part
+        if oil > 0:
+            st = _ramp(nt, _noise(nt, vec, 3.0, 4.0, 0.6, stretch=(6.0, 0.8, 6.0)), 0.58, 0.72)
+            st = _math(nt, "MULTIPLY", st, oil)
+            col = _mix(nt, st, col, tuple(c * 0.45 for c in (lo or base)))
+            rough_s = _mix(nt, st, rough_s, 0.12)
+        # salt: pale crust where water dried, mostly in crevices
+        if salt > 0:
+            sp = _ramp(nt, _noise(nt, vec, 16.0, 6.0, 0.7), 0.56, 0.66)
+            if grime > 0:
+                sp = _math(nt, "MULTIPLY", sp, _math(nt, "ADD", 0.35, dirt), clamp=True)
+            sp = _math(nt, "MULTIPLY", sp, salt)
+            col = _mix(nt, sp, col, (0.86, 0.87, 0.83))
+            rough_s = _mix(nt, sp, rough_s, 0.85)
+            sh = _math(nt, "MULTIPLY", sp, 0.4)
+            height = sh if height is None else _math(nt, "ADD", height, sh)
         nt.links.new(col, p.inputs["Base Color"])
         nt.links.new(_math(nt, "MAXIMUM", rough_s, 0.04), p.inputs["Roughness"])
         normal = bev.outputs["Normal"]
@@ -202,22 +233,23 @@ def mat(key, base, metal, rough, lo=None, hi=None, grime=0.35, edge=0.0, edge_co
 
 
 # player metal: brushed steel and brass, a few scratches, clean edges
-mat("g-steel", (0.74, 0.75, 0.76), 1.0, 0.3, lo=(0.5, 0.51, 0.53), hi=(0.82, 0.83, 0.84), scratch=1.0, brushed=1.0, edge=0.6, grime=0.5)
-mat("g-mid", (0.62, 0.64, 0.67), 1.0, 0.38, lo=(0.42, 0.44, 0.46), hi=(0.68, 0.7, 0.72), scratch=1.0, brushed=0.6, edge=0.7, grime=0.55)
-mat("g-brass", (0.94, 0.74, 0.4), 1.0, 0.32, lo=(0.6, 0.42, 0.2), hi=(0.97, 0.79, 0.45), scratch=0.8, brushed=0.6, edge=0.7, grime=0.55)
-mat("g-copper", (0.92, 0.55, 0.38), 1.0, 0.34, lo=(0.6, 0.34, 0.24), hi=(0.95, 0.62, 0.44), scratch=0.4, edge=0.7, grime=0.55)
-# enemy: cast iron, rough, rust-brown patches, bright worn edges, deep grime
-mat("g-iron", (0.5, 0.47, 0.44), 1.0, 0.58, lo=(0.34, 0.29, 0.25), hi=(0.6, 0.58, 0.55), grime=0.6, edge=0.9, edge_col=(0.82, 0.8, 0.78), scratch=1.0, pitted=1.0)
+mat("g-steel", (0.72, 0.73, 0.74), 1.0, 0.3, lo=(0.44, 0.45, 0.47), hi=(0.82, 0.83, 0.84), scratch=1.0, brushed=1.0, edge=0.7, grime=0.7, panels=0.8, oil=0.6, salt=0.5)
+mat("g-mid", (0.58, 0.6, 0.63), 1.0, 0.4, lo=(0.34, 0.36, 0.38), hi=(0.66, 0.68, 0.7), scratch=1.0, brushed=0.6, edge=0.8, grime=0.75, panels=0.6, oil=0.7, salt=0.6)
+mat("g-brass", (0.9, 0.68, 0.34), 1.0, 0.32, lo=(0.5, 0.33, 0.14), hi=(0.96, 0.77, 0.42), scratch=0.8, brushed=0.6, edge=0.8, grime=0.7, oil=0.4, salt=0.5)
+mat("g-copper", (0.9, 0.5, 0.34), 1.0, 0.36, lo=(0.45, 0.42, 0.3), hi=(0.95, 0.6, 0.42), scratch=0.5, edge=0.8, grime=0.7, salt=0.6)
+# enemy: cast iron, rough, rust-brown patches, bright worn edges, deep grime, much salt
+mat("g-iron", (0.48, 0.45, 0.42), 1.0, 0.6, lo=(0.3, 0.24, 0.19), hi=(0.6, 0.58, 0.55), grime=0.8, edge=1.0, edge_col=(0.82, 0.8, 0.78), scratch=1.0, pitted=1.0, panels=0.6, oil=0.5, salt=0.9)
 # ally: white enamel with a clear coat, barely worn
-mat("g-white", (0.9, 0.91, 0.92), 0.0, 0.24, lo=(0.86, 0.87, 0.88), hi=(0.93, 0.94, 0.95), grime=0.2, edge=0.3, edge_col=(0.75, 0.76, 0.78), Coat_Weight=0.8, Coat_Roughness=0.06)
-mat("g-rubber", (0.26, 0.26, 0.28), 0.0, 0.62, lo=(0.2, 0.2, 0.21), hi=(0.3, 0.3, 0.32), grime=0.3, pitted=0.4)
-mat("g-amber", (0.95, 0.6, 0.12), 0.0, 0.08, grime=0.2, Coat_Weight=1.0, Emission_Color=(1.0, 0.55, 0.1, 1), Emission_Strength=0.25)
-mat("g-green", (0.42, 0.72, 0.36), 0.0, 0.08, lo=(0.3, 0.55, 0.26), hi=(0.5, 0.8, 0.42), grime=0.4, Coat_Weight=1.0, Emission_Color=(0.3, 0.9, 0.3, 1), Emission_Strength=0.08)
-mat("g-violet", (0.42, 0.28, 0.62), 0.0, 0.1, lo=(0.3, 0.18, 0.48), hi=(0.5, 0.34, 0.7), grime=0.4, Coat_Weight=1.0, Emission_Color=(0.45, 0.25, 0.9, 1), Emission_Strength=0.06)
-mat("g-glass", (0.42, 0.7, 0.8), 0.0, 0.05, lo=(0.3, 0.55, 0.66), hi=(0.62, 0.86, 0.94), grime=0.4, Coat_Weight=1.0, Emission_Color=(0.4, 0.85, 1.0, 1), Emission_Strength=0.1)
-mat("g-red", (0.84, 0.22, 0.16), 0.0, 0.38, lo=(0.7, 0.16, 0.12), hi=(0.88, 0.26, 0.19), edge=0.8, edge_col=(0.8, 0.8, 0.8), scratch=0.5, Coat_Weight=0.6)
-mat("g-yellow", (0.95, 0.8, 0.25), 0.0, 0.24, lo=(0.85, 0.68, 0.18), hi=(0.97, 0.84, 0.3), edge=0.7, edge_col=(0.8, 0.8, 0.8), scratch=0.5, Coat_Weight=0.8)
-mat("g-paint", (0.72, 0.72, 0.72), 0.0, 0.38, lo=(0.66, 0.66, 0.66), hi=(0.76, 0.76, 0.76), edge=0.6, edge_col=(0.88, 0.89, 0.9), scratch=0.4, Coat_Weight=0.6, Coat_Roughness=0.12)
+mat("g-white", (0.9, 0.91, 0.92), 0.0, 0.24, lo=(0.84, 0.85, 0.86), hi=(0.93, 0.94, 0.95), grime=0.35, edge=0.4, edge_col=(0.62, 0.63, 0.65), panels=0.7, scratch=0.25)
+mat("g-rubber", (0.2, 0.2, 0.21), 0.0, 0.7, lo=(0.15, 0.15, 0.16), hi=(0.25, 0.25, 0.26), grime=0.3, pitted=0.6, salt=0.5)
+mat("g-amber", (0.95, 0.58, 0.1), 0.0, 0.06, lo=(0.8, 0.42, 0.06), hi=(1.0, 0.68, 0.18), grime=0.5, Coat_Weight=1.0, Emission_Color=(1.0, 0.55, 0.1, 1), Emission_Strength=0.2)
+mat("g-green", (0.4, 0.72, 0.32), 0.0, 0.06, lo=(0.22, 0.48, 0.18), hi=(0.5, 0.82, 0.4), grime=0.5, Coat_Weight=1.0, Emission_Color=(0.3, 0.9, 0.3, 1), Emission_Strength=0.08)
+mat("g-violet", (0.42, 0.26, 0.64), 0.0, 0.06, lo=(0.24, 0.12, 0.42), hi=(0.52, 0.34, 0.74), grime=0.5, Coat_Weight=1.0, Emission_Color=(0.45, 0.25, 0.9, 1), Emission_Strength=0.06)
+mat("g-glass", (0.36, 0.68, 0.82), 0.0, 0.03, lo=(0.18, 0.46, 0.62), hi=(0.6, 0.88, 0.96), grime=0.5, Coat_Weight=1.0, Emission_Color=(0.4, 0.85, 1.0, 1), Emission_Strength=0.08)
+mat("g-screen", (0.1, 0.2, 0.22), 0.0, 0.05, lo=(0.08, 0.16, 0.18), hi=(0.14, 0.26, 0.28), grime=0.3, scratch=0.3, Coat_Weight=1.0)
+mat("g-red", (0.8, 0.2, 0.14), 0.0, 0.4, lo=(0.6, 0.13, 0.1), hi=(0.88, 0.26, 0.19), edge=0.9, edge_col=(0.7, 0.7, 0.7), scratch=0.6, grime=0.5, Coat_Weight=0.6)
+mat("g-yellow", (0.94, 0.78, 0.22), 0.0, 0.26, lo=(0.78, 0.6, 0.14), hi=(0.97, 0.84, 0.3), edge=0.8, edge_col=(0.7, 0.7, 0.7), scratch=0.6, grime=0.5, panels=0.5, Coat_Weight=0.8)
+mat("g-paint", (0.72, 0.72, 0.72), 0.0, 0.38, lo=(0.64, 0.64, 0.64), hi=(0.76, 0.76, 0.76), edge=0.8, edge_col=(0.5, 0.5, 0.52), scratch=0.5, grime=0.4, Coat_Weight=0.6, Coat_Roughness=0.12)
 ACCENT = "g-paint"
 
 
@@ -230,7 +262,14 @@ I4 = pl.I4
 
 
 def breech(k, key, r, y0, y1, P=I4, seg=40):
-    k.lathe(key, [(y0, 0.0), (y0 + 0.02, r * 0.55), (y0 + r * 0.35, r * 0.92), (y0 + r * 0.7, r), (y1 - 0.06, r), (y1, r * 0.8), (y1, 0.0)], P, seg)
+    """A breech with a smoothly rounded back (a quarter ellipse in 7 steps) and a chamfered front."""
+    back = r * 0.7
+    prof = [(y0, 0.0)]
+    for i in range(1, 8):
+        a = (math.pi / 2) * i / 7
+        prof.append((y0 + back * (1 - math.cos(a)), r * math.sin(a)))
+    prof += [(y1 - 0.06, r), (y1 - 0.02, r * 0.94), (y1, r * 0.8), (y1, 0.0)]
+    k.lathe(key, prof, P, seg)
 
 
 def barrel(k, key, r, y0, y1, ring=None, P=I4, seg=32, ring_key=None):
@@ -465,22 +504,29 @@ def p2014(k):  # Mega Cannon: a square breech block, recoil cylinders along the 
 
 def p2016(k):  # Ricochet Gun: brass body, angled deflector wings at the muzzle
     heavy_base(k, key="g-brass", r=0.4)
-    barrel(k, "g-steel", 0.17, 0.3, 1.32, 0.21, seg=40)
+    barrel(k, "g-steel", 0.17, 0.3, 1.3, 0.21, seg=40)
+    # two deflector wings opening forward like a V, rubber bumpers on their tips
     for s in (-1, 1):
-        k.box("g-steel", (0.08, 0.5, 0.16), Tr(s * 0.12, 1.15, 0) @ Rz(s * 0.75) @ Tr(0, 0.0, 0) @ Tr(s * 0.0, -0.0, 0) @ Tr(0, 0, 0) @ Tr(s * 0.17, 0, 0))
-        k.cyl("g-rubber", 0.06, 0.18, Tr(s * 0.44, 1.38, -0.09) @ UP, 16)
-    return [(1.32, 0.0)]
+        k.box("g-steel", (0.07, 0.52, 0.2), Tr(s * 0.3, 1.28, 0) @ Rz(-s * 0.6))
+        k.box("g-mid", (0.09, 0.1, 0.22), Tr(s * 0.16, 1.07, 0) @ Rz(-s * 0.6))
+        k.cyl("g-rubber", 0.075, 0.22, Tr(s * 0.45, 1.5, -0.11) @ UP, 16)
+    return [(1.3, 0.0)]
 
 
-def p2023(k):  # Rail Driver: two long rails with coils, a capacitor bank behind
-    box_housing(k, "g-steel", 0.84, 0.44, 0.3, -0.62)
+def p2023(k):  # Rail Driver: two long rails clamped by copper coil blocks, capacitors behind
+    box_housing(k, "g-steel", 0.86, 0.5, 0.3, -0.5, top=None)
+    for x in (-0.28, -0.1, 0.1, 0.28):
+        k.cyl("g-mid", 0.08, 0.12, Tr(x, -0.56, 0.15) @ UP, 16)
+    k.box(ACCENT, (0.7, 0.08, 0.02), Tr(0, -0.36, 0.17))
     for s in (-1, 1):
-        k.box("g-steel", (0.1, 1.95, 0.14), Tr(s * 0.2, 0.84, 0))
-        k.box("g-brass", (0.04, 1.8, 0.03), Tr(s * 0.2, 0.86, 0.085))
-    for i in range(6):
-        k.torus("g-copper", 0.27, 0.04, Tr(0, 0.0 + i * 0.25, 0) @ Sc(1.0, 1.0, 0.6))
-    k.box("g-glass", (0.18, 1.5, 0.04), Tr(0, 0.9, 0))
-    return [(1.8, 0.0)]
+        k.box("g-steel", (0.12, 2.0, 0.18), Tr(s * 0.17, 0.78, 0))
+        k.box("g-brass", (0.05, 1.86, 0.03), Tr(s * 0.17, 0.8, 0.1))
+    for i in range(5):
+        y = 0.0 + i * 0.32
+        k.box("g-copper", (0.62, 0.14, 0.26), Tr(0, y, 0))
+        k.box("g-mid", (0.66, 0.03, 0.27), Tr(0, y - 0.075, 0))
+    k.box("g-glass", (0.14, 1.7, 0.06), Tr(0, 0.85, -0.02))
+    return [(1.78, 0.0)]
 
 
 def p3004(k):  # Area Burst Cannon: a fat mortar on a round base, red hazard band
@@ -544,18 +590,16 @@ def p4016(k):  # Heavy Cannon (enemy): cast iron, riveted plates, a spiked crown
 
 def p4019(k):  # Spin-Fire: a four-blade rotor at the muzzle
     heavy_base(k, key="g-iron", r=0.42, seg=10)
-    barrel(k, "g-iron", 0.18, 0.3, 1.22, 0.2, seg=12)
-    k.lathe("g-mid", [(1.12, 0.0), (1.12, 0.14), (1.24, 0.14), (1.24, 0.0)], I4, 24)
-    for a in (0.785, 2.356):
-        k.box("g-iron", (0.12, 0.08, 0.78), Tr(0, 1.18, 0) @ Ry(a))
-    for s in (-1, 1):
-        k.box("g-iron", (0.1, 0.06, 0.08), Tr(s * 0.0, 1.18, 0) @ Rz(s * 0.785) @ Tr(0, 0, 0) @ Sc(1, 1, 1) @ Tr(0, 0, 0))
-        k.box("g-iron", (0.7, 0.08, 0.08), Tr(0, 1.18, 0) @ Rz(s * 0.6))
-    return [(1.24, 0.0)]
-
-
-def Ry(a):
-    return pl.Ry(a)
+    barrel(k, "g-iron", 0.18, 0.3, 1.1, 0.2, seg=12)
+    # a flat rotor at the muzzle: a hub and four curved vanes, a pinwheel seen from above
+    disc(k, "g-mid", 0.24, -0.08, 0.1, Tr(0, 1.3, 0), 24)
+    for i in range(4):
+        a = math.pi / 4 + i * math.pi / 2
+        # a vane from the hub outwards, swept back like a pinwheel arm
+        k.box("g-iron", (0.13, 0.4, 0.09), Tr(0, 1.3, 0) @ radial(a) @ Rz(-0.35) @ Tr(0, 0.36, 0))
+    k.cyl(ACCENT, 0.12, 0.03, Tr(0, 1.3, 0.1) @ UP, 16)
+    rivets(k, [(x, 1.3 + y, z) for x, y, z in ring_pts(4, 0.17, 0.11)], 0.022)
+    return [(1.3, 0.0)]
 
 
 # --------------------------------------------------------- 3 machine gun ----
@@ -1057,8 +1101,11 @@ def p3019(k):  # Gunship Bay: a long deck with a little gunship parked on it
 
 def p4003(k):  # Enemy Spawner: an iron hive dome, ribbed, four red portholes
     dome(k, "g-iron", 0.74, -0.05, 0.62, seg=16)
-    for r_ in (0.38, 0.6):
-        k.torus("g-iron", r_, 0.04, Tr(0, 0, 0.42 * math.sqrt(max(0.0, 1 - (r_ / 0.74) ** 2)) * 0.62 / 0.42 * 0.42) @ UP, 16)
+    for r_ in (0.36, 0.58):  # ribs lying on the dome
+        z = -0.05 + 0.74 * 0.62 * math.sqrt(max(0.0, 1 - (r_ / 0.74) ** 2))
+        k.torus("g-iron", r_, 0.035, Tr(0, 0, z) @ UP, 16)
+    for i in range(8):
+        k.box("g-iron", (0.04, 0.32, 0.05), radial(i * math.pi / 4) @ Tr(0, 0.55, 0.22) @ Rx(-0.55))
     for i in range(4):
         a = math.pi / 4 + i * math.pi / 2
         f, s = tip(a, 0.52)
@@ -1145,26 +1192,36 @@ def p3012(k):  # Teleport After: a violet portal ring, a chevron at its back, tw
 
 
 def p5001(k):  # Radar: a big dish turned to the side on a mast, a rotating arm
-    disc(k, "g-steel", 0.3, -0.12, 0.04)
-    k.box("g-mid", (0.62, 0.08, 0.06), Tr(0, 0, 0.08) @ Rz(0.5))
-    P = Tr(0.12, 0.25, 0.2) @ Rz(0.5) @ pl.Rx(0.7)
-    k.lathe("g-steel", [(0.0, 0.0), (0.02, 0.2), (0.08, 0.38), (0.14, 0.5), (0.12, 0.5), (0.06, 0.38), (0.0, 0.2)], P, 48)
-    cone(k, ACCENT, 0.04, 0.0, 0.3, 0.02, P, 12)
-    k.sphere("g-glass", 0.06, P @ Tr(0, 0.32, 0), 12)
-    return [(0.25, 0.12)]
-
-
-def p5002(k):  # Health Readout: a monitor with a green screen and a red cross
-    k.box("g-steel", (0.8, 0.62, 0.18), Tr(0, 0.0, 0))
-    k.box("g-green", (0.66, 0.48, 0.02), Tr(0, 0.0, 0.1))
-    k.box("g-red", (0.06, 0.24, 0.02), Tr(0, 0.0, 0.12))
-    k.box("g-red", (0.24, 0.06, 0.02), Tr(0, 0.0, 0.12))
+    disc(k, "g-mid", 0.36, -0.14, 0.02)
+    k.cyl("g-steel", 0.1, 0.2, Tr(0, 0, 0.0) @ UP, 16)
+    # a big parabolic dish tipped forward: an ellipse from above, a feed on three struts
+    P = Tr(0, 0.1, 0.22) @ Rx(0.93)  # the dish's axis: up, leaning forward
+    prof = [(0.32 * (t / 6) ** 2, 0.7 * t / 6) for t in range(7)]
+    prof += [(prof[-1][0] + 0.03, 0.7)] + [(y + 0.03, r) for y, r in reversed(prof[1:])] + [(0.03, 0.0)]
+    k.lathe("g-steel", prof, P, 64)
+    k.torus("g-brass", 0.7, 0.025, P @ Tr(0, 0.32, 0), 64)
     for i in range(3):
-        k.box("g-steel", (0.4, 0.03, 0.01), Tr(0.0, -0.18 + i * 0.18, 0.115) @ Tr(0.0, 0, 0)) if False else None
-    k.box(ACCENT, (0.8, 0.08, 0.04), Tr(0, -0.35, 0))
-    k.box("g-mid", (0.04, 0.4, 0.04), Tr(0.3, 0.5, 0.05))
-    k.sphere("g-glass", 0.05, Tr(0.3, 0.72, 0.05), 12)
-    return [(0.75, 0.3)]
+        a = 2 * math.pi * i / 3
+        k.tube("g-mid", [tuple(P @ Vector((0.55 * math.cos(a), 0.22, 0.55 * math.sin(a)))), tuple(P @ Vector((0.0, 0.55, 0.0)))], 0.02, seg=6)
+    k.sphere(ACCENT, 0.08, P @ Tr(0, 0.57, 0), 16)
+    return [(0.55, 0.0)]
+
+
+def p5002(k):  # Health Readout: a big monitor, three health bars and a red cross on a dark screen
+    k.box("g-steel", (1.1, 0.92, 0.2), Tr(0, 0.1, 0))
+    k.box("g-mid", (0.98, 0.8, 0.03), Tr(0, 0.1, 0.1))
+    k.box("g-screen", (0.88, 0.7, 0.02), Tr(0, 0.1, 0.12))
+    for i, (col, w) in enumerate((("g-red", 0.5), ("g-yellow", 0.34), ("g-green", 0.6))):
+        k.box(col, (0.08, w, 0.02), Tr(-0.24 + i * 0.16, 0.1 - (0.6 - w) / 2, 0.14))
+    k.box("g-red", (0.05, 0.18, 0.02), Tr(0.26, 0.1, 0.14))
+    k.box("g-red", (0.18, 0.05, 0.02), Tr(0.26, 0.1, 0.14))
+    k.box(ACCENT, (1.1, 0.1, 0.05), Tr(0, -0.4, 0))
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            k.cyl("g-brass", 0.03, 0.03, Tr(sx * 0.5, 0.1 + sy * 0.42, 0.1), 10)
+    k.box("g-mid", (0.05, 0.4, 0.05), Tr(0.45, 0.75, 0.05))
+    k.sphere("g-glass", 0.06, Tr(0.45, 0.96, 0.05), 12)
+    return [(0.96, 0.45)]
 
 
 def p5004(k):  # Seeker Flak: a small dome turret with two stubby flak barrels and a sensor
