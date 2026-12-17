@@ -424,6 +424,30 @@ test('the aim is the part angle with the tank turn and the barrel heading, as th
   expect(gunPose(seen[1]!, 0.6, -1).turn).toBeCloseTo(Math.PI + barrelHeading(2001));
 });
 
+test('a gun keeps its size while its bubble breathes, and follows the bubble place', () => {
+  const base = gunCircles(2001);
+  const sizes: number[] = [];
+  const xs: number[] = [];
+  for (const breath of [-0.1, 0, 0.12]) {
+    const moved = Float64Array.from(base);
+    moved[FILM_R] = base[FILM_R]! * (1 + breath);
+    moved[FILM_X] = base[FILM_X]! + 5 * breath;
+    forEachCollar(
+      flat,
+      moved,
+      1,
+      (place) => {
+        sizes.push(gunPose(place, 0.6, -1).scale);
+        xs.push(place.x);
+      },
+      base,
+    );
+  }
+  expect(sizes[0]).toBe(sizes[1]);
+  expect(sizes[2]).toBe(sizes[1]);
+  expect(xs[0]).not.toBe(xs[2]);
+});
+
 test('recoil is a short kick back that is gone after its time, and small guns scale up to a limit', () => {
   expect(kickAmount(-5)).toBe(0);
   expect(kickAmount(0)).toBe(0);

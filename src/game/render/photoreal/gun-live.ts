@@ -665,6 +665,7 @@ export class GunLive {
     matrix: FilmMatrix,
     circles: Float64Array,
     count: number,
+    base: Float64Array = circles,
   ): ReadonlySet<number> | null {
     const cache = this.cacheFor(this.mode);
     if (!cache) return null;
@@ -673,36 +674,44 @@ export class GunLive {
     this.covered.clear();
     this.matchKicks(tank, matrix, circles, count);
     const view = this.view;
-    forEachCollar(matrix, circles, count, (place) => {
-      const asset = cache.want(place.type, now);
-      if (!asset || !this.usable(asset)) return;
-      // Covered even when off screen: the film then draws no ring glow for it either.
-      this.covered.add(place.part);
-      // A gun out of view is not uploaded or drawn (a margin of its reach and its shadow).
-      const m = place.radius * 3;
-      if (
-        view &&
-        (place.x < view.x0 - m ||
-          place.x > view.x1 + m ||
-          place.y < view.y0 - m ||
-          place.y > view.y1 + m)
-      )
-        return;
-      // Only the gun that fired is kicked: the latest matched shot of this tank and part.
-      let kickedAt = -1;
-      for (const kick of this.recent)
-        if (kick.owner === tank.uid && kick.part === place.part && kick.at > kickedAt)
-          kickedAt = kick.at;
-      this.put(
-        asset,
-        place.type,
-        gunPose(place, asset.bodyRadius, kickedAt < 0 ? -1 : now - kickedAt),
-        place.alpha,
-        side,
-      );
-      this.frameTriangles += asset.triangles;
-      this.frameInstances++;
-    });
+    // The gun's size is its bubble's radius before the wobble (`base`): a steel gun does not
+    // breathe; its place follows the wobbling bubble, and only the recoil slides it along its barrel.
+    forEachCollar(
+      matrix,
+      circles,
+      count,
+      (place) => {
+        const asset = cache.want(place.type, now);
+        if (!asset || !this.usable(asset)) return;
+        // Covered even when off screen: the film then draws no ring glow for it either.
+        this.covered.add(place.part);
+        // A gun out of view is not uploaded or drawn (a margin of its reach and its shadow).
+        const m = place.radius * 3;
+        if (
+          view &&
+          (place.x < view.x0 - m ||
+            place.x > view.x1 + m ||
+            place.y < view.y0 - m ||
+            place.y > view.y1 + m)
+        )
+          return;
+        // Only the gun that fired is kicked: the latest matched shot of this tank and part.
+        let kickedAt = -1;
+        for (const kick of this.recent)
+          if (kick.owner === tank.uid && kick.part === place.part && kick.at > kickedAt)
+            kickedAt = kick.at;
+        this.put(
+          asset,
+          place.type,
+          gunPose(place, asset.bodyRadius, kickedAt < 0 ? -1 : now - kickedAt),
+          place.alpha,
+          side,
+        );
+        this.frameTriangles += asset.triangles;
+        this.frameInstances++;
+      },
+      base,
+    );
     return this.covered.size > 0 ? this.covered : null;
   }
 

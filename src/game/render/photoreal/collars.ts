@@ -53,13 +53,16 @@ export interface CollarPlace {
 
 /**
  * The collars of one tank's circle list: one for each weapon part, on the first bubble of that
- * part. Calls `put` for each. `matrix` takes the tank's space into the film layer's.
+ * part. Calls `put` for each. `matrix` takes the tank's space into the film layer's. `base` is the
+ * same list before the wobble (same order): a collar's size is its radius there, so a steel gun
+ * keeps a constant size while the bubble breathes; the position still follows `circles`.
  */
 export function forEachCollar(
   matrix: FilmMatrix,
   circles: Float64Array,
   count: number,
   put: (place: CollarPlace) => void,
+  base: Float64Array = circles,
 ): void {
   const scale = Math.sqrt(Math.abs(matrix.a * matrix.d - matrix.b * matrix.c)),
     turn = Math.atan2(matrix.b, matrix.a),
@@ -76,13 +79,13 @@ export function forEachCollar(
     for (let j = i + 1; j < count; j++) {
       const q = j * FILM_STRIDE;
       if (circles[q + FILM_PART] !== part) break;
-      if (circles[q + FILM_R]! > circles[o + FILM_R]!) o = q;
+      if (base[q + FILM_R]! > base[o + FILM_R]!) o = q;
     }
     const x = circles[o + FILM_X]!,
       y = circles[o + FILM_Y]!;
     place.x = matrix.a * x + matrix.c * y + matrix.tx;
     place.y = matrix.b * x + matrix.d * y + matrix.ty;
-    place.radius = circles[o + FILM_R]! * scale;
+    place.radius = base[o + FILM_R]! * scale;
     place.heading = turn + circles[o + FILM_ANGLE]! + barrelHeading(type);
     place.part = part;
     place.type = type;

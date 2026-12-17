@@ -271,12 +271,13 @@ export class ShaderFilm implements TankFilmHook {
     }
     // The neighbours come from the tank's own circles; the wobble moves them a few pixels.
     if (!neighbourCacheFits(cache, circles, all)) buildNeighbours(cache, circles, all);
+    const unshaped = circles;
     const shaped = this.motion.shape(tank, matrix, circles, all, renderTimeMs());
     circles = shaped.circles;
     const shapes = shaped.shapes;
     const tint = tank.side === 'enemy' ? TINT_ENEMY : TINT_PLAYER;
     // A gun with a model (live or its sprite) stands in for its ring; its bubble keeps no veil inside.
-    const covered = this.live.addTank(tank, matrix, circles, count);
+    const covered = this.live.addTank(tank, matrix, circles, count, unshaped);
     // Body bubbles go straight into the texture; gun bubbles wait in `guns` and are appended after
     // the last body at the end of the frame, so a gun is drawn above every body (instance order).
     this.reserve(this.count + cache.bodies);

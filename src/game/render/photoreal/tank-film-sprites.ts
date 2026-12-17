@@ -141,6 +141,7 @@ export class SpriteFilm implements TankFilmHook {
     const all = popped.count,
       popState = popped.pop;
     count = popped.shown;
+    const unshaped = circles;
     const shaped = this.motion.shape(tank, matrix, circles, all, renderTimeMs());
     circles = shaped.circles;
     const shapes = shaped.shapes;
@@ -210,7 +211,7 @@ export class SpriteFilm implements TankFilmHook {
     }
     this.collars.addTank(atlas, matrix, circles, count);
     // A gun with a model (live or its sprite) stands in for its ring.
-    const covered = this.live.addTank(tank, matrix, circles, count);
+    const covered = this.live.addTank(tank, matrix, circles, count, unshaped);
     this.rings.addTank(gunRings, matrix, circles, count, covered);
   }
 
