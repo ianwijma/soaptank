@@ -87,6 +87,7 @@
     </div>
     <button class="big" id="start">Start speed test</button>
     <div class="row">
+      <button id="journeyOnly">Journey only</button>
       <button id="free">Play freely</button>
     </div>
     <p id="homeNote"></p>
@@ -129,8 +130,10 @@
   </section>
 </div>
 <pre id="errBox" hidden></pre>
+<script>window.JOURNEY_HOSTED = true; window.JOURNEY_ERRORS = [];</script>
 <script src="assets.js"></script>
 <script src="film.js"></script>
+<script src="journeys.js" onerror="window.JOURNEY_ERRORS.push('could not load journeys.js')"></script>
 <script src="main.js"></script>
 </body>
 </html>

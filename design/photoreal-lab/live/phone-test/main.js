@@ -497,8 +497,9 @@ function nextFrames(n) { return new Promise(res => { let i = 0; const f = () => 
 /* ---------------------------------------------------------------- the run */
 const QUICK = new URLSearchParams(location.search).get('quick') === '1';   // ?quick=1: short runs, only to check that everything works
 const WARM_MS = QUICK ? 300 : 1500, MEAS_MS = QUICK ? 800 : 6000;
-const RUN_PLAN = [['duel', 'sprite'], ['duel', 'film'], ['fight', 'sprite'], ['fight', 'film'], ['stress', 'sprite'], ['stress', 'film'], ['journey', 'film'], ['ramp', 'film']];
-const EST_TOTAL_MS = 900 + 6 * (WARM_MS + MEAS_MS) + 9000 + 8 * 2200;
+const FULL_PLAN = [['duel', 'sprite'], ['duel', 'film'], ['fight', 'sprite'], ['fight', 'film'], ['stress', 'sprite'], ['stress', 'film'], ['journey', 'film'], ['ramp', 'film']];
+const FULL_EST_MS = 900 + 6 * (WARM_MS + MEAS_MS) + 9000 + 8 * 2200;
+let RUN_PLAN = FULL_PLAN, EST_TOTAL_MS = FULL_EST_MS;   // "Journey only" swaps these for one step
 let stopRequested = false, results = [], wakeLock = null, runStart = 0, runInfo = null;
 
 function show(screen) { document.body.className = 's-' + screen; }
@@ -549,13 +550,29 @@ async function runScene(scene, route, idx) {
    is loaded once and draws into the same context; film.js rebuilds its cached layers afterwards. */
 let journeyLab = null, journeyLoad = null;
 function loadScript(src) { return new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('could not load ' + src)); document.head.appendChild(s); }); }
+/* journeys.js is a normal script tag in index.html (like the other files). If that failed, retry it here once,
+   then the repo path once; when all fail, every error is reported. */
+let journeyFile = null;
+function ensureJourneyFile() {
+  if (journeyFile) return journeyFile;
+  journeyFile = (async () => {
+    window.JOURNEY_HOSTED = true;
+    const errs = (window.JOURNEY_ERRORS || []).slice();
+    for (const src of ['journeys.js', '../journeys/journeys.js']) {
+      for (let k = 0; k < 2 && typeof createJourneyLab !== 'function'; k++) {
+        try { await loadScript(src + (src === 'journeys.js' ? '?retry=' + Date.now() + k : '')); } catch (e) { errs.push(e.message); await wait(400); }
+      }
+      if (typeof createJourneyLab === 'function') break;
+    }
+    if (typeof createJourneyLab !== 'function') throw new Error('journey not available: ' + (errs.join('; ') || 'journeys.js did not define createJourneyLab'));
+  })();
+  journeyFile.catch(() => { journeyFile = null; });   // a later "Run again" tries once more
+  return journeyFile;
+}
 function ensureJourney() {
   if (journeyLoad) return journeyLoad;
   journeyLoad = (async () => {
-    window.JOURNEY_HOSTED = true;
-    // published: journeys.js sits beside this page; in the repo it lives in ../journeys/
-    if (typeof createJourneyLab !== 'function') await loadScript('journeys.js').catch(() => loadScript('../journeys/journeys.js'));
-    if (typeof createJourneyLab !== 'function') throw new Error('journeys.js did not define createJourneyLab');
+    await ensureJourneyFile();
     const A = SOAP_ASSETS;
     journeyLab = createJourneyLab({ gl: r.gl, canvas: cv, images: { bg: A.bg, light: A.tank.light, dark: A.tank.dark } });
     await journeyLab.ready;
@@ -576,10 +593,10 @@ async function runJourney(idx) {
     lab.load(1); mode = 'journeyWarm'; await wait(QUICK ? 200 : 900);   // warm-up: shaders and textures settle on the GPU
     lab.load(1); measureStart(); mode = 'journey';
     const t0 = performance.now();
-    while (mode === 'journey' && !stopRequested && performance.now() - t0 < 30000) await nextFrames(1);
+    while (mode === 'journey' && !stopRequested && performance.now() - t0 < 90000) await nextFrames(1);   // slow screens need many seconds: each frame advances at most 0.1 s of the journey
     M.on = false;
     if (stopRequested) return null;
-    if (mode === 'journey') return failed('journey', 'did not finish in 30 s');
+    if (mode === 'journey') return failed('journey', 'did not finish in 90 s');
     return summarize('journey', 'film');
   } finally { clearInterval(tick); mode = 'idle'; if (r) r.invalidate(); }
 }
@@ -605,7 +622,10 @@ async function runRamp(idx) {
   return { scene: 'ramp', route: 'film', ok: true, verdict: good ? 'good' : 'slow', levels, good, bad, fps: (good || bad || {}).fps || 0, p95: 0, missed: 0, missedPct: 0, gpu: null, js: 0, frames: 0 };
 }
 
-async function startTest() {
+async function startTest(journeyOnly) {
+  journeyOnly = journeyOnly === true;
+  RUN_PLAN = journeyOnly ? [['journey', 'film']] : FULL_PLAN;
+  EST_TOTAL_MS = journeyOnly ? 1000 + 900 + 8000 : FULL_EST_MS;
   results = []; stopRequested = false; $('abortNote').textContent = '';
   show('run');
   if (!r) { show('home'); $('homeNote').textContent = 'This browser has no WebGL2, so the test cannot run.'; return; }
@@ -643,16 +663,18 @@ function cell(o) {
 }
 function renderTable(partial) {
   const t = $('table'); let h = '<thead><tr><th></th><th>Avg fps</th><th>Worst 5%</th><th>Missed</th><th>Verdict</th></tr></thead><tbody>';
-  for (const sc of ['duel', 'fight', 'stress']) {
+  const jOnly = RUN_PLAN.length === 1;
+  for (const sc of jOnly ? [] : ['duel', 'fight', 'stress']) {
     h += `<tr class="grp"><th colspan="5">${SCENES[sc].label} <small>(${SCENES[sc].bubbles})</small></th></tr>`;
     h += `<tr><th>Sprites</th>${cell(find(sc, 'sprite'))}</tr><tr><th>Live film</th>${cell(find(sc, 'film'))}</tr>`;
   }
   h += `<tr class="grp"><th colspan="5">${SCENES.journey.label} <small>(once, live film only)</small></th></tr><tr><th>Live film</th>${cell(find('journey', 'film'))}</tr>`;
-  h += `<tr class="grp"><th colspan="5">${SCENES.ramp.label} <small>(live film)</small></th></tr><tr><th>Most bubbles at 55+ fps</th><td colspan="4" class="v">${rampText(find('ramp', 'film'))}</td></tr>`;
+  if (!jOnly) h += `<tr class="grp"><th colspan="5">${SCENES.ramp.label} <small>(live film)</small></th></tr><tr><th>Most bubbles at 55+ fps</th><td colspan="4" class="v">${rampText(find('ramp', 'film'))}</td></tr>`;
   t.innerHTML = h + '</tbody>';
   const cnt = (route) => { const a = results.filter(x => x.route === route && x.scene !== 'journey' && x.scene !== 'ramp'); const c = { good: 0, border: 0, slow: 0, failed: 0 }; a.forEach(x => c[x.verdict]++); return c; };
   const cs = cnt('sprite'), cf = cnt('film');
-  $('summary').innerHTML = `<b>Sprites:</b> ${cs.good} good, ${cs.border} borderline, ${cs.slow} too slow<br><b>Live film:</b> ${cf.good} good, ${cf.border} borderline, ${cf.slow} too slow` + (partial ? '<br><em>Test was stopped early: only the finished parts are shown.</em>' : '');
+  if (jOnly) $('summary').innerHTML = '<b>Journey only:</b> just the pinch-off journey ran.' + (partial ? '<br><em>Test was stopped early.</em>' : '');
+  else $('summary').innerHTML = `<b>Sprites:</b> ${cs.good} good, ${cs.border} borderline, ${cs.slow} too slow<br><b>Live film:</b> ${cf.good} good, ${cf.border} borderline, ${cf.slow} too slow` + (partial ? '<br><em>Test was stopped early: only the finished parts are shown.</em>' : '');
   const ri = runInfo || {};
   $('device').textContent = `${ri.phone || 'unknown phone'} | GPU: ${ri.gpu || 'unknown'} | ${ri.hz || '?'} Hz`;
   $('detail').textContent = `Screen ${ri.screenW}x${ri.screenH}, pixel ratio ${fmt(ri.dpr || 1, 2)}, canvas ${ri.canvasW}x${ri.canvasH} (x${fmt(ri.res || 1, 2)})`;
@@ -666,14 +688,16 @@ function resultText() {
   L.push(`Phone: ${ri.phone || 'unknown'} | GPU: ${ri.gpu || 'unknown'} | ${ri.hz || '?'} Hz`);
   L.push(`Canvas ${ri.canvasW}x${ri.canvasH} (x${fmt(ri.res || 1, 2)}, pixel ratio ${fmt(ri.dpr || 1, 2)}), screen ${ri.screenW}x${ri.screenH}, GPU timer ${ri.timer ? 'yes' : 'no'}`);
   const one = (o) => !o ? 'not run' : !o.ok ? 'failed' : `${fmt(o.fps, 0)} fps, worst5% ${fmt(o.p95, 0)} ms, missed ${fmt(o.missedPct, 0)}%, ${VERDICT_TEXT[o.verdict].toLowerCase()}` + (o.gpu != null ? `, gpu ${fmt(o.gpu, 1)} ms` : '');
-  for (const sc of ['duel', 'fight', 'stress']) {
+  const jOnly = RUN_PLAN.length === 1;
+  if (jOnly) L[0] = 'Soap Tank speed test (journey only)';
+  for (const sc of jOnly ? [] : ['duel', 'fight', 'stress']) {
     L.push(`${SCENES[sc].label} (${SCENES[sc].bubbles})`);
     L.push(`  Sprites: ${one(find(sc, 'sprite'))}`); L.push(`  Live film: ${one(find(sc, 'film'))}`);
   }
   const j = find('journey', 'film');
   L.push(`Pinch-off journey, live film: ${one(j)}` + (j && !j.ok && j.note ? ` (${j.note})` : ''));
   const rp = find('ramp', 'film');
-  L.push(`Load ramp, live film: ${rampText(rp)}`);
+  if (!jOnly) L.push(`Load ramp, live film: ${rampText(rp)}`);
   if (rp && rp.levels) L.push('  ' + rp.levels.map(l => `${l.bubbles}: ${fmt(l.fps, 0)} fps`).join(', '));
   L.push(`View: ${fmt(ri.viewW || 0, 0)}x${fmt(ri.viewH || 0, 0)} game px at the game's scale`);
   L.push('Errors: ' + (ERRORS.length ? ERRORS.join(' | ') : 'none'));
@@ -717,10 +741,11 @@ cv.addEventListener('pointerup', () => { pointerDown = false; });
 cv.addEventListener('pointercancel', () => { pointerDown = false; });
 
 /* ---------------------------------------------------------------- buttons, resize */
-$('start').addEventListener('click', startTest);
+$('start').addEventListener('click', () => startTest(false));
+$('journeyOnly').addEventListener('click', () => startTest(true));
 $('free').addEventListener('click', startFree);
 $('stop').addEventListener('click', () => { stopRequested = true; });
-$('again').addEventListener('click', startTest);
+$('again').addEventListener('click', () => startTest(RUN_PLAN.length === 1));
 $('freeFromResult').addEventListener('click', startFree);
 $('copy').addEventListener('click', copyResult);
 $('freeBack').addEventListener('click', () => { mode = 'idle'; releaseAwake(); show(results.length ? 'result' : 'home'); });
@@ -734,6 +759,16 @@ try { document.documentElement.style.setProperty('--reef', 'url(' + SOAP_ASSETS.
 if (!r) { $('homeNote').textContent = 'This browser has no WebGL2 (' + glError + '). The test cannot run here.'; $('start').disabled = true; $('free').disabled = true; }
 $('timerNote').textContent = timerExt ? 'GPU timer: available' : 'GPU timer: not available on this phone';
 show('home');
+// Is the journey ready? Say so at once, so nobody finds out at step 7. The buttons wait for the answer.
+if (r) {
+  const btns = ['start', 'journeyOnly'].map($);
+  btns.forEach(b => { b.disabled = true; });
+  $('homeNote').style.color = 'var(--dim)'; $('homeNote').textContent = 'Checking the journey file...';
+  ensureJourneyFile().then(
+    () => { $('homeNote').textContent = ''; },
+    (e) => { ERRORS.push(String(e.message || e)); $('homeNote').style.color = ''; $('homeNote').textContent = 'The pinch-off journey cannot run here (' + String(e.message || e).slice(0, 220) + '). The rest of the test still works.'; }
+  ).then(() => btns.forEach(b => { b.disabled = false; }));
+}
 // test hooks for the headless check (nothing is sent anywhere)
 window.soapTest = { S, startTest, results: () => results, runInfo: () => runInfo, resultText, layout: () => layout };
 })();
