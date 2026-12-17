@@ -64,13 +64,13 @@ export const REEF_HASH_PERIOD = 64;
  * texel of the key shows reef where its strength (the key's alpha) is above the threshold at that
  * distance, smoothly between these stops. Outside the arena all of the key's reef shows, as full
  * as the key picture (its open sand is drawn by the shader, as everywhere); toward the edge
- * inside about a third of the floor is reef; the middle third of the radius keeps only loose small
- * corals and rubble on the sand, so tanks and the help text read well.
+ * inside about a third of the floor is reef, with loose small corals grouped near the mounds;
+ * the middle (the start position and the help text) is clear sand, so tanks and text read well.
  */
 export const REEF_THRESHOLD_STOPS: readonly (readonly [number, number])[] = [
-  [0.33, 0.8],
-  [0.6, 0.64],
-  [1, 0.35],
+  [0.4, 0.85],
+  [0.65, 0.5],
+  [1, 0.25],
   [1.15, 0.1],
 ];
 

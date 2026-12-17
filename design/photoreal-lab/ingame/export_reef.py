@@ -153,10 +153,13 @@ def strength(tile):
     noise = sum(gauss(rng.normal(0, 1, coral.shape).astype(np.float32), s, wrap=True) * s for s in (4, 10, 24))
     noise = noise / np.abs(noise).max()
     inner = np.clip((core - 0.2) / 0.75 + 0.3 * noise, 0, 1)
-    mounds = mound * (0.1 + 0.7 * inner)
-    loose = smooth(0.15, 0.4, gauss(coral, 2.5, wrap=True)) * (1 - mound) * 0.95
-    # soft-edged, so a loose coral fades into the sand instead of being cut out
-    loose = gauss(loose, 2.5, wrap=True)
+    mounds = mound * (0.1 + 0.6 * inner)
+    # loose bits: the clearer ones only, grouped near the mounds (fading out in open sand), and
+    # soft and round like the blurred reef rather than hard chips
+    near = gauss(mound, 45, wrap=True)
+    near = smooth(0.08, 0.35, near / near.max())
+    loose = smooth(0.2, 0.45, gauss(coral, 3.5, wrap=True)) * (1 - mound) * near
+    loose = np.clip(gauss(loose, 4, wrap=True) * 1.25, 0, 1)
     return np.maximum(mounds, loose)
 
 

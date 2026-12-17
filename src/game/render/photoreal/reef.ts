@@ -105,8 +105,12 @@ uniform vec3 uLightA;
 uniform vec3 uLightB;
 uniform vec3 uKeyMeanA;
 uniform vec3 uKeyMeanB;
+uniform vec2 uCaustics;
 uniform float uMix;
 uniform vec4 uArena[${ARENAS}];
+
+// The caustics as a light network: the bright lines lifted more than the gaps are darkened.
+vec3 network(vec3 c, float gain) { return gain * (c + 0.5 * max(c, 0.0)); }
 
 vec4 hash4(vec2 v, float period, uint salt) {
     uvec4 u = uvec4(uvec2(ivec2(mod(v, period))), salt, 0x9e37u);
@@ -165,11 +169,11 @@ void main() {
     vec2 sgy = dFdy(vSt) * ${f(REEF_CELL)};
     vec3 caustA = w.x * textureGrad(uSandA, su1, sgx, sgy).rgb + w.y * textureGrad(uSandA, su2, sgx, sgy).rgb
                 + w.z * textureGrad(uSandA, su3, sgx, sgy).rgb - uSandMeanA;
-    vec3 sand = mix(uDarkA, uLightA, patches) + 0.8 * restore * caustA;
+    vec3 sand = mix(uDarkA, uLightA, patches) + network(restore * caustA, uCaustics.x);
     if (uMix > 0.0) {
         vec3 caustB = w.x * textureGrad(uSandB, su1, sgx, sgy).rgb + w.y * textureGrad(uSandB, su2, sgx, sgy).rgb
                     + w.z * textureGrad(uSandB, su3, sgx, sgy).rgb - uSandMeanB;
-        sand = mix(sand, mix(uDarkB, uLightB, patches) + 0.8 * restore * caustB, uMix);
+        sand = mix(sand, mix(uDarkB, uLightB, patches) + network(restore * caustB, uCaustics.y), uMix);
     }
 
     // --- reef: the key tile, each cell turned and tinted, with strength in alpha ---
@@ -303,6 +307,7 @@ export class ReefView {
           uLightB: vec3(),
           uKeyMeanA: vec3(),
           uKeyMeanB: vec3(),
+          uCaustics: { value: new Float32Array(2), type: 'vec2<f32>' },
           uMix: { value: 0, type: 'f32' },
           uArena: { value: new Float32Array(4 * ARENAS), type: 'vec4<f32>', size: ARENAS },
         },
@@ -370,6 +375,7 @@ export class ReefView {
       (uniforms[`uLight${suffix}`] as Float32Array).set(step.colours.light);
       (uniforms[`uKeyMean${suffix}`] as Float32Array).set(step.colours.key);
     }
+    (uniforms.uCaustics as Float32Array).set([a.colours.caustics, b.colours.caustics]);
     uniforms.uMix = blend.t;
     // the arenas nearest the middle of the view
     const cx = view.width / 2,
