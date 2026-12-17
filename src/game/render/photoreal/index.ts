@@ -19,6 +19,7 @@ import { FilmMotion, motionRules } from './film-motion';
 import { pickBackdrop, pickRoute } from './film-route';
 import { filmShaderWorks, ShaderFilm } from './film-shader';
 import { JourneyFilm, journeyShaderWorks } from './journey-film';
+import { ownBubbleRadius } from './journey-state';
 import { ShotWatch, type ShotLike } from './ripple';
 import { renderTimeMs } from '../render-clock';
 import { SpriteFilm } from './tank-film-sprites';
@@ -80,8 +81,9 @@ export interface PhotorealHandle {
   /** The hook the tank views hand their bubbles to; undefined when no film can be drawn. */
   readonly film: TankFilmHook | undefined;
   /**
-   * True when the pinch-off journey can draw its own film bubble (its shader works): the renderer
-   * then never draws the rules' flat bubble under the avatar, which that one replaces.
+   * True once the film is in: the pinch-off journey's bubble (or, without its shader, a film
+   * bubble round the avatar) replaces the rules' flat bubble under the avatar, which the renderer
+   * then never draws.
    */
   readonly journeyBubble: boolean;
   /**
@@ -233,7 +235,8 @@ export function attachPhotoreal(
     filmLayer,
     film: hook,
     get journeyBubble() {
-      return journey !== null;
+      // The journey's own bubble, or the film bubble that stands in for it, replaces the flat disc.
+      return film.ready;
     },
     drawScene(world, fields, view, efficient, reduced = false, journeyDraw) {
       const light = fieldLight(world);
@@ -292,6 +295,16 @@ export function attachPhotoreal(
             : null;
       }
       film.update(fields, renderTimeMs(), hidden);
+      // Without the journey's own shader a film bubble round the avatar stands in for the flat disc.
+      film.setBubble(
+        !journey && journeyDraw && world.transit
+          ? {
+              x: journeyDraw.avatar.x,
+              y: journeyDraw.avatar.y,
+              r: ownBubbleRadius(world.player.radius * journeyDraw.avatar.scale),
+            }
+          : null,
+      );
       motion.setArenas(film.placed);
       shaderFilm?.setScene({
         background: backdrop.picture.source,

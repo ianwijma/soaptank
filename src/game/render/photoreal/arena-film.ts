@@ -115,6 +115,8 @@ export class ArenaFilm {
   /** Goes where the field gates go, above the field discs. */
   readonly root = new Container();
   private nodes = new Map<Field, Mesh<Geometry, Shader>>();
+  /** The key of the fallback bubble's node (`setBubble`); it is no field. */
+  private readonly bubbleKey = { boss: false } as unknown as Field;
   private geometries = new Map<number, Geometry>();
   private strip: LoadedPicture | null = null;
   private veil = new Float32Array([
@@ -217,6 +219,7 @@ export class ArenaFilm {
   update(fields: readonly FieldPlacement[], now = 0, hidden?: ReadonlySet<Field>) {
     this.walls.length = 0;
     const keep = new Set(fields.map(({ field }) => field));
+    keep.add(this.bubbleKey);
     for (const [field, node] of this.nodes)
       if (!keep.has(field)) {
         node.shader?.destroy();
@@ -249,6 +252,28 @@ export class ArenaFilm {
         r: fieldBaseRadius(field) * transform.scale,
       });
     }
+  }
+
+  /**
+   * The journey's fallback (when its own shader cannot run): a film bubble of radius `r` at (x, y)
+   * in place of the rules' flat disc, or null for none. Not a wall: the tanks never press on it.
+   */
+  setBubble(at: { x: number; y: number; r: number; alpha?: number } | null) {
+    if (!at) {
+      const node = this.nodes.get(this.bubbleKey);
+      if (node) node.visible = false;
+      return;
+    }
+    if (!this.strip) return;
+    const node = this.node(this.bubbleKey);
+    node.visible = true;
+    node.position.set(at.x, at.y);
+    node.scale.set(at.r / fieldBaseRadius(this.bubbleKey));
+    const uniforms = node.shader!.resources.filmUniforms;
+    uniforms.uniforms.uAlpha = at.alpha ?? 1;
+    uniforms.uniforms.uRippleN = 0;
+    uniforms.uniforms.uPressN = 0;
+    uniforms.update();
   }
 
   destroy() {
