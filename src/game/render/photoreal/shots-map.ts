@@ -4,8 +4,29 @@
 
 import type { ProjectileKind, Status } from '../../core/types';
 
-/** `slug`: steel slug with a tracer; `torpedo`: small finned torpedo; `today`: the shot's own look. */
-export type ShotLook = 'slug' | 'torpedo' | 'today';
+/**
+ * `slug`: steel slug with a tracer; `torpedo`: small finned torpedo; `special`: "Steel and glass"
+ * (decision 206), one metal and glass object per kind; `today`: the shot's own look (no kind has it
+ * now, it stays for a kind that is added later and not drawn yet).
+ */
+export type ShotLook = 'slug' | 'torpedo' | 'special' | 'today';
+
+/** The 14 special kinds of decision 206. */
+export type SpecialKind =
+  | 'sapper'
+  | 'mine'
+  | 'seekerMine'
+  | 'grow'
+  | 'push'
+  | 'beam'
+  | 'healBeam'
+  | 'whip'
+  | 'buster'
+  | 'flak'
+  | 'apocalypse'
+  | 'singularity'
+  | 'turret'
+  | 'builder';
 
 /**
  * THE mapping table, one entry per kind (the type makes a missing kind a compile error). The two
@@ -23,21 +44,50 @@ export const SHOT_LOOK: Record<ProjectileKind, ShotLook> = {
   orbital: 'torpedo',
   rocket: 'torpedo',
   infect: 'torpedo',
-  grow: 'today',
-  push: 'today',
-  mine: 'today',
-  seekerMine: 'today',
-  singularity: 'today',
-  apocalypse: 'today',
-  beam: 'today',
-  healBeam: 'today',
-  whip: 'today',
-  buster: 'today',
-  flak: 'today',
-  sapper: 'today',
-  turret: 'today',
-  builder: 'today',
+  grow: 'special',
+  push: 'special',
+  mine: 'special',
+  seekerMine: 'special',
+  singularity: 'special',
+  apocalypse: 'special',
+  beam: 'special',
+  healBeam: 'special',
+  whip: 'special',
+  buster: 'special',
+  flak: 'special',
+  sapper: 'special',
+  turret: 'special',
+  builder: 'special',
 };
+
+/**
+ * The object number each special kind has in the shader, and its drawn size: the radius of its
+ * body in screen pixels at 1x (it reads on a phone; hit sizes are not touched). Numbers 14 and 15
+ * are the pieces that are not a kind: the turret's tether and a whip's cable link.
+ */
+export const SPECIAL_LOOK: Record<SpecialKind, { id: number; radius: number }> = {
+  mine: { id: 0, radius: 9.5 },
+  seekerMine: { id: 1, radius: 10 },
+  sapper: { id: 2, radius: 9.5 },
+  grow: { id: 3, radius: 6.5 },
+  push: { id: 4, radius: 10 },
+  beam: { id: 5, radius: 6 },
+  healBeam: { id: 6, radius: 6 },
+  whip: { id: 7, radius: 4.4 },
+  buster: { id: 8, radius: 10.5 },
+  flak: { id: 9, radius: 8.5 },
+  apocalypse: { id: 10, radius: 17 },
+  singularity: { id: 11, radius: 11.5 },
+  turret: { id: 12, radius: 10 },
+  builder: { id: 13, radius: 9 },
+};
+export const SPECIAL_TETHER = 14;
+export const SPECIAL_CABLE = 15;
+
+/** The special kind of a shot, or undefined when its look is not `special`. */
+export function specialKind(kind: ProjectileKind): SpecialKind | undefined {
+  return SHOT_LOOK[kind] === 'special' ? (kind as SpecialKind) : undefined;
+}
 
 /**
  * Status shells are slugs with the side-colour tracer and a small band of the effect's colour on

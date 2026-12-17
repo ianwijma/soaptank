@@ -1,5 +1,6 @@
 // Draws the steel tracers (decision 205) on Pixi's own WebGL2 context: the wake of the shots and
-// their bodies, two instanced draws per frame, numbers in float textures (`shot-shader-source.ts`).
+// their bodies, two instanced draws per frame, numbers in float textures (`shot-shader-source.ts`),
+// and the special shots of decision 206 as a third (`special-shader-source.ts`).
 // The batch (`shot-pack.ts`) holds the numbers; this class only uploads and draws them. The root
 // sits in the renderer's shot layer, so the shots lie over the film and the tanks.
 
@@ -19,8 +20,11 @@ import {
   type ShotInput,
   type ShotMoved,
   type ShotPlace,
+  type SpecialExtras,
 } from './shot-pack';
 import { SHOT_FRAGMENT, SHOT_VERTEX, WAKE_FRAGMENT, WAKE_VERTEX } from './shot-shader-source';
+import { MAX_SPECIAL } from './special-pack';
+import { SPECIAL_FRAGMENT, SPECIAL_VERTEX } from './special-shader-source';
 
 /** One instanced quad mesh over a float data texture of `texels` columns and `rows` rows. */
 class InstancedPart {
@@ -104,25 +108,43 @@ export class ShotLayer {
     SHOT_FRAGMENT,
     'photoreal-shots',
   );
+  /** The special shots (decision 206): steel and glass objects, beams and tethers. */
+  private readonly specials = new InstancedPart(
+    this.batch.special.data,
+    3,
+    MAX_SPECIAL,
+    SPECIAL_VERTEX,
+    SPECIAL_FRAGMENT,
+    'photoreal-specials',
+  );
   private destroyed = false;
 
   constructor() {
-    // The wake lies under the bodies.
-    this.root.addChild(this.wake.mesh, this.bodies.mesh);
+    // The wake lies under the bodies, the special objects over both.
+    this.root.addChild(this.wake.mesh, this.bodies.mesh, this.specials.mesh);
   }
 
-  /** The graphics memory of the two data textures, in bytes. */
+  /** The graphics memory of the three data textures, in bytes. */
   get dataBytes() {
-    return MAX_SHOTS * 2 * 16 + MAX_WAKE * 16;
+    return MAX_SHOTS * 2 * 16 + MAX_WAKE * 16 + MAX_SPECIAL * 3 * 16;
   }
 
   begin() {
     this.batch.begin();
   }
 
-  /** True when the layer took the shot; false means the renderer draws it as before. */
-  draw(place: ShotPlace, b: ShotInput, moved: ShotMoved | undefined, light: number): boolean {
-    return this.batch.add(place, b, moved, light);
+  /**
+   * True when the layer took the shot; false means the renderer draws it as before. `extras` is a
+   * turret's tether target and a whip's samples, in field pixels, for the kinds that need them.
+   */
+  draw(
+    place: ShotPlace,
+    b: ShotInput,
+    moved: ShotMoved | undefined,
+    light: number,
+    extras?: SpecialExtras,
+  ): boolean {
+    return this.batch.add(place, b, moved, light, extras);
   }
 
   /** Once per draw, after the shots of every field. */
@@ -130,6 +152,7 @@ export class ShotLayer {
     this.batch.end();
     this.wake.show(this.batch.wakes, this.batch.light);
     this.bodies.show(this.batch.bodies, this.batch.light);
+    this.specials.show(this.batch.special.count, this.batch.light);
   }
 
   destroy() {
@@ -138,6 +161,7 @@ export class ShotLayer {
     this.root.destroy({ children: true });
     this.wake.destroy();
     this.bodies.destroy();
+    this.specials.destroy();
     this.batch.clear();
   }
 }

@@ -22,7 +22,7 @@ import { JourneyFilm, journeyShaderWorks } from './journey-film';
 import { ownBubbleRadius } from './journey-state';
 import { ShotWatch, type ShotLike } from './ripple';
 import { ShotLayer } from './shot-layer';
-import type { ShotInput, ShotMoved, ShotPlace } from './shot-pack';
+import type { ShotInput, ShotMoved, ShotPlace, SpecialExtras } from './shot-pack';
 import { renderTimeMs } from '../render-clock';
 import { SpriteFilm } from './tank-film-sprites';
 import { FrameStats, memoryMegabytes, Readout } from './readout';
@@ -122,6 +122,7 @@ export interface PhotorealHandle {
     b: ShotInput,
     moved: ShotMoved | undefined,
     light: number,
+    extras?: SpecialExtras,
   ): boolean;
   /** Called after each render of the picture. */
   frame(world: World): void;
@@ -361,8 +362,8 @@ export function attachPhotoreal(
     endShots() {
       shotLayer?.end();
     },
-    drawShot(transform, b, moved, light) {
-      return shotLayer ? shotLayer.draw(transform, b, moved, light) : false;
+    drawShot(transform, b, moved, light, extras) {
+      return shotLayer ? shotLayer.draw(transform, b, moved, light, extras) : false;
     },
     frame(world) {
       readout.hide(world.mapMode === 2);

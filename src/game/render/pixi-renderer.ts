@@ -893,8 +893,20 @@ export class GameRenderer {
         const owner =
           b.kind === 'turret' ? tanks.find(({ tank }) => tank.uid === b.owner) : undefined;
         const moved = motion.bullet(b, field);
-        // The photoreal test's steel tracers take the slug and torpedo kinds (decision 205).
-        if (this.photorealHandle?.drawShot(transform, b, moved, light)) continue;
+        // The photoreal test's steel tracers take the slug and torpedo kinds (decision 205), and
+        // "Steel and glass" the special kinds (decision 206): a turret needs its tether target, a
+        // whip its samples.
+        if (this.photorealHandle) {
+          // The tether ends at the owner's smoothed place, in field pixels like the shot.
+          const home = owner && (motion.tank(owner.tank, owner.field) ?? owner.tank),
+            extras =
+              b.kind === 'turret'
+                ? { tether: home && { x: home.x, y: home.y } }
+                : b.kind === 'whip'
+                  ? { whip: whipSamples(b) }
+                  : undefined;
+          if (this.photorealHandle.drawShot(transform, b, moved, light, extras)) continue;
+        }
         if (newLook && (b.kind === 'beam' || b.kind === 'healBeam')) {
           // The Dewdrop beam replaces both the art and the plain line; it follows the same
           // smoothed origin and heading as the classic line (`blendProjectile`).

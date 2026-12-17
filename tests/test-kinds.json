@@ -197,6 +197,7 @@
     "photoreal-readout.test.ts": "presentation",
     "photoreal-shot-layer.test.ts": "presentation",
     "photoreal-shots.test.ts": "presentation",
+    "photoreal-special-shots.test.ts": "presentation",
     "photoreal-reef.test.ts": "presentation",
     "photoreal-switch.test.ts": "engine",
     "photoreal-test-run.test.ts": "engine",

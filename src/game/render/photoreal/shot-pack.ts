@@ -13,7 +13,10 @@ import {
   shotUnit,
   MAX_TRACKED,
 } from './shots-map';
+import { SpecialBatch, type SpecialExtras } from './special-pack';
 import type { ProjectileKind, Status } from '../../core/types';
+
+export type { SpecialExtras } from './special-pack';
 
 /** Most shots drawn in one frame; one beyond this keeps its own look. */
 export const MAX_SHOTS = MAX_TRACKED;
@@ -38,6 +41,10 @@ export interface ShotInput {
   x: number;
   y: number;
   artAlpha?: number;
+  /** Only the special kinds read these (decision 206). */
+  artScale?: number;
+  beamLength?: number;
+  build?: number;
 }
 
 /** Where a field's shots are drawn in the layer: the field transform, in the layer's pixels. */
@@ -62,11 +69,14 @@ export class ShotBatch {
   wakes = 0;
   /** The depth light of this frame, 0 deep to 1 shallow. */
   light = 1;
+  /** The special shots of decision 206: metal and glass objects, beams and tethers. */
+  readonly special = new SpecialBatch();
   private readonly book = new WakeBook();
 
   begin() {
     this.bodies = 0;
     this.wakes = 0;
+    this.special.begin();
     this.book.begin();
   }
 
@@ -79,9 +89,20 @@ export class ShotBatch {
    * Adds one shot. True when the batch took it (the shot has a steel look and there is room),
    * false when the shot keeps its own look. The shot is read, never changed.
    */
-  add(place: ShotPlace, b: ShotInput, moved: ShotMoved | undefined, light: number): boolean {
+  add(
+    place: ShotPlace,
+    b: ShotInput,
+    moved: ShotMoved | undefined,
+    light: number,
+    extras?: SpecialExtras,
+  ): boolean {
     const look = shotLook(b.kind);
     if (look === 'today') return false;
+    if (look === 'special') {
+      if (!this.special.add(place, b, moved, extras)) return false;
+      this.light = light;
+      return true;
+    }
     if (this.bodies >= MAX_SHOTS) return false;
     this.light = light;
     const fx = moved ? moved.x : b.x,
@@ -122,6 +143,7 @@ export class ShotBatch {
     this.book.clear();
     this.bodies = 0;
     this.wakes = 0;
+    this.special.clear();
   }
 }
 

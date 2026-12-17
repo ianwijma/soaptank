@@ -5,6 +5,9 @@ import {
   BASE_UNIT,
   MAX_TRACKED,
   SHOT_LOOK,
+  SPECIAL_CABLE,
+  SPECIAL_LOOK,
+  SPECIAL_TETHER,
   STATUS_BAND,
   WAKE_POINTS,
   WAKE_STEP,
@@ -14,6 +17,7 @@ import {
   shotLook,
   shotSide,
   shotUnit,
+  specialKind,
 } from '../src/game/render/photoreal/shots-map';
 import type { ProjectileKind } from '../src/game/core/types';
 
@@ -47,18 +51,46 @@ const KINDS: ProjectileKind[] = [
 
 test('the mapping table covers every projectile kind exactly once', () => {
   expect(Object.keys(SHOT_LOOK).sort()).toEqual([...KINDS].sort());
-  for (const kind of KINDS) expect(['slug', 'torpedo', 'today']).toContain(shotLook(kind));
+  for (const kind of KINDS)
+    expect(['slug', 'torpedo', 'special', 'today']).toContain(shotLook(kind));
 });
 
-test('decision 205 mapping: slugs, torpedoes, the rest keep today', () => {
+const SPECIAL: ProjectileKind[] = [
+  'sapper',
+  'mine',
+  'seekerMine',
+  'grow',
+  'push',
+  'beam',
+  'healBeam',
+  'whip',
+  'buster',
+  'flak',
+  'apocalypse',
+  'singularity',
+  'turret',
+  'builder',
+];
+
+test('decisions 205 and 206 mapping: slugs, torpedoes, 14 special kinds, none left as today', () => {
   const of = (look: string): string[] => KINDS.filter((k) => shotLook(k) === look).sort();
   expect(of('slug')).toEqual(
     ['shell', 'pierce', 'ricochet', 'leech', 'star', 'spin', 'cluster'].sort(),
   );
   expect(of('torpedo')).toEqual(['seeker', 'orbital', 'rocket', 'infect'].sort());
-  expect(of('today')).toHaveLength(14);
-  for (const kind of ['beam', 'healBeam', 'mine', 'whip', 'turret', 'grow'] as const)
-    expect(shotLook(kind)).toBe('today');
+  expect(of('special')).toEqual([...SPECIAL].sort());
+  expect(of('today')).toEqual([]);
+});
+
+test('every special kind has its own object number and a drawn size that reads on a phone', () => {
+  expect(Object.keys(SPECIAL_LOOK).sort()).toEqual([...SPECIAL].sort());
+  const ids = Object.values(SPECIAL_LOOK).map((l) => l.id);
+  expect(new Set(ids).size).toBe(14);
+  expect(ids.sort((a, b) => a - b)).toEqual(Array.from({ length: 14 }, (_, i) => i));
+  expect(SPECIAL_TETHER).toBe(14);
+  expect(SPECIAL_CABLE).toBe(15);
+  for (const { radius } of Object.values(SPECIAL_LOOK)) expect(radius).toBeGreaterThanOrEqual(4);
+  for (const kind of KINDS) expect(specialKind(kind) !== undefined).toBe(SPECIAL.includes(kind));
 });
 
 test('side colours: player and ally blue (0), enemy pink (1)', () => {
