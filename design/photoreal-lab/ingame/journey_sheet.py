@@ -27,9 +27,11 @@ BG = (18, 28, 38)
 INK = (230, 238, 244)
 SOFT = (150, 168, 182)
 
-MOMENTS = ["press", "neck", "pinch off", "travel", "join", "ring on"]
+MOMENTS = ["contact", "spring back", "press", "neck", "pinch off", "travel", "join", "ring on"]
 LABELS = {
-    "press": "press",
+    "contact": "wall contact, no bubble",
+    "spring back": "turned back: spring-back",
+    "press": "press: journey takes over",
     "neck": "neck",
     "pinch off": "pinch off",
     "travel": "travel",
@@ -84,10 +86,11 @@ def block(folder, depth, draw_target, y, font, small, bold):
                 tile = load_crop(path) if crop else load(path)
                 image.paste(tile, (x, y))
                 height = max(height, tile.height)
-            else:
-                draw.rectangle([x, y, x + TILE_W, y + 40], outline=SOFT)
+            # No picture (today's film has no wall contact to show): the tile is left empty.
         for i, name in enumerate(MOMENTS):
             x = MARGIN + i * (TILE_W + GAP)
+            if not tiles[i]:
+                continue
             draw.text((x + 6, y + 6), LABELS[name], font=small, fill=(255, 255, 255), stroke_width=2, stroke_fill=(10, 20, 30))
         y += height + 18
     return y + 10
@@ -98,7 +101,7 @@ def sheet(capture, out):
     font = ImageFont.truetype(FONT, 15)
     small = ImageFont.truetype(FONT, 14)
     bold = ImageFont.truetype(BOLD, 20)
-    width = MARGIN * 2 + 6 * TILE_W + 5 * GAP
+    width = MARGIN * 2 + len(MOMENTS) * TILE_W + (len(MOMENTS) - 1) * GAP
     sample = next(
         (p for _, f in folders for p in glob.glob(os.path.join(f, "journey-*.png"))), None
     )
@@ -120,15 +123,17 @@ def video(capture, out):
     segments = []
     # Every `stride`-th rule step was shot (capture_journey.ts, JOURNEY_STRIDE); a picture is shown
     # for `stride` steps, so the crossing plays at real speed (50 steps a second).
-    strides = {0: 3, 60: 2}
-    for depth in (0, 60):
-        stride = strides[depth]
-        folder = os.path.join(capture, f"video-d{depth}")
+    parts = [
+        ("turnback-d0", 3, "depth 0: runs at the wall, turns back"),
+        ("video-d0", 3, "depth 0"),
+        ("video-d60", 2, "depth 60"),
+    ]
+    for name, stride, label in parts:
+        folder = os.path.join(capture, name)
         if not glob.glob(os.path.join(folder, "f*.png")):
-            print("no video frames for depth", depth)
+            print("no video frames in", name)
             continue
-        segment = os.path.join(capture, f"segment-d{depth}.mp4")
-        label = f"depth {depth}"
+        segment = os.path.join(capture, f"segment-{name}.mp4")
         subprocess.run(
             [
                 "ffmpeg", "-loglevel", "error", "-y", "-framerate", str(50 / stride),

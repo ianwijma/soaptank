@@ -162,7 +162,13 @@ async function journey(browser: Browser, depth: number, dir: string, every = fal
 }
 
 /** Today's crossing (no `?photoreal`), shot at the progress points of the journey's moments. */
-async function today(browser: Browser, depth: number, dir: string, moments: Moment[], jumpTick: number) {
+async function today(
+  browser: Browser,
+  depth: number,
+  dir: string,
+  moments: Moment[],
+  jumpTick: number,
+) {
   const { context, page } = await open(browser, depth, false);
   mkdirSync(dir, { recursive: true });
   // The rules' ordinary crossing eases 9 % of the rest a step to within 5 px: progress p after n steps
@@ -192,6 +198,55 @@ async function today(browser: Browser, depth: number, dir: string, moments: Mome
   await context.close();
 }
 
+/**
+ * The tank runs at the wall, then turns back before the jump: the press the motion package draws
+ * (no journey, no bubble) and its spring-back. `jumpTick` is the tick the same run jumps on. With
+ * `every` it takes a picture every `stride` ticks (the video's turn-back clip); else two stills.
+ */
+async function turnBack(
+  browser: Browser,
+  depth: number,
+  dir: string,
+  jumpTick: number,
+  every: boolean,
+) {
+  const { context, page } = await open(browser, depth, true, every ? Math.min(dpr, 2) : dpr);
+  mkdirSync(dir, { recursive: true });
+  // The tank keeps its momentum after the key goes up: at `release` (about 20 ticks before the jump
+  // would happen) D is let go and the opposite key, A, is held for BACK ticks to turn it back.
+  const release = jumpTick - Number(process.env.JOURNEY_RELEASE ?? 20);
+  const back = Number(process.env.JOURNEY_BACK ?? 35);
+  const stride = Math.max(1, Number(process.env.JOURNEY_STRIDE ?? 3));
+  let frame = 0,
+    left = false;
+  await page.keyboard.down('KeyD');
+  try {
+    for (let tick = 0; tick < release + back + 40; tick++) {
+      if (tick === release) {
+        await page.keyboard.up('KeyD');
+        await page.keyboard.down('KeyA');
+      }
+      if (tick === release + back) await page.keyboard.up('KeyA');
+      await page.clock.runFor(16);
+      const j = await probe(page);
+      if (j && !left) {
+        left = true;
+        console.log('turn-back: the journey began at tick', tick, '(release earlier)');
+      }
+      if (every) {
+        if (tick >= release - 24 && (tick - release) % stride === 0)
+          await snap(page, `${dir}/f${String(frame++).padStart(4, '0')}.png`);
+      } else if (tick === release + 4) await snap(page, `${dir}/journey-00-contact.png`);
+      else if (tick === release + back + 10) await snap(page, `${dir}/journey-00-spring back.png`);
+    }
+  } finally {
+    await page.keyboard.up('KeyD').catch(() => {});
+    await page.keyboard.up('KeyA').catch(() => {});
+  }
+  console.log('turn-back depth', depth, 'release tick', release, 'journey began', left);
+  await context.close();
+}
+
 const browser = await chromium.launch({
   executablePath: existsSync('/usr/bin/google-chrome') ? '/usr/bin/google-chrome' : undefined,
   args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
@@ -199,12 +254,16 @@ const browser = await chromium.launch({
 try {
   for (const depth of depths) {
     if (what === 'video') {
-      await journey(browser, depth, `${out}/video-d${depth}`, true);
+      const { jumpTick } = await journey(browser, depth, `${out}/video-d${depth}`, true);
+      // JOURNEY_TURNBACK=1: the clip of a tank that runs at the wall and turns back (depth 0 only).
+      if (process.env.JOURNEY_TURNBACK === '1' && depth === 0)
+        await turnBack(browser, depth, `${out}/turnback-d${depth}`, jumpTick, true);
       continue;
     }
     const dir = `${out}/stills-d${depth}`;
     const { moments, jumpTick } = await journey(browser, depth, dir);
     writeFileSync(`${dir}/moments.json`, JSON.stringify({ depth, jumpTick, moments }, null, 1));
+    if (process.env.JOURNEY_CONTACT !== '0') await turnBack(browser, depth, dir, jumpTick, false);
     if (what === 'stills' && process.env.JOURNEY_TODAY !== '0')
       await today(browser, depth, dir, moments, jumpTick);
   }
