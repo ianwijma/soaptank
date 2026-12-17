@@ -19,6 +19,8 @@ try {
     const context = await browser.newContext({
       viewport: { width: 390, height: 844 },
       deviceScaleFactor: 2,
+      // a phone page (so the HUD fits the 390 px frame), still driven by the mouse
+      isMobile: true,
       serviceWorkers: 'block',
     });
     try {
