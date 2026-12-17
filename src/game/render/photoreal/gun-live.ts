@@ -735,6 +735,16 @@ export class GunLive {
     }
   }
 
+  /**
+   * True when a model (live or sprite) is drawn for this weapon right now: loaded and up on the GPU.
+   * Then the film leaves out the old gun art's small bubbles of the part (`GunArtFilter`); until
+   * then (ring route, loading, failed) the part keeps all its bubbles.
+   */
+  modelDrawn(partType: number): boolean {
+    const asset = this.cacheFor(this.mode)?.peek(partType);
+    return asset !== null && asset !== undefined && this.ready.has(asset);
+  }
+
   /** Puts the next loaded gun that is not up yet on the GPU (one texture a frame, drawn or not). */
   private warmNext() {
     this.eachCache((cache) =>

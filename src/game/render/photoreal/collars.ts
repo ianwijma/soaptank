@@ -92,6 +92,66 @@ export function forEachCollar(
 }
 
 /**
+ * Leaves out, wherever a gun model is drawn, the old gun art's small bubbles of a weapon part: a
+ * part's circles are the outline of its old drawing, and the model replaces that. The part's own
+ * (biggest) bubble stays round the gun, and so does every circle of every other part (the body's
+ * real bubbles). Drawing only: the tank's hit areas are not touched, and the view's own list is
+ * not changed (a copy is made when something is left out). A circle belongs to the part named in
+ * its `FILM_PART`, so a separate part (one that can be hit or lost) is never dropped.
+ */
+export class GunArtFilter {
+  private buffer = new Float64Array(0);
+  private readonly biggest = new Map<number, number>();
+  private readonly result: { circles: Float64Array; count: number } = {
+    circles: new Float64Array(0),
+    count: 0,
+  };
+
+  apply(
+    circles: Float64Array,
+    count: number,
+    drawn: (partType: number) => boolean,
+  ): { circles: Float64Array; count: number } {
+    this.biggest.clear();
+    let extra = 0;
+    for (let i = 0; i < count; i++) {
+      const o = i * FILM_STRIDE,
+        type = circles[o + FILM_TYPE]!;
+      if (type < FILM_FIRST_GUN_TYPE || !drawn(type)) continue;
+      const part = circles[o + FILM_PART]!,
+        seen = this.biggest.get(part);
+      if (seen === undefined) this.biggest.set(part, i);
+      else {
+        extra++;
+        if (circles[o + FILM_R]! > circles[seen * FILM_STRIDE + FILM_R]!) this.biggest.set(part, i);
+      }
+    }
+    if (extra === 0) {
+      this.result.circles = circles;
+      this.result.count = count;
+      return this.result;
+    }
+    if (this.buffer.length < (count - extra) * FILM_STRIDE)
+      this.buffer = new Float64Array(Math.max(count - extra, 16) * FILM_STRIDE * 2);
+    let kept = 0;
+    for (let i = 0; i < count; i++) {
+      const o = i * FILM_STRIDE,
+        type = circles[o + FILM_TYPE]!;
+      if (
+        type >= FILM_FIRST_GUN_TYPE &&
+        drawn(type) &&
+        this.biggest.get(circles[o + FILM_PART]!) !== i
+      )
+        continue;
+      this.buffer.set(circles.subarray(o, o + FILM_STRIDE), kept++ * FILM_STRIDE);
+    }
+    this.result.circles = this.buffer;
+    this.result.count = kept;
+    return this.result;
+  }
+}
+
+/**
  * The gold rings of the gun bubbles (decision 161, today's weapon art), one sprite per gun bubble
  * from the weapon set of the Dewdrop atlas (one texture source, so they batch). They sit under the
  * film in the film layer: the film then tints the ring like any other bubble, but the gun keeps

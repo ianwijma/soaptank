@@ -33,7 +33,7 @@ import {
   type NeighbourCache,
 } from './film-data';
 import { FILM_FRAGMENT, FILM_VERTEX } from './film-shader-source';
-import { CollarLayer, GunRingLayer } from './collars';
+import { CollarLayer, GunArtFilter, GunRingLayer } from './collars';
 import type { FilmAtlas } from './film-atlas';
 import { FilmMotion } from './film-motion';
 import { GunLive } from './gun-live';
@@ -165,6 +165,8 @@ export class ShaderFilm implements TankFilmHook {
     );
   }
 
+  private readonly gunArt = new GunArtFilter();
+
   /** The droplets, tiny bubbles and loose guns of the pops (package 6). */
   private readonly popLayer: PopShaderLayer = new PopShaderLayer(() => this.resolution());
   private popLight = 1;
@@ -250,6 +252,11 @@ export class ShaderFilm implements TankFilmHook {
     count: number,
     gunRings?: GunRings,
   ) {
+    // Where a gun model is drawn, the old gun art's small bubbles of its part are left out (drawing
+    // only); the part's biggest bubble and every other part's bubbles stay.
+    const art = this.gunArt.apply(circles, count, (type) => this.live.modelDrawn(type));
+    circles = art.circles;
+    count = art.count;
     // Popping (package 6): the list with the popping and regrowing bubbles in it. `all` counts them
     // and the ghosts of gun bubbles; the gun layers get the first `count` (the guns that are there).
     const popped = this.motion.popTank(tank, matrix, circles, count, renderTimeMs(), gunRings);

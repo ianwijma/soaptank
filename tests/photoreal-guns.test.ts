@@ -2,7 +2,7 @@ import { expect, spyOn, test } from 'bun:test';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Container } from 'pixi.js';
-import { barrelHeading, forEachCollar } from '../src/game/render/photoreal/collars';
+import { GunArtFilter, barrelHeading, forEachCollar } from '../src/game/render/photoreal/collars';
 import { parseGlb, readAccessor, readGltfMesh } from '../src/game/render/photoreal/gltf-lite';
 import {
   BIG_PX,
@@ -479,6 +479,47 @@ test('the readout shows the estimated graphics memory and how the guns are drawn
   ).toBe(4);
   // The layer's root is a plain container the films add to their own.
   expect(new GunLive('ring').root).toBeInstanceOf(Container);
+});
+
+test('where a model is drawn only the weapon part biggest bubble goes to the film, else all circles', () => {
+  // body (2 circles), weapon 2005 (a small, the big, two small ones), weapon 2001 (one circle).
+  const rows = [
+    [0, 0, 20, 0, 1001, 0, 1],
+    [5, 5, 8, 0, 1001, 0, 1],
+    [30, 0, 3, 1, 2005, 0, 1],
+    [32, 4, 12, 1, 2005, 0, 1],
+    [36, 9, 3, 1, 2005, 0, 1],
+    [40, 9, 4, 1, 2005, 0, 1],
+    [-30, 0, 9, 2, 2001, 0, 1],
+  ];
+  const circles = new Float64Array(rows.flat());
+  const filter = new GunArtFilter();
+  // No model: the very same list, all seven circles.
+  const none = filter.apply(circles, rows.length, () => false);
+  expect(none.circles).toBe(circles);
+  expect(none.count).toBe(7);
+  // A model for 2005 only: its three small circles go, the big one, the body and 2001 stay.
+  const some = filter.apply(circles, rows.length, (type) => type === 2005);
+  expect(some.count).toBe(4);
+  const kept = Array.from({ length: some.count }, (_, i) => [
+    some.circles[i * FILM_STRIDE + FILM_PART],
+    some.circles[i * FILM_STRIDE + FILM_R],
+  ]);
+  expect(kept).toEqual([
+    [0, 20],
+    [0, 8],
+    [1, 12],
+    [2, 9],
+  ]);
+  // The view's own list is not changed.
+  expect(Array.from(circles)).toEqual(rows.flat());
+  // Models for both weapons: one circle each, the body whole.
+  expect(filter.apply(circles, rows.length, (type) => type >= 2000).count).toBe(4);
+  // A part with only its own bubble loses nothing (the same list comes back).
+  const single = new Float64Array(rows[6]!);
+  expect(filter.apply(single, 1, () => true).circles).toBe(single);
+  // The layer reports a model drawn only when it is loaded and up (never for the ring route).
+  expect(new GunLive('ring').modelDrawn(2005)).toBe(false);
 });
 
 test('the model table: no weapon has a model until a table is read, nothing is hard-coded per gun', () => {

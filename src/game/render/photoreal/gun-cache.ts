@@ -171,6 +171,12 @@ export class GunCache<T extends CachedGun> {
     return entry.state === 'ready' ? (entry.value ?? null) : null;
   }
 
+  /** The loaded entry, without marking it wanted (null while loading, failed or not there). */
+  peek(partType: number): T | null {
+    const entry = this.entries.get(partType);
+    return entry?.state === 'ready' ? (entry.value ?? null) : null;
+  }
+
   state(partType: number): GunState {
     return this.entries.get(partType)?.state ?? 'none';
   }

@@ -23,7 +23,7 @@ import {
   type GunRings,
   type TankFilmHook,
 } from '../tank-film-hook';
-import { CollarLayer, GunRingLayer } from './collars';
+import { CollarLayer, GunArtFilter, GunRingLayer } from './collars';
 import { GunLive } from './gun-live';
 import { PopSpriteLayer } from './pop-layer';
 import { filmClass, type FilmAtlas } from './film-atlas';
@@ -50,6 +50,7 @@ export class SpriteFilm implements TankFilmHook {
   private readonly rims = new Container();
   private readonly collars: CollarLayer;
   private readonly rings: GunRingLayer;
+  private readonly gunArt = new GunArtFilter();
   private readonly bodyPool: Sprite[] = [];
   private readonly rimPool: Sprite[] = [];
   private used = 0;
@@ -129,6 +130,10 @@ export class SpriteFilm implements TankFilmHook {
   ) {
     const atlas = this.atlas;
     if (!atlas) return;
+    // Where a gun model is drawn, the old gun art's small bubbles of its part are left out.
+    const art = this.gunArt.apply(circles, count, (type) => this.live.modelDrawn(type));
+    circles = art.circles;
+    count = art.count;
     // Popping (package 6): a simpler pop here, the bubble swells and fades; the droplets and tiny
     // bubbles are sprites. `all` counts the ghosts too; the gun layers get the first `count`.
     const popped = this.motion.popTank(tank, matrix, circles, count, renderTimeMs(), gunRings);
