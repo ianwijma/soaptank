@@ -10,44 +10,77 @@ import {
   wrapReefOrigin,
   type FieldPlace,
 } from '../src/game/render/photoreal/reef-keys';
-import { REEF_SHARE_AT } from '../src/game/render/photoreal/reef-colours';
 import { worldLight } from '../src/game/core/world-light';
+import {
+  OUTSIDE_GROWTH,
+  placeReefPieces,
+  REEF_PIECE_SCALE,
+} from '../src/game/render/photoreal/reef-pieces';
 
-/** The share of the key tile that shows reef at a threshold (the bake's table, interpolated). */
-function reefShare(threshold: number): number {
-  if (threshold <= REEF_SHARE_AT[0]![0]) return 1;
-  for (let i = 1; i < REEF_SHARE_AT.length; i++) {
-    const [x1, y1] = REEF_SHARE_AT[i]!;
-    const [x0, y0] = REEF_SHARE_AT[i - 1]!;
-    if (threshold <= x1) return y0 + ((y1 - y0) * (threshold - x0)) / (x1 - x0);
-  }
-  return 0;
+/** 37 pieces, smallest first, as reef-pieces.json lists them. */
+const KINDS = 37;
+const RADIUS = 423.75;
+
+/** The sites shown over a large area around one arena at (0, 0), as share of the radius. */
+function sitesAround(origin = { x: 0, y: 0 }) {
+  const side = 8 * RADIUS;
+  const view = { width: side, height: side };
+  // the view's top left at (-side / 2, -side / 2): the arena sits in its middle
+  const arena = { x: side / 2, y: side / 2, radius: RADIUS, alpha: 1 };
+  return placeReefPieces(KINDS, view, origin, [arena], 0).map((piece) => ({
+    ...piece,
+    share: Math.hypot(piece.x - arena.x, piece.y - arena.y) / RADIUS,
+  }));
 }
 
-test('an arena is about a third reef, toward its edge; its middle stays sand', () => {
-  // area-weighted over the disc
-  const steps = 400;
-  let reef = 0,
-    area = 0,
-    middle = 0,
-    middleArea = 0;
-  for (let i = 0; i < steps; i++) {
-    const share = (i + 0.5) / steps;
-    const ring = share;
-    const shown = reefShare(reefThreshold(share));
-    reef += shown * ring;
-    area += ring;
-    if (share < 1 / 3) {
-      middle += shown * ring;
-      middleArea += ring;
-    }
-  }
-  expect(reef / area).toBeGreaterThan(0.25);
-  expect(reef / area).toBeLessThan(0.35);
-  expect(middle / middleArea).toBeLessThan(0.03);
-  // fuller toward the edge, and outside as full as the key picture (about two fifths reef)
+test('the arena thins the reef toward its middle, whose third holds a few small pieces only', () => {
+  const sites = sitesAround();
+  const shown = (from: number, to: number) =>
+    sites.filter((s) => s.share >= from && s.share < to).reduce((sum, s) => sum + s.alpha, 0) /
+    // the lattice's sites per area: one per cell
+    ((Math.PI * (to * to - from * from) * RADIUS * RADIUS) /
+      ((REEF_CELL_PIXELS * REEF_CELL_PIXELS * Math.sqrt(3)) / 2));
+  const middle = shown(0, 1 / 3),
+    edge = shown(0.6, 1),
+    outside = shown(1.6, 3);
+  expect(middle).toBeLessThan(0.3);
+  expect(edge).toBeGreaterThan(middle);
+  expect(outside).toBeGreaterThan(edge);
+  expect(outside).toBeGreaterThan(0.9);
+  // the middle third: small pieces only
+  for (const site of sites.filter((s) => s.share < 1 / 3))
+    expect(site.kind / (KINDS - 1)).toBeLessThan(0.36);
+  // fuller toward the edge
   expect(reefThreshold(0.9)).toBeLessThan(reefThreshold(0.5));
-  expect(reefShare(reefThreshold(1.3))).toBeGreaterThan(0.4);
+});
+
+test('pieces are larger well outside the arena, by at most the outside growth', () => {
+  const sites = sitesAround();
+  for (const site of sites) {
+    expect(site.scale).toBeGreaterThanOrEqual(REEF_PIECE_SCALE * 0.82 - 1e-9);
+    expect(site.scale).toBeLessThanOrEqual(REEF_PIECE_SCALE * 1.18 * (1 + OUTSIDE_GROWTH) + 1e-9);
+    if (site.share < 1) expect(site.scale).toBeLessThanOrEqual(REEF_PIECE_SCALE * 1.18 + 1e-9);
+  }
+  expect(sites.some((s) => s.scale > REEF_PIECE_SCALE * 1.18)).toBe(true);
+});
+
+test('the pieces repeat with the lattice: wrapping the origin moves none of them', () => {
+  const view = { width: 1600, height: 1200 };
+  const period = REEF_HASH_PERIOD * REEF_CELL_PIXELS;
+  const a = placeReefPieces(KINDS, view, { x: 37, y: -12 }, [], 0);
+  for (const shift of [
+    { x: period, y: 0 },
+    { x: period / 2, y: (period * Math.sqrt(3)) / 2 },
+    { x: -period * 3, y: 0 },
+  ]) {
+    const b = placeReefPieces(KINDS, view, { x: 37 + shift.x, y: -12 + shift.y }, [], 0);
+    const key = (p: { kind: number; x: number; y: number; rotation: number }) =>
+      `${p.kind} ${p.x.toFixed(3)} ${p.y.toFixed(3)} ${p.rotation.toFixed(6)}`;
+    expect(b.map(key).sort()).toEqual(a.map(key).sort());
+  }
+  // and every piece kind turns up on a large floor
+  const floor = placeReefPieces(KINDS, { width: 6000, height: 6000 }, { x: 0, y: 0 }, [], 0);
+  expect(new Set(floor.map((p) => p.kind)).size).toBe(KINDS);
 });
 
 test('each key shows alone at its own light, and neighbours blend linearly between', () => {

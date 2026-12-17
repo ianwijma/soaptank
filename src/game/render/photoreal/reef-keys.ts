@@ -1,9 +1,9 @@
 // The reef background's arithmetic (docs/photoreal-test-spec.md, package 4), kept free of Pixi so
-// it can be tested: which two depth keys show at a world light and how they blend, and where the
-// reef sits on the screen so that it stays put in the world (with a slight parallax) instead of
-// swimming with the camera.
+// it can be tested: which two depth steps ("keys") show at a world light and how they blend, and
+// where the reef sits on the screen so that it stays put in the world (with a slight parallax)
+// instead of swimming with the camera.
 
-/** The world light each key image was made for: A-1 (shallow) to A-5 (abyss), `reef-<i>.webp`. */
+/** The world light of each depth step: A-1 (shallow) to A-5 (abyss) (`REEF_SAND_COLOURS`). */
 export const REEF_KEY_LIGHTS = [1, 0.75, 0.5, 0.25, 0] as const;
 export const REEF_KEYS = REEF_KEY_LIGHTS.length;
 
@@ -35,23 +35,14 @@ export function reefBlend(light: number, efficient = false): ReefBlend {
 /** How much of the camera's move the reef makes: 1 would be fixed to the arena floor. */
 export const REEF_PARALLAX = 0.85;
 /**
- * Stage pixels one texel of a reef tile (`reef-<i>.webp` and `reef-mask.webp`, 1536 x 1536, cut
- * from the key pictures' middle 2160 x 2160) covers: three texels per stage pixel, as many as a
- * phone at pixel ratio 3 shows. A tile is 512 stage pixels: a coral mound is a few tanks wide, the
- * largest about half a phone's width.
+ * Stage pixels per cell of the reef's lattice: the sand's patches, ripples and caustics, and one
+ * reef piece per lattice point. The reef is drawn at 116 stage pixels per metre, so a cell is
+ * about 2 m: a coral mound is a few tanks wide, the largest about half a phone's width.
  */
-export const REEF_PIXELS_PER_TEXEL = 1 / 3;
-export const REEF_TEXTURE_SIDE = 1536;
-/** The side of one cell of the key's tiling, in key tiles. */
-export const REEF_CELL = 0.9;
+export const REEF_CELL_PIXELS = 230.4;
 /**
- * Stage pixels per cell of the sand's lattice (its patches and caustics): half the key's cells, so
- * both lattices repeat together (the key's points are every other point of the sand's lattice).
- */
-export const REEF_CELL_PIXELS = (REEF_CELL * REEF_TEXTURE_SIDE * REEF_PIXELS_PER_TEXEL) / 2;
-/**
- * The cells' random offsets repeat after this many cells in each lattice direction (the shader's
- * hash takes the cell index modulo this, the key's hash modulo half of it). Only so the reef's
+ * The cells' random numbers repeat after this many cells in each lattice direction (the shader's
+ * hashes and the pieces' take the cell index modulo this). Only so the reef's
  * origin can be kept small, for the float precision of phone GPUs; it is about 15 000 stage
  * pixels, far beyond any screen.
  */
@@ -59,11 +50,10 @@ export const REEF_HASH_PERIOD = 64;
 
 /**
  * How full of reef the floor is, by distance from an arena's centre in shares of its radius: a
- * texel of the key shows reef where its strength (the key's alpha) is above the threshold at that
- * distance, smoothly between these stops. Outside the arena all of the key's reef shows, as full
- * as the key picture (its open sand is drawn by the shader, as everywhere); toward the edge
- * inside about a third of the floor is reef, with loose small corals grouped near the mounds;
- * the middle (the start position and the help text) is clear sand, so tanks and text read well.
+ * lattice site shows its piece where its strength is above the threshold at that distance,
+ * smoothly between these stops (`placeReefPieces`). Outside the arena every site shows; toward
+ * the edge inside the pieces thin out; the middle (the start position and the help text) is
+ * mostly clear sand with a few small pieces, so tanks and text read well.
  */
 export const REEF_THRESHOLD_STOPS: readonly (readonly [number, number])[] = [
   [0.35, 0.85],

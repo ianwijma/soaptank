@@ -25,7 +25,7 @@ import { SpriteFilm } from './tank-film-sprites';
 import { FrameStats, memoryMegabytes, Readout } from './readout';
 import { GunLive, gunModeFromSearch, textureBytes, type FiredShot } from './gun-live';
 import { ReefAnchor } from './reef-keys';
-import { loadReefSteps, ReefView } from './reef';
+import { destroyReefPictures, loadReefSteps, ReefView } from './reef';
 
 declare global {
   interface Window {
@@ -130,7 +130,9 @@ export function visibleBubbles(world: World): number {
 
 /** The weapon part types of the tanks in the world's current field (player and enemies). */
 export function* fieldWeapons(world: World): Generator<number> {
-  for (const tank of [world.player, ...world.currentWrapper.enemies])
+  // During a crossing the next field's tanks are about to come: their guns go up on the way.
+  const next = world.transit?.next.enemies ?? [];
+  for (const tank of [world.player, ...world.currentWrapper.enemies, ...next])
     for (const part of tank.design.parts) if (part.type >= 2000) yield part.type;
 }
 
@@ -209,8 +211,7 @@ export function attachPhotoreal(
     ]).then(
       ([keys, strip]) => {
         if (destroyed) {
-          keys.mask.destroy();
-          for (const key of keys.steps) key.coral.destroy();
+          destroyReefPictures(keys);
           strip.source.destroy();
           return;
         }
@@ -240,6 +241,8 @@ export function attachPhotoreal(
       // Efficiency Mode: no wobble, no ripple animation; reduced motion: no wobble, dent or ripple.
       const rules = motionRules(efficient, reduced);
       motion.setRules(rules);
+      // In the rules' transit the wall press lets go, so the tank springs back to round.
+      motion.setTransit(!!world.transit);
       film.setRipples(rules.ripple);
       if (!reef.ready || !film.ready) return false;
       const places = fields.map(({ field, transform }) => ({
@@ -332,14 +335,9 @@ export function attachPhotoreal(
         reason: choice.reason,
         depth: depthOf(world),
         memoryMb: memoryMegabytes({
-          // The reef's two resident key pictures and its film-sized picture, the film's data
-          // texture and the arena strip, the bubble atlas, and the loaded guns: what was made.
-          reef: reef.ready
-            ? 2 * textureBytes(1536, 1024) +
-              (reef.filmBackdrop?.source.pixelWidth ?? 0) *
-                (reef.filmBackdrop?.source.pixelHeight ?? 0) *
-                4
-            : 0,
+          // The reef's pieces and its film-sized picture, the film's data texture and the arena
+          // strip, the bubble atlas, and the loaded guns: what was made.
+          reef: reef.bytes,
           film: (shaderFilm?.dataBytes ?? 0) + (film.ready ? textureBytes(1024, 64) : 0),
           atlas: atlas ? textureBytes(2048, 2048) : 0,
           guns: gunLive.bytes,

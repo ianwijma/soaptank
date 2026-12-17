@@ -1,0 +1,227 @@
+{
+  "pxPerMetre": 232.0,
+  "pieces": [
+    {
+      "name": "l3",
+      "file": "reef-piece-l3.webp",
+      "centre": [72.0, 74.0],
+      "core": 133
+    },
+    {
+      "name": "l7",
+      "file": "reef-piece-l7.webp",
+      "centre": [72.5, 84.5],
+      "core": 135
+    },
+    {
+      "name": "l1",
+      "file": "reef-piece-l1.webp",
+      "centre": [92.0, 104.0],
+      "core": 156
+    },
+    {
+      "name": "l9",
+      "file": "reef-piece-l9.webp",
+      "centre": [82.0, 97.0],
+      "core": 161
+    },
+    {
+      "name": "l2",
+      "file": "reef-piece-l2.webp",
+      "centre": [117.0, 89.0],
+      "core": 175
+    },
+    {
+      "name": "l5",
+      "file": "reef-piece-l5.webp",
+      "centre": [88.5, 97.5],
+      "core": 180
+    },
+    {
+      "name": "l10",
+      "file": "reef-piece-l10.webp",
+      "centre": [115.0, 94.0],
+      "core": 207
+    },
+    {
+      "name": "l6",
+      "file": "reef-piece-l6.webp",
+      "centre": [85.5, 113.5],
+      "core": 209
+    },
+    {
+      "name": "l8",
+      "file": "reef-piece-l8.webp",
+      "centre": [103.5, 125.5],
+      "core": 226
+    },
+    {
+      "name": "m01",
+      "file": "reef-piece-m01.webp",
+      "centre": [156.0, 120.0],
+      "core": 274
+    },
+    {
+      "name": "m02",
+      "file": "reef-piece-m02.webp",
+      "centre": [141.0, 144.0],
+      "core": 277
+    },
+    {
+      "name": "r10",
+      "file": "reef-piece-r10.webp",
+      "centre": [191.5, 180.5],
+      "core": 311
+    },
+    {
+      "name": "r01",
+      "file": "reef-piece-r01.webp",
+      "centre": [160.0, 161.0],
+      "core": 338
+    },
+    {
+      "name": "m03",
+      "file": "reef-piece-m03.webp",
+      "centre": [170.5, 198.5],
+      "core": 352
+    },
+    {
+      "name": "m13",
+      "file": "reef-piece-m13.webp",
+      "centre": [204.5, 234.5],
+      "core": 353
+    },
+    {
+      "name": "m04",
+      "file": "reef-piece-m04.webp",
+      "centre": [195.0, 210.0],
+      "core": 402
+    },
+    {
+      "name": "m05",
+      "file": "reef-piece-m05.webp",
+      "centre": [218.0, 228.0],
+      "core": 425
+    },
+    {
+      "name": "r02",
+      "file": "reef-piece-r02.webp",
+      "centre": [263.5, 202.5],
+      "core": 431
+    },
+    {
+      "name": "r07",
+      "file": "reef-piece-r07.webp",
+      "centre": [187.0, 268.0],
+      "core": 456
+    },
+    {
+      "name": "m14",
+      "file": "reef-piece-m14.webp",
+      "centre": [246.5, 232.5],
+      "core": 502
+    },
+    {
+      "name": "r03",
+      "file": "reef-piece-r03.webp",
+      "centre": [257.0, 219.0],
+      "core": 506
+    },
+    {
+      "name": "m06",
+      "file": "reef-piece-m06.webp",
+      "centre": [274.0, 248.0],
+      "core": 514
+    },
+    {
+      "name": "r08",
+      "file": "reef-piece-r08.webp",
+      "centre": [301.5, 249.5],
+      "core": 525
+    },
+    {
+      "name": "r04",
+      "file": "reef-piece-r04.webp",
+      "centre": [312.5, 268.5],
+      "core": 540
+    },
+    {
+      "name": "m07",
+      "file": "reef-piece-m07.webp",
+      "centre": [270.5, 296.5],
+      "core": 546
+    },
+    {
+      "name": "r11",
+      "file": "reef-piece-r11.webp",
+      "centre": [310.5, 276.5],
+      "core": 591
+    },
+    {
+      "name": "m15",
+      "file": "reef-piece-m15.webp",
+      "centre": [349.5, 297.5],
+      "core": 614
+    },
+    {
+      "name": "r06",
+      "file": "reef-piece-r06.webp",
+      "centre": [309.5, 290.5],
+      "core": 626
+    },
+    {
+      "name": "r05",
+      "file": "reef-piece-r05.webp",
+      "centre": [384.0, 273.0],
+      "core": 637
+    },
+    {
+      "name": "m09",
+      "file": "reef-piece-m09.webp",
+      "centre": [346.5, 316.5],
+      "core": 682
+    },
+    {
+      "name": "m08",
+      "file": "reef-piece-m08.webp",
+      "centre": [373.5, 300.5],
+      "core": 683
+    },
+    {
+      "name": "m10",
+      "file": "reef-piece-m10.webp",
+      "centre": [389.0, 353.0],
+      "core": 727
+    },
+    {
+      "name": "r09",
+      "file": "reef-piece-r09.webp",
+      "centre": [343.0, 457.0],
+      "core": 766
+    },
+    {
+      "name": "m11",
+      "file": "reef-piece-m11.webp",
+      "centre": [418.0, 373.0],
+      "core": 786
+    },
+    {
+      "name": "m12",
+      "file": "reef-piece-m12.webp",
+      "centre": [393.0, 448.0],
+      "core": 787
+    },
+    {
+      "name": "r12",
+      "file": "reef-piece-r12.webp",
+      "centre": [376.5, 425.5],
+      "core": 789
+    },
+    {
+      "name": "m16",
+      "file": "reef-piece-m16.webp",
+      "centre": [445.0, 398.0],
+      "core": 876
+    }
+  ]
+}

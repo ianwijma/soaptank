@@ -4,13 +4,10 @@
 // without the switch. Made by the scripts in `design/photoreal-lab/ingame/`.
 
 import { ImageSource, type TextureSourceOptions } from 'pixi.js';
-import { REEF_KEYS } from './reef-keys';
 
 /** Where the pictures are served. */
 export const PHOTOREAL_ASSET_BASE = '/photoreal/';
 
-/** The reef key images, shallow (light 1) first. */
-export const REEF_KEY_FILES = Array.from({ length: REEF_KEYS }, (_, i) => `reef-${i}.webp`);
 /** The giant arena bubble's film strip. */
 export const ARENA_FILM_FILE = 'arena-film.webp';
 

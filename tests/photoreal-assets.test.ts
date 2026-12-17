@@ -2,12 +2,13 @@
 // of 20 MB download (decision 200) and 512 MB graphics memory (decision 203), and fetched by
 // nothing but the photoreal module.
 import { expect, test } from 'bun:test';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { REEF_KEYS, REEF_TEXTURE_SIDE } from '../src/game/render/photoreal/reef-keys';
+import type { ReefPieceSet } from '../src/game/render/photoreal/reef-pieces';
 
 const DIR = join(import.meta.dir, '..', 'public', 'photoreal');
 const MB = 1024 * 1024;
+const reefPieces = JSON.parse(readFileSync(join(DIR, 'reef-pieces.json'), 'utf8')) as ReefPieceSet;
 
 /** Width and height from a WebP file's header (lossy, lossless or extended). */
 function webpSize(bytes: Uint8Array): { width: number; height: number } {
@@ -29,13 +30,11 @@ function webpSize(bytes: Uint8Array): { width: number; height: number } {
   };
 }
 
-// The pictures of the folder itself; the live-gun proof models sit in its `gun-proof` folder.
+// The pictures of the folder itself; the live-gun models sit in its `guns` folder.
 const files = readdirSync(DIR, { withFileTypes: true })
   .filter((entry) => entry.isFile())
   .map((entry) => entry.name)
   .sort();
-const proofDir = join(DIR, 'gun-proof');
-const proofFiles = readdirSync(proofDir).sort();
 // The live guns' models, one per weapon part, in its `guns` folder.
 const gunDir = join(DIR, 'guns');
 const gunFiles = readdirSync(gunDir).sort();
@@ -59,29 +58,51 @@ test('the baked pictures are all there', () => {
       'gun-models.json',
       'guns.json',
       'guns.webp',
-      ...Array.from({ length: REEF_KEYS }, (_, i) => `reef-${i}.webp`),
-      'reef-mask.webp',
+      'reef-pieces.json',
+      ...reefPieces.pieces.map((piece) => piece.file),
     ].sort(),
   );
-  for (const file of [
-    ...Array.from({ length: REEF_KEYS }, (_, i) => `reef-${i}.webp`),
-    'reef-mask.webp',
-  ])
-    expect(size(file)).toEqual({ width: REEF_TEXTURE_SIDE, height: REEF_TEXTURE_SIDE });
   expect(size('arena-film.webp')).toEqual({ width: 1024, height: 64 });
   expect(size('guns.webp').width).toBe(2048);
 });
 
-test('the live-gun proof models are the three proof weapons, as glb and sprite', () => {
-  expect(proofFiles).toEqual(
-    [2001, 2011, 2024].flatMap((id) => [`${id}-accent.png`, `${id}.glb`, `${id}.png`]).sort(),
-  );
+test('the reef pieces: whole, small to large, within 3 MB and 64 MB of graphics memory', () => {
+  const pieces = reefPieces.pieces;
+  expect(reefPieces.pxPerMetre).toBe(232);
+  expect(pieces.length).toBeGreaterThanOrEqual(30);
+  expect(new Set(pieces.map((piece) => piece.name)).size).toBe(pieces.length);
+  let download = 0,
+    memory = 0;
+  pieces.forEach((piece, i) => {
+    expect(piece.file).toBe(`reef-piece-${piece.name}.webp`);
+    const { width, height } = size(piece.file);
+    // the centre lies inside the picture, and the pictures come smallest first
+    expect(piece.centre[0]).toBeGreaterThan(0);
+    expect(piece.centre[0]).toBeLessThan(width);
+    expect(piece.centre[1]).toBeGreaterThan(0);
+    expect(piece.centre[1]).toBeLessThan(height);
+    if (i > 0) expect(piece.core).toBeGreaterThanOrEqual(pieces[i - 1]!.core);
+    // an alpha picture (VP8X with the alpha flag): nothing is cut by a rectangle
+    const bytes = new Uint8Array(readFileSync(join(DIR, piece.file)));
+    expect(String.fromCharCode(...bytes.subarray(12, 16))).toBe('VP8X');
+    expect(bytes[20]! & 0x10).toBe(0x10);
+    download += bytes.length;
+    memory += width * height * 4 * (4 / 3);
+  });
+  // from loose groups of a few corals to mounds half a phone wide (2 texels per stage pixel)
+  expect(pieces[0]!.core).toBeLessThan(200);
+  expect(pieces[pieces.length - 1]!.core).toBeGreaterThan(700);
+  expect(download).toBeLessThanOrEqual(3 * MB);
+  expect(memory).toBeLessThanOrEqual(64 * MB);
+});
+
+test('the proof folder is gone: the models are served from `guns` through the table', () => {
+  expect(existsSync(join(DIR, 'gun-proof'))).toBe(false);
 });
 
 test('the whole test downloads at most 20 MB', () => {
   const bytes =
     files.reduce((sum, file) => sum + statSync(join(DIR, file)).size, 0) +
-    proofFiles.reduce((sum, file) => sum + statSync(join(proofDir, file)).size, 0) +
     gunFiles.reduce((sum, file) => sum + statSync(join(gunDir, file)).size, 0);
   expect(bytes).toBeLessThanOrEqual(20 * MB);
 });
@@ -155,8 +176,7 @@ test('the whole test holds at most 512 MB of graphics memory', () => {
   };
   let bytes =
     texture('arena-film.webp', false) + texture('bubbles.webp', true) + texture('guns.webp', true);
-  for (let i = 0; i < REEF_KEYS; i++) bytes += texture(`reef-${i}.webp`, true);
-  bytes += texture('reef-mask.webp', true);
+  for (const piece of reefPieces.pieces) bytes += texture(piece.file, true);
   // the reef's picture: a 3x phone at 1290 x 2796 pixels, at full resolution
   bytes += 1290 * 2796 * 4;
   expect(bytes).toBeLessThanOrEqual(512 * MB);
@@ -252,7 +272,7 @@ test('only the photoreal module asks for its pictures', () => {
         const text = readFileSync(path, 'utf8');
         if (
           /['"`]\/photoreal\//.test(text) ||
-          /(reef|sand)-\d\.webp|arena-film\.webp|bubbles\.webp|guns\.webp/.test(text)
+          /reef-piece|reef-pieces\.json|arena-film\.webp|bubbles\.webp|guns\.webp/.test(text)
         )
           askers.push(relative(src, path));
       }

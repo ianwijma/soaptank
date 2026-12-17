@@ -23,6 +23,14 @@ from mathutils import Vector, Matrix, noise
 argv = sys.argv[sys.argv.index("--") + 1 :]
 OUTDIR, PCT, SAMPLES = argv[0], int(argv[1]), int(argv[2])
 GREY = os.environ.get("R_GREY") == "1"
+# Piece mode (the game's reef pieces, round 6): env R_PIECE="radius,height,seed" renders ONE mound
+# (or with a small radius, a loose group) on its own, with alpha: flat sand as a shadow catcher (so
+# its contact shadow comes along), an orthographic camera straight down at PIECE_PX px per metre,
+# A-1's light mixed into one combined pass, no caustics, no glow. Writes piece.npy (RGBA float16,
+# linear, alpha premultiplied) for reef_pieces.py.
+PIECE = [float(v) for v in os.environ["R_PIECE"].split(",")] if os.environ.get("R_PIECE") else None
+PIECE_PX = float(os.environ.get("R_PIECE_PX", "232"))
+SEED = int(PIECE[2]) if PIECE else 0
 T0 = time.time()
 FLOOR = -3.6
 
@@ -368,6 +376,21 @@ def caustic_mat():
 MOUNDS = [(-2.05, 0.95, 1.05, 0.8), (1.85, 1.45, 0.8, 0.62), (1.35, -1.35, 1.0, 0.74), (-1.25, -1.85, 0.55, 0.4)]
 # low outcrops between the mounds
 MOUNDS += [(-0.35, 2.05, 0.32, 0.16), (2.75, 0.05, 0.3, 0.15), (-2.75, -0.85, 0.3, 0.14), (0.2, -2.4, 0.3, 0.13)]
+if PIECE:
+    # each seed its own place in the noise, so its own outline and lumps
+    PC = (SEED * 3.7, SEED * 2.3)
+    MOUNDS = [(PC[0], PC[1], PIECE[0], PIECE[1])]
+    # a fourth number: lobes, lower mounds grown onto the main one along a ridge (long, bent or
+    # three-lobed outlines rather than only round ones)
+    LOBES = int(PIECE[3]) if len(PIECE) > 3 else 1
+    _a = SEED * 2.39996
+    for k in range(1, LOBES):
+        _a += 1.1 * math.sin(SEED * 1.7 + k * 2.3)  # the ridge bends a little at each lobe
+        _f = 0.55 + 0.25 * (0.5 + 0.5 * math.sin(SEED * 5.1 + k * 3.7))
+        _d = PIECE[0] * (0.75 + 0.2 * k)
+        MOUNDS.append((PC[0] + _d * math.cos(_a), PC[1] + _d * math.sin(_a), PIECE[0] * _f, PIECE[1] * (0.55 + 0.4 * _f)))
+    # half the picture's side, m (the mounds' scatter reaches about 1.6 radii)
+    PIECE_EXT = max(max(abs(mx - PC[0]), abs(my - PC[1])) + 1.6 * R for mx, my, R, H in MOUNDS) + 0.25
 
 
 def rock_mask(x, y):
@@ -415,6 +438,8 @@ def skirt_at(x, y):
 
 def ground_h(x, y):
     m, h, p = mound_at(x, y)
+    if PIECE:  # flat sand: the game's live sand lies under the piece
+        return h, m
     dunes = 0.16 * N3(x * 0.35, y * 0.35, 1.3) + 0.05 * N3(x * 1.0, y * 1.0, 4.1)
     u = x * math.cos(0.5) + y * math.sin(0.5)
     w = N3(x * 0.7, y * 0.7, 9.0)
@@ -430,7 +455,49 @@ def ground_h(x, y):
     return sand + h, m
 
 
+def build_piece_ground():
+    """The mound's rock alone (faces where it rises or shows rock), and flat sand under it that
+    only catches shadows."""
+    e, st = PIECE_EXT, 0.01
+    n = int(2 * e / st) + 1
+    verts, rockv, keep = [], [], []
+    for i in range(n):
+        for j in range(n):
+            x, y = PC[0] - e + i * st, PC[1] - e + j * st
+            h, m = ground_h(x, y)
+            verts.append((x, y, FLOOR + h))
+            rockv.append(rock_mask(x, y))
+            keep.append(h > 0.004 or m > 0.05)
+    faces = [
+        (a, a + n, a + n + 1, a + 1)
+        for i in range(n - 1)
+        for j in range(n - 1)
+        for a in [i * n + j]
+        if keep[a] or keep[a + n] or keep[a + n + 1] or keep[a + 1]
+    ]
+    me = bpy.data.meshes.new("rock")
+    me.from_pydata(verts, [], faces)
+    me.validate()
+    for nm, vals in (("rock", rockv), ("skirt", [0.0] * len(verts))):
+        at = me.attributes.new(nm, "FLOAT", "POINT")
+        at.data.foreach_set("value", vals)
+    me.shade_smooth()
+    me.materials.append(ground_mat())
+    link(bpy.data.objects.new("rock", me))
+    bm = bmesh.new()
+    bmesh.ops.create_grid(bm, x_segments=1, y_segments=1, size=e * 1.5)
+    pm = bpy.data.meshes.new("catcher")
+    bm.to_mesh(pm)
+    bm.free()
+    pm.materials.append(ground_mat())
+    po = link(bpy.data.objects.new("catcher", pm))
+    po.location = (PC[0], PC[1], FLOOR - 0.002)
+    po.is_shadow_catcher = True
+
+
 def build_ground():
+    if PIECE:
+        return build_piece_ground()
     x0, x1, y0, y1, st = -3.4, 3.4, -2.9, 2.9, 0.015
     nx, ny = int((x1 - x0) / st) + 1, int((y1 - y0) / st) + 1
     verts, rockv, skirtv = [], [], []
@@ -878,7 +945,7 @@ BIO = (0.15, 0.7, 0.85)
 
 def make_layout():
     """Colonies as (species, x, y, size, colour, glow)."""
-    rng = random.Random(33)
+    rng = random.Random(33 + SEED)
     cols = []
     kinds = list(WEIGHT_ON)
     for mx, my, R, H in MOUNDS:
@@ -928,7 +995,7 @@ def refine(cols):
     """Polish pass on the layout, with its own random numbers so the layout stays put:
     no leather corals (they read as flowers), the largest colonies split into 2-4 grown
     together, fluorescence only on small colonies, and small colonies creeping into the sand."""
-    rng = random.Random(77)
+    rng = random.Random(77 + SEED)
     out = []
     for sp, x, y, s, colour, glow in cols:
         if sp == "leather":
@@ -975,11 +1042,13 @@ def recolour(cols):
 
 
 def build_reef():
-    rng = random.Random(7)
+    rng = random.Random(7 + SEED)
     variants = {sp: [fn(random.Random(100 * i + k)) for k in range(nv)] for i, (sp, (fn, ref, nv)) in enumerate(SPECIES.items())}
     mats = {}
     count = 0
     for sp, x, y, s, colour, glow in make_layout():
+        if PIECE:  # A-1 has no glow
+            glow = None
         key = (sp, colour, glow)
         if key not in mats:
             base, tip, deep = PAL[colour]
@@ -1035,7 +1104,31 @@ def build_reef():
     print(f"colonies {count} rubble {nrub}", flush=True)
 
 
+def build_piece_lights():
+    """A-1's light in one pass (post3.py's step 1 colours): the sun, warm, and the blue sky."""
+    ld = bpy.data.lights.new("sun", "SUN")
+    ld.energy = 5.0
+    ld.angle = math.radians(2.0)
+    ld.color = (1.0, 0.86, 0.7)
+    ob = link(bpy.data.objects.new("sun", ld))
+    ob.rotation_euler = (math.radians(30), math.radians(-14), 0)
+    sky = bpy.data.lights.new("sky", "AREA")
+    sky.shape = "SQUARE"
+    sky.size = 30
+    sky.energy = 900 * 1.5
+    sky.color = (0.02, 0.36, 0.62)
+    ko = link(bpy.data.objects.new("sky", sky))
+    ko.location = (PC[0], PC[1], 1.0)
+    ko.visible_camera = False
+    w = bpy.data.worlds.new("w")
+    w.use_nodes = True
+    w.node_tree.nodes["Background"].inputs["Strength"].default_value = 0.0
+    scene.world = w
+
+
 def build_lights():
+    if PIECE:
+        return build_piece_lights()
     sun_rot = (math.radians(30), math.radians(-14), 0)
     for name, block in (("sunc", None), ("sunp", C_MAIN)):
         ld = bpy.data.lights.new(name, "SUN")
@@ -1084,6 +1177,15 @@ def build_camera():
     co = link(bpy.data.objects.new("cam", cd))
     co.location = (0, 0, 0)
     scene.camera = co
+    if PIECE:  # straight down over the piece, no lens blur (reef_pieces.py blurs)
+        cd.type = "ORTHO"
+        cd.ortho_scale = 2 * PIECE_EXT
+        cd.dof.use_dof = False
+        co.location = (PC[0], PC[1], 0)
+        side = int(round(2 * PIECE_EXT * PIECE_PX))
+        scene.render.resolution_x = scene.render.resolution_y = side
+        scene.render.resolution_percentage = 100
+        scene.render.film_transparent = True
 
 
 def build_compositor():
@@ -1115,8 +1217,20 @@ if GREY:
     vl.material_override = grey_mat()
     scene.view_settings.view_transform = "AgX"
     scene.view_settings.exposure = -1.5
-else:
+elif not PIECE:
     build_compositor()
 print(f"BUILD done in {time.time() - T0:.1f}s", flush=True)
-bpy.ops.render.render(write_still=True)
+if PIECE:
+    import numpy as np
+
+    scene.render.image_settings.file_format = "OPEN_EXR"
+    scene.render.image_settings.color_mode = "RGBA"
+    scene.render.filepath = OUTDIR + "/piece.exr"
+    bpy.ops.render.render(write_still=True)
+    img = bpy.data.images.load(OUTDIR + "/piece.exr")
+    px = np.empty(img.size[0] * img.size[1] * 4, np.float32)
+    img.pixels.foreach_get(px)
+    np.save(OUTDIR + "/piece.npy", px.reshape(img.size[1], img.size[0], 4)[::-1].astype(np.float16))
+else:
+    bpy.ops.render.render(write_still=True)
 print(f"DONE in {time.time() - T0:.1f}s", flush=True)

@@ -15,7 +15,7 @@ and scaled down for the smaller ones:
   - 6 tiny bubbles (untinted) and 4 droplets.
 Then `pack_atlas.py` (system Python with Pillow) splits the layers and packs
 bubbles.webp + bubbles.json into the output folder, and `arena_strip.py` cuts arena-film.webp.
-The reef keys come from `export_reef.py` (no Blender needed).
+The reef pieces come from `reef_pieces.py`.
 """
 
 import math

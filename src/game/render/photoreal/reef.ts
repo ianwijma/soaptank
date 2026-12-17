@@ -1,31 +1,20 @@
 // The photoreal test's background: "Reef to abyss" (decisions 176, 181, 184), drawn under the whole
-// picture, inside and outside the arena. Five depth steps (A-1 shallow to A-5 abyss) are cross-faded
-// by the world light, so the reef darkens smoothly on the way out and during a crossing.
+// picture, inside and outside the arena. Round 6: the reef is whole pieces laid on a live sand.
 //
-// Each step is one picture cut from our coral render, the key picture as a seamless tile; one mask
-// tile shared by all steps holds per texel the reef's strength, its height above the sand and the
-// sand's own detail. Repeated as they are, the same coral would come back every few hundred pixels,
-// so the shader lays a triangle lattice over the floor and gives each lattice point its own random
-// place in the tile, turn and slight colour shift, blending the three around a pixel with the
-// contrast kept (Heitz and Neyret 2018): no tile is seen twice in a row and none is mirrored.
+// The sand is made here: large soft light and dark patches (value noise between the sand's two
+// colours of the depth step) with a fine grit on top. On it lie the reef's pieces (see
+// `reef-pieces.ts`): whole mounds and loose groups rendered on their own in Blender, each with its
+// own ragged edge, contact shadow and camera blur, so nothing is ever cut by a mask, a circle or
+// the arena's edge. Outside the arenas the floor is full of them; inside they thin toward the
+// middle, whose third holds small pieces only. Over both, the live light: moving caustics, slow
+// light rays slanting through the water, a faint drifting haze and two layers of particles at their
+// own parallax. The light's movement stops in Efficiency Mode and with reduced motion.
 //
-// Outside the arenas the key shows whole, as full as the key picture. Inside, the reef thins toward
-// the middle: a texel shows reef only where its strength is above a threshold that rises toward the
-// arena's centre (`reefThreshold`). Each mound has one strength, so mounds fade out whole, the
-// weakest first, and their edges stay the render's own outline; the middle is clear sand. The sand
-// is made here: large soft light and dark patches (value noise between the sand's two colours) with
-// the tile's sand detail on top. The reef keeps its place in the world (with a slight parallax: it
-// lies below the arena), whatever the screen's size or the arena's.
+// Depth: the five depth steps (A-1 shallow to A-5 abyss) are cross-faded by the world light. The
+// sand takes the steps' colours; the pieces (rendered in A-1's light) are tinted by the step's
+// reef colour against A-1's.
 //
-// Depth and live light (round 5): the mounds' height lifts them toward the camera (texels higher up
-// are looked up nearer the view's centre, as a camera above sees them), moving caustics play over
-// sand and reef, slow light rays slant through the water, two layers of drifting particles float
-// between the reef and the arena at their own parallax, and a faint haze drifts over the sand. The
-// light's movement stops in Efficiency Mode and with reduced motion.
-//
-// Cost per pixel: 6 texture reads (3 mask, 3 key); 9 while two depth steps cross-fade (Efficiency
-// Mode shows the nearest step alone), against 6 and 12 before round 5. The caustics, rays and
-// particles are arithmetic only (13 small hashes).
+// All three layers are drawn into one picture per frame, which the tank film refracts.
 
 import {
   Container,
@@ -38,41 +27,45 @@ import {
   Sprite,
   Texture,
   type Renderer,
-  type TextureSource,
 } from 'pixi.js';
 import { fieldBaseRadius } from '../../core/field-radius';
 import type { Field } from '../../core/types';
-import { PHOTOREAL_ASSET_BASE, REEF_KEY_FILES } from './assets';
+import { PHOTOREAL_ASSET_BASE } from './assets';
 import { REEF_SAND_COLOURS, type ReefSandColours } from './reef-colours';
 import {
-  REEF_CELL,
   REEF_CELL_PIXELS,
   REEF_HASH_PERIOD,
   REEF_PARALLAX,
-  REEF_THRESHOLD_STOPS,
   reefBlend,
   type Point,
 } from './reef-keys';
+import {
+  OUTSIDE_GROWTH,
+  placeReefPieces,
+  REEF_PIECE_SCALE,
+  type PieceArena,
+  type ReefPieceSet,
+} from './reef-pieces';
 
-/** The mask tile shared by all depth steps: R strength, G height, B sand detail. */
-export const REEF_MASK_FILE = 'reef-mask.webp';
+/** The pieces' list (names, files, centres), written by reef_pieces.py. */
+export const REEF_PIECES_FILE = 'reef-pieces.json';
 
-/** Arenas the shader thins the reef in: the two nearest are enough. */
+/** Arenas the reef thins in: the two nearest are enough. */
 const ARENAS = 2;
 const f = (value: number) => value.toFixed(6);
-const stops = REEF_THRESHOLD_STOPS;
-const outside = stops[stops.length - 1]![1];
 
-/**
- * How far a texel at full height (the mask's 1, about a metre above the sand) is pushed away from
- * the view's centre, as a share of its distance from it: a tall mound slides about 15 stage pixels
- * against the sand at a desktop's edge.
- */
-const LIFT = 0.025;
-/** How strongly the sand's own detail (ripples, grit) shows. */
-const SAND_DETAIL = 0.45;
+/** How strongly the sand's fine grit shows. */
+const SAND_GRIT = 0.06;
+/** Ripples per sand cell (a whole number, so they repeat with the lattice): about 40 px apart. */
+const RIPPLES = 6;
+/** How much the ripples lighten and darken the sand, at most. */
+const RIPPLE_DEPTH = 0.07;
+/** The deepest of the sand's patches: its dark colour toward the water's blue-green (round 4). */
+const SHADE_TINT = 'vec3(0.78, 0.9, 0.97)';
 /** Caustic cells per sand lattice cell (in skewed lattice units, so they repeat with it). */
 const CAUSTIC_CELLS = 3;
+/** How bright the caustics make the floor at most (a share of the sand's light colour), at full sun. */
+const CAUSTIC_GAIN = 0.065;
 /** The particle layers: cell size in stage pixels and parallax (the floor's is `REEF_PARALLAX`). */
 const SNOW = [
   { cell: 64, parallax: 1.2, size: 1.7, salt: 11 },
@@ -81,15 +74,6 @@ const SNOW = [
 /** Animation time wraps after this many seconds (a full number of every cycle used below). */
 const TIME_WRAP = 3600;
 
-// The threshold curve of `reefThreshold`, unrolled.
-const thresholdSource = stops
-  .slice(1)
-  .map(
-    ([x1, y1], i) => `    t = mix(t, ${f(y1)}, smoothstep(${f(stops[i]![0])}, ${f(x1)}, share));`,
-  )
-  .join('\n');
-
-// GLSL ES 3.00 (WebGL2): the fragment shader needs `textureGrad`, `dFdx` and integer hashing.
 const vertex = `#version 300 es
 in vec2 aPosition;
 out vec2 vPos;
@@ -111,31 +95,22 @@ const snowSource = SNOW.map(
     `    flake = max(flake, snow(vPos - uDrift * ${f(parallax)} + vec2(0.0, uTime * ${f(cell * 0.09)}), ${f(cell)}, ${f(size)}, ${salt}u));`,
 ).join('\n');
 
-// Lattice: Mikkelsen's triangle grid (2022), in cells of the sand's lattice; the key's lattice is
-// twice as wide. A lattice point's random numbers come from its index modulo the hash period (half
-// of it for the key), so the picture is the same after a whole period (the origin is kept small by
-// that, see `wrapReefOrigin`). The hash works on integers: the usual fract(sin(x) * 43758.5) breaks
-// down on GPUs whose sine is coarse for large x, which gave neighbouring cells the same place in
-// the tile and repeated the same corals a few dozen pixels apart.
-const fragment = `#version 300 es
+// Shared by both shaders. The lattice is skewed (a triangle grid) and every hash takes its cell
+// index modulo a whole number of hash periods, so the picture repeats with the origin's wrap. The
+// hashes work on integers: the usual fract(sin(x) * 43758.5) breaks down on GPUs whose sine is
+// coarse for large x.
+const common = `#version 300 es
 precision highp float;
 precision highp int;
 in vec2 vPos;
 in vec2 vSt;
 out vec4 finalColor;
-uniform sampler2D uMask;
-uniform sampler2D uKeyA;
-uniform sampler2D uKeyB;
 uniform vec3 uDarkA;
 uniform vec3 uDarkB;
 uniform vec3 uLightA;
 uniform vec3 uLightB;
-uniform vec3 uKeyMeanA;
-uniform vec3 uKeyMeanB;
 uniform vec2 uCaustics;
 uniform float uMix;
-uniform vec4 uArena[${ARENAS}];
-uniform vec2 uCentre;
 uniform vec2 uDrift;
 uniform float uTime;
 
@@ -148,24 +123,6 @@ vec4 hash4(vec2 v, float period, uint salt) {
     return vec4(u >> 8u) * (1.0 / 16777216.0);
 }
 vec2 skew(vec2 st) { return vec2(st.x - st.y * 0.57735027, st.y * 1.15470054); }
-vec2 pointOf(vec2 v) { return vec2(v.x + 0.5 * v.y, v.y * 0.8660254); }
-
-// The triangle around st: its three corners and their (sharpened) weights.
-void triangle(vec2 st, out vec2 v1, out vec2 v2, out vec2 v3, out vec3 w) {
-    vec2 sk = skew(st);
-    vec2 base = floor(sk);
-    vec2 g = sk - base;
-    float z = 1.0 - g.x - g.y;
-    float s = step(0.0, -z);
-    float s2 = 2.0 * s - 1.0;
-    w = vec3(-z * s2, s - g.y * s2, s - g.x * s2);
-    v1 = base + vec2(s, s);
-    v2 = base + vec2(s, 1.0 - s);
-    v3 = base + vec2(1.0 - s, s);
-    w = w * w;
-    w = w * w * w;
-    w /= (w.x + w.y + w.z);
-}
 
 // Smooth value noise on the skewed lattice, period whole hash periods (cells of size 1).
 float valueNoise(vec2 p, float period, uint salt) {
@@ -178,7 +135,40 @@ float valueNoise(vec2 p, float period, uint salt) {
     float d = hash4(i + vec2(1.0, 1.0), period, salt).x;
     return mix(mix(a, b, g.x), mix(c, d, g.x), g.y);
 }
+`;
 
+// The sand: broad patches from blue-green shade over the darker sand to the light cream (round 4's
+// colours), soft wind-less ripples (A-1's) bending with the patches, and a fine grit. The ripples
+// run along the lattice's second axis a whole number of times per cell, so they repeat with it.
+const sandFragment = `${common}
+void main() {
+    vec2 sk = skew(vSt);
+    float patches = 0.65 * valueNoise(sk / 2.0, ${f(REEF_HASH_PERIOD / 2)}, 3u)
+                  + 0.35 * valueNoise(sk / 0.8, ${f(REEF_HASH_PERIOD / 0.8)}, 4u);
+    patches = smoothstep(0.3, 0.72, patches);
+    float grit = 0.6 * valueNoise(sk * 6.0, ${f(REEF_HASH_PERIOD * 6)}, 5u)
+               + 0.4 * valueNoise(sk * 17.0, ${f(REEF_HASH_PERIOD * 17)}, 6u);
+    // ripples: bent by two noises, strongest in the open light patches, faint in the troughs
+    float bend = 1.1 * valueNoise(sk * 1.3, ${f(REEF_HASH_PERIOD * 1.3)}, 9u)
+               + 0.35 * valueNoise(sk * 4.0, ${f(REEF_HASH_PERIOD * 4)}, 10u);
+    float wave = sin(6.2831853 * (sk.y * ${f(RIPPLES)} + sk.x * 1.0 + bend * 2.2));
+    float crest = wave * 0.5 + 0.5;
+    crest = crest * crest * (3.0 - 2.0 * crest);
+    float ripple = (crest - 0.5) * (0.35 + 0.65 * valueNoise(sk / 1.5, ${f(REEF_HASH_PERIOD / 1.5)}, 11u));
+    vec3 shadeA = uDarkA * ${SHADE_TINT};
+    vec3 sand = patches < 0.4 ? mix(shadeA, uDarkA, patches / 0.4) : mix(uDarkA, uLightA, (patches - 0.4) / 0.6);
+    if (uMix > 0.0) {
+        vec3 shadeB = uDarkB * ${SHADE_TINT};
+        vec3 b = patches < 0.4 ? mix(shadeB, uDarkB, patches / 0.4) : mix(uDarkB, uLightB, (patches - 0.4) / 0.6);
+        sand = mix(sand, b, uMix);
+    }
+    sand *= 1.0 + ripple * ${f(2 * RIPPLE_DEPTH)} + (grit - 0.5) * ${f(2 * SAND_GRIT)};
+    finalColor = vec4(clamp(sand, 0.0, 1.0), 1.0);
+}`;
+
+// The live light over sand and pieces, premultiplied: the caustics and rays add light (in the
+// sand's light colour), the haze and particles lie over the floor.
+const lightFragment = `${common}
 // A cheap hash for the live light (one round; its patterns are small and need no more).
 vec4 quick4(vec2 v, float period, uint salt) {
     uvec2 u = uvec2(ivec2(mod(v, period))) * uvec2(1597334677u, 3812015801u) + salt;
@@ -202,8 +192,9 @@ float causticLayer(vec2 p, float t, float period, uint salt) {
             float d = length(c + o - g);
             if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
         }
-    float edge = 1.0 - smoothstep(0.0, 0.16, d2 - d1);
-    return edge * edge;
+    // soft lines: the camera's blur lies on the light as on the floor
+    float edge = 1.0 - smoothstep(0.0, 0.42, d2 - d1);
+    return edge * edge * edge;
 }
 float caustics(vec2 p, float t) {
     // two networks at different sizes, bright where they meet (as light focused twice)
@@ -225,133 +216,75 @@ float snow(vec2 q, float cell, float size, uint salt) {
 }
 
 void main() {
-    // --- sand: broad light and dark patches ---
     vec2 sk = skew(vSt);
-    float patches = 0.65 * valueNoise(sk / 2.0, ${f(REEF_HASH_PERIOD / 2)}, 3u)
-                  + 0.35 * valueNoise(sk / 0.8, ${f(REEF_HASH_PERIOD / 0.8)}, 4u);
-    patches = smoothstep(0.15, 0.85, patches);
-
-    // --- reef: the key tile, each cell turned and tinted; the mask beside it ---
-    vec2 kst = vSt * 0.5;
-    vec2 v1, v2, v3;
-    vec3 w;
-    triangle(kst, v1, v2, v3, w);
-    float krestore = inversesqrt(sqrt(dot(w, w)));
-    vec2 kv[3] = vec2[3](v1, v2, v3);
-    vec2 dkx = dFdx(kst) * ${f(REEF_CELL)};
-    vec2 dky = dFdy(kst) * ${f(REEF_CELL)};
-    // how far this pixel is from the view's centre, in key tiles: the lift pushes away from it
-    vec2 away = (vPos - uCentre) * ${f((0.5 * REEF_CELL) / REEF_CELL_PIXELS)};
-    vec3 keyA = vec3(0.0);
-    vec3 keyB = vec3(0.0);
-    vec4 mask = vec4(0.0);
-    vec3 tint = vec3(0.0);
-    for (int i = 0; i < 3; i++) {
-        vec4 h = hash4(kv[i], ${f(REEF_HASH_PERIOD / 2)}, 1u);
-        vec4 g = hash4(kv[i], ${f(REEF_HASH_PERIOD / 2)}, 2u);
-        float angle = h.z * 6.2831853;
-        mat2 turn = mat2(cos(angle), -sin(angle), sin(angle), cos(angle));
-        vec2 uv = turn * ((kst - pointOf(kv[i])) * ${f(REEF_CELL)}) + h.xy;
-        vec2 gx = turn * dkx, gy = turn * dky;
-        vec4 m = textureGrad(uMask, uv, gx, gy);
-        // a lifted texel is seen further out from the centre: look it up nearer the centre
-        vec2 lifted = uv - turn * away * (m.g * ${f(LIFT)});
-        float wi = w[i];
-        mask += wi * m;
-        keyA += wi * (textureGrad(uKeyA, lifted, gx, gy).rgb - uKeyMeanA);
-        if (uMix > 0.0) keyB += wi * (textureGrad(uKeyB, lifted, gx, gy).rgb - uKeyMeanB);
-        // brightness and hue a little different per cell (reef only, not its sand)
-        tint += wi * ((g.x - 0.5) * 0.2 + (g.yzw - 0.5) * 0.12);
-    }
-    vec3 reef = uKeyMeanA + keyA * krestore;
-    if (uMix > 0.0) reef = mix(reef, uKeyMeanB + keyB * krestore, uMix);
-    float strength = mask.r;
-    float lift = mask.g;
-    reef *= 1.0 + tint * smoothstep(0.1, 0.3, strength);
-
-    float detail = 1.0 + (mask.b - 0.5) * krestore * ${f(2 * SAND_DETAIL)};
-    vec3 sand = mix(uDarkA, uLightA, patches);
-    if (uMix > 0.0) sand = mix(sand, mix(uDarkB, uLightB, patches), uMix);
-    sand *= detail;
-
-    // --- how much reef: full outside the arenas, thinning toward their middles ---
-    float threshold = ${f(outside)};
-    for (int i = 0; i < ${ARENAS}; i++) {
-        vec4 arena = uArena[i];
-        if (arena.z <= 0.0) continue;
-        float share = length(vPos - arena.xy) / arena.z;
-        float t = ${f(stops[0]![1])};
-${thresholdSource}
-        threshold = max(threshold, mix(${f(outside)}, t, arena.w));
-    }
-    // a soft edge: the reef's own outline fades into the sand rather than being cut out
-    float shown = smoothstep(threshold - 0.08, threshold + 0.04, strength);
-    lift *= shown;
-    vec3 colour = mix(sand, reef, shown);
-
-    // --- live light ---
+    vec3 light = mix(uLightA, uLightB, uMix);
     float sun = mix(uCaustics.x, uCaustics.y, uMix);
-    // caustics on the floor, a little shifted and weaker on the lifted reef
-    float c = caustics(sk * ${f(CAUSTIC_CELLS)} - lift * 0.3, uTime);
-    colour *= 1.0 + sun * c * (0.3 - 0.12 * lift) * vec3(1.0, 0.96, 0.82);
-    // a faint haze drifting over the sand, thinner on the mound tops
-    float veil = valueNoise(sk / 3.0 + vec2(uTime * 0.012, uTime * 0.007), ${f(REEF_HASH_PERIOD / 3)}, 5u);
-    vec3 haze = mix(uDarkA, uDarkB, uMix);
-    colour = mix(colour, haze, 0.14 * smoothstep(0.3, 0.9, veil) * (1.0 - lift));
+    float c = caustics(sk * ${f(CAUSTIC_CELLS)}, uTime);
     // slow light rays slanting through the water (screen fixed, like the sun)
     float across = dot(vPos, vec2(0.8, 0.6)) / 300.0;
     float rays = sin(across * 6.2831853 + uTime * 0.13) * sin(across * 2.618 - uTime * 0.09 + 1.3);
     rays = smoothstep(0.35, 1.0, rays) * (0.6 + 0.4 * sin(dot(vPos, vec2(-0.6, 0.8)) / 700.0 + uTime * 0.05));
-    colour *= 1.0 + 0.22 * sun * rays;
+    vec3 add = light * sun * (c * ${f(CAUSTIC_GAIN)} * vec3(1.0, 0.96, 0.82) + 0.1 * rays);
+    // a faint haze drifting over the floor
+    float veil = valueNoise(sk / 3.0 + vec2(uTime * 0.012, uTime * 0.007), ${f(REEF_HASH_PERIOD / 3)}, 5u);
+    float hazeA = 0.1 * smoothstep(0.3, 0.9, veil);
+    vec3 haze = mix(uDarkA, uDarkB, uMix);
     // particles between the reef and the arena
     float flake = 0.0;
 ${snowSource}
-    vec3 speck = mix(uLightA, uLightB, uMix) * 1.25 + 0.02;
-    colour = mix(colour, speck, flake * 0.55);
-    finalColor = vec4(clamp(colour, 0.0, 1.0), 1.0);
+    float speckA = flake * 0.55;
+    vec3 speck = light * 1.25 + 0.02;
+    float alpha = 1.0 - (1.0 - hazeA) * (1.0 - speckA);
+    vec3 colour = add * (1.0 - hazeA) * (1.0 - speckA) + haze * hazeA * (1.0 - speckA) + speck * speckA;
+    finalColor = vec4(colour, alpha);
 }`;
 
-/** The most reef pixels per stage pixel: the tiles hold three texels per stage pixel. */
+/** The most reef pixels per stage pixel (the pieces hold two texels per stage pixel). */
 export const REEF_MAX_RESOLUTION = 3;
 /** Efficiency Mode works the reef out at this share of that (a soft picture, a quarter the cost). */
 export const REEF_EFFICIENT_SCALE = 0.5;
 
-/** One depth step's picture, as uploaded, and its colours. */
+/** One depth step's colours. */
 export interface ReefStep {
-  /** The key tile (RGB). */
-  coral: TextureSource;
   colours: ReefSandColours;
 }
 
-/** Fetches and decodes one picture. */
-async function loadReefPicture(file: string): Promise<ImageSource> {
-  const response = await fetch(PHOTOREAL_ASSET_BASE + file);
-  if (!response.ok) throw new Error(`photoreal: ${file} answered ${response.status}`);
-  const bitmap = await createImageBitmap(await response.blob(), { premultiplyAlpha: 'none' });
-  return new ImageSource({
-    resource: bitmap,
-    alphaMode: 'no-premultiply-alpha',
-    scaleMode: 'linear',
-    mipmapFilter: 'linear',
-    addressModeU: 'repeat',
-    addressModeV: 'repeat',
-    autoGenerateMipmaps: true,
-  });
-}
-
-/** The reef's pictures: the shared mask and all five depth steps (the reef cross-fades any two). */
+/** The reef's pictures: its pieces (smallest first) and the five depth steps' colours. */
 export interface ReefPictures {
-  mask: TextureSource;
+  set: ReefPieceSet;
+  pieces: Texture[];
   steps: ReefStep[];
 }
 
-/** All five depth steps at once, and the mask. */
+/** Frees the pieces' pictures. */
+export function destroyReefPictures(pictures: ReefPictures) {
+  for (const piece of pictures.pieces) piece.destroy(true);
+}
+
+/** Fetches and decodes one piece (straight alpha in the file, premultiplied by the decoder). */
+async function loadPiece(file: string): Promise<Texture> {
+  const response = await fetch(PHOTOREAL_ASSET_BASE + file);
+  if (!response.ok) throw new Error(`photoreal: ${file} answered ${response.status}`);
+  const bitmap = await createImageBitmap(await response.blob(), {
+    premultiplyAlpha: 'premultiply',
+  });
+  const source = new ImageSource({
+    resource: bitmap,
+    alphaMode: 'premultiplied-alpha',
+    scaleMode: 'linear',
+    mipmapFilter: 'linear',
+    autoGenerateMipmaps: true,
+  });
+  return new Texture({ source });
+}
+
+/** The pieces and the five depth steps' colours. */
 export async function loadReefSteps(): Promise<ReefPictures> {
-  const [mask, keys] = await Promise.all([
-    loadReefPicture(REEF_MASK_FILE),
-    Promise.all(REEF_KEY_FILES.map(loadReefPicture)),
-  ]);
-  return { mask, steps: keys.map((coral, i) => ({ coral, colours: REEF_SAND_COLOURS[i]! })) };
+  const response = await fetch(PHOTOREAL_ASSET_BASE + REEF_PIECES_FILE);
+  if (!response.ok) throw new Error(`photoreal: ${REEF_PIECES_FILE} answered ${response.status}`);
+  const set = (await response.json()) as ReefPieceSet;
+  const pieces = await Promise.all(set.pieces.map((piece) => loadPiece(piece.file)));
+  return { set, pieces, steps: REEF_SAND_COLOURS.map((colours) => ({ colours })) };
 }
 
 /** A field as the renderer places its disc (see `PhotorealField`). */
@@ -363,6 +296,18 @@ interface ReefArena {
 const vec3 = () => ({ value: new Float32Array(3), type: 'vec3<f32>' as const });
 const vec2 = () => ({ value: new Float32Array(2), type: 'vec2<f32>' as const });
 
+function program(fragment: string, name: string) {
+  return GlProgram.from({
+    vertex,
+    fragment,
+    name,
+    preferredVertexPrecision: 'highp',
+    preferredFragmentPrecision: 'highp',
+  });
+}
+
+const channel = (value: number) => Math.round(Math.min(1, Math.max(0, value)) * 255);
+
 export class ReefView {
   /** Goes under everything in the stage; placed over the visible area by `update`. */
   readonly root = new Container();
@@ -370,14 +315,32 @@ export class ReefView {
     attributes: { aPosition: [0, 0, 1, 0, 1, 1, 0, 1] },
     indexBuffer: [0, 1, 2, 0, 2, 3],
   });
-  private shader: Shader;
-  private mesh: Mesh<Geometry, Shader>;
-  /** The mesh's own root, rendered into `target`; not in the stage. */
+  /** Both shaders share one uniform group. */
+  private uniforms = {
+    uSize: { value: new Float32Array([1, 1]), type: 'vec2<f32>' as const },
+    uOrigin: vec2(),
+    uDarkA: vec3(),
+    uDarkB: vec3(),
+    uLightA: vec3(),
+    uLightB: vec3(),
+    uCaustics: vec2(),
+    uMix: { value: 0, type: 'f32' as const },
+    uDrift: vec2(),
+    uTime: { value: 0, type: 'f32' as const },
+  };
+  private sandShader: Shader;
+  private lightShader: Shader;
+  private sand: Mesh<Geometry, Shader>;
+  private light: Mesh<Geometry, Shader>;
+  private pieceLayer = new Container();
+  private sprites: Sprite[] = [];
+  /** The layers' own root, rendered into `target`; not in the stage. */
   private offstage = new Container();
   private target: RenderTexture | null = null;
   private picture = new Sprite();
   private pictures: ReefPictures | null = null;
-  private shown: [number, number] = [-1, -1];
+  /** The largest piece's half-diagonal, stage pixels. */
+  private reach = 0;
   /** The arena's move on the screen so far (stage pixels), for the particles' parallax. */
   private drift = { x: 0, y: 0 };
   private lastOrigin: Point | null = null;
@@ -386,51 +349,61 @@ export class ReefView {
   private lastNow: number | null = null;
 
   constructor(private renderer: Renderer) {
-    this.shader = new Shader({
-      glProgram: GlProgram.from({
-        vertex,
-        fragment,
-        name: 'photoreal-reef',
-        preferredVertexPrecision: 'highp',
-        preferredFragmentPrecision: 'highp',
-      }),
-      resources: {
-        uMask: Texture.EMPTY.source,
-        uKeyA: Texture.EMPTY.source,
-        uKeyB: Texture.EMPTY.source,
-        reefUniforms: {
-          uSize: { value: new Float32Array([1, 1]), type: 'vec2<f32>' },
-          uOrigin: vec2(),
-          uDarkA: vec3(),
-          uDarkB: vec3(),
-          uLightA: vec3(),
-          uLightB: vec3(),
-          uKeyMeanA: vec3(),
-          uKeyMeanB: vec3(),
-          uCaustics: vec2(),
-          uMix: { value: 0, type: 'f32' },
-          uArena: { value: new Float32Array(4 * ARENAS), type: 'vec4<f32>', size: ARENAS },
-          uCentre: vec2(),
-          uDrift: vec2(),
-          uTime: { value: 0, type: 'f32' },
-        },
-      },
+    this.sandShader = new Shader({
+      glProgram: program(sandFragment, 'photoreal-reef-sand'),
+      resources: { reefUniforms: this.uniforms },
     });
-    this.mesh = new Mesh({ geometry: this.geometry, shader: this.shader });
-    this.offstage.addChild(this.mesh);
+    const group = this.sandShader.resources.reefUniforms;
+    this.lightShader = new Shader({
+      glProgram: program(lightFragment, 'photoreal-reef-light'),
+      resources: { reefUniforms: group },
+    });
+    this.sand = new Mesh({ geometry: this.geometry, shader: this.sandShader });
+    this.light = new Mesh({ geometry: this.geometry, shader: this.lightShader });
+    this.offstage.addChild(this.sand, this.pieceLayer, this.light);
     this.root.addChild(this.picture);
     this.root.visible = false;
   }
 
-  /** The mask and the five depth steps, shallow first; until they are given nothing is drawn. */
+  /** The pieces and the depth steps' colours; until they are given nothing is drawn. */
   setKeys(pictures: ReefPictures) {
     this.pictures = pictures;
-    this.shader.resources.uMask = pictures.mask;
-    this.shown = [-1, -1];
+    this.reach = Math.max(
+      0,
+      ...pictures.pieces.map(
+        (piece, i) =>
+          Math.hypot(
+            Math.max(
+              pictures.set.pieces[i]!.centre[0],
+              piece.width - pictures.set.pieces[i]!.centre[0],
+            ),
+            Math.max(
+              pictures.set.pieces[i]!.centre[1],
+              piece.height - pictures.set.pieces[i]!.centre[1],
+            ),
+          ) *
+          REEF_PIECE_SCALE *
+          1.18 *
+          (1 + OUTSIDE_GROWTH),
+      ),
+    );
   }
 
   get ready() {
     return this.pictures !== null;
+  }
+
+  /** The pieces' textures as uploaded (RGBA with mipmaps) plus this frame's picture, bytes. */
+  get bytes(): number {
+    if (!this.pictures) return 0;
+    const pieces = this.pictures.pieces.reduce(
+      (sum, piece) => sum + piece.source.pixelWidth * piece.source.pixelHeight * 4 * (4 / 3),
+      0,
+    );
+    const target = this.target
+      ? this.target.source.pixelWidth * this.target.source.pixelHeight * 4
+      : 0;
+    return Math.round(pieces + target);
   }
 
   /**
@@ -456,20 +429,17 @@ export class ReefView {
     arenas: readonly ReefArena[] = [],
     reduced = false,
   ) {
-    if (!this.pictures) return;
-    const steps = this.pictures.steps;
+    const pictures = this.pictures;
+    if (!pictures) return;
+    const steps = pictures.steps;
     this.root.visible = true;
-    this.mesh.scale.set(view.width, view.height);
+    this.sand.scale.set(view.width, view.height);
+    this.light.scale.set(view.width, view.height);
     const blend = reefBlend(light, efficient);
     const a = steps[blend.lower]!,
       b = steps[blend.upper]!;
-    const resources = this.shader.resources;
-    if (this.shown[0] !== blend.lower || this.shown[1] !== blend.upper) {
-      resources.uKeyA = a.coral;
-      resources.uKeyB = b.coral;
-      this.shown = [blend.lower, blend.upper];
-    }
-    const uniforms = resources.reefUniforms.uniforms;
+    const group = this.sandShader.resources.reefUniforms;
+    const uniforms = group.uniforms;
     (uniforms.uSize as Float32Array).set([view.width, view.height]);
     (uniforms.uOrigin as Float32Array).set([origin.x, origin.y]);
     for (const [suffix, step] of [
@@ -478,11 +448,9 @@ export class ReefView {
     ] as const) {
       (uniforms[`uDark${suffix}`] as Float32Array).set(step.colours.dark);
       (uniforms[`uLight${suffix}`] as Float32Array).set(step.colours.light);
-      (uniforms[`uKeyMean${suffix}`] as Float32Array).set(step.colours.key);
     }
     (uniforms.uCaustics as Float32Array).set([a.colours.caustics, b.colours.caustics]);
     uniforms.uMix = blend.t;
-    (uniforms.uCentre as Float32Array).set([view.width / 2, view.height / 2]);
     // the particles follow the arena's move by their own parallax: the reef's origin moves by
     // REEF_PARALLAX of it (a jump, when the origin wraps or is placed anew, is not a move)
     if (this.lastOrigin) {
@@ -500,22 +468,23 @@ export class ReefView {
       this.clock = (this.clock + Math.min(0.1, Math.max(0, now - this.lastNow))) % TIME_WRAP;
     this.lastNow = now;
     uniforms.uTime = this.clock;
+    group.update();
+
     // the arenas nearest the middle of the view
     const cx = view.width / 2,
       cy = view.height / 2;
-    const places = arenas
+    const places: PieceArena[] = arenas
       .map(({ field, transform }) => ({
         x: view.rootX + transform.x,
         y: view.rootY + transform.y,
         radius: fieldBaseRadius(field) * transform.scale,
         alpha: transform.alpha ?? 1,
       }))
-      .sort((p, q) => Math.hypot(p.x - cx, p.y - cy) - Math.hypot(q.x - cx, q.y - cy));
-    const packed = uniforms.uArena as Float32Array;
-    packed.fill(0);
-    places.slice(0, ARENAS).forEach((p, i) => packed.set([p.x, p.y, p.radius, p.alpha], 4 * i));
-    resources.reefUniforms.update();
-    // as many reef pixels as the screen shows per layer pixel, at most as many as the tiles hold
+      .sort((p, q) => Math.hypot(p.x - cx, p.y - cy) - Math.hypot(q.x - cx, q.y - cy))
+      .slice(0, ARENAS);
+    this.placePieces(pictures, view, origin, places, blend.t, a.colours, b.colours);
+
+    // as many reef pixels as the screen shows per layer pixel, at most as many as the pieces hold
     const m = this.root.worldTransform;
     const layerScale = Math.hypot(m.a, m.b) || 1;
     const resolution =
@@ -533,15 +502,50 @@ export class ReefView {
     this.renderer.render({ container: this.offstage, target: this.target, clear: true });
   }
 
+  /** Lays this frame's pieces, tinted by the depth step's reef colour against A-1's. */
+  private placePieces(
+    pictures: ReefPictures,
+    view: { width: number; height: number },
+    origin: Point,
+    arenas: readonly PieceArena[],
+    t: number,
+    a: ReefSandColours,
+    b: ReefSandColours,
+  ) {
+    const first = REEF_SAND_COLOURS[0]!.key;
+    const depth = [0, 1, 2].map((c) => (a.key[c]! + (b.key[c]! - a.key[c]!) * t) / first[c]!);
+    const placed = placeReefPieces(pictures.pieces.length, view, origin, arenas, this.reach);
+    while (this.sprites.length < placed.length) {
+      const sprite = new Sprite();
+      this.sprites.push(sprite);
+      this.pieceLayer.addChild(sprite);
+    }
+    this.sprites.forEach((sprite, i) => {
+      const piece = placed[i];
+      sprite.visible = piece !== undefined;
+      if (!piece) return;
+      const texture = pictures.pieces[piece.kind]!;
+      const info = pictures.set.pieces[piece.kind]!;
+      sprite.texture = texture;
+      sprite.anchor.set(info.centre[0] / texture.width, info.centre[1] / texture.height);
+      sprite.position.set(piece.x, piece.y);
+      sprite.rotation = piece.rotation;
+      sprite.scale.set(piece.scale);
+      sprite.alpha = piece.alpha;
+      sprite.tint =
+        (channel(piece.tint[0] * depth[0]!) << 16) |
+        (channel(piece.tint[1] * depth[1]!) << 8) |
+        channel(piece.tint[2] * depth[2]!);
+    });
+  }
+
   destroy() {
     this.root.destroy({ children: true });
     this.offstage.destroy({ children: true });
     this.target?.destroy(true);
     this.geometry.destroy(true);
-    this.shader.destroy();
-    if (this.pictures) {
-      this.pictures.mask.destroy();
-      for (const step of this.pictures.steps) step.coral.destroy();
-    }
+    this.sandShader.destroy();
+    this.lightShader.destroy();
+    if (this.pictures) destroyReefPictures(this.pictures);
   }
 }
