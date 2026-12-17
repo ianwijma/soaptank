@@ -135,11 +135,10 @@ import { findSavedRun, savesForNewRun, type SavedRun } from '@/game/services/con
 import { restoreCheckpoint } from '@/game/simulation/checkpoint-restore';
 import { PHOTOREAL_DEPTH_EVENT, isPhotorealDepth } from '@/game/core/photoreal-switch';
 import { photorealSwitch } from '@/game/services/photoreal-store';
+import { gatedProfileUpdate, gatedUses, linkRunToProfile } from '@/game/services/test-run-gate';
 import { placeAtDepth } from '@/game/simulation/test-run';
 import {
   defaultProfile,
-  recordLevelReached,
-  recordProgression,
   setFavorite,
   typedProfileName,
   PROFILE_NAME_MAX,
@@ -779,6 +778,14 @@ export default function GameShell() {
         ].filter((tank) => tank.avatar),
       });
   }, [world, profile?.tanks, subscribed]);
+  /**
+   * The one gate of the photoreal test (docs/photoreal-test-spec.md): what a run itself would write
+   * to the profile, the device or the workshop is dropped while the switch is on. Settings and
+   * changes the player makes on purpose outside a run (tanks, account, subscriptions) are not runs.
+   */
+  const runProfileUpdate = gatedProfileUpdate(photoreal.on, (update) => updateProfile(update));
+  /** Workshop use counts of a run (G9): sent normally, nothing while the switch is on. */
+  const runUses = gatedUses(photoreal.on, usesReporter);
   /** Saves the profile and shows whether the browser took it. */
   function persist(next: Profile): boolean {
     const saved = saveProfile(next);
@@ -947,7 +954,7 @@ export default function GameShell() {
     replaceSave.current = false;
     // The choice of the dialog becomes the profile's last-used one only when the run starts.
     const sources = sourcesDraft ?? profile.enemySources;
-    updateProfile((p) => ({ ...p, enemySources: sources }));
+    runProfileUpdate((p) => ({ ...p, enemySources: sources }));
     beginRun(sources, continueRun ? profile.progression : [], replace, true);
   }
   /**
@@ -988,32 +995,37 @@ export default function GameShell() {
               if (at === liveSession.current) setRunUnsaved(true);
             },
           });
-    const run = new World(
-      localTanks,
-      history,
-      undefined,
-      stage.effects,
-      profileClass,
-      [...tanks, ...withoutEditedTank(subscribed, edited)].filter((tank) => tank.avatar),
-      undefined,
-      profile.secondaryHelpSeen,
-      false,
-      sources,
-      { journey: photoreal.on, testRun: photoreal.on },
-    );
-    // `?depth=` of the photoreal test: the first run starts at that depth, once.
+    const make = () =>
+      new World(
+        localTanks,
+        history,
+        undefined,
+        stage.effects,
+        profileClass,
+        [...tanks, ...withoutEditedTank(subscribed, edited)].filter((tank) => tank.avatar),
+        undefined,
+        profile.secondaryHelpSeen,
+        false,
+        sources,
+        { journey: photoreal.on, testRun: photoreal.on },
+      );
+    let run = make();
+    // `?depth=` of the photoreal test: the first run starts at that depth, once. A jump that did
+    // not land leaves a half-moved world, so the run starts fresh at depth 0 instead.
     if (pendingDepth.current !== null) {
-      placeAtDepth(run, pendingDepth.current);
+      const depth = pendingDepth.current;
       pendingDepth.current = null;
+      if (placeAtDepth(run, depth)) stage.background.move(run.player.x, run.player.y);
+      else run = make();
     }
     enterRun(run, saves);
     // Told after the run has begun, and outside the game's rules: it changes nothing in the run.
     // A player with no subscribed tank can take none in the run: nothing is kept for them.
     // A test run reports nothing.
-    if (counts && !photoreal.on) {
+    if (counts) {
       if (profile.subscriptions.length > 0)
-        usesReporter().startRun(profile.id, usesOfDesigns(localTanks, profile.subscriptions));
-      else usesReporter().endRun(profile.id);
+        runUses.startRun(profile.id, usesOfDesigns(localTanks, profile.subscriptions));
+      else runUses.endRun(profile.id);
     }
   }
   /**
@@ -1103,26 +1115,13 @@ export default function GameShell() {
       slot.current === null || !saves || next.testRun
         ? null
         : new RunKeeper(next, slot.current, profile.id, saves);
-    // A test run of the photoreal switch writes nothing to the profile: no help latch, level,
-    // achievement or record.
-    const keep = !next.testRun;
-    if (keep)
-      next.onSecondaryHelp = () => updateProfile((p) => ({ ...p, secondaryHelpSeen: true }));
     // The highest level only goes up: a fresh run replaces the history and never lowers it.
     // A run started from the editor is a try-out of a tank that is not saved: the levels it reaches
     // do not enter the profile, which would then name a tank the library does not have.
-    const triedOut = runReturn.current !== null;
-    if (keep)
-      next.onProgression = (history) => {
-        if (!triedOut) updateProfile((p) => recordProgression(p, history));
-      };
-    if (keep)
-      next.onAchievement = (name) =>
-        updateProfile((p) => ({ ...p, achievements: [...new Set([...p.achievements, name])] }));
+    // A test run of the photoreal switch connects nothing to the profile (`linkRunToProfile`).
+    const links = linkRunToProfile(next, updateProfile, runReturn.current !== null);
     next.onUpgradeMenuOpen = () => {
-      // A level counts once it is reached, not once its tank is chosen: a reload while the choices
-      // are open must still show it.
-      if (keep) updateProfile((p) => recordLevelReached(p, next.progression.level));
+      links.levelReached();
       openUpgradeMenu(next, true);
     };
     next.onWinScreenOpen = () => {
@@ -1177,10 +1176,23 @@ export default function GameShell() {
       world.enemySources,
       { journey: true, testRun: true },
     );
-    placeAtDepth(next, depth);
+    // A jump that did not land leaves the run shown as it is.
+    if (!placeAtDepth(next, depth)) return;
+    // Everything that stood over the old run goes: its upgrade menu, its win screen, its pause
+    // and edit overlays, and its callbacks, so none of them acts on the new run.
     upgradeRef.current?.menu.dispose();
     upgradeRef.current = null;
     setUpgrade(null);
+    setEditor(null);
+    winRef.current?.dispose();
+    winRef.current = null;
+    setWin(null);
+    world.onWinScreenOpen = () => {};
+    world.onUpgradeMenuOpen = () => {};
+    keeper.current?.leave();
+    keeper.current = null;
+    // The background follows the new place, as it does after Continue.
+    stage.background.move(next.player.x, next.player.y);
     enterRun(next, null);
   }
   const depthRunner = useRef(startDepthRun);
@@ -2385,7 +2397,10 @@ export default function GameShell() {
   // waits for it; with nothing waiting, no request is made.
   useEffect(() => {
     const reporter = usesReporter();
-    const send = () => void reporter.flush();
+    // With the photoreal switch on nothing goes to the workshop, not even an earlier visit's uses.
+    const send = () => {
+      if (!photoreal.on) void reporter.flush();
+    };
     const hidden = () => {
       if (document.visibilityState === 'hidden') send();
     };
@@ -2732,7 +2747,7 @@ export default function GameShell() {
                     tanks={upgrade.tanks}
                     favorites={profile.favoriteTanks}
                     onFavorite={(tank) =>
-                      updateProfile((p) =>
+                      runProfileUpdate((p) =>
                         setFavorite(p, tank.id, !p.favoriteTanks.includes(tank.id)),
                       )
                     }
@@ -2740,10 +2755,7 @@ export default function GameShell() {
                       const type = upgrade.automatic ? 'place-upgrade' : 'edit-player';
                       if (!world.command({ type, design: tank })) return;
                       // A subscribed workshop tank the player takes is one use of it (G9).
-                      usesReporter().addUses(
-                        profile.id,
-                        usesOfDesigns([tank], profile.subscriptions),
-                      );
+                      runUses.addUses(profile.id, usesOfDesigns([tank], profile.subscriptions));
                       upgrade.menu.beginClosing();
                       refresh();
                     }}

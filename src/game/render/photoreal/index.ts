@@ -54,6 +54,7 @@ export function attachPhotoreal(renderer: WebGLRenderer, host: HTMLElement): Pho
     bubbles = 0;
   return {
     frame(world) {
+      readout.hide(world.mapMode === 2);
       const now = performance.now();
       stats.push(now, now - last);
       last = now;

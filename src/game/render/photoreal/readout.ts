@@ -1,6 +1,7 @@
 // The photoreal test's readout (docs/photoreal-test-spec.md, section 7): a small DOM box over the
-// canvas, top left, outside the HUD. It is for the person testing, so it is hidden from assistive
-// technology and only its depth buttons take the pointer.
+// canvas, at the left edge half way down, outside the HUD. It is for the person testing, so it is
+// hidden from assistive technology and only its fps line (a tap folds the rest away) and its depth
+// buttons take the pointer.
 
 import { PHOTOREAL_DEPTHS, type PhotorealDepth } from '../../core/photoreal-switch';
 
@@ -53,20 +54,27 @@ export function readoutText(v: ReadoutValues): string {
 
 export class Readout {
   readonly root = document.createElement('div');
+  private readonly head = document.createElement('button');
+  private readonly body = document.createElement('div');
   private readonly text = document.createElement('pre');
   private readonly buttons = new Map<PhotorealDepth, HTMLButtonElement>();
+  private collapsed = false;
 
   constructor(
     host: HTMLElement,
     private readonly onDepth: (depth: PhotorealDepth) => void,
   ) {
-    const { root, text } = this;
+    const { root, text, head, body } = this;
     root.setAttribute('aria-hidden', 'true');
     root.dataset.photorealReadout = '';
+    // At the left edge, half way down: the HUD keeps the corners (the compact map top left, the
+    // weapons top right, the bars and pause button at the bottom) and the touch sticks are drawn
+    // where a thumb lands. It is hidden while the large map is open (`hide`).
     Object.assign(root.style, {
       position: 'absolute',
-      left: 'calc(var(--view-left, 0px) * -1 + 4px)',
-      top: 'calc(var(--view-top, 0px) * -1 + env(safe-area-inset-top, 0px) + 4px)',
+      left: 'calc(var(--view-left, 0px) * -1 + env(safe-area-inset-left, 0px) + 4px)',
+      top: 'calc(var(--view-top, 0px) * -1 + var(--view-height, 100%) / 2)',
+      transform: 'translateY(-50%)',
       zIndex: '3',
       pointerEvents: 'none',
       padding: '4px 6px',
@@ -77,7 +85,32 @@ export class Readout {
       userSelect: 'none',
     });
     Object.assign(text.style, { margin: '0 0 4px', font: 'inherit', whiteSpace: 'pre' });
-    root.append(text);
+    // The fps line is the one control that folds the rest away: a tap on it.
+    head.type = 'button';
+    head.dataset.photorealToggle = '';
+    Object.assign(head.style, {
+      pointerEvents: 'auto',
+      display: 'block',
+      width: '100%',
+      minHeight: '30px',
+      padding: '0 2px',
+      margin: '0 0 2px',
+      font: 'inherit',
+      textAlign: 'left',
+      color: 'inherit',
+      background: 'transparent',
+      border: '0',
+      cursor: 'pointer',
+    });
+    for (const type of ['pointerdown', 'mousedown', 'touchstart', 'pointerup', 'touchend'])
+      head.addEventListener(type, (event) => event.stopPropagation());
+    head.addEventListener('click', (event) => {
+      event.stopPropagation();
+      this.collapsed = !this.collapsed;
+      body.style.display = this.collapsed ? 'none' : 'block';
+    });
+    body.append(text);
+    root.append(head, body);
     const row = document.createElement('div');
     row.style.display = 'flex';
     row.style.gap = '4px';
@@ -107,12 +140,19 @@ export class Readout {
       this.buttons.set(depth, button);
       row.append(button);
     }
-    root.append(row);
+    body.append(row);
     host.append(root);
   }
 
+  /** Out of the way while something of the HUD needs the place (the large map). */
+  hide(hidden: boolean) {
+    this.root.style.visibility = hidden ? 'hidden' : 'visible';
+  }
+
   show(values: ReadoutValues) {
-    this.text.textContent = readoutText(values);
+    const [first, ...rest] = readoutText(values).split('\n');
+    this.head.textContent = first;
+    this.text.textContent = rest.join('\n');
     for (const [depth, button] of this.buttons)
       button.style.background =
         depth === values.depth ? 'rgba(181, 232, 245, 0.5)' : 'rgba(181, 232, 245, 0.18)';

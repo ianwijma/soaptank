@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { enterRunFromLanding } from './helpers/photoreal';
+import { waitForMainMenu } from './helpers/main-menu';
 
 const readout = (page: Page) => page.locator('[data-photoreal-readout]');
 const position = (page: Page) => page.locator('#map-description');
@@ -54,6 +55,38 @@ test('a reload without the parameter keeps the switch and ?photoreal=0 removes i
   await page.waitForTimeout(1500);
   await expect(readout(page)).toHaveCount(0);
   expect(await page.evaluate(() => sessionStorage.getItem('soaptank.photoreal'))).toBeNull();
+});
+
+test('a test run writes no storage and sends no request but reads', async ({ page }) => {
+  const writes: string[] = [];
+  page.on('request', (request) => {
+    if (request.method() !== 'GET' && request.method() !== 'HEAD')
+      writes.push(`${request.method()} ${request.url()}`);
+  });
+  await page.goto('/?photoreal=1');
+  await page.getByRole('button', { name: 'Play' }).click();
+  await waitForMainMenu(page);
+  const storage = () => page.evaluate(() => JSON.stringify(Object.entries(localStorage).sort()));
+  const before = await storage();
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await expect(readout(page)).toBeVisible({ timeout: 30000 });
+  await readout(page).locator('button[data-depth="20"]').click();
+  await expect(position(page)).toContainText('Position (20, 0)', { timeout: 15000 });
+  await page.waitForTimeout(1500);
+  expect(await storage()).toBe(before);
+  expect(writes).toEqual([]);
+});
+
+test('the readout collapses to the fps on a tap and opens again', async ({ page }) => {
+  await enterRunFromLanding(page, '/?photoreal=1');
+  await expect(readout(page)).toBeVisible({ timeout: 30000 });
+  const full = (await readout(page).boundingBox())!;
+  await readout(page).locator('[data-photoreal-toggle]').click();
+  await expect(readout(page)).toContainText('fps');
+  await expect(readout(page).locator('pre')).toBeHidden();
+  expect((await readout(page).boundingBox())!.height).toBeLessThan(full.height / 2);
+  await readout(page).locator('[data-photoreal-toggle]').click();
+  await expect(readout(page).locator('pre')).toBeVisible();
 });
 
 test('a test run saves nothing', async ({ page }) => {
