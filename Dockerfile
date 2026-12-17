@@ -35,6 +35,9 @@ ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=8080 HOSTNAME=0.0.0.0
 # browser files, so they go next to it, where server.js serves them.
 COPY --from=build --chown=0:0 /repo/.next/standalone ./
 COPY --from=build --chown=0:0 /repo/.next/static ./.next/static
+# `public/`: only the photoreal test's pictures (docs/photoreal-test-spec.md), fetched with its
+# hidden switch only; the service worker does not precache them.
+COPY --from=build --chown=0:0 /repo/public ./public
 # Numeric (the image's `node` user), so Kubernetes runAsNonRoot can verify it. The files above
 # stay owned by root: the server writes only to /tmp and /app/.next/cache, which get an emptyDir
 # each when the root filesystem is read-only.

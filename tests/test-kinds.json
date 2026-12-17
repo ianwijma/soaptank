@@ -186,6 +186,7 @@
     "part-unlocks.test.ts": "engine",
     "pause-motion.test.ts": "presentation",
     "phasing.test.ts": "engine",
+    "photoreal-assets.test.ts": "presentation",
     "photoreal-readout.test.ts": "presentation",
     "photoreal-switch.test.ts": "engine",
     "photoreal-test-run.test.ts": "engine",
