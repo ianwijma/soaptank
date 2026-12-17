@@ -302,12 +302,12 @@ test('the tear opens on the side of the last hit, else from the seed', () => {
   expect(angle(new PopSystem())).toBe(angle(new PopSystem()));
 });
 
-test('a pop throws 20 to 48 droplets and a few tiny bubbles, capped at 12', () => {
-  expect(dropletCount(4)).toBe(20);
-  expect(dropletCount(80)).toBe(48);
+test('a pop throws 30 to 64 droplets and a few tiny bubbles, capped at 12', () => {
+  expect(dropletCount(4)).toBe(30);
+  expect(dropletCount(80)).toBe(64);
   for (let r = 4; r < 100; r += 3) {
-    expect(dropletCount(r)).toBeGreaterThanOrEqual(20);
-    expect(dropletCount(r)).toBeLessThanOrEqual(48);
+    expect(dropletCount(r)).toBeGreaterThanOrEqual(30);
+    expect(dropletCount(r)).toBeLessThanOrEqual(64);
     expect(tinyCount(r)).toBeLessThanOrEqual(TINY_PER_POP_CAP);
     expect(tinyCount(r)).toBeGreaterThanOrEqual(3);
   }
@@ -326,10 +326,10 @@ test('a pop throws 20 to 48 droplets and a few tiny bubbles, capped at 12', () =
     tearMs: 75,
   };
   const full = fx.spawnPop({ ...spawn, mode: 'full' });
-  expect(full.droplets).toBe(48);
+  expect(full.droplets).toBe(64);
   expect(full.tiny).toBe(12);
   const light = new PopFx().spawnPop({ ...spawn, mode: 'efficient' });
-  expect(light.droplets).toBe(24);
+  expect(light.droplets).toBe(32);
   expect(light.tiny).toBeLessThanOrEqual(TINY_PER_POP_CAP);
 });
 

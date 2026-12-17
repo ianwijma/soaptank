@@ -161,6 +161,7 @@ void main() {
     float popS = vQ.x;
     float curl = 0.0;
     float bead = 0.0;
+    float flash = 0.0;
     if (vQ.y > 0.0) {
         vec2 h0 = vA.xy + vec2(cos(vQ.z), sin(vQ.z)) * R * 0.96;
         float hr = vQ.y * R * 2.1;
@@ -170,13 +171,16 @@ void main() {
         // The torn edge: a thin curled lip (coloured below by the film's own interference) with small
         // liquid beads strung along it, about 7 px apart, that are about to leave as droplets.
         float edgeD = max(hd, 0.0) * pxu;
-        float ew = 0.8 + 0.02 * R * pxu;
-        curl = exp(-pow(edgeD / ew, 2.0)) * (1.0 - 0.45 * vQ.y);
+        float ew = 1.4 + 0.035 * R * pxu;
+        curl = exp(-pow(edgeD / ew, 2.0)) * (1.0 - 0.35 * vQ.y);
+        // A short flash of the film's colour where it tears: strongest while the hole is small.
+        flash = exp(-pow(edgeD / (5.0 + 0.1 * R * pxu), 2.0)) * pow(1.0 - vQ.y, 2.0);
         float circ = 6.2832 * max(hr, 1e-3) * pxu;
         float nb = max(floor(circ / 7.0), 3.0);
         float cell = fract(atan(P.y - h0.y, P.x - h0.x) / 6.2832 * nb + vB.x * 7.0);
         float along = (cell - 0.5) * circ / nb;
         bead = exp(-(pow(along / 1.5, 2.0) + pow((edgeD - 1.8) / 1.5, 2.0))) * (1.0 - 0.5 * vQ.y);
+        bead = exp(-(pow(along / 2.3, 2.0) + pow((edgeD - 2.4) / 2.2, 2.0))) * (1.0 - 0.4 * vQ.y);
     }
 
     float L =clamp(uLook.x, 0.0, 1.0);
@@ -274,9 +278,9 @@ void main() {
     vec3 refr = mix(texture(uBg, uv0 - off).rgb, texture(uBg, uv0 - off * 1.7).rgb, 0.5);
 
     // The torn edge curls up bright, with the thin film's colours in it.
-    add += (vec3(0.5) + Ic * 3.2) * curl * 0.6 + vec3(0.95, 0.98, 1.0) * bead * 0.9;
+    add += (vec3(0.5) + Ic * 3.2) * curl * 0.9 + vec3(0.95, 0.98, 1.0) * bead * 1.1 + (vec3(0.35) + Ic * 2.4) * flash * 0.55;
     float A = 1.0 - (1.0 - va) * (1.0 - ra) * (1.0 - shade);
-    A = max(A, max(curl * 0.5, bead * 0.8));
+    A = max(A, max(max(curl * 0.7, bead * 0.9), flash * 0.4));
     vec3 rgb = tc * va + deep * ra * (1.0 - va) + add + (refr - bg0) * (1.0 - A);
     float k = cov * vB.y;
     finalColor = vec4(max(rgb, 0.0) * k, A * k);}`;

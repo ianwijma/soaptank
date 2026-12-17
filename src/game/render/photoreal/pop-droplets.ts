@@ -44,9 +44,9 @@ const smooth01 = (x: number) => {
   return t * t * (3 - 2 * t);
 };
 
-/** How many droplets a bubble of radius `r` px throws: 20 to 48 by size (decision 199: it must read in play). */
+/** How many droplets a bubble of radius `r` px throws: 30 to 64 by size (decision 199: it must read in play). */
 export function dropletCount(r: number): number {
-  return Math.round(20 + 28 * smooth01((r - 8) / 42));
+  return Math.round(30 + 34 * smooth01((r - 8) / 42));
 }
 
 /** How many tiny bubbles a pop makes: a few, never above the cap of 12. */
@@ -149,7 +149,7 @@ export class PopFx {
         // The tear crosses the bubble from its origin: the far side sheds last.
         wait = (s.startMs + s.tearMs * away * 0.9) / FRAME_MS,
         // Mixed sizes: many small beads, a few big drops. The small ones leave faster.
-        size = (0.5 + 3.0 * Math.pow(rand(), 2.4)) * sizeK,
+        size = (0.9 + 3.6 * Math.pow(rand(), 2.2)) * sizeK,
         speed = (2.4 + 4.2 * rand()) * sizeK * (1.25 - 0.1 * Math.min(size, 3)),
         dir = a + 0.25 * (rand() - 0.5),
         i = this.slot();
