@@ -8,12 +8,12 @@ import type { Field } from '../../core/types';
 import type { World } from '../../simulation/world';
 import { fieldLight } from '../world-light-source';
 import { ArenaFilm } from './arena-film';
-import { ARENA_FILM_FILE, loadPicture, REEF_KEY_FILES } from './assets';
+import { ARENA_FILM_FILE, loadPicture } from './assets';
 import { depthOf, requestDepthJump } from './depth-jump';
 import { DrawCounter } from './draw-counter';
 import { FrameStats, Readout } from './readout';
 import { ReefAnchor } from './reef-keys';
-import { ReefView } from './reef';
+import { loadReefSteps, ReefView } from './reef';
 
 declare global {
   interface Window {
@@ -88,18 +88,9 @@ export function attachPhotoreal(renderer: WebGLRenderer, host: HTMLElement): Pho
   let destroyed = false;
   // The reef's shader is GLSL ES 3.00: on WebGL1 nothing is loaded and today's look stays.
   const webgl2 = renderer.context.webGLVersion === 2;
-  // All at once: the reef cross-fades between any two keys, so all five stay resident.
   if (webgl2)
     void Promise.all([
-      Promise.all(
-        REEF_KEY_FILES.map((file) =>
-          loadPicture(file, {
-            addressModeU: 'repeat',
-            addressModeV: 'repeat',
-            autoGenerateMipmaps: true,
-          }),
-        ),
-      ),
+      loadReefSteps(),
       loadPicture(ARENA_FILM_FILE, {
         addressModeU: 'repeat',
         addressModeV: 'clamp-to-edge',
@@ -108,7 +99,10 @@ export function attachPhotoreal(renderer: WebGLRenderer, host: HTMLElement): Pho
     ]).then(
       ([keys, strip]) => {
         if (destroyed) {
-          for (const key of keys) key.source.destroy();
+          for (const key of keys) {
+            key.sand.destroy();
+            key.coral.destroy();
+          }
           strip.source.destroy();
           return;
         }
@@ -139,7 +133,7 @@ export function attachPhotoreal(renderer: WebGLRenderer, host: HTMLElement): Pho
       const origin = current
         ? anchor.update(current, places)
         : { x: view.width / 2, y: view.height / 2 };
-      reef.update(view, origin, fieldLight(world), efficient);
+      reef.update(view, origin, fieldLight(world), efficient, fields);
       film.update(fields);
       return true;
     },

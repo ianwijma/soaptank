@@ -1,17 +1,36 @@
 import { expect, test } from 'bun:test';
 import {
+  REEF_ATLAS_SIDE,
+  REEF_CELL_PIXELS,
   REEF_HASH_PERIOD,
-  REEF_CELL,
   REEF_KEY_LIGHTS,
   REEF_PARALLAX,
-  REEF_PIXELS_PER_TEXEL,
-  REEF_TEXTURE_SIDE,
+  REEF_PIXELS_PER_SOURCE,
+  moundReach,
   ReefAnchor,
   reefBlend,
   wrapReefOrigin,
   type FieldPlace,
 } from '../src/game/render/photoreal/reef-keys';
+import { REEF_MOUNDS } from '../src/game/render/photoreal/reef-mounds';
 import { worldLight } from '../src/game/core/world-light';
+
+test('every mound lies in the atlas and stays within reach of its lattice point', () => {
+  expect(REEF_MOUNDS.length).toBeGreaterThanOrEqual(4);
+  for (const m of REEF_MOUNDS) {
+    expect(m.x + m.w).toBeLessThanOrEqual(REEF_ATLAS_SIDE);
+    expect(m.y + m.h).toBeLessThanOrEqual(REEF_ATLAS_SIDE);
+    // the atlas holds each mound at one scale, near the key picture's own
+    expect(m.w / m.sourceW).toBeCloseTo(m.h / m.sourceH, 1);
+  }
+  // otherwise a mound would be cut off where the shader stops looking for it
+  const { reach, limit } = moundReach(REEF_MOUNDS);
+  expect(reach).toBeLessThanOrEqual(limit);
+  // a mound is a few tanks wide (a tank is about 40 stage pixels)
+  const widest = Math.max(...REEF_MOUNDS.map((m) => m.sourceW)) * REEF_PIXELS_PER_SOURCE;
+  expect(widest).toBeGreaterThan(120);
+  expect(widest).toBeLessThan(320);
+});
 
 test('each key shows alone at its own light, and neighbours blend linearly between', () => {
   REEF_KEY_LIGHTS.forEach((light, key) => {
@@ -71,7 +90,7 @@ const place = (key: object, x: number, y: number, col = 0, row = 0): FieldPlace 
 });
 
 /** The origin as the shader sees it: moved by whole lattice periods it is the same picture. */
-const cellPixels = REEF_CELL * REEF_TEXTURE_SIDE * REEF_PIXELS_PER_TEXEL;
+const cellPixels = REEF_CELL_PIXELS;
 function samePicture(a: { x: number; y: number }, b: { x: number; y: number }) {
   // in the shader's lattice coordinates the difference must be whole hash periods
   const dx = (a.x - b.x) / cellPixels,

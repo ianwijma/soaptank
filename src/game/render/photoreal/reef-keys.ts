@@ -34,21 +34,57 @@ export function reefBlend(light: number, efficient = false): ReefBlend {
 
 /** How much of the camera's move the reef makes: 1 would be fixed to the arena floor. */
 export const REEF_PARALLAX = 0.85;
-/** Stage pixels one texel of a 1024 key covers: a coral mound is a few tanks wide. */
-export const REEF_PIXELS_PER_TEXEL = 0.5;
-/** The key images' side in texels. */
-export const REEF_TEXTURE_SIDE = 1024;
-/** The side of one cell of the tiling that breaks the repetition, in key images. */
+/**
+ * Stage pixels one pixel of the key pictures (A-1..A-5, 1650 x 1350) covers: a coral mound is a
+ * few tanks wide.
+ */
+export const REEF_PIXELS_PER_SOURCE = (0.5 * 1024) / 1350;
+/** The sand tile (`sand-<i>.webp`): its side in texels, and in key-picture pixels it was cut from. */
+export const REEF_SAND_SIDE = 512;
+export const REEF_SAND_SOURCE = 560;
+/** The coral atlas (`reef-<i>.webp`): its side in texels. */
+export const REEF_ATLAS_SIDE = 1024;
+/** The side of one cell of the tiling that breaks the sand's repetition, in sand tiles. */
 export const REEF_CELL = 0.9;
+/** Stage pixels per cell of the sand's tiling. */
+export const REEF_CELL_PIXELS = REEF_CELL * REEF_SAND_SOURCE * REEF_PIXELS_PER_SOURCE;
 /**
  * The cells' random offsets repeat after this many cells in each lattice direction (the shader's
- * hash takes the cell index modulo this). Only so the reef's origin can be kept small, for the
- * float precision of phone GPUs; it is about 25 000 stage pixels, far beyond any screen.
+ * hash takes the cell index modulo this, the mounds' hash modulo half of it). Only so the reef's
+ * origin can be kept small, for the float precision of phone GPUs; it is about 12 000 stage
+ * pixels, far beyond any screen.
  */
 export const REEF_HASH_PERIOD = 64;
 
-/** Stage pixels per cell of the tiling. */
-const CELL_PIXELS = (REEF_CELL * REEF_TEXTURE_SIDE * REEF_PIXELS_PER_TEXEL) as number;
+/**
+ * The coral mounds: at most one on each point of a triangle lattice twice as wide as the sand's
+ * cells, moved off the point by up to `REEF_MOUND_JITTER` stage pixels in x and y, turned at
+ * random, sized within `REEF_MOUND_SCALE` and shown with chance `REEF_MOUND_KEEP`. A mound must
+ * stay within the reach of its lattice point (`moundReach`), so the shader only needs the three
+ * points around a pixel.
+ */
+export const REEF_MOUND_SPACING = 2 * REEF_CELL_PIXELS;
+export const REEF_MOUND_JITTER = 100;
+export const REEF_MOUND_SCALE = [0.6, 1] as const;
+export const REEF_MOUND_KEEP = 0.8;
+/**
+ * The middle of an arena stays sand, so tanks and the help text read well: a mound shrinks, then
+ * fades, as it comes nearer the arena's centre than these shares of the arena's radius (its
+ * middle, from full to gone).
+ */
+export const REEF_ARENA_CLEAR = [0.9, 0.5] as const;
+
+/** How far a mound can reach from its lattice point, and how far it may: in stage pixels. */
+export function moundReach(sizes: readonly { sourceW: number; sourceH: number }[]) {
+  const half = Math.max(...sizes.map((m) => Math.hypot(m.sourceW, m.sourceH) / 2));
+  return {
+    reach: half * REEF_PIXELS_PER_SOURCE * REEF_MOUND_SCALE[1] + REEF_MOUND_JITTER * Math.SQRT2,
+    // the nearest point of the lattice that is not a corner of a pixel's triangle
+    limit: (REEF_MOUND_SPACING * Math.sqrt(3)) / 2,
+  };
+}
+
+const CELL_PIXELS = REEF_CELL_PIXELS;
 /**
  * The tiling's lattice periods in stage pixels: (P, 0) and (P/2, P*sqrt(3)/2) with P the hash
  * period in cells. In the shader's lattice coordinates both are whole multiples of the period, so

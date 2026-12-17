@@ -3,7 +3,7 @@
 import { expect, test } from 'bun:test';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { REEF_KEYS, REEF_TEXTURE_SIDE } from '../src/game/render/photoreal/reef-keys';
+import { REEF_ATLAS_SIDE, REEF_KEYS, REEF_SAND_SIDE } from '../src/game/render/photoreal/reef-keys';
 
 const DIR = join(import.meta.dir, '..', 'public', 'photoreal');
 const MB = 1024 * 1024;
@@ -38,10 +38,13 @@ test('the baked pictures are all there', () => {
       'bubbles.json',
       'bubbles.webp',
       ...Array.from({ length: REEF_KEYS }, (_, i) => `reef-${i}.webp`),
+      ...Array.from({ length: REEF_KEYS }, (_, i) => `sand-${i}.webp`),
     ].sort(),
   );
-  for (let i = 0; i < REEF_KEYS; i++)
-    expect(size(`reef-${i}.webp`)).toEqual({ width: REEF_TEXTURE_SIDE, height: REEF_TEXTURE_SIDE });
+  for (let i = 0; i < REEF_KEYS; i++) {
+    expect(size(`reef-${i}.webp`)).toEqual({ width: REEF_ATLAS_SIDE, height: REEF_ATLAS_SIDE });
+    expect(size(`sand-${i}.webp`)).toEqual({ width: REEF_SAND_SIDE, height: REEF_SAND_SIDE });
+  }
   expect(size('arena-film.webp')).toEqual({ width: 1024, height: 64 });
 });
 
@@ -57,7 +60,8 @@ test('the whole test holds at most 64 MB of graphics memory', () => {
     return width * height * 4 * (mipmaps ? 4 / 3 : 1);
   };
   let bytes = texture('arena-film.webp', false) + texture('bubbles.webp', true);
-  for (let i = 0; i < REEF_KEYS; i++) bytes += texture(`reef-${i}.webp`, true);
+  for (let i = 0; i < REEF_KEYS; i++)
+    bytes += texture(`reef-${i}.webp`, true) + texture(`sand-${i}.webp`, true);
   // the reef's half-resolution picture: a 3x phone at 1290 x 2796 pixels, at half resolution
   bytes += (1290 / 2) * (2796 / 2) * 4;
   expect(bytes).toBeLessThanOrEqual(64 * MB);
@@ -100,7 +104,7 @@ test('only the photoreal module asks for its pictures', () => {
         const text = readFileSync(path, 'utf8');
         if (
           /['"`]\/photoreal\//.test(text) ||
-          /reef-\d\.webp|arena-film\.webp|bubbles\.webp/.test(text)
+          /(reef|sand)-\d\.webp|arena-film\.webp|bubbles\.webp/.test(text)
         )
           askers.push(relative(src, path));
       }
