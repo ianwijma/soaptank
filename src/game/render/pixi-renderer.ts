@@ -295,6 +295,14 @@ export class GameRenderer {
       this.fxSystem.container,
     );
     this.fieldDisc = new FieldDisc();
+    if (this.photorealHandle) {
+      // The photoreal test's reef under everything, its arena walls where the gates are.
+      this.app.stage.addChildAt(this.photorealHandle.background, 0);
+      this.root.addChildAt(
+        this.photorealHandle.walls,
+        this.root.getChildIndex(this.gates.root) + 1,
+      );
+    }
     const gl = (this.app.renderer as WebGLRenderer).gl;
     // The first resolution was chosen before the GPU could be asked; the next draw applies this.
     const textureLimit = gl?.getParameter(gl.MAX_TEXTURE_SIZE) as number | undefined,
@@ -739,6 +747,23 @@ export class GameRenderer {
       if (node.visible) walls.push({ field, transform });
     }
     this.gates.update(world, walls);
+    if (this.photorealHandle) {
+      // The photoreal test: once its pictures are in, its walls stand in for discs and gates.
+      const replaced = this.photorealHandle.drawScene(
+        world,
+        walls,
+        {
+          rootX: origin.x + this.view.box.cx,
+          rootY: origin.y + this.view.box.cy,
+          width,
+          height,
+        },
+        settings.efficient,
+      );
+      this.photorealHandle.background.position.set(-origin.x, -origin.y);
+      this.gates.root.visible = !replaced;
+      if (replaced) for (const node of this.fieldNodes.values()) node.visible = false;
+    }
     // Setup places HUD last; attaching a new field raises the screen layer at first crossing.
     const screenInFront = world.transit !== null || world.connections.size > 0;
     if (

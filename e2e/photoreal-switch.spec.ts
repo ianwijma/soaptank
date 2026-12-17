@@ -37,6 +37,27 @@ test('with the switch the readout shows and its numbers change', async ({ page }
   await expect(position(page)).toContainText('Position (0, 0)', { timeout: 15000 });
 });
 
+test('with the switch the reef and arena pictures load, within the 2 MB budget', async ({
+  page,
+}) => {
+  const pictures = new Map<string, number>();
+  page.on('response', async (response) => {
+    const path = new URL(response.url()).pathname;
+    if (!path.startsWith('/photoreal/')) return;
+    expect(response.status()).toBe(200);
+    pictures.set(path, (await response.body()).length);
+  });
+  await enterRunFromLanding(page, '/?photoreal=1');
+  await expect(readout(page)).toBeVisible({ timeout: 30000 });
+  const wanted = [0, 1, 2, 3, 4].map((i) => `/photoreal/reef-${i}.webp`);
+  wanted.push('/photoreal/arena-film.webp');
+  await expect
+    .poll(() => wanted.filter((path) => pictures.has(path)).length, { timeout: 15000 })
+    .toBe(wanted.length);
+  const bytes = [...pictures.values()].reduce((sum, n) => sum + n, 0);
+  expect(bytes).toBeLessThanOrEqual(2 * 1024 * 1024);
+});
+
 test('?depth=40 starts the run at field (40, 0)', async ({ page }) => {
   await enterRunFromLanding(page, '/?photoreal=1&depth=40');
   await expect(readout(page)).toContainText('depth 40', { timeout: 30000 });
