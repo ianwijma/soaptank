@@ -1,0 +1,208 @@
+// Real in-game captures of the photoreal pinch-off journey (docs/photoreal-journey-spec.md, package 7b):
+// the running game, an upright phone, one crossing steered by the keyboard from a depth jump.
+//   bun design/photoreal-lab/ingame/capture_journey.ts <base url> <out dir> <what> [depths] [dpr]
+// <base url> is a running game (`next dev` or `next start`); use `localhost`, not `127.0.0.1`, with
+// `next dev`. <what>:
+//   stills   six moments (press, neck, pinch off, travel, join, ring on) of the journey at each depth,
+//            and the same six progress points of today's crossing (the build without `?photoreal`),
+//            as <out>/stills-d<depth>/{journey,today}-<n>-<name>.png plus moments.json
+//   video    one crossing per depth, one picture per rule step, as <out>/video-d<depth>/f<n>.png
+// The game is run on Playwright's fake clock, 16 ms a call, so a crossing is step accurate and the same
+// every time; the journey's own counters (`window.__soaptankJourney`, set by the probe flag) say which
+// step a picture is. `journey_sheet.py` then makes `journey.webp` and `journey.mp4`.
+// Starts headless Chromium (software GL, like the e2e tests) and closes it at the end.
+import { chromium, type Browser, type Page } from '@playwright/test';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+
+const [
+  base = 'http://localhost:3417',
+  out = 'journey-out',
+  what = 'stills',
+  depthList = '0,40',
+  dprArg = '3',
+] = process.argv.slice(2);
+const depths = depthList.split(',').map(Number);
+const dpr = Number(dprArg);
+mkdirSync(out, { recursive: true });
+
+/** The journey's own probe (see `index.ts`): what the picture shows. */
+interface Probe {
+  phase: string;
+  age: number;
+  planned: number;
+  tiny: number;
+  events: { pinch: number; touch: number; pop: number; mergeEnd: number } | null;
+  rb: number;
+  bump: number;
+}
+
+const smootherstep = (t: number) => t * t * t * (t * (6 * t - 15) + 10);
+
+async function open(browser: Browser, depth: number, photoreal: boolean, scale = dpr) {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    deviceScaleFactor: scale,
+    isMobile: true,
+    hasTouch: true,
+    serviceWorkers: 'block',
+  });
+  await context.addInitScript(() => {
+    (window as unknown as { __soaptankJourneyProbe: boolean }).__soaptankJourneyProbe = true;
+  });
+  const page = await context.newPage();
+  page.on('pageerror', (e) => console.log('pageerror', e.message));
+  page.on('console', (m) => {
+    if (m.type() === 'error') console.log('console error', m.text().slice(0, 300));
+  });
+  // The fake clock goes in before the page starts, so the game's frames run on it; it flows like
+  // the real one until it is paused for the crossing.
+  await page.clock.install();
+  await page.goto(`${base}/?${photoreal ? 'photoreal=1&' : ''}depth=${depth}`);
+  await page.getByRole('button', { name: 'Play' }).click();
+  const play = page.getByRole('button', { name: 'Play', exact: true });
+  await play.waitFor({ timeout: 120000 });
+  for (let i = 0; i < 120 && !(await play.isEnabled()); i++) await page.waitForTimeout(500);
+  await play.click();
+  await page.locator('.game-canvas canvas').waitFor({ timeout: 120000 });
+  // The readout is the test's own overlay, not part of the picture.
+  await page.addStyleTag({ content: '[data-photoreal-readout]{display:none !important}' });
+  // Arrival, the light settling and the pictures loading, with the clock flowing; then it is held.
+  await page.waitForTimeout(12000);
+  const now = await page.evaluate(() => Date.now());
+  await page.clock.pauseAt(now + 3000);
+  await page.clock.runFor(16);
+  return { context, page };
+}
+
+/**
+ * A picture of the page. With the clock held a screenshot sometimes waits for a frame that never
+ * comes: one more 16 ms call makes one, and the picture is tried again.
+ */
+async function snap(page: Page, path: string) {
+  for (let attempt = 1; ; attempt++)
+    try {
+      await page.screenshot({ path, timeout: 45000 });
+      return;
+    } catch (error) {
+      if (attempt >= 8) throw error;
+      await page.clock.runFor(16);
+    }
+}
+
+const probe = (page: Page) =>
+  page.evaluate(
+    () => (window as unknown as { __soaptankJourney?: Probe | null }).__soaptankJourney ?? null,
+  );
+const position = (page: Page) => page.locator('#map-description').innerText();
+
+interface Moment {
+  name: string;
+  tick: number;
+  age: number;
+  /** How far along the way the tank is (0..1): the same progress point is shot in today's crossing. */
+  progress: number;
+}
+
+/** The photoreal crossing, shot at six moments (or on every rule step with `every`). */
+async function journey(browser: Browser, depth: number, dir: string, every = false) {
+  const { context, page } = await open(browser, depth, true, every ? Math.min(dpr, 2) : dpr);
+  mkdirSync(dir, { recursive: true });
+  const moments: Moment[] = [];
+  const done = new Set<string>();
+  let tick = 0,
+    jumpTick = -1,
+    lastStep = -1,
+    frame = 0;
+  await page.keyboard.down('KeyD');
+  try {
+    for (; tick < 4000; tick++) {
+      await page.clock.runFor(16);
+      const j = await probe(page);
+      if (!j) continue;
+      if (j.phase !== 'press' && jumpTick < 0) jumpTick = tick;
+      const progress = j.phase === 'press' ? 0 : smootherstep(Math.min(1, j.age / j.planned));
+      const shoot = async (name: string) => {
+        if (done.has(name)) return;
+        done.add(name);
+        const n = String(done.size).padStart(2, '0');
+        const file = `${dir}/journey-${n}-${name}.png`;
+        await snap(page, file);
+        moments.push({ name, tick, age: j.age, progress });
+        console.log('shot', name, tick, j.phase, j.age.toFixed(1));
+      };
+      if (every) {
+        const step = j.phase === 'press' ? -1 : Math.floor(j.age);
+        if (j.phase !== 'press' && step !== lastStep) {
+          lastStep = step;
+          await snap(page, `${dir}/f${String(frame++).padStart(4, '0')}.png`);
+        }
+        if (j.phase === 'ring' && j.age > j.planned + 24) break;
+        continue;
+      }
+      const e = j.events;
+      if (j.phase === 'press' && j.bump >= 0.75 * j.rb) await shoot('press');
+      if (e && j.phase !== 'ring' && j.age >= e.pinch * 0.8 && j.age < e.pinch) await shoot('neck');
+      if (e && j.age >= e.pinch + 5) await shoot('pinch off');
+      if (e && j.age >= (e.pinch + e.touch) / 2) await shoot('travel');
+      if (e && j.age >= e.pop + 4) await shoot('join');
+      if (j.phase === 'ring' && j.age >= j.planned + 25) await shoot('ring on');
+      if (done.size === 6) break;
+    }
+  } finally {
+    await page.keyboard.up('KeyD');
+  }
+  console.log('journey depth', depth, 'jump tick', jumpTick, 'ticks', tick, 'frames', frame);
+  await context.close();
+  return { moments, jumpTick };
+}
+
+/** Today's crossing (no `?photoreal`), shot at the progress points of the journey's moments. */
+async function today(browser: Browser, depth: number, dir: string, moments: Moment[], jumpTick: number) {
+  const { context, page } = await open(browser, depth, false);
+  mkdirSync(dir, { recursive: true });
+  // The rules' ordinary crossing eases 9 % of the rest a step to within 5 px: progress p after n steps
+  // is 1 - 0.91^n. A fake-clock call is 16 ms, 0.8 of a step.
+  const stepsFor = (p: number) => Math.round(Math.log(1 - Math.min(p, 0.995)) / Math.log(0.91));
+  const wanted = moments.map((m, i) => ({
+    name: m.name,
+    n: String(i + 1).padStart(2, '0'),
+    tick: m.name === 'press' ? m.tick : jumpTick + Math.round(stepsFor(m.progress) / 0.8),
+    progress: m.progress,
+  }));
+  await page.keyboard.down('KeyD');
+  try {
+    let next = 0;
+    const last = Math.max(...wanted.map((w) => w.tick));
+    for (let tick = 0; tick <= last && next < wanted.length; tick++) {
+      await page.clock.runFor(16);
+      for (; next < wanted.length && wanted[next]!.tick <= tick; next++) {
+        const w = wanted[next]!;
+        await snap(page, `${dir}/today-${w.n}-${w.name}.png`);
+        console.log('today', w.name, tick, await position(page));
+      }
+    }
+  } finally {
+    await page.keyboard.up('KeyD');
+  }
+  await context.close();
+}
+
+const browser = await chromium.launch({
+  executablePath: existsSync('/usr/bin/google-chrome') ? '/usr/bin/google-chrome' : undefined,
+  args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+});
+try {
+  for (const depth of depths) {
+    if (what === 'video') {
+      await journey(browser, depth, `${out}/video-d${depth}`, true);
+      continue;
+    }
+    const dir = `${out}/stills-d${depth}`;
+    const { moments, jumpTick } = await journey(browser, depth, dir);
+    writeFileSync(`${dir}/moments.json`, JSON.stringify({ depth, jumpTick, moments }, null, 1));
+    if (what === 'stills' && process.env.JOURNEY_TODAY !== '0')
+      await today(browser, depth, dir, moments, jumpTick);
+  }
+} finally {
+  await browser.close();
+}

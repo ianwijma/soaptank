@@ -155,3 +155,137 @@ test('a test run saves nothing', async ({ page }) => {
     expect(slots).toBe(0);
   }
 });
+
+/** The journey's probe (set before the run): its phase and step counters, or null. */
+const journeyProbe = (page: Page) => page.evaluate(() => window.__soaptankJourney ?? null);
+
+/** Holds D (right) until the journey has arrived and rung on, noting the phases it went through. */
+async function crossRight(page: Page, nextPosition: string) {
+  const seen = new Set<string>();
+  await page.keyboard.down('KeyD');
+  try {
+    await expect(position(page)).toContainText(`Position (${nextPosition}, 0)`, { timeout: 90000 });
+    await expect
+      .poll(
+        async () => {
+          const probe = await journeyProbe(page);
+          if (probe) seen.add(probe.phase);
+          return probe?.phase;
+        },
+        { timeout: 120000, intervals: [40] },
+      )
+      .toBe('ring');
+  } finally {
+    await page.keyboard.up('KeyD');
+  }
+  return seen;
+}
+
+test('with the switch a crossing plays the pinch-off journey and arrives, at depth 0 and 60', async ({
+  page,
+}) => {
+  test.setTimeout(300000);
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  page.on('console', (message) => {
+    if (message.type() === 'error') errors.push(message.text());
+  });
+  await page.addInitScript(() => {
+    window.__soaptankJourneyProbe = true;
+  });
+  for (const depth of [0, 60]) {
+    await enterRunFromLanding(page, `/?photoreal=1&depth=${depth}`);
+    await expect(readout(page)).toBeVisible({ timeout: 30000 });
+    await expect(position(page)).toContainText(`Position (${depth}, 0)`, { timeout: 30000 });
+    // The pictures are in once the arena's wall is drawn by the photoreal module.
+    await page.waitForTimeout(4000);
+    const seen = await crossRight(page, `${depth + 1}`);
+    for (const phase of ['neck', 'travel', 'join', 'ring']) expect(seen).toContain(phase);
+    // It arrived in the right field, and the film settles: nothing is left of the journey after it.
+    await expect(position(page)).toContainText(`Position (${depth + 1}, 0)`);
+    await expect.poll(() => journeyProbe(page), { timeout: 60000, intervals: [100] }).toBeNull();
+  }
+  expect(errors).toEqual([]);
+});
+
+test('without the switch a crossing is today’s slide and no journey code runs', async ({
+  page,
+}) => {
+  const requests: string[] = [];
+  page.on('request', (request) => requests.push(request.url()));
+  await page.addInitScript(() => {
+    window.__soaptankJourneyProbe = true;
+  });
+  await enterRunFromLanding(page, '/');
+  await page.waitForTimeout(1500);
+  await page.keyboard.down('KeyD');
+  try {
+    await expect(position(page)).toContainText('Position (1, 0)', { timeout: 90000 });
+    await page.waitForTimeout(1500);
+  } finally {
+    await page.keyboard.up('KeyD');
+  }
+  expect(await page.evaluate(() => window.__soaptankPhotoreal)).toBeUndefined();
+  expect(await page.evaluate(() => window.__soaptankJourney)).toBeUndefined();
+  expect(requests.filter((url) => /photoreal|journey/i.test(url))).toEqual([]);
+});
+
+test('the journey layer with nothing bent draws the arena edge as the arena film does', async ({
+  page,
+}) => {
+  test.setTimeout(120000);
+  await page.setViewportSize({ width: 1200, height: 1000 });
+  await enterRunFromLanding(page, '/?photoreal=1');
+  await expect(readout(page)).toBeVisible({ timeout: 30000 });
+  await page.addStyleTag({ content: '[data-photoreal-readout]{display:none !important}' });
+  // The pictures load and the arrival settles: the film is drawn and the picture is still.
+  await page.waitForTimeout(12000);
+  const canvas = page.locator('.game-canvas canvas');
+  const box = (await canvas.boundingBox())!;
+  const shoot = async () => page.screenshot({ animations: 'disabled' });
+  const plain = await shoot();
+  await page.evaluate(() => {
+    window.__soaptankJourneyForce = true;
+  });
+  await page.waitForTimeout(1500);
+  const forced = await shoot();
+  // The ring of the wall (the arena is 423.75 px of radius round the tank at the start), without
+  // the HUD at the top and the bottom.
+  const difference = await page.evaluate(
+    async ({ plain, forced, box }) => {
+      const load = async (bytes: number[]) => {
+        const image = await createImageBitmap(
+          new Blob([new Uint8Array(bytes)], { type: 'image/png' }),
+        );
+        const canvas = document.createElement('canvas');
+        canvas.width = image.width;
+        canvas.height = image.height;
+        const context = canvas.getContext('2d')!;
+        context.drawImage(image, 0, 0);
+        return context.getImageData(0, 0, image.width, image.height);
+      };
+      const [a, b] = [await load(plain), await load(forced)];
+      const scale = a.width / window.innerWidth;
+      const cx = (box.x + box.width / 2) * scale,
+        cy = (box.y + box.height / 2) * scale,
+        radius = 423.75 * scale;
+      let max = 0,
+        counted = 0;
+      for (let y = Math.round(cy - radius - 20 * scale); y < cy + radius + 20 * scale; y++)
+        for (let x = Math.round(cx - radius - 20 * scale); x < cx + radius + 20 * scale; x++) {
+          if (x < 0 || y < 0 || x >= a.width || y >= a.height) continue;
+          if (y < 130 * scale || y > a.height - 110 * scale) continue;
+          const d = Math.hypot(x - cx, y - cy);
+          if (d < radius - 90 * scale || d > radius + 20 * scale) continue;
+          counted++;
+          const i = (y * a.width + x) * 4;
+          for (let c = 0; c < 3; c++)
+            max = Math.max(max, Math.abs(a.data[i + c]! - b.data[i + c]!));
+        }
+      return { max, counted };
+    },
+    { plain: [...plain], forced: [...forced], box },
+  );
+  expect(difference.counted).toBeGreaterThan(5000);
+  expect(difference.max).toBeLessThanOrEqual(2);
+});
