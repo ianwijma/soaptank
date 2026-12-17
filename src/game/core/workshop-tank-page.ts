@@ -24,32 +24,58 @@ export interface TankAction {
  * The actions a tank offers. A tank not marked usable by the player has no Try it, and one not
  * marked usable as an enemy has no Fight it (decisions 3b and 40: the marks decide what the tank
  * may be used as). "Play now" (plan row G13) is for a tank the player can use: it needs the same
- * mark as Try it. `subscribed` turns Subscribe into "Subscribed" (decision 101).
+ * mark as Try it. `subscribed` turns Subscribe into "Subscribed" (decision 101). `own` is the
+ * player's own tank (docs/decisions.md 178): it cannot be subscribed to, so it has no
+ * Subscribe; Play now stays and starts the own copy without subscribing (decision 187); an old self-subscription keeps "Subscribed" so it can
+ * be removed.
  */
 export function tankActions(
   marks: Pick<WorkshopVersionSummary, 'usableByPlayer' | 'usableAsEnemy'>,
   subscribed: boolean,
+  own = false,
+  waiting = false,
 ): TankAction[] {
-  const actions: TankAction[] = [
-    subscribed
-      ? { id: 'subscribe', label: 'Subscribed', hint: 'In your library. Press to remove it.' }
-      : { id: 'subscribe', label: 'Subscribe', hint: 'Adds the tank to your library.' },
+  const actions: TankAction[] = [];
+  if (subscribed)
+    actions.push({
+      id: 'subscribe',
+      label: 'Subscribed',
+      hint: 'In your library. Press to remove it.',
+    });
+  // `waiting`: the account lookup has not answered, so whether this is the player's own tank is
+  // not known yet and Subscribe is not offered.
+  else if (!own && !waiting)
+    actions.push({ id: 'subscribe', label: 'Subscribe', hint: 'Adds the tank to your library.' });
+  actions.push(
     { id: 'copy', label: 'Copy to library', hint: 'Your own copy that you can change.' },
     // Decision 179: for any tank, whatever its role marks, as Copy to library is.
     { id: 'edit', label: 'Open in editor', hint: 'An unsaved copy. Save it to keep it.' },
-  ];
+  );
   if (marks.usableByPlayer) {
     actions.push({ id: 'try', label: 'Try it', hint: 'Drive it in the test arena.' });
     actions.push({
       id: 'play',
       label: 'Play now',
-      hint: 'Subscribes and starts a run.',
+      hint: own ? 'Starts a run with your own copy.' : 'Subscribes and starts a run.',
     });
   }
   if (marks.usableAsEnemy)
     actions.push({ id: 'fight', label: 'Fight it', hint: 'Face it in the test arena.' });
   actions.push({ id: 'share', label: 'Share', hint: 'A link to this tank.' });
   return actions;
+}
+
+/**
+ * Whether a tank page's tank is the player's own (decision 178). `account`: the signed-in account is
+ * the tank's publisher (null while the lookup is pending; false when it answered no, when logged
+ * out, or when it failed). `published`: the local library holds a published link for the tank,
+ * which also settles it when logged out or offline. `waiting` is true only while nothing settles it.
+ */
+export function tankOwnership(
+  account: boolean | null,
+  published: boolean,
+): { own: boolean; waiting: boolean } {
+  return { own: published || account === true, waiting: !published && account === null };
 }
 
 /**

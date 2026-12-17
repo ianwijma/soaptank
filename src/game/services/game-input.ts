@@ -20,6 +20,8 @@ export interface InputView {
   onMap?: () => void;
   /** The safe-area insets in CSS pixels, which touch controls keep inside. Left out, none. */
   insets?: TouchOptions['insets'];
+  /** Whether the player's tank has a secondary weapon now. Left out, it has. */
+  secondary?: TouchOptions['secondary'];
   /**
    * Where the enemies are seen from the tank, in simulation pixels, for aim assist. Read only;
    * left out, there are none.
@@ -46,6 +48,7 @@ export class GameInput {
       devices = [],
       onMap = () => {},
       insets,
+      secondary,
       enemies = () => [],
     }: InputView = {},
   ) {
@@ -70,6 +73,7 @@ export class GameInput {
         new TouchDevice(host, emit, {
           area,
           insets,
+          secondary,
           swapped: () => settings().swapSticks,
           shown: () => this.devices.inControl(this.touch),
         }),

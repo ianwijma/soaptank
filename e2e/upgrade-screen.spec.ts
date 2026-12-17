@@ -282,7 +282,13 @@ test(`the Edit menu is the full list: saved tanks are in it, a pick keeps health
     id: 'L10000001',
     name: 'Earlier saved avatar',
   };
-  const newest = { ...first, id: 'L10000002', name: 'Latest saved avatar' };
+  // Another build than the first (the same build under another name is one tank, decision 179).
+  const newest = {
+    ...first,
+    id: 'L10000002',
+    name: 'Latest saved avatar',
+    parts: first.parts.map((part, index) => (index === 0 ? { ...part, x: part.x + 1 } : part)),
+  };
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await startRun(page, {

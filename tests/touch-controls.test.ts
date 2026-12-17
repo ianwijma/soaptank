@@ -240,7 +240,7 @@ test('a finger keeps its button while the aim stick comes and goes', () => {
   down(3, BUTTON.x, BUTTON.y);
   expect(device.sticks().aim?.origin).toEqual(BUTTON);
   // A cancel releases a pressed button with everything else.
-  down(4, device.sticks().button.at.x, device.sticks().button.at.y);
+  down(4, device.sticks().button!.at.x, device.sticks().button!.at.y);
   cancel(4);
   expect(poll()).toMatchObject({ fire: false, secondary: false });
   expect(device.sticks().button).toEqual(RESTING);
@@ -280,10 +280,41 @@ test('the button is only pressed where it shows: before touch is in control it i
   game.dispose();
 });
 
+test('with no secondary weapon there is no button, and a touch on its rest spot is a stick (decision 181)', () => {
+  device.dispose();
+  device = new TouchDevice(dom.hostElement, (action) => actions.push(action), {
+    secondary: () => false,
+  });
+  expect(device.sticks().button).toBeNull();
+  down(1, REST.x, REST.y);
+  expect(device.sticks().aim?.origin).toEqual(REST);
+  expect(poll()).toMatchObject({ fire: true, secondary: false });
+  expect(device.sticks().button).toBeNull();
+});
+
+test('a secondary lost while the button is held lets it go, and its finger then does nothing', () => {
+  let has = true;
+  device.dispose();
+  device = new TouchDevice(dom.hostElement, (action) => actions.push(action), {
+    secondary: () => has,
+  });
+  down(1, REST.x, REST.y);
+  expect(poll().secondary).toBe(true);
+  has = false;
+  expect(poll().secondary).toBe(false);
+  expect(device.sticks().button).toBeNull();
+  up(1);
+  expect(poll()).toMatchObject({ ...idle, secondary: false });
+  // The secondary comes back: the button is there again, not pressed.
+  has = true;
+  expect(device.sticks().button).toEqual({ at: REST, pressed: false });
+  expect(actions).toEqual([]);
+});
+
 test('no stick starts on the button, also where it reaches into the move half', () => {
   // The aim thumb lands just right of the middle, so the button is left of it.
   down(1, MIDDLE + 10, 600);
-  const at = device.sticks().button.at;
+  const at = device.sticks().button!.at;
   expect(at.x).toBeLessThan(MIDDLE);
   down(2, at.x, at.y);
   expect(device.sticks().move).toBeNull();
@@ -341,11 +372,11 @@ test('swapped, the left half aims, with the button, and the right half moves', (
   down(1, 900, 600);
   moveTo(1, 900, 500);
   expect(game.frame()).toMatchObject({ move: { x: 0, y: -1 }, fire: false });
-  expect(game.sticks()?.button.at).toEqual({ x: 148, y: REST.y });
+  expect(game.sticks()?.button?.at).toEqual({ x: 148, y: REST.y });
   down(2, 300, 600);
   moveTo(2, 400, 600);
   expect(game.frame()).toMatchObject({ fire: true, aim: { x: 275 + TOUCH_AIM_DISTANCE, y: 225 } });
-  expect(game.sticks()?.button.at).toEqual({ x: 300 + STEP, y: 600 - STEP });
+  expect(game.sticks()?.button?.at).toEqual({ x: 300 + STEP, y: 600 - STEP });
   game.dispose();
 });
 

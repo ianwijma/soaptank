@@ -147,7 +147,7 @@ export class SpriteFilm implements TankFilmHook {
     const shapes = shaped.shapes;
     const side = tank.side === 'enemy' ? 'pink' : 'blue',
       scale = Math.sqrt(Math.abs(matrix.a * matrix.d - matrix.b * matrix.c)),
-      // Enemies keep their warm pink at depth (decision 177): body and rim do not dim.
+      // Enemies keep their warm pink at depth (decision 211): body and rim do not dim.
       bodyAlpha = lightAlpha(side === 'pink' ? WARM_ALPHA : BODY_ALPHA, this.light),
       // The own bubble keeps its full rim in the abyss, so it stays easy to find there.
       rimAlpha = lightAlpha(

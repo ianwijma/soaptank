@@ -7,7 +7,7 @@
 // vectors are a dozen in the vertex shader (three mat3, the resolution) and two in the fragment
 // shader, far under the 224 of WebGL2's minimum (iPhone).
 //
-// Target look: `design/photoreal-lab/out/round2/bubbles/L1.png`, the "Soap film" (decision 180),
+// Target look: `design/photoreal-lab/out/round2/bubbles/L1.png`, the "Soap film" (decision 214),
 // composed as the lab's "layer" mode: what is under the film (the gun, the reef) stays visible and
 // the film only adds a faint tint, an uneven soft rim, two soft curved window glints, a slow
 // thin-film sheen over the body and a lens.
@@ -101,7 +101,7 @@ float edgeR(vec2 e, float len, float R, vec4 sh) {
 // walls of its neighbours slide into their new shape instead of jumping when it is gone.
 float ownK(float t) { return 1.0 - 0.8 * t * t * (3.0 - 2.0 * t); }
 
-// Light blue for the player (decision 177), warm pink for enemies; the deeper tone is the rim's.
+// Light blue for the player (decision 211), warm pink for enemies; the deeper tone is the rim's.
 vec3 teamLight(float t) { return mix(vec3(0.50, 0.74, 1.00), vec3(1.00, 0.46, 0.74), t); }
 vec3 teamDeep(float t) { return mix(vec3(0.16, 0.48, 0.95), vec3(0.90, 0.26, 0.60), t); }
 vec3 interference(float thickness, float c) {
@@ -206,7 +206,7 @@ void main() {
     float Rp = R * pxu;
 
     // The body veil: faint in the middle (about 3.5%), growing softly towards the rim.
-    // Enemies (vA.w = 1) are warm pink at every depth (decision 177): a little more tint in the
+    // Enemies (vA.w = 1) are warm pink at every depth (decision 211): a little more tint in the
     // middle and at the rim than the player's, whose middle stays as faint as before.
     float va = (0.035 * (1.0 + 2.8 * vA.w) + 0.27 * fr * fr * (1.0 + 0.5 * vA.w)) * mix(1.2, 1.0, L);
     // The rim: a soft gradient over the outer part of the radius, the deeper team colour. Uneven:

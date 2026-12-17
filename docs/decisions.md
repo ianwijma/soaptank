@@ -179,20 +179,20 @@ Append only. Feedback items refer to `docs/feedback-plan.md` section 12.
 | 173 | In Efficiency Mode the beam sheath is drawn without wobble, like the heavy shot (user, 2026-12-14). | docs/art-direction-plan.md, src/game/render/pixi-renderer.ts |
 | 174 | The app icon is the branding icon from the repo (`assets/branding/soaptank-icon.png`), not the stand-in drawn in code. This replaces decision 96 for the app icon only; the rest of the stand-in art stays as decision 96 says. Installed app icons use the version with background; the favicon uses whichever of the two versions reads best at 16-32 px (user, 2026-12-15). | assets/branding/README.md |
 | 175 | Photoreal concept, weapon mount: "Core gun". The gun hangs inside its bubble and the barrel comes out through a sealed collar; when that bubble pops, the gun falls loose. Concept only: the look of decisions 137-143 stays in the game until the user approves a build (user, 2026-12-17). | design/photoreal-lab |
-| 176 | Photoreal concept, background: "Reef to abyss", a blurred coral reef that fades step by step into the deep dark ocean, with colourful corals dotted around the bottom (user, 2026-12-17). | design/photoreal-lab |
-| 177 | Photoreal concept, sides: the player's bubble film is tinted cool blue, enemy film warm pink (user, 2026-12-17). | design/photoreal-lab |
-| 178 | Photoreal concept, damage: bubbles pop as a tank takes damage. Enemies really lose those parts; on the player's tank the popping is visual only (user, 2026-12-17). | design/photoreal-lab |
-| 179 | Photoreal concept, arena: the arena is the inside of one giant soap bubble, and changing arenas means leaving that bubble with your tank (user, 2026-12-17). | design/photoreal-lab |
-| 180 | Photoreal concept, bubble look: "Soap film", thin, soft and calm (user, 2026-12-17). | design/photoreal-lab/out/round2/bubbles |
-| 181 | Photoreal concept, reef colour: "Natural" (user, 2026-12-17). | design/photoreal-lab/out/round3/backgrounds |
-| 182 | Photoreal concept, arena journey: "Pinch off", with slight variation every time: the wobble of the bubble you leave, the number and kind of tiny bubbles on leaving, and how you enter the next arena (user, 2026-12-17). | design/photoreal-lab/live/journeys |
-| 183 | Photoreal concept, journey length: always the full journey (about 7 s), at every arena change (user, 2026-12-17). | design/photoreal-lab/live/journeys |
-| 184 | Photoreal concept, reef art: keep improving our own 3D coral; no photos from others (user, 2026-12-17). | design/photoreal-lab/backgrounds3 |
-| 185 | Photoreal concept, journey length: the journey gets gradually faster the further the player is from the centre. Slow at the start, quick when the tank is larger and slower. This replaces decision 183 (user, 2026-12-17). | design/photoreal-lab/live/journeys |
-| 186 | Photoreal concept, journey speed: 7 s at the centre, falling smoothly to 1.5 s at 60 fields out (user, 2026-12-17). | design/photoreal-lab/live/journeys |
-| 187 | Photoreal concept, journey control: moving from one arena bubble to the next stays automatic, as in the game today; the player cannot steer outside a bubble, and the arenas stay on their fixed grid (user, 2026-12-17). | design/photoreal-lab/live/journeys |
-| 188 | If the photoreal look is built, it replaces the "New" look in the settings; "Classic" stays. Until then decisions 137-143 hold (user, 2026-12-17). | design/photoreal-lab |
-| 189 | Photoreal concept, next step: a small playable test in the real game behind a hidden switch, after a speed test page on the user's own phone. The normal game stays as it is (user, 2026-12-17). | docs/photoreal-test-spec.md |
+| 176 | The random slots in Suggested are filled with the highest unlocked tier first; lower tiers only fill slots that are left over. Feedback #6, #8 (user, 2026-12-17). | docs/v2-plan.md |
+| 177 | Own and subscribed tanks do not go before built-in tanks in Suggested; they stay in the same draw. Feedback #7 (user, 2026-12-17). | docs/v2-plan.md |
+| 178 | You cannot subscribe to your own workshop tank: no button in the game, and the server refuses it. Feedback #10 (user, 2026-12-17). | docs/v2-plan.md |
+| 179 | Tanks with the same shape and setup count as the same tank, whatever their name, and show up once: in the library and in play. The player's own copy is the one kept; nothing is deleted or unsubscribed. Feedback #10 (user, 2026-12-17). | docs/v2-plan.md |
+| 180 | A tank that fights as an enemy keeps its primary, secondary and passive parts and uses them the way built-in enemy tanks use theirs. Feedback #4 (user, 2026-12-17). | docs/v2-plan.md |
+| 181 | The touch secondary-fire button is hidden when the tank has no secondary weapon. This replaces "it is always there" in the plan. Feedback #9 (user, 2026-12-17). | docs/v2-plan.md |
+| 182 | Enemy strength keeps following distance only; no cap by player level. Feedback #3 stays as it is (user, 2026-12-17). | docs/v2-plan.md |
+| 183 | The number and the type of weapons both count in an enemy tank's health. The user sees the numbers before this is built. Feedback #5 (user, 2026-12-17). | docs/v2-plan.md |
+| 184 | Player-made tanks that fight as enemies keep their full weapon damage; it is not brought down to the level of built-in enemies, although it was measured at 5 to 40 times higher (user, 2026-12-17). | docs/v2-plan.md |
+| 185 | After seeing the numbers, the health of enemy tanks stays as it is: no bonus per weapon. This replaces decision 183. Reward and difficulty keep following health. Feedback #5 is closed without a change (user, 2026-12-17). | docs/v2-plan.md |
+| 186 | All 7 special parts that were still off on enemies work for enemies too: 3006, 3007, 3011, 3012, 3016, 3017 and 3019. This completes decision 180 (user, 2026-12-17). | docs/v2-plan.md |
+| 187 | Play now stays on your own workshop tank. It starts your own copy and does not subscribe you (user, 2026-12-17). | docs/v2-plan.md |
+| 188 | Mines stay when the minion that laid them dies, for enemy minions as for the player's own (user, 2026-12-17). | docs/v2-plan.md |
+| 189 | The Infector (3013) aims its shots at the nearest target, for the player and for enemies; before, a shot without a target vanished right away (user, 2026-12-17). | docs/v2-plan.md |
 | 190 | Photoreal concept, journey rules: the rest of the game keeps running during the longer journey between arenas (user, 2026-12-17). | docs/photoreal-test-spec.md |
 | 191 | Photoreal concept, reduced motion: players with reduced motion see the full journey too (user, 2026-12-17). | docs/photoreal-test-spec.md |
 | 192 | Photoreal concept, journey rules: enemies in the next arena start moving in the last 1.1 s of the journey, so arriving is as safe as before (user, 2026-12-17). | docs/photoreal-test-spec.md |
@@ -213,3 +213,17 @@ Append only. Feedback items refer to `docs/feedback-plan.md` section 12.
 | 207 | Photoreal test, rockets and infect shots use the steel torpedo look, option A in `design/photoreal-lab/out/questions/q2-rockets.png` (user, 2026-12-18). | docs/photoreal-test-spec.md |
 | 208 | Photoreal test, sticky, ink and jam shells: option A "Coloured band" from `design/photoreal-lab/out/questions/q3-effects.png`. The tracer keeps the side colour (205) and a band on the slug shows the effect colour (user, 2026-12-18). | docs/photoreal-test-spec.md |
 | 209 | Photoreal test, opening it on the iPhone: push the branch and open a draft PR with the `preview` label; the user plays it at the preview address. Nothing is merged or released (user, 2026-12-18). | docs/delivery.md (existing preview route) |
+| 210 | Photoreal concept, background: "Reef to abyss", a blurred coral reef that fades step by step into the deep dark ocean, with colourful corals dotted around the bottom (user, 2026-12-17). | design/photoreal-lab |
+| 211 | Photoreal concept, sides: the player's bubble film is tinted cool blue, enemy film warm pink (user, 2026-12-17). | design/photoreal-lab |
+| 212 | Photoreal concept, damage: bubbles pop as a tank takes damage. Enemies really lose those parts; on the player's tank the popping is visual only (user, 2026-12-17). | design/photoreal-lab |
+| 213 | Photoreal concept, arena: the arena is the inside of one giant soap bubble, and changing arenas means leaving that bubble with your tank (user, 2026-12-17). | design/photoreal-lab |
+| 214 | Photoreal concept, bubble look: "Soap film", thin, soft and calm (user, 2026-12-17). | design/photoreal-lab/out/round2/bubbles |
+| 215 | Photoreal concept, reef colour: "Natural" (user, 2026-12-17). | design/photoreal-lab/out/round3/backgrounds |
+| 216 | Photoreal concept, arena journey: "Pinch off", with slight variation every time: the wobble of the bubble you leave, the number and kind of tiny bubbles on leaving, and how you enter the next arena (user, 2026-12-17). | design/photoreal-lab/live/journeys |
+| 217 | Photoreal concept, journey length: always the full journey (about 7 s), at every arena change (user, 2026-12-17). | design/photoreal-lab/live/journeys |
+| 218 | Photoreal concept, reef art: keep improving our own 3D coral; no photos from others (user, 2026-12-17). | design/photoreal-lab/backgrounds3 |
+| 219 | Photoreal concept, journey length: the journey gets gradually faster the further the player is from the centre. Slow at the start, quick when the tank is larger and slower. This replaces decision 217 (user, 2026-12-17). | design/photoreal-lab/live/journeys |
+| 220 | Photoreal concept, journey speed: 7 s at the centre, falling smoothly to 1.5 s at 60 fields out (user, 2026-12-17). | design/photoreal-lab/live/journeys |
+| 221 | Photoreal concept, journey control: moving from one arena bubble to the next stays automatic, as in the game today; the player cannot steer outside a bubble, and the arenas stay on their fixed grid (user, 2026-12-17). | design/photoreal-lab/live/journeys |
+| 222 | If the photoreal look is built, it replaces the "New" look in the settings; "Classic" stays. Until then decisions 137-143 hold (user, 2026-12-17). | design/photoreal-lab |
+| 223 | Photoreal concept, next step: a small playable test in the real game behind a hidden switch, after a speed test page on the user's own phone. The normal game stays as it is (user, 2026-12-17). | docs/photoreal-test-spec.md |

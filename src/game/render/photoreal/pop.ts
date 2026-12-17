@@ -1,4 +1,4 @@
-// Popping (docs/photoreal-test-spec.md section 5, package 6; decisions 178 and 199). Render only:
+// Popping (docs/photoreal-test-spec.md section 5, package 6; decisions 212 and 199). Render only:
 // the rules decide what is hidden, this shows it. Per tank (by uid) it compares the bubbles of this
 // draw with those of the last:
 //   a bubble that is gone pops at its last place (a "ghost" kept in the list for a moment);

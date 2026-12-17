@@ -102,7 +102,7 @@ export const STATUS_BAND: Partial<Record<Status, number>> = {
 /** The look of a shot of this kind. */
 export const shotLook = (kind: ProjectileKind): ShotLook => SHOT_LOOK[kind];
 
-/** The side: 0 player (and ally), 1 enemy (decision 177: player blue, enemy pink). */
+/** The side: 0 player (and ally), 1 enemy (decision 211: player blue, enemy pink). */
 export const shotSide = (b: { enemy: boolean }): 0 | 1 => (b.enemy ? 1 : 0);
 
 /** The side colours, packed 0xRRGGBB (the shader has its own, in linear light). */

@@ -220,7 +220,7 @@ test('the shader has a look for every object and reads the three texels', () => 
     'kCable',
   ])
     expect(SPECIAL_FRAGMENT).toContain(`vec4 ${name}(`);
-  // The side colours are the tracers' (decision 177).
+  // The side colours are the tracers' (decision 211).
   expect(SPECIAL_FRAGMENT).toContain('vec3(0.24, 0.61, 1.0)');
   expect(SPECIAL_FRAGMENT).toContain('vec3(1.0, 0.37, 0.69)');
   // The object numbers the batch writes are the ones the branches use.

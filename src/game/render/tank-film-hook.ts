@@ -46,7 +46,7 @@ export interface FilmTank {
   velocity?: { x: number; y: number };
   /**
    * The tank's life and its largest life (a `Tank` has both). Package 6 reads them for the player:
-   * bubbles pop visually as life falls (decision 178); render only, never written.
+   * bubbles pop visually as life falls (decision 212); render only, never written.
    */
   life?: number;
   maxLife?: number;

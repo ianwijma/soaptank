@@ -10,7 +10,7 @@ import { tickTurret, builderHitsObject } from './turrets';
 import { projectileTankContact } from './projectile-contact';
 import { endShotAfterFrame, killShot } from './kill-shot';
 import { projectileFlags } from './projectile-flags';
-import { expireInfectionTarget } from './infection-projectile';
+import { infectionHeading } from './infection-projectile';
 import { projectileImpact, rocketTrail } from './effects';
 import { tickSeekerMine, tickStaticMine } from './mines';
 import { tickStarburst } from './starburst';
@@ -32,6 +32,13 @@ export { starSplit } from './starburst';
 export function tickBullet(world: World, b: Projectile, _input: InputFrame) {
   if (b.dead) return;
   if (b.readyForDelete) {
+    killShot(b, 'leave');
+    return;
+  }
+  // The arena's "enemy fire off" switch ends every enemy beam that is out, whatever its owner is
+  // doing (stunned, jammed, in a crossing): the owner's next trigger would be too late or never
+  // come. The mount makes its beam again once the switch is back on.
+  if (b.kind === 'beam' && b.enemy && !world.enemyFire) {
     killShot(b, 'leave');
     return;
   }
@@ -89,6 +96,11 @@ export function tickBullet(world: World, b: Projectile, _input: InputFrame) {
       return;
     }
     if (projectileOutside(world, b)) {
+      // An enemy's shot only hits the player side; it never detonates or collapses a field.
+      if (b.enemy) {
+        killShot(b, 'leave');
+        return;
+      }
       if (
         world.bullets.some(
           (other) => other !== b && !other.dead && other.kind === 'apocalypse' && other.detonating,
@@ -123,14 +135,13 @@ export function tickBullet(world: World, b: Projectile, _input: InputFrame) {
   if (b.kind === 'builder' && builderHitsObject(world, b)) return;
   const targets = b.enemy ? [world.player, ...world.allies] : world.field.enemies;
   let target = targets.find((t) => t.uid === b.targetId && !t.dead);
-  if (!target && b.kind !== 'infect')
+  if (!target)
     target = targets.filter((t) => !t.dead).sort((a, c) => distance(a, b) - distance(c, b))[0];
-  if (b.kind === 'infect' && !target) expireInfectionTarget(world, b);
   if (b.kind === 'beam') {
     tickDamageBeam(world, b, targets);
     return;
   }
-  if (b.kind === 'infect' && target) b.angle = angleTo(b, target);
+  if (b.kind === 'infect' && target) b.angle = infectionHeading(b, target);
   if (b.kind === 'buster') {
     deflectFirstEnemy(world, b);
   }
@@ -216,8 +227,9 @@ export function explode(
     for (const tank of world.field.enemies)
       if (tank !== directTarget && !tank.dead && inRange(tank, b)) world.damage(tank, damage);
   }
-  // Enemy area cleanup centers on the direct target (the contact), unlike tank damage centered on the shot.
-  const center = b.enemy ? directTarget : b;
+  // Enemy area cleanup centers on the direct target (the contact), unlike tank damage centered on the
+  // shot. The flak bursts in the air and clears around itself, whoever fired it.
+  const center = b.enemy && b.kind !== 'flak' ? directTarget : b;
   if (center)
     for (let index = 0; index < world.bullets.length; index++) {
       const shot = world.bullets[index];

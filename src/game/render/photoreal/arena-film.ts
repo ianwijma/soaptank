@@ -1,4 +1,4 @@
-// The photoreal test's arena edge: the arena is the inside of one giant soap bubble (decision 179).
+// The photoreal test's arena edge: the arena is the inside of one giant soap bubble (decision 213).
 // In place of the field's blue disc and of the closed wave arena's ring (`field-disc.ts`,
 // `field-gates.ts`), each drawn field gets its bubble wall: a faint pale veil over the reef inside,
 // and along the wall a band of film (`arena-film.webp`: the bubble's own colours, soft rise at the

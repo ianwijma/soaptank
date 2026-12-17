@@ -8,7 +8,10 @@ import { killShot } from './kill-shot';
 /** Writes only state2 and its current movement vector on the first enemy clip. */
 export function deflectFirstEnemy(world: World, buster: Projectile) {
   const other = world.bullets.find(
-    (bullet) => bullet.enemy && distance(bullet, buster) < 11.5 + world.projectileWidth(bullet) / 2,
+    (bullet) =>
+      // The player's buster turns the enemy shots back; an enemy's turns the player's.
+      bullet.enemy !== buster.enemy &&
+      distance(bullet, buster) < 11.5 + world.projectileWidth(bullet) / 2,
   );
   if (other) other.deflected = direction(buster.angle, buster.speed);
 }

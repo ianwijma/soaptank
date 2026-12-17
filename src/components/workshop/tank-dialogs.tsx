@@ -106,10 +106,13 @@ export function UnsubscribeDialog({
 /** "Play now" with a saved run: the new run replaces it, so the page asks first (as New game does). */
 export function PlayNowDialog({
   tankName,
+  own = false,
   onConfirm,
   onClose,
 }: {
   tankName: string;
+  /** The player's own tank: nothing is subscribed (decision 187). */
+  own?: boolean;
   onConfirm: () => void;
   onClose: () => void;
 }) {
@@ -117,7 +120,15 @@ export function PlayNowDialog({
     <Dialog title={PLAY_REPLACE.title} className="wk-dialog" onClose={onClose}>
       <p>{PLAY_REPLACE.body}</p>
       <p>
-        You subscribe to <b>{tankName}</b> and start a new run.
+        {own ? (
+          <>
+            You start a new run with your own <b>{tankName}</b>.
+          </>
+        ) : (
+          <>
+            You subscribe to <b>{tankName}</b> and start a new run.
+          </>
+        )}
       </p>
       <div className="wk-dialog-actions">
         <button type="button" className="editor-pill" onClick={onClose}>

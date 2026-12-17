@@ -8,8 +8,12 @@ import {
 import { TIER_COUNT } from '../src/game/core/tiers';
 import { ENEMIES, STARTER } from '../src/game/data/catalog';
 
+// Each id gets a build of its own: tanks of one build are one tank in a pool (decision 179).
 const tank = (id: string, classId: number, avatar = false) => ({
   ...STARTER,
+  parts: STARTER.parts.map((part, i) =>
+    i === 0 ? { ...part, x: part.x + [...id].reduce((n, c) => n + c.charCodeAt(0), 0) } : part,
+  ),
   id,
   name: id,
   classId,

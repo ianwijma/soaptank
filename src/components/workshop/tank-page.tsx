@@ -12,6 +12,7 @@ import {
   remixLineOfWorkshop,
   tankActions,
   tankLink,
+  tankOwnership,
   versionRows,
   type PlayNowAnswer,
   type TankActionId,
@@ -22,6 +23,7 @@ import { usePhoneUpright } from '../editor/use-phone-upright';
 import { PlayNowDialog, ReportDialog, UnsubscribeDialog } from './tank-dialogs';
 import { ShareLinkPanel } from '../share-panel';
 import { useCardDesign } from './use-card-design';
+import { useIsPublisher } from './use-workshop-publisher';
 import { useWorkshopTank } from './use-workshop-tank';
 import { WorkshopNotice } from './workshop-notice';
 
@@ -33,6 +35,11 @@ const DRAWING_SIZE_PHONE = 240;
 export interface TankPageHandlers {
   /** The player holds a subscription to this tank. */
   isSubscribed: (id: string) => boolean;
+  /**
+   * The local library holds a published link for this tank, so it is the player's own even when
+   * logged out or offline (decision 178).
+   */
+  isOwnPublished?: (id: string) => boolean;
   /** Each answers a sentence for the page to say: what happened, or why not. */
   onSubscribe: (tank: WorkshopTank) => string;
   onUnsubscribe: (id: string) => string;
@@ -46,9 +53,10 @@ export interface TankPageHandlers {
   onUse: (tank: WorkshopTank, as: 'try' | 'fight') => void;
   /**
    * "Play now": subscribes to the tank and starts a run. With a saved run it answers `replace`
-   * unless `replace` is true, so the page can ask before the saved run is lost.
+   * unless `replace` is true, so the page can ask before the saved run is lost. `own`: the tank is
+   * the player's own (decision 187): no subscription, the run starts with the own library copy.
    */
-  onPlayNow: (tank: WorkshopTank, replace: boolean) => Promise<PlayNowAnswer>;
+  onPlayNow: (tank: WorkshopTank, replace: boolean, own: boolean) => Promise<PlayNowAnswer>;
   /** A call met 401 (the session ended): the game's login state asks again, so its pill is true. */
   onLoginEnded?: () => void;
 }
@@ -125,7 +133,11 @@ function TankDocks({
   const shownVersion = tank.version.version;
   const facts = design ? tankPageFacts(design, tank.version) : null;
   const subscribed = handlers.isSubscribed(tank.id);
-  const actions = tankActions(tank.version, subscribed);
+  const { own, waiting } = tankOwnership(
+    useIsPublisher(tank.publisher.id),
+    handlers.isOwnPublished?.(tank.id) ?? false,
+  );
+  const actions = tankActions(tank.version, subscribed, own, waiting);
   const publisher = tank.publisher.handle ?? DELETED_USER;
   const older = olderVersionText(shownVersion, tank.latestVersion);
   // The Workshop's own mark: a link to the exact version unless the original was removed.
@@ -148,9 +160,10 @@ function TankDocks({
     setDialog('share');
   };
   const play = (replace: boolean) => {
-    if (starting) return;
+    // While the account lookup is pending it is not known whether the tank is the player's own.
+    if (starting || waiting) return;
     setStarting(true);
-    handlers.onPlayNow(tank, replace).then(
+    handlers.onPlayNow(tank, replace, own).then(
       (answer) => {
         setStarting(false);
         if (answer.status === 'replace') setDialog('play');
@@ -246,6 +259,9 @@ function TankDocks({
                 className="wk-action"
                 data-action={action.id}
                 aria-pressed={action.id === 'subscribe' ? subscribed : undefined}
+                // Play now waits for the account lookup (own tank or not), and says so.
+                disabled={action.id === 'play' && waiting}
+                aria-busy={action.id === 'play' && waiting ? true : undefined}
                 onClick={() => run(action.id)}
               >
                 <b>{action.label}</b>
@@ -365,6 +381,7 @@ function TankDocks({
       {dialog === 'play' ? (
         <PlayNowDialog
           tankName={tank.name}
+          own={own}
           onClose={() => setDialog(null)}
           onConfirm={() => {
             setDialog(null);

@@ -215,7 +215,9 @@ export function fingerprint(world: World): string {
       bullet.beamLength,
       bullet.contactFrames,
       bullet.trailCounter,
-      bullet.infectionTries,
+      // Was the infect shot's retry count, gone with decision 189; the slot stays so the
+      // fingerprints of runs without the Infector do not change.
+      undefined,
       bullet.motion?.x,
       bullet.motion?.y,
       bullet.origin?.x,

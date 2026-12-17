@@ -1,4 +1,4 @@
-// The photoreal test's background: "Reef to abyss" (decisions 176, 181, 184), drawn under the whole
+// The photoreal test's background: "Reef to abyss" (decisions 210, 215, 218), drawn under the whole
 // picture, inside and outside the arena. Round 6: the reef is whole pieces laid on a live sand.
 //
 // The sand is made here: large soft light and dark patches (value noise between the sand's two

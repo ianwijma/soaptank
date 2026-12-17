@@ -7,6 +7,7 @@ import { setStageScale } from './helpers/stage-scale';
 import { withWorld } from './helpers/wide-window';
 import { DEFAULT_SETTINGS } from '../src/game/core/constants';
 import { PROFILE_VERSION } from '../src/game/core/profile-version';
+import type { TankDesign } from '../src/game/core/types';
 
 // Workstream G, G9 (client half): a run tells the workshop which of its tanks it used. The enemy
 // sources switched on count when the run starts, the player's tank when it is taken on an upgrade
@@ -185,8 +186,14 @@ test('a tank taken on an upgrade screen counts for the run, once', async ({ page
   test.setTimeout(120000);
   const errors = watchForPageErrors(page);
   const reports = await listen(page);
-  const starter = builtInTanks.avatar_defaults[0];
-  const driver = held('driver-one', 'Followed driver', encodeFixtureBuild(starter), {
+  const starter: TankDesign = builtInTanks.avatar_defaults[0];
+  // Another build than the starter the run drives: the same build is the same tank (decision 179),
+  // which Suggested never offers while it is driven.
+  const followed = {
+    ...starter,
+    parts: starter.parts.map((part, index) => (index === 0 ? { ...part, x: part.x + 1 } : part)),
+  };
+  const driver = held('driver-one', 'Followed driver', encodeFixtureBuild(followed), {
     version: 3,
     latestVersion: 3,
     seenVersion: 3,

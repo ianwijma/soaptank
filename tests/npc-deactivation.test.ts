@@ -119,11 +119,13 @@ test('enemy lethal damage drops and sounds before infection births, primary fina
   ]);
   expect(world.runtimeFor(world.field).enemyRemovals).toEqual([victim]);
   expect(world.actorParents.hasParent(victim)).toBe(true);
-  // Intentional: the NaN retarget failure leaves no target, and the newly appended bullet order holds.
+  // Decision 189: the spread shots aim at the nearest other enemy (the survivor), never the dying
+  // tank, and the newly appended bullet order holds.
+  const survivor = world.field.enemies.find((t) => t !== victim)!;
   expect(
     world.bullets
       .slice(0, 2)
-      .every((b) => b.kind === 'infect' && b.removeAfterFrame && b.infectionTries === 4),
+      .every((b) => b.kind === 'infect' && !b.removeAfterFrame && b.targetId === survivor.uid),
   ).toBe(true);
   expect([world.stats.shots, world.stats.enemyShots]).toEqual([2, 6]);
   world.kill(victim);
@@ -133,7 +135,7 @@ test('enemy lethal damage drops and sounds before infection births, primary fina
   expect(world.actorParents.hasParent(victim)).toBe(false);
 });
 
-test('infection Setup draws precede mine heading/scatter rolls without filtering queued enemies', () => {
+test('infection spread draws only its headings, before the mine heading/scatter rolls', () => {
   const { world, victim } = setup('enemy');
   applyProjectileStatus(world, victim, 'infect');
   victim.reward = 0;
@@ -144,10 +146,9 @@ test('infection Setup draws precede mine heading/scatter rolls without filtering
   };
   world.damage(victim, 100);
   expect(ranges).toEqual([
+    // Decision 189: aiming at the nearest enemy draws no random numbers.
     [0, 360],
-    ...Array(4).fill([0, 1]),
     [0, 360],
-    ...Array(4).fill([0, 1]),
     ...Array.from({ length: 6 }, () => [
       [0, 360],
       [4, 22],

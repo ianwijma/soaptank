@@ -12,7 +12,17 @@ test.describe.configure({ mode: 'parallel' });
 
 const starter: TankDesign = builtInTanks.avatar_defaults[0];
 const own = (id: string, name: string): TankDesign => {
-  const tank: TankDesign = { ...starter, id, name, avatar: false };
+  // Each tank has its own build: the same build under another name is one tank (decision 179).
+  const shift = Number(id.slice(-1));
+  const tank: TankDesign = {
+    ...starter,
+    id,
+    name,
+    avatar: false,
+    parts: starter.parts.map((part, index) =>
+      index === 0 ? { ...part, x: part.x + shift } : part,
+    ),
+  };
   delete tank.sourceCode;
   return tank;
 };

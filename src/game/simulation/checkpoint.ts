@@ -2,6 +2,7 @@ import type { Field, GunState, Stats, Status, Tank, TankDesign, Vec } from '../c
 import type { SourceMix } from '../core/enemy-sources';
 import { isRemixMark } from '../core/remix-mark';
 import { STAT_FORMULA_VERSION } from './tank-stats';
+import { BAY_PARTS } from './ally-bays';
 import type { FieldConnection, World } from './world';
 
 /** The version of the checkpoint's own shape. Only a change of it makes a save no longer match. */
@@ -30,6 +31,13 @@ export interface CheckpointNpc extends Vec {
   boss: boolean;
   /** Present and true for the piñata; its `reward` is the one it was spawned with. */
   pinata?: boolean;
+  /**
+   * Decision 186, enemy ally bays: `bayId` is the tank's uid when it carries a bay, `bayOwner` the
+   * saved `bayId` of the tank that spawned this minion. New uids are given on restore, so the two
+   * are matched then. Absent in older saves.
+   */
+  bayId?: number;
+  bayOwner?: number;
   /** The Hive Mother only: the escort rings it has called. Present when above 0. */
   escortRings?: number;
   life: number;
@@ -196,6 +204,8 @@ function copyNpc(tank: Tank, place: Vec & { rotation: number }, player: Tank): C
     design: copyDesign(tank.design),
     boss: tank.boss,
     ...(tank.pinata && { pinata: true }),
+    ...(tank.bayOwner !== undefined && { bayOwner: tank.bayOwner }),
+    ...(tank.guns.some((gun) => BAY_PARTS.includes(gun.part.type)) && { bayId: tank.uid }),
     ...(tank.escortRings && { escortRings: tank.escortRings }),
     life: tank.life,
     maxLife: tank.maxLife,

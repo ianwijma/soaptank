@@ -2,7 +2,7 @@ import { SIMULATION_BOX } from '../core/constants';
 import { fieldRadius } from '../core/field-radius';
 import * as exactMath from '../core/exact-math';
 import { angleTo, direction, distance, length, rotate } from '../core/math';
-import { fireDamageBeam, isBeamCannon } from './beams';
+import { fireDamageBeam, isBeamCannon, stopDamageBeam } from './beams';
 import { triggerMassiveCharge } from '../core/mounted-art';
 import { refreshForcefield } from './forcefield';
 import { attachMountedShield } from './shields';
@@ -18,10 +18,10 @@ import type {
 } from '../core/types';
 import { WEAPONS, type WeaponSpec } from '../data/weapons';
 import emitterData from '../data/emitters.json';
-import allyData from '../data/allies.json';
+import { bayDesign } from './ally-bays';
 import type { World } from './world';
 import projectileArt from '../data/projectile-art.json';
-import { decorateStatus } from './status';
+import { applyProjectileStatus, decorateStatus } from './status';
 import { advanceRotatingCycle, triggerSuppressionCycle } from './weapon-cycles';
 import { projectileFlags } from './projectile-flags';
 import { recordLayerMine } from './mine-layers';
@@ -57,6 +57,15 @@ export function tickGuns(world: World, t: Tank, input: InputFrame, categories?: 
       continue;
     }
     if (t.side !== 'player' && [4013, 4022].includes(id)) continue;
+    if (t.side === 'enemy' && id === 5005) {
+      // A passive: it never fires, it only keeps its field up.
+      refreshForcefield(world, t);
+      continue;
+    }
+    if (t.side === 'enemy' && id === 5004) {
+      tickEnemyFlak(world, t, g, input);
+      continue;
+    }
     if (t.side !== 'player' && id === 4015) {
       if (advanceRotatingCycle(g) && ++g.counter >= spec.rate) {
         g.counter = 0;
@@ -73,7 +82,7 @@ export function tickGuns(world: World, t: Tank, input: InputFrame, categories?: 
       continue;
     }
     if (t.side !== 'player' && id === 4026) {
-      tickSpike(world, t, g);
+      if (!enemyHoldsFire(world, t, id)) tickSpike(world, t, g);
       continue;
     }
     const aim =
@@ -150,6 +159,28 @@ export function triggerPlayerPrimaries(world: World, tank: Tank, input: InputFra
   }
 }
 
+/** An enemy's Seeker Flak shoots down the player's seeker shots within 100 px, else it idles. */
+function tickEnemyFlak(world: World, tank: Tank, gun: GunState, input: InputFrame) {
+  const mount = rotate(gun.part, tank.rotation),
+    pos = { x: tank.x + mount.x, y: tank.y + mount.y };
+  let target: Projectile | undefined,
+    best = 100;
+  for (const bullet of world.bullets) {
+    if (bullet.dead || bullet.enemy || !projectileFlags(bullet).seeker) continue;
+    const gap = distance(pos, bullet);
+    if (gap <= best) {
+      best = gap;
+      target = bullet;
+    }
+  }
+  if (target) gun.angle = angleTo(pos, target) - tank.rotation;
+  if (gun.counter < WEAPONS[5004].rate) gun.counter++;
+  else if (target) {
+    world.fireGun(tank, gun, input);
+    gun.counter = 0;
+  }
+}
+
 function tickAutomatic(world: World, tank: Tank, gun: GunState, pos: Vec, input: InputFrame) {
   const flak = gun.part.type === 5004;
   const target = flak
@@ -198,10 +229,25 @@ function tickAutomatic(world: World, tank: Tank, gun: GunState, pos: Vec, input:
   }
 }
 
+/**
+ * The arena's "enemy fire off" switch, checked where a gun is triggered: an enemy's part then does
+ * nothing offensive (bursts, stuns, converting, minions as well as shots). Movement (teleport), the
+ * shield, the built-in spawner (4003) and the Leviathan's Apocalypse defence (4023) are not
+ * offensive and stay as they were.
+ */
+function enemyHoldsFire(world: World, t: Tank, id: number) {
+  return t.side === 'enemy' && !world.enemyFire && ![3010, 3011, 3012, 4003, 4023].includes(id);
+}
+
 export function fireGun(world: World, t: Tank, gun: GunState, input: InputFrame) {
   const id = gun.part.type,
     spec = WEAPONS[id];
   if (!spec) return;
+  if (enemyHoldsFire(world, t, id)) {
+    // A beam that is already out is held too: it goes, and the switch back on makes it again.
+    if (isBeamCannon(id)) stopDamageBeam(world, gun);
+    return;
+  }
   if (isBeamCannon(id)) return fireDamageBeam(world, t, gun);
   if (id === 2023) {
     // The slug leaves when the charge is over; the cooldown runs from the trigger.
@@ -212,13 +258,14 @@ export function fireGun(world: World, t: Tank, gun: GunState, input: InputFrame)
   if (id === 3010) {
     attachMountedShield(t, gun, () => world.protectionRadius(t) * 2);
     world.scheduleShield(t, gun);
-    gun.counter = spec.rate;
+    // The player's counter counts down from here; an enemy's counts up and was reset at the trigger.
+    if (t.side !== 'enemy') gun.counter = spec.rate;
     return;
   }
   if (id === 3008) {
     triggerMassiveCharge(gun, t.artAge, world.poses.phase(t)?.frame);
     world.scheduleShot(t, gun, 26);
-    gun.counter = spec.rate;
+    if (t.side !== 'enemy') gun.counter = spec.rate;
     return;
   }
   if (id === 3011 || id === 3012) {
@@ -232,6 +279,7 @@ export function fireGun(world: World, t: Tank, gun: GunState, input: InputFrame)
       t.rotation + gun.angle,
     );
     const start = { x: t.x + mount.x + local.x, y: t.y + mount.y + local.y };
+    if (t.side === 'enemy') return teleportEnemy(world, t, start);
     const point = input.teleport ?? input.aim;
     const dest = {
       x: t.x + point.x - SIMULATION_BOX.cx,
@@ -252,17 +300,22 @@ export function fireGun(world: World, t: Tank, gun: GunState, input: InputFrame)
   if (id === 3002 || id === 3003) {
     const pos = world.muzzle(t, gun);
     world.addCombatEffect(pos, 'areaBurst');
-    for (const e of world.field.enemies)
-      if (distance(pos, e) <= 145) {
+    // An enemy's burst reaches the player and the allies; the player's reaches the enemies.
+    const fromEnemy = t.side === 'enemy';
+    for (const e of fromEnemy ? [world.player, ...world.allies] : world.field.enemies)
+      if ((!fromEnemy || !e.dead) && distance(pos, e) <= 145) {
         if (id === 3002) {
-          e.status.stun = 101;
-          e.stunned = true;
-          decorateStatus(world, e, 'stun', 100);
+          if (fromEnemy) applyProjectileStatus(world, e, 'stun', 100);
+          else {
+            e.status.stun = 101;
+            e.stunned = true;
+            decorateStatus(world, e, 'stun', 100);
+          }
         } else world.damage(e, 25);
       }
     if (id === 3003) {
       for (const bullet of world.bullets.filter(
-        (b) => b.enemy && projectileFlags(b).destroyable && distance(b, pos) <= 145,
+        (b) => b.enemy !== fromEnemy && projectileFlags(b).destroyable && distance(b, pos) <= 145,
       )) {
         // Taken out at once, not left for the sweep: it is not marked dead, only given its cause.
         bullet.endCause = 'neutralised';
@@ -278,12 +331,30 @@ export function fireGun(world: World, t: Tank, gun: GunState, input: InputFrame)
     return;
   }
   if (id === 3007 || id === 3016 || id === 3019) {
-    const design: TankDesign =
-        id === 3007 ? allyData.swarm : id === 3019 ? allyData.gunship : allyData.mine,
+    const design: TankDesign = bayDesign(id),
       key = design.id;
     // The gunship bay keeps four gunships alive however many bays there are.
     const max = id === 3019 ? 4 : t.guns.filter((g) => g.part.type === id).length;
     const field = world.currentWrapper;
+    if (t.side === 'enemy') {
+      // Decision 186: an enemy's bay launches enemy minions, capped like the player's and worth
+      // nothing, so a bay cannot be farmed. They are removed when their owner dies. They come out
+      // in the owner's own field: during a crossing that may be the incoming one, not the current.
+      const home = world.field;
+      if (
+        home.enemies.filter((e) => !e.dead && e.bayOwner === t.uid && e.design.id === key).length >=
+        max
+      )
+        return;
+      const minion = world.spawnEnemy(
+        design,
+        world.actorParents.pointAt(t, world.muzzle(t, gun), home)!,
+        home,
+      );
+      minion.bayOwner = t.uid;
+      minion.reward = 0;
+      return;
+    }
     if (world.runtimeFor(field).allies.filter((a) => a.design.id === key).length >= max) return;
     const global = world.actorParents.fieldGlobal(world.muzzle(t, gun), world.field)!,
       pos = world.actorParents.fieldLocal(global, field)!;
@@ -392,12 +463,13 @@ export function fireGun(world: World, t: Tank, gun: GunState, input: InputFrame)
     }
     return;
   }
-  if (id === 3015) {
+  if (id === 3015 && t.side !== 'enemy') {
     if (gun.counter !== -1) return;
     world.startRocketTimer(t, gun);
     return;
   }
-  if (id === 4020) {
+  // An enemy's Rocket Launcher fires its five rockets the way the built-in Rocket Barrage does.
+  if (id === 4020 || id === 3015) {
     gun.burst = 5;
     return;
   }
@@ -410,6 +482,32 @@ export function fireGun(world: World, t: Tank, gun: GunState, input: InputFrame)
   const spawned = world.spawnVolley(t, gun, spec);
   if (id === 4009 || id === 4021)
     recordLayerMine(world, gun, spawned[0] ?? null, world.muzzle(t, gun));
+}
+/**
+ * An enemy's Teleport moves the enemy itself (nothing else shifts) to a point 150 px from the
+ * player, tried at up to 8 random angles. The point stays inside the field and keeps a gap of 40 px
+ * between the two tanks' edges; with no such point it does nothing this time.
+ */
+function teleportEnemy(world: World, t: Tank, start: Vec) {
+  // Only an enemy in the field the player is in can come to the player.
+  if (world.currentWrapper !== world.field) return;
+  const limit = fieldRadius(world.field) - t.radius,
+    minimum = t.radius + world.player.radius + 40;
+  for (let i = 0; i < 8; i++) {
+    const ring = direction(world.rng.int(0, 359), 150),
+      dest = { x: world.player.x + ring.x, y: world.player.y + ring.y },
+      l = length(dest);
+    if (l > limit) {
+      dest.x *= limit / l;
+      dest.y *= limit / l;
+    }
+    if (distance(dest, world.player) < minimum) continue;
+    world.addCombatEffect(start, 'teleport');
+    world.addCombatEffect(dest, 'teleport');
+    t.x = dest.x;
+    t.y = dest.y;
+    return;
+  }
 }
 /** The teleport check swaps slots while traversing, rather than sorting by ID. */
 export function orderSecondaries(guns: GunState[]) {

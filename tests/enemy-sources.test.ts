@@ -81,8 +81,10 @@ describe('the community pool', () => {
 });
 
 describe('subscribed tanks as enemies (decision 151)', () => {
-  const followed = { ...STARTER, id: 'workshop:abc', name: 'Followed', avatar: false };
-  const followedAvatar = { ...STARTER, id: 'workshop:def', name: 'Mine to drive', avatar: true };
+  // A build of its own, so none of these is the same tank as `mine` (decision 179).
+  const other = { ...STARTER, parts: STARTER.parts.slice(0, 1), sourceCode: undefined };
+  const followed = { ...other, id: 'workshop:abc', name: 'Followed', avatar: false };
+  const followedAvatar = { ...other, id: 'workshop:def', name: 'Mine to drive', avatar: true };
   const subscribed = [followed, followedAvatar];
 
   test('they are in the pool only when their own source is on', () => {
@@ -99,6 +101,14 @@ describe('subscribed tanks as enemies (decision 151)', () => {
     const both: EnemySources = { mix: 'mixed', sources: [LIBRARY_SOURCE, SUBSCRIBED_SOURCE] };
     expect(communityTanks(both, [mine], subscribed)).toEqual([mine, followed]);
     expect(communityTanks(both, [mine])).toEqual([mine]);
+  });
+  test('the same build in the library and subscribed is in the pool once, the library copy kept (decision 179)', () => {
+    const both: EnemySources = { mix: 'mixed', sources: [LIBRARY_SOURCE, SUBSCRIBED_SOURCE] };
+    const copy = { ...mine, id: 'workshop:same', name: 'Mine' };
+    expect(communityTanks(both, [mine], [copy])).toEqual([mine]);
+    expect(communityTanks({ ...both, sources: [SUBSCRIBED_SOURCE] }, [mine], [copy, copy])).toEqual(
+      [copy],
+    );
   });
   test('switching them on takes a built-in choice to mixed, and off leaves the other sources', () => {
     expect(withSubscribed(DEFAULT_ENEMY_SOURCES, true)).toEqual({

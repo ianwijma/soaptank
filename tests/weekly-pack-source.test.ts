@@ -51,11 +51,19 @@ const HELD = [
   sub('chosen'),
 ];
 
-const design = (id: string, name: string, avatar = false) => ({ ...STARTER, id, name, avatar });
-const mine = design('L10000001', 'Mine');
-const followed = design('workshop:chosen', 'Chosen');
-const packA = design('workshop:pack-a', 'Pack A');
-const packAvatar = design('workshop:pack-p', 'Pack driver', true);
+// Each tank gets its own build (the first part turned by `turn`): the pool counts tanks with the
+// same shape and setup once (decision 179), so the fixtures must not be copies of one another.
+const design = (id: string, name: string, turn: number, avatar = false) => ({
+  ...STARTER,
+  id,
+  name,
+  avatar,
+  parts: STARTER.parts.map((p, i) => (i === 0 ? { ...p, rotation: p.rotation + turn } : p)),
+});
+const mine = design('L10000001', 'Mine', 0.1);
+const followed = design('workshop:chosen', 'Chosen', 0.2);
+const packA = design('workshop:pack-a', 'Pack A', 0.3);
+const packAvatar = design('workshop:pack-p', 'Pack driver', 0.4, true);
 const worldOf = (tanks: (typeof mine)[], choice: EnemySources, seed = 3) =>
   new World(tanks, [], seed, undefined, undefined, undefined, undefined, false, false, choice);
 
@@ -143,7 +151,7 @@ describe('which subscriptions each source takes', () => {
 describe('the pool chart', () => {
   test('pack tanks count in their own bucket and total, only while the source is on', () => {
     const on: EnemySources = { mix: 'mixed', sources: [WEEKLY_PACK_SOURCE] };
-    const a2 = { ...packA, id: 'workshop:pack-2', name: 'Pack 2', classId: 2 };
+    const a2 = { ...design('workshop:pack-2', 'Pack 2', 0.5), classId: 2 };
     const pool = enemyPool(on, [], [followed], [packA, a2, packAvatar]);
     expect(pool.total).toBe(ENEMIES.length + 2);
     expect(pool.tiers.reduce((n, t) => n + t.weekly, 0)).toBe(2);

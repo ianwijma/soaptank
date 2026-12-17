@@ -13,7 +13,7 @@ import { DEFAULT_SETTINGS } from '@/game/core/constants';
 import { firePanelHeight } from '@/game/core/hud';
 import type { AssetPack } from '@/game/assets/asset-pack';
 import type { Look, Profile, Settings, TankDesign } from '@/game/core/types';
-import { ENEMIES, STARTER } from '@/game/data/catalog';
+import { AVATARS, ENEMIES, STARTER } from '@/game/data/catalog';
 import { builtInRemixDraft } from '@/game/core/remix-mark';
 import { newEnemyTank } from '@/game/simulation/new-tank';
 import { World } from '@/game/simulation/world';
@@ -75,6 +75,7 @@ import {
   noteLatestProfile,
   pickVersionProfile,
   subscribeProfile,
+  subscriptionDesign,
   subscribedDesigns,
   subscribedEnemyDesigns,
   subscriptionDraft,
@@ -172,6 +173,13 @@ import { asksForPacks, unseenWeek } from '@/game/core/pack-seen';
 import { readPacksSeen, rememberPacksSeen } from '@/game/services/pack-seen';
 import { NO_FILTERS, workshopTail, type WorkshopPlace } from '@/game/core/workshop-address';
 import { arenaShare } from '@/game/core/arena-share';
+import { keptLibraryKeys, ownKey } from '@/game/core/library-order';
+import {
+  shownFavorites,
+  tankIdentity,
+  uniqueTanks,
+  withoutSameTank,
+} from '@/game/core/tank-identity';
 import {
   editedLink,
   ownPublished,
@@ -543,11 +551,6 @@ export default function GameShell() {
   const slot = useRef<number | null>(null),
     keeper = useRef<RunKeeper | null>(null);
   useEffect(() => (world ? keeper.current?.watch(stage) : undefined), [world, stage]);
-  // The upgrade screen's Suggested draw reads the favorites; no rule does.
-  const favoriteTanks = profile?.favoriteTanks;
-  useEffect(() => {
-    if (world && favoriteTanks) world.command({ type: 'set-favorite-tanks', ids: favoriteTanks });
-  }, [world, favoriteTanks]);
   // Whether the menu has a run to continue; `lookup` is the answer on its way.
   const [savedRun, setSavedRun] = useState<SavedRun['status'] | 'unknown'>('unknown');
   const lookup = useRef<Promise<SavedRun> | null>(null);
@@ -751,6 +754,56 @@ export default function GameShell() {
     () => subscribedDesigns(profile?.subscriptions ?? []),
     [profile?.subscriptions],
   );
+  // The same tank held twice is shown, and played, once (decision 179): the copy the library shows.
+  const keptKeys = useMemo(
+    () =>
+      keptLibraryKeys({
+        tanks: profile?.tanks ?? [],
+        subscriptions: profile?.subscriptions ?? [],
+        libraryChanged: profile?.libraryChanged ?? {},
+      }),
+    [profile?.tanks, profile?.subscriptions, profile?.libraryChanged],
+  );
+  const keptTanks = useMemo(
+    () => (profile?.tanks ?? []).filter((tank) => keptKeys.has(ownKey(tank.id))),
+    [profile?.tanks, keptKeys],
+  );
+  // A subscribed design's id is its library key (`subscriptionTankId`, `subscribedKey`).
+  const keptSubscribed = useMemo(
+    () => subscribed.filter((design) => keptKeys.has(design.id)),
+    [subscribed, keptKeys],
+  );
+  // Every tank the player holds, hidden copies too, so a favourite on one maps to the shown copy.
+  const heldTanks = useMemo(
+    () => [...AVATARS, ...(profile?.tanks ?? []), ...subscribed],
+    [profile?.tanks, subscribed],
+  );
+  const favoriteTanks = profile?.favoriteTanks;
+  // The favourites of the upgrade menu: the ones on the tanks it lists (decision 179).
+  const upgradeTanks = upgrade?.tanks;
+  const upgradeFavorites = useMemo(
+    () =>
+      favoriteTanks && upgradeTanks
+        ? shownFavorites(
+            favoriteTanks,
+            heldTanks,
+            upgradeTanks.map((usable) => usable.tank),
+          )
+        : [],
+    [favoriteTanks, heldTanks, upgradeTanks],
+  );
+  // The upgrade screen's Suggested draw reads the favorites; no rule does.
+  const shownFavoriteIds = useMemo(
+    () =>
+      favoriteTanks
+        ? shownFavorites(favoriteTanks, heldTanks, [...AVATARS, ...keptTanks, ...keptSubscribed])
+        : undefined,
+    [favoriteTanks, heldTanks, keptTanks, keptSubscribed],
+  );
+  useEffect(() => {
+    if (world && shownFavoriteIds)
+      world.command({ type: 'set-favorite-tanks', ids: shownFavoriteIds });
+  }, [world, shownFavoriteIds]);
   // The enemy tanks split in two sources (decision 173): the ones the player chose, and the ones
   // that still carry the weekly pack's mark. A kept or version-picked tank counts as chosen.
   const subscribedEnemies = useMemo(
@@ -767,17 +820,22 @@ export default function GameShell() {
     if (
       world &&
       profile &&
-      !(kept?.world === world && kept.tanks === profile.tanks && kept.subscribed === subscribed)
+      !(kept?.world === world && kept.tanks === keptTanks && kept.subscribed === keptSubscribed)
     )
       world.command({
         type: 'set-avatar-library',
-        // The player's own tanks and the subscribed ones whose role is the player's (G13).
-        designs: [
-          ...withEditedTank(profile.tanks, runExtra.current),
-          ...withoutEditedTank(subscribed, runExtra.current),
-        ].filter((tank) => tank.avatar),
+        // The player's own tanks and the subscribed ones whose role is the player's (G13), the
+        // copy the library shows of each (decision 179); the identity check is a safety net for
+        // the edited tank.
+        designs: uniqueTanks(
+          [
+            ...withEditedTank(keptTanks, runExtra.current),
+            ...withoutEditedTank(keptSubscribed, runExtra.current),
+          ],
+          tankIdentity,
+        ).filter((tank) => tank.avatar),
       });
-  }, [world, profile?.tanks, subscribed]);
+  }, [world, keptTanks, keptSubscribed]);
   /**
    * The one gate of the photoreal test (docs/photoreal-test-spec.md): what a run itself would write
    * to the profile, the device or the workshop is dropped while the switch is on. Settings and
@@ -1002,7 +1060,11 @@ export default function GameShell() {
         undefined,
         stage.effects,
         profileClass,
-        [...tanks, ...withoutEditedTank(subscribed, edited)].filter((tank) => tank.avatar),
+        // The same tank held twice is listed once, the own one first (docs/decisions.md 179).
+        uniqueTanks(
+          [...withEditedTank(keptTanks, edited), ...withoutEditedTank(keptSubscribed, edited)],
+          tankIdentity,
+        ).filter((tank) => tank.avatar),
         undefined,
         profile.secondaryHelpSeen,
         false,
@@ -1075,7 +1137,7 @@ export default function GameShell() {
       // The editor's class allowance is the session's: the run had reached these levels.
       const reached = next.progression.history.length - 1;
       if (reached > 0) profileClass.recordUpgrade(reached, next.firstBossBeaten);
-      savedLibrary.current = { world: next, tanks: profile.tanks, subscribed };
+      savedLibrary.current = { world: next, tanks: keptTanks, subscribed: keptSubscribed };
       runExtra.current = null;
       // The restore moved the field before anything listened: the background follows now.
       stage.background.move(next.player.x, next.player.y);
@@ -2132,6 +2194,7 @@ export default function GameShell() {
    */
   const tankHandlers: TankPageHandlers = {
     isSubscribed: (id) => !!profile && !!subscriptionOfId(profile.subscriptions, id),
+    isOwnPublished: (id) => !!profile?.published.some((link) => link.id === id),
     onSubscribe: (tank) => {
       if (!profile) return '';
       const result = subscribeProfile(profile, subscriptionOf(tank), Date.now());
@@ -2141,7 +2204,7 @@ export default function GameShell() {
       }
       return subscribeRefusal(result.status);
     },
-    onPlayNow: async (tank, replace) => {
+    onPlayNow: async (tank, replace, own) => {
       if (!profile) return { status: 'said', text: '' };
       const at = liveSession.current;
       // The save is read before anything changes, so a player who is asked loses nothing by saying no.
@@ -2152,6 +2215,17 @@ export default function GameShell() {
       // 'keep': the store did not say; the run then starts as Play does, and saves what it may.
       const saved = found.status !== 'none' && found.status !== 'keep';
       if (saved && !replace) return { status: 'replace' };
+      if (own) {
+        // Decision 187: no subscription (the server refuses one to an own tank). The run starts at
+        // once with the own library copy, which the library already holds; a copy no longer on this
+        // device leaves the published version shown, which this one run holds as if it were saved.
+        const held = ownPublished(profile, tank.id)?.tank ?? null;
+        const design = held ?? subscriptionDesign(subscriptionOf(tank));
+        if (!design)
+          return { status: 'said', text: 'This tank cannot be read by this version of the game.' };
+        beginRun(profile.enemySources, [], saved, true, held ? null : design);
+        return { status: 'started' };
+      }
       const now = Date.now();
       const result = subscribeProfile(profile, subscriptionOf(tank), now);
       if (result.status === 'subscribed')
@@ -2745,10 +2819,16 @@ export default function GameShell() {
                     current={world.player.design}
                     suggested={upgrade.suggested}
                     tanks={upgrade.tanks}
-                    favorites={profile.favoriteTanks}
+                    favorites={upgradeFavorites}
                     onFavorite={(tank) =>
                       runProfileUpdate((p) =>
-                        setFavorite(p, tank.id, !p.favoriteTanks.includes(tank.id)),
+                        // Un-favouriting the shown tank removes the favourite from every copy.
+                        upgradeFavorites.includes(tank.id)
+                          ? {
+                              ...p,
+                              favoriteTanks: withoutSameTank(p.favoriteTanks, tank, heldTanks),
+                            }
+                          : setFavorite(p, tank.id, true),
                       )
                     }
                     onSelect={(tank) => {

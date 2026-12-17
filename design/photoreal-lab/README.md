@@ -6,11 +6,11 @@ Concept art and rendering-only prototypes for a photoreal Soap Tank look. Nothin
 
 | Decisions | Choice | Where |
 | --- | --- | --- |
-| 175, 188 | Core gun mount; replaces the "New" look only if built | `out/tanks/sheet-mounts-*.png` |
-| 176, 181, 184 | "Reef to abyss", Natural colour, our own 3D coral | `backgrounds3/`, `out/round3/backgrounds/` |
-| 177, 178, 180 | Soap film look (L1), cool blue player, warm pink enemy, popping | `tanks2/`, `out/round2/bubbles/` |
-| 179 | Arena is the inside of one giant bubble | `out/round3/backgrounds/reef-fight.png` |
-| 182, 183, 185-187 | Pinch off journey, 7 s falling to 1.5 s, automatic | `live/journeys/`, `out/round2/journeys-final/` |
+| 175, 222 | Core gun mount; replaces the "New" look only if built | `out/tanks/sheet-mounts-*.png` |
+| 210, 215, 218 | "Reef to abyss", Natural colour, our own 3D coral | `backgrounds3/`, `out/round3/backgrounds/` |
+| 211, 212, 214 | Soap film look (L1), cool blue player, warm pink enemy, popping | `tanks2/`, `out/round2/bubbles/` |
+| 213 | Arena is the inside of one giant bubble | `out/round3/backgrounds/reef-fight.png` |
+| 216, 217, 219-221 | Pinch off journey, 7 s falling to 1.5 s, automatic | `live/journeys/`, `out/round2/journeys-final/` |
 
 ## Re-render
 

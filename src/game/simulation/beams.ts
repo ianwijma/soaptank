@@ -32,10 +32,10 @@ export function fireDamageBeam(world: World, owner: Tank, gun: GunState) {
     origin = world.muzzle(owner, gun),
     aimed = owner.rotation + gun.angle;
   // Beams that were left in another field (this tank went away and came back) are gone: the
-  // original beam cannon keeps its own, a newer mount makes its beams again in this field.
+  // player's original beam cannon keeps its own, a newer mount or an enemy's makes its beams again.
   if (
     gun.beamRefs &&
-    gun.part.type !== 2017 &&
+    (gun.part.type !== 2017 || owner.side === 'enemy') &&
     !gun.beamRefs.every((b) => world.bullets.includes(b))
   )
     stopDamageBeam(world, gun);
@@ -75,9 +75,10 @@ export function fireDamageBeam(world: World, owner: Tank, gun: GunState) {
     accepted &&= added;
     return beam;
   });
-  // Only the original beam cannon keeps a beam that spawning declined. A beam of the newer mounts
-  // (the Prism Beam) that was declined, in a crossing say, is made again by the next trigger.
-  if (!accepted && gun.part.type !== 2017) return;
+  // Only the player's original beam cannon keeps a beam that spawning declined (releasing the fire
+  // button drops it). A beam of the newer mounts (the Prism Beam), or an enemy's, that was declined,
+  // in a crossing say, is made again by the next trigger: an enemy never lets go of the trigger.
+  if (!accepted && (gun.part.type !== 2017 || owner.side === 'enemy')) return;
   gun.beamRef = beams[0];
   gun.beamRefs = beams;
   gun.beamId = beams[0].uid;

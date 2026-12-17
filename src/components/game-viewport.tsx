@@ -9,6 +9,7 @@ import {
   type HudLayoutKind,
   type Insets,
 } from '@/game/core/hud-layout';
+import { secondaryRate } from '@/game/core/hud';
 import type { Settings } from '@/game/core/types';
 import { toggleLargeMap, type MapMode } from '@/game/core/minimap';
 import { viewGeometry, type ViewGeometry, type WindowView } from '@/game/core/view-geometry';
@@ -258,6 +259,8 @@ export function GameViewport({
                 }),
             ],
             insets: () => insetsRef.current,
+            // The touch button is only there while the player's tank has a secondary weapon.
+            secondary: () => secondaryRate(world.player) > 0,
             onMap: () => {
               const next = toggleLargeMap(world.mapMode, mapBefore);
               mapBefore = next.before;

@@ -1,7 +1,7 @@
 # Photoreal playable test: spec
 
 Status: proposal (2026-12-17). Answers open question 1 in `docs/open-questions.md` with "a small playable test behind a switch".
-Follows decisions 137-143, 157, 170-194 (`docs/decisions.md`; 189-191 are the coordinator's answers worked in below; 194 picks the rendering route). Lab sources: `design/photoreal-lab/README.md`, `live/FEASIBILITY.md`, `live/journeys/journeys.js`.
+Follows decisions 137-143, 157, 170-175, 190-194 and 210-223 (`docs/decisions.md`; 190, 191 and 223 are the coordinator's answers worked in below; 194 picks the rendering route). Lab sources: `design/photoreal-lab/README.md`, `live/FEASIBILITY.md`, `live/journeys/journeys.js`.
 
 ## 1. Goal
 
@@ -11,7 +11,7 @@ Without the switch the game, its download and its tests stay exactly as today.
 ## 2. The switch
 
 - URL parameter `?photoreal=1` (any page that starts a run). Read once at boot in `src/game/core/app-frame.ts`, kept in `sessionStorage` (`soaptank.photoreal`) so in-app navigation keeps it; `?photoreal=0` clears it.
-- Not a setting, not in the profile, not in `Look` (`core/types.ts:426`). Settings, menus and HUD are untouched (decision 188 applies only to a real build).
+- Not a setting, not in the profile, not in `Look` (`core/types.ts:426`). Settings, menus and HUD are untouched (decision 222 applies only to a real build).
 - Code: everything lives in a new folder `src/game/render/photoreal/`, loaded with one dynamic `import()` inside the switch branch in `pixi-renderer.ts`. Assets live in `public/photoreal/` and are fetched only by that module. Without the switch: no extra chunk, no extra request (checked by an e2e test).
 - Extra parameters (only with the switch): `depth=0|20|40|60` (start depth, see 7), `film=shader|sprite` (rendering route, see 3; default `shader`).
 
@@ -33,7 +33,7 @@ Decision 194: the live film shader (route B) is the default. The phone speed pag
 
 ## 4. Longer journey: planned transit length in the sim (switch only)
 
-The game keeps running during the journey (decision 189); pausing the world is out.
+The game keeps running during the journey (decision 190); pausing the world is out.
 
 ### 4.1 What runs during a transit today (`simulation/world.ts`)
 
@@ -55,7 +55,7 @@ Each step while `world.transit` is set: `stats.frames++`, `tickActiveFields`, `p
 
 1. New run option `journey: true`, set only by the switch, passed to the `World` constructor (`:587-612`) and written in the replay header only when set (`tools/recorded-runs/codec.ts:140-157`, same pattern as `arena`). Not in checkpoints, profile or tank codes; a restored run takes it from the switch again (no checkpoint can be taken mid-transit, `checkpoint.ts:249`).
 2. With the option, `jump` stores `plannedSteps` and `start` in `Transit` (`:137-145`). `plannedSteps = JOURNEY_STEPS[min(d, 60)]`, an integer table (350 at d 0 to 75 at d 60) generated from `journeys.js:32-37` (7.0 s to 1.5 s, smoothstep) and committed, so no float curve runs in the rules. `d` = rule distance of the field being left (`floor(hypot(col,row))` with `exact-math.ts`).
-3. With the option, `tickTransit` places the avatar at `start + (target - start) * smootherstep(age / plannedSteps)` and ends at `age == plannedSteps`, exactly on `target`. Straight line, heading unchanged (decision 187).
+3. With the option, `tickTransit` places the avatar at `start + (target - start) * smootherstep(age / plannedSteps)` and ends at `age == plannedSteps`, exactly on `target`. Straight line, heading unchanged (decision 221).
 4. With the option, the next field only ticks during the last 55 steps of the transit (today's length), so arrival looks like today (handling of effect 3 below).
 5. With the option, `sticky` and `secondaryCounter` are frozen during transit like the other player timers (effect 4).
    Without the option every branch is skipped, so replays, recorded runs, saves, tank codes and all crossing tests (`tests/crossing-order.test.ts`, `world.test.ts:401-406`, `field-runtime.test.ts:232-235`, `e2e/crossing.spec.ts`) stay identical. The renderer reads `transit.age / plannedSteps` to drive the Pinch off journey; the variation seed is hash(run seed, col, row), render-side only.
@@ -81,7 +81,7 @@ Each step while `world.transit` is set: `stats.frames++`, `tickActiveFields`, `p
 
 - Enemies: `degradeTank` already hides bubbles (type < 2000) as damage grows and shows them again on heal (`simulation/degradation.ts:37-78`). The test pops a bubble (rupture, droplets, tiny bubbles) when it becomes hidden and re-grows it (fade + swell) when it comes back. This applies to every enemy. Permanent loss exists only for seeker carrier 4013 (`projectile-contact.ts:94-103`; enemies E10000032, E10000042, E10000050, E10000070, E10000073): its bubble pops and the gun falls loose and fades.
 - Core gun bubbles (parts type > 2000) are never hidden by the rules, so they never pop in the test (except 4013 above).
-- Player (visual only, decision 178): `popped = floor((1 - life/maxLife) * (bubbleCount - 1))`, never the last bubble, never a gun bubble. Order: outermost bubble first (distance from tank centre), ties by part index, so the same tank always pops the same way. Heal re-grows in reverse order. With 1 bubble (starter A10000063) the bubble thins and trembles below 50% instead. Use the existing `?tank=` parameter (`app-frame.ts:65`) to test a bigger tank.
+- Player (visual only, decision 212): `popped = floor((1 - life/maxLife) * (bubbleCount - 1))`, never the last bubble, never a gun bubble. Order: outermost bubble first (distance from tank centre), ties by part index, so the same tank always pops the same way. Heal re-grows in reverse order. With 1 bubble (starter A10000063) the bubble thins and trembles below 50% instead. Use the existing `?tank=` parameter (`app-frame.ts:65`) to test a bigger tank.
 - Hitboxes: unchanged (`core/art/tank-shapes.ts:66`). Known mismatch kept: a hidden or visually popped bubble may still take hits.
 
 ## 6. Assets
@@ -91,7 +91,7 @@ No download budget exists in the docs; memory budget is 256 MB of artwork (`v2-p
 | Asset                                                     | Content                                                                                                                                                                                                        | Format, size                                                            | Download                    | GPU                                  |
 | --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- | --------------------------- | ------------------------------------ |
 | `public/photoreal/bubbles.webp` + `.json`                 | Soap film bubble, 5 size classes (radius 12-192 art px, as Dewdrop), blue and pink, 2 layers (film body, rim + highlight); Core gun collar per size class; 6 tiny-bubble and 4 droplet frames                  | 2048x2048 WebP with alpha, q 80; JSON frame map like `dewdrop-atlas.ts` | ~0.7 MB                     | 16 MB                                |
-| `public/photoreal/reef-piece-*.webp` + `reef-pieces.json` | Reef to abyss (round 6): whole reef pieces (mounds, ridges, loose groups; our own coral, decision 184) with alpha, contact shadow and camera blur, laid live on a procedural sand; depth by the steps' colours | WebP with alpha, q 88, 232 px per metre                                 | to be measured, up to ~3 MB | all resident, counted in the readout |
+| `public/photoreal/reef-piece-*.webp` + `reef-pieces.json` | Reef to abyss (round 6): whole reef pieces (mounds, ridges, loose groups; our own coral, decision 218) with alpha, contact shadow and camera blur, laid live on a procedural sand; depth by the steps' colours | WebP with alpha, q 88, 232 px per metre                                 | to be measured, up to ~3 MB | all resident, counted in the readout |
 | `public/photoreal/arena-film.webp`                        | Giant-bubble film strip for the arena edge, wraps around the circle                                                                                                                                            | 1024x64 WebP                                                            | ~0.04 MB                    | 0.25 MB                              |
 
 | Gun models, one per weapon part (decisions 196, 197, 201) | 75 guns, each its own model and textures (no shared gun textures); first route: live 3D models (`.glb`, quantized positions/normals/UVs, colour + normal + occlusion/roughness/metal maps, side-colour accent as vertex attribute `_ACCENT`); fallback: one sprite frame per part ID in `public/photoreal/guns.webp` + `guns.json` (same format, frame per part ID) | glb + WebP maps; WebP atlas | to be measured, within the 20 MB | per weapon loaded, freed when out of play |
@@ -102,7 +102,7 @@ Production (a new folder `design/photoreal-lab/ingame/`, scripts only; outputs g
 - `bake_bubbles.py`: Blender, uses look L1 from `tanks2/look_lib.py` and `tanks2/single.py`; renders each frame on a transparent background with film transmission as alpha (no ground behind, so no lensing), then packs the atlas with Pillow. Run: `blender -b -noaudio --python ingame/bake_bubbles.py -- public/photoreal`.
 - `reef_pieces.py`: takes `backgrounds3/reef3.py`'s piece renders (env `R_PIECE`), gives them A-1's view, haze and tone, blurs them in linear light, writes `reef-piece-*.webp` and `reef-pieces.json`.
 - `arena_strip.py`: Pillow, film strip from the bubble frames.
-  Check before commit: sizes above, and that the coral is our own render (decision 184; AGENTS.md asset rule).
+  Check before commit: sizes above, and that the coral is our own render (decision 218; AGENTS.md asset rule).
 
 ## 7. Readout and depth jump (switch only)
 

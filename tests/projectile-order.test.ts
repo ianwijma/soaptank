@@ -293,9 +293,40 @@ test('friendly seekers/infection ignore shots, Sappers ignore enemy shots, and a
   expect(queue(world).map((e) => e.symbol)).toEqual([1834, 1723]);
 });
 
-test('infection acquisition intentionally finds no target, expiring at setup and first Run rather than inventing a nearest target', () => {
+test("the player's Infector aims at the nearest enemy and infects it (decision 189)", () => {
   const { world, target } = setup();
-  world.hitTest = () => false;
+  // A second enemy further away: the shot takes the nearer one.
+  const far = createTank(world.nextId(), { ...STARTER, avatar: false }, 'enemy', 300, 0, 100);
+  world.field.enemies.push(far);
+  importActorFixtures(world);
+  target.y = 60;
+  world.hitTest = (tank, x, y) => tank === target && Math.hypot(x - tank.x, y - tank.y) < 10;
+  world.player = createTank(
+    world.nextId(),
+    { ...STARTER, parts: [STARTER.parts[0], { ...STARTER.parts[1], type: 3013 }] },
+    'player',
+    0,
+    0,
+    50,
+    1,
+  );
+  importAvatarFixture(world);
+  world.fireGun(world.player, world.player.guns[0], emptyInput());
+  const b = world.bullets[0];
+  expect(b.targetId).toBe(target.uid);
+  expect(b.removeAfterFrame).toBeFalsy();
+  world.step(emptyInput());
+  // Fired to the right, it turns toward the target below.
+  expect(b.dead).toBe(false);
+  expect(b.y).toBeGreaterThan(1);
+  for (let f = 0; f < 60 && target.status.infect === 0; f++) world.step(emptyInput());
+  expect(target.status.infect).toBeGreaterThan(0);
+  expect(far.status.infect).toBe(0);
+});
+
+test('an Infector shot with no enemy in the field flies straight on, like the other aimed shots', () => {
+  const { world } = setup();
+  world.field.enemies = [];
   world.player = createTank(
     world.nextId(),
     { ...STARTER, parts: [STARTER.parts[0], { ...STARTER.parts[1], type: 3013 }] },
@@ -309,19 +340,11 @@ test('infection acquisition intentionally finds no target, expiring at setup and
   world.fireGun(world.player, world.player.guns[0], emptyInput());
   const b = world.bullets[0];
   expect(b.targetId).toBeNull();
-  expect(b.removeAfterFrame).toBe(true);
-  expect(b.infectionTries).toBe(2);
-  expect(queue(world).map((e) => [e.symbol, e.randomRotation])).toEqual([[1767, false]]);
   world.step(emptyInput());
-  expect(world.bullets).toEqual([]);
-  expect(target.status.infect).toBe(0);
-  // Emitter (8.5,0.5), starter scale71/76 and mount(-1,0), then the6px Run write.
-  // The infection projectile still reaches both twip setters after the failed acquisition.
-  expect([b.x, b.y]).toEqual([12.9, 0.45]);
-  expect(world.effects.map((e) => [e.symbol, e.rotation])).toEqual([
-    [1767, 0],
-    [1767, 0],
-  ]);
+  world.step(emptyInput());
+  expect(world.bullets).toContain(b);
+  expect(b.dead).toBe(false);
+  expect(b.x).toBeGreaterThan(14);
 });
 
 test('flak acquires Seeker flags rather than sapper/friendly-seeker kinds', () => {

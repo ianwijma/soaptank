@@ -127,7 +127,7 @@ def film_material(name, look, seed, tint=None, kind="bubble", drain=1.0):
     t = thickness(nt, seed, kind, drain)
     col, spec = (1.0, 1.0, 1.0), (1.0, 1.0, 1.0)
     if tint is not None:
-        # dye in the film (decision 177): it shows in what the film reflects - the rim and the
+        # dye in the film (decision 211): it shows in what the film reflects - the rim and the
         # colour bands - and only a little as a cast on what is seen through it
         col = tuple(1.0 - (1.0 - c) * 0.35 for c in tint)
         spec = tuple(max(0.0, 1.0 - (1.0 - c) * 4.2) for c in tint)
@@ -152,7 +152,7 @@ def film_material(name, look, seed, tint=None, kind="bubble", drain=1.0):
 
     def dyed_rim(sh):
         """Where the film is seen edge-on it is optically thickest, and the dye shows most:
-        a tinted reflection that grows toward the rim (decision 177: colour in the rim)."""
+        a tinted reflection that grows toward the rim (decision 211: colour in the rim)."""
         if tint is None or kind != "bubble":
             return sh
         lw = N(nt, "ShaderNodeLayerWeight")

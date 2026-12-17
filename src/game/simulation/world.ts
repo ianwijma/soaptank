@@ -2,6 +2,7 @@ import type { WorldCommand } from '../core/commands';
 import * as exactMath from '../core/exact-math';
 import { NEXT_FIELD_WAKE_STEPS, journeySteps, smootherstep } from './journey-steps';
 import { enemySourcesOf, validEnemySources, type EnemySources } from '../core/enemy-sources';
+import { shownFavorites, tankIdentity } from '../core/tank-identity';
 import { BOSS_TRIGGER_GROWTH, GROWTH_LENGTH, SIMULATION_BOX } from '../core/constants';
 import { fieldRadius } from '../core/field-radius';
 import { isHeavyShot } from '../core/heavy-shot';
@@ -115,7 +116,7 @@ import { FieldVisit, holdsNoField, pinataAlive } from '../core/field-visit';
 import { DEFAULT_VIEW_AREA, TacticalHudState, type HudView } from '../core/tactical-hud';
 import { disabledTargetLocks, type TargetLockHooks } from '../core/target-lock';
 import { combatEffect, type CombatEffect, type EffectOptions } from './effects';
-import { expireInfectionTarget } from './infection-projectile';
+import { aimInfection } from './infection-projectile';
 import { ProjectileTimelines } from './projectile-timelines';
 import { forgetLayerMine } from './mine-layers';
 import { projectileFlags } from './projectile-flags';
@@ -130,6 +131,7 @@ import {
   DeactivatedActorRunError,
   FieldChildRemovalError,
 } from './world-flow';
+import { BAY_PARTS } from './ally-bays';
 import { FieldCache } from './field-cache';
 import { FieldDisplays, type UnderAvatarSizeResolver } from './field-display';
 import { resolveUnderAvatarSize } from './under-avatar-size';
@@ -332,7 +334,7 @@ export class World {
     initializeSapper(this, bullet, home, target);
     initializeAvatarSeeker(this, bullet, target);
     initializeHomingProjectile(this, bullet, home, target);
-    if (bullet.kind === 'infect' && bullet.targetId === null) expireInfectionTarget(this, bullet);
+    if (bullet.kind === 'infect' && bullet.targetId === null) aimInfection(this, bullet);
     // Spawning writes this AFTER virtual Setup, even if Setup queued removal.
     bullet.movementEnabled = true;
     this.bullets.push(bullet);
@@ -373,9 +375,10 @@ export class World {
     if (this.projectileParents.get(bullet) === runtime) this.projectileParents.delete(bullet);
     return true;
   }
-  /** Spawning an enemy on the current wrapper has no crossing birth gate. */
-  spawnEnemy(design: TankDesign, point: Vec) {
-    const field = this.currentWrapper;
+  /**
+   * Spawning an enemy on the current wrapper (or the given field) has no crossing birth gate.
+   */
+  spawnEnemy(design: TankDesign, point: Vec, field: Field = this.currentWrapper) {
     const enemy = createTank(this.nextId(), design, 'enemy', 0, 0, undefined, undefined, this);
     // Tank setup completes before the spawn assigns its display pose.
     enemy.x = point.x;
@@ -1202,7 +1205,8 @@ export class World {
     )
       return;
     if (tank.side === 'enemy') {
-      this.stats.sumo++;
+      // A bay minion is worth nothing (decision 186): it counts for no badge either.
+      if (tank.bayOwner === undefined) this.stats.sumo++;
       this.damage(tank, tank.life);
     } else {
       // The base outside check deactivates allies directly, bypassing shield/forcefield damage.
@@ -1462,6 +1466,10 @@ export class World {
   }
   /** Deactivation: primary finals precede data clearing, dead flag and field callback. */
   private deactivateNpc(t: Tank) {
+    // Decision 186: an enemy's bay minions go with it, with no reward (they have none).
+    if (t.side === 'enemy' && t.guns.some((gun) => BAY_PARTS.includes(gun.part.type)))
+      for (const minion of (this.callbackFields.get(t) ?? this.field).enemies)
+        if (minion.bayOwner === t.uid && !minion.dead) this.kill(minion);
     for (const gun of t.guns)
       if (gun.part.type === 4022) {
         for (let i = 0; i < 6; i++) {
@@ -1495,7 +1503,7 @@ export class World {
     deactivateTankData(t);
     t.dead = true;
     if (t.side === 'enemy') {
-      this.stats.kills++;
+      if (t.bayOwner === undefined) this.stats.kills++;
       this.runtimeFor(this.callbackFields.get(t) ?? this.field).enemyRemovals.push(t);
     } else this.runtimeFor(this.callbackFields.get(t) ?? this.field).allyRemovals.push(t);
   }
@@ -1704,7 +1712,29 @@ export class World {
       this.firstBossBeaten,
     ))
       byId.set(found.tank.id, found);
-    return [...byId.values()];
+    // The same tank held twice is listed once (docs/decisions.md 179): two built-in tanks are never
+    // merged, a library tank replaces a built-in one of its identity, and of two library tanks the
+    // first (the player's own) stays.
+    const builtIn = new Set(AVATARS.map((tank) => tank.id));
+    const byIdentity = new Map<string, UsableTank>();
+    const merged: UsableTank[] = [];
+    for (const found of byId.values()) {
+      const identity = tankIdentity(found.tank);
+      if (identity === undefined) {
+        merged.push(found);
+        continue;
+      }
+      const earlier = byIdentity.get(identity);
+      if (!earlier) {
+        byIdentity.set(identity, found);
+        merged.push(found);
+      } else if (builtIn.has(earlier.tank.id) && !builtIn.has(found.tank.id)) {
+        // A library form wins over the built-in one: it takes the built-in tank's place.
+        merged[merged.indexOf(earlier)] = found;
+        byIdentity.set(identity, found);
+      } else if (builtIn.has(earlier.tank.id) && builtIn.has(found.tank.id)) merged.push(found);
+    }
+    return merged;
   }
   /**
    * What the upgrade screen suggests now (`pickSuggested`): the favorites first, then random
@@ -1715,12 +1745,22 @@ export class World {
    * random is drawn here.
    */
   private suggestTanks(): TankDesign[] {
-    const picked = pickSuggested(
-      this.usableOffers(),
+    const usable = this.usableOffers();
+    // Favourites and "never the driven tank" go by tank identity (decision 179): a favourite on a
+    // hidden copy counts for the kept copy, and the driven tank's twin is not suggested either.
+    const drivenIdentity = tankIdentity(this.player.design);
+    const sameBuild = (design: TankDesign, identity: string | undefined) =>
+      identity !== undefined && tankIdentity(design) === identity;
+    const favorites = shownFavorites(
       this.favoriteTanks,
-      this.suggestRng,
-      this.player.design.id,
+      [...AVATARS, ...this.avatarLibrary],
+      usable.map((found) => found.tank),
     );
+    const driven = [
+      this.player.design.id,
+      ...usable.filter((found) => sameBuild(found.tank, drivenIdentity)).map((f) => f.tank.id),
+    ];
+    const picked = pickSuggested(usable, favorites, this.suggestRng, driven);
     // The built-in tier 7 and 8 tanks offered at levels 7 and 8 (decision 58) are always among the
     // suggestions, not left to the draw: they take the last slots, after the favorites. The draw
     // itself is made as before.
@@ -1728,10 +1768,14 @@ export class World {
       (offer) =>
         offer.classId >= 7 &&
         offer.id !== this.player.design.id &&
+        !sameBuild(offer, drivenIdentity) &&
         AVATARS.some((avatar) => avatar.id === offer.id),
     );
     if (required.length) {
-      const rest = picked.filter((tank) => !required.some((r) => r.id === tank.id));
+      // A library copy of a required build is the same tank (decision 179): it is shown once.
+      const rest = picked.filter(
+        (tank) => !required.some((r) => r.id === tank.id || sameBuild(tank, tankIdentity(r))),
+      );
       return [...rest.slice(0, Math.max(0, SUGGESTED_COUNT - required.length)), ...required];
     }
     return picked.length ? picked : [...this.offers];
