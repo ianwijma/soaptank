@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { WorkshopCard, WorkshopPublisherPage, WorkshopTank } from '@/game/core/workshop-api';
 import type { HideOutcome } from '@/game/core/workshop-publisher';
 import { fetchMyAccount, fetchMyTanks, setTankHidden } from '@/game/services/workshop-account';
+import { HINT_KEY } from '@/game/services/account-session';
 import { WorkshopError, workshop, type WorkshopFailure } from '@/game/services/workshop-client';
 
 export type PublisherLoad =
@@ -115,6 +116,38 @@ const NOT_OWN: OwnPage = {
   handleChanged: () => {},
   handle: null,
 };
+
+function loginRemembered(): boolean {
+  try {
+    return window.localStorage.getItem(HINT_KEY) !== null;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Whether the signed-in account is this publisher (a tank page: docs/decisions.md 178). Only the
+ * account is asked, never the visitor's tanks. Null while the lookup is pending; false for a
+ * deleted publisher, when logged out, and when the lookup failed (offline).
+ */
+export function useIsPublisher(publisherId: string | null): boolean | null {
+  const [own, setOwn] = useState<{ id: string | null; own: boolean } | null>(null);
+  // A player who never logged in here is never asked about (account-session.ts): not own, no request.
+  const remembered = loginRemembered();
+  useEffect(() => {
+    let current = true;
+    if (!publisherId || !remembered) return;
+    fetchMyAccount().then(
+      (account) => current && setOwn({ id: publisherId, own: account?.id === publisherId }),
+      () => current && setOwn({ id: publisherId, own: false }),
+    );
+    return () => {
+      current = false;
+    };
+  }, [publisherId, remembered]);
+  if (!publisherId || !remembered) return false;
+  return own?.id === publisherId ? own.own : null;
+}
 
 /**
  * Whether the visitor owns this publisher's page, and if so which of their tanks are hidden. The

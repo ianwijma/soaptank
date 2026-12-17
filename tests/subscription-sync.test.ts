@@ -148,6 +148,8 @@ class Account {
   calls: string[] = [];
   /** Tank ids the account answers "not found" for on a put (a removed tank). */
   refuses = new Set<string>();
+  /** Tanks the account published itself: a new subscription to them is refused (decision 178). */
+  owns = new Set<string>();
   private order: string[] = [];
   private guard() {
     if (this.down) throw new AccountError('unreachable', 'down');
@@ -165,6 +167,8 @@ class Account {
       this.calls.push(`put ${id}`);
       this.guard();
       if (this.refuses.has(id)) throw new AccountError('refused', 'no', 404, 'not_found');
+      if (this.owns.has(id) && !this.held.has(id))
+        throw new AccountError('refused', 'own', 409, 'own_tank');
       const there = this.held.get(id);
       if (!there && this.full !== null && this.held.size >= this.full)
         throw new AccountError('refused', 'full', 409, 'subscriptions_full');
@@ -530,6 +534,40 @@ describe('the subscription sync', () => {
     account.calls = [];
     await a.sync();
     expect(account.calls).toEqual(['list']);
+  });
+
+  test('a device-only subscription to the own tank (made before 0.4.1) survives the first sync: kept, no note, not asked again, removable (decisions 178, 179)', async () => {
+    const { workshop, account, a } = world();
+    workshop.add('t1');
+    workshop.add('t2');
+    a.subscribe('t1', T0);
+    a.subscribe('t2', T0);
+    account.owns.add('t1');
+    const first = await a.sync();
+    expect(first.status).toBe('done');
+    expect(first.notes).toEqual([]);
+    expect(a.ids().sort()).toEqual(['t1', 't2']);
+    expect(account.calls).toContain('put t2');
+    // Not asked again, and no note again.
+    account.calls.length = 0;
+    const second = await a.sync();
+    expect(second.notes).toEqual([]);
+    expect(account.calls).not.toContain('put t1');
+    // The player can still remove it.
+    a.unsubscribe('t1');
+    await a.sync();
+    expect(a.ids()).toEqual(['t2']);
+  });
+
+  test('an old subscription to the own tank, held by the account, stays and keeps syncing (decision 178)', async () => {
+    const { workshop, account, a } = world();
+    workshop.add('t1');
+    a.subscribe('t1', T0);
+    await a.sync();
+    account.owns.add('t1');
+    const again = await a.sync();
+    expect(again.notes).toEqual([]);
+    expect(a.ids()).toEqual(['t1']);
   });
 
   test('a tank the device cannot reach the workshop for is tried again, not lost', async () => {

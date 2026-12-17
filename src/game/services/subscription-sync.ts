@@ -192,6 +192,13 @@ async function pass(options: SubSyncOptions): Promise<SyncOutcome> {
         refused.add(key);
         return;
       }
+      // The account refuses a new subscription to the player's own tank (decision 178). One that
+      // is only on this device stays (decision 179: nothing is deleted or unsubscribed, the player
+      // can remove it), is not asked again for this state, and says nothing.
+      if (error instanceof AccountError && error.code === 'own_tank') {
+        refused.add(key);
+        return;
+      }
       throw error;
     }
   }
