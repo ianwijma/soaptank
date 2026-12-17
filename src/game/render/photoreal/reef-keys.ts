@@ -35,22 +35,20 @@ export function reefBlend(light: number, efficient = false): ReefBlend {
 /** How much of the camera's move the reef makes: 1 would be fixed to the arena floor. */
 export const REEF_PARALLAX = 0.85;
 /**
- * Stage pixels one texel of a reef key tile (`reef-<i>.webp`, 1024 x 1024, cut from the key
- * pictures' middle 1350 x 1350) covers: a coral mound is a few tanks wide, the largest about half
- * a phone's width.
+ * Stage pixels one texel of a reef tile (`reef-<i>.webp` and `reef-mask.webp`, 1536 x 1536, cut
+ * from the key pictures' middle 2160 x 2160) covers: three texels per stage pixel, as many as a
+ * phone at pixel ratio 3 shows. A tile is 512 stage pixels: a coral mound is a few tanks wide, the
+ * largest about half a phone's width.
  */
-export const REEF_PIXELS_PER_TEXEL = 0.5;
-export const REEF_TEXTURE_SIDE = 1024;
+export const REEF_PIXELS_PER_TEXEL = 1 / 3;
+export const REEF_TEXTURE_SIDE = 1536;
 /** The side of one cell of the key's tiling, in key tiles. */
 export const REEF_CELL = 0.9;
 /**
- * Stage pixels per cell of the sand's tiling: half the key's cells, so both lattices repeat
- * together (the key's points are every other point of the sand's lattice).
+ * Stage pixels per cell of the sand's lattice (its patches and caustics): half the key's cells, so
+ * both lattices repeat together (the key's points are every other point of the sand's lattice).
  */
 export const REEF_CELL_PIXELS = (REEF_CELL * REEF_TEXTURE_SIDE * REEF_PIXELS_PER_TEXEL) / 2;
-/** The sand tile (`sand-<i>.webp`): its side in texels, and in stage pixels as shown. */
-export const REEF_SAND_SIDE = 512;
-export const REEF_SAND_PIXELS = REEF_CELL_PIXELS / REEF_CELL;
 /**
  * The cells' random offsets repeat after this many cells in each lattice direction (the shader's
  * hash takes the cell index modulo this, the key's hash modulo half of it). Only so the reef's
@@ -68,10 +66,10 @@ export const REEF_HASH_PERIOD = 64;
  * the middle (the start position and the help text) is clear sand, so tanks and text read well.
  */
 export const REEF_THRESHOLD_STOPS: readonly (readonly [number, number])[] = [
-  [0.4, 0.85],
-  [0.65, 0.5],
-  [1, 0.25],
-  [1.15, 0.1],
+  [0.35, 0.85],
+  [0.5, 0.45],
+  [0.75, 0.25],
+  [1.05, 0.03],
 ];
 
 /** The threshold at `share` of an arena's radius from its centre (see `REEF_THRESHOLD_STOPS`). */

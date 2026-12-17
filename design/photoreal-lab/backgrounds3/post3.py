@@ -21,6 +21,12 @@ W, H = 1650, 1350
 SAND_D = 3.6  # camera to sand, m
 
 inp = oiio.ImageInput.open(EXR)
+# Round 5 (sharp reef): env P_NATIVE=1 keeps the render's own size (no scaling to 1650 wide) and
+# also writes coral.png and height.png (16 bit) for the game's layers; P_GRAIN=0 drops the grain.
+NATIVE = os.environ.get("P_NATIVE") == "1"
+GRAIN = float(os.environ.get("P_GRAIN", "1"))
+if NATIVE:
+    W, H = inp.spec().width, inp.spec().height
 L = {}
 k = 0
 while inp.seek_subimage(k, 0):
@@ -77,14 +83,16 @@ DISC = float(os.environ.get("P_DISC", "6.0"))  # extra lens blur, px at 1650 wid
 def mix_step(s):
     ab = np.array(s["absorb"], np.float32)
     up = np.exp(ab[None, None, :] * 2.0 * HGT)  # shorter water path down and back up
-    sun = P["sunc"] * s["caus"] + P["sunp"] * (1 - s["caus"])
+    # P_CAUS scales the baked caustics; round 5 bakes none (0): the game draws moving ones live
+    caus = s["caus"] * float(os.environ.get("P_CAUS", "1"))
+    sun = P["sunc"] * caus + P["sunp"] * (1 - caus)
     img = sun * np.array(s["sun"], np.float32) + P["sky"] * np.array(s["sky"], np.float32)
     img = img * np.minimum(up, 3.0)
     img += P["fluo"] * s["fluo"] + P["bio"] * s["bio"]
     img = img * np.array(s["view"], np.float32) + np.array(s["haze"], np.float32)
     img = img * float(os.environ.get("P_EXP", "1.0")) * s["exp"]
     h, w = img.shape[:2]
-    rr = DISC * w / W
+    rr = DISC * w / 1650
     if rr >= 0.75:
         img = disc_blur(img, rr)
     v = s["veil"]
@@ -116,7 +124,7 @@ def save(rgb, path):
         rgb = oiio.ImageBufAlgo.resize(buf, roi=oiio.ROI(0, W, 0, H, 0, 1, 0, 3)).get_pixels(oiio.FLOAT)
     lum = rgb.mean(axis=2, keepdims=True)
     sigma = (1.0 + 2.0 * (1 - np.clip(lum * 4, 0, 1))) / 255.0  # sensor grain, more in the dark
-    rgb = np.clip(rgb + rng.normal(0, 1, rgb.shape[:2] + (1,)) * sigma + rng.normal(0, 0.5 / 255, rgb.shape), 0, 1)
+    rgb = np.clip(rgb + (rng.normal(0, 1, rgb.shape[:2] + (1,)) * sigma + rng.normal(0, 0.5 / 255, rgb.shape)) * GRAIN, 0, 1)
     o = oiio.ImageOutput.create(path)
     o.open(path, oiio.ImageSpec(W, H, 3, oiio.UINT8))
     o.write_image((rgb * 255 + 0.5).astype(np.uint8))
@@ -136,6 +144,16 @@ def split_tone(rgb, s, mask):
     return np.clip(rgb * (1 - sand) + grad.astype(np.float32) * sand, 0, 1)
 
 
+def save_grey(a, path):
+    """A 0..1 map as a float16 NumPy array (rows top first)."""
+    np.save(path, np.clip(a, 0, 1).astype(np.float16))
+    print("WROTE", path, flush=True)
+
+
+if NATIVE:
+    # where coral is (the render's AOV) and the height above the sand in metres / 1.2
+    save_grey(CORAL, f"{OUT}/coral.npy")
+    save_grey(HGT[:, :, 0] / 1.2, f"{OUT}/height.npy")
 mask = blur(CORAL[:, :, None], 5)[:, :, 0]
 for i, s in enumerate(STEPS[:1] if ONLY_A1 else STEPS):
     save(split_tone(saturate(tonemap(mix_step(s)), NATURAL, mask), s, mask), f"{OUT}/A-{i + 1}.png")

@@ -58,7 +58,7 @@ cy.transparent_max_bounces = 8
 cy.caustics_reflective = False
 cy.caustics_refractive = False
 scene.render.threads_mode = "FIXED"
-scene.render.threads = 8
+scene.render.threads = int(os.environ.get("R_THREADS", "8"))
 scene.render.resolution_x = 1650
 scene.render.resolution_y = 1350
 scene.render.resolution_percentage = PCT
@@ -1015,12 +1015,14 @@ def build_reef():
         count += 1
     # rubble skirts: dense at the mound feet, thinning outward
     rmat = rubble_mat()
-    rub = [m_rubble(random.Random(500 + k), k % 2) for k in range(8)]
+    # round 5 (sharp render): pebbles only, fewer; the dead branch sticks read as dark specks
+    sharp = os.environ.get("R_SHARP") == "1"
+    rub = [m_rubble(random.Random(500 + k), 1 if sharp else k % 2) for k in range(8)]
     for r in rub:
         r.materials.append(rmat)
     nrub = 0
     for mx, my, R, H in MOUNDS:
-        for _ in range(int(420 * R)):
+        for _ in range(int((160 if sharp else 420) * R)):
             a = rng.uniform(0, 6.28)
             d = R * (0.9 + abs(rng.gauss(0, 0.28)))
             x, y = mx + math.cos(a) * d, my + math.sin(a) * d

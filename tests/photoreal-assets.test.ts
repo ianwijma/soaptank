@@ -4,11 +4,7 @@
 import { expect, test } from 'bun:test';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import {
-  REEF_KEYS,
-  REEF_SAND_SIDE,
-  REEF_TEXTURE_SIDE,
-} from '../src/game/render/photoreal/reef-keys';
+import { REEF_KEYS, REEF_TEXTURE_SIDE } from '../src/game/render/photoreal/reef-keys';
 
 const DIR = join(import.meta.dir, '..', 'public', 'photoreal');
 const MB = 1024 * 1024;
@@ -45,16 +41,14 @@ test('the baked pictures are all there', () => {
       'guns.json',
       'guns.webp',
       ...Array.from({ length: REEF_KEYS }, (_, i) => `reef-${i}.webp`),
-      ...Array.from({ length: REEF_KEYS }, (_, i) => `sand-${i}.webp`),
+      'reef-mask.webp',
     ].sort(),
   );
-  for (let i = 0; i < REEF_KEYS; i++) {
-    expect(size(`reef-${i}.webp`)).toEqual({
-      width: REEF_TEXTURE_SIDE,
-      height: REEF_TEXTURE_SIDE,
-    });
-    expect(size(`sand-${i}.webp`)).toEqual({ width: REEF_SAND_SIDE, height: REEF_SAND_SIDE });
-  }
+  for (const file of [
+    ...Array.from({ length: REEF_KEYS }, (_, i) => `reef-${i}.webp`),
+    'reef-mask.webp',
+  ])
+    expect(size(file)).toEqual({ width: REEF_TEXTURE_SIDE, height: REEF_TEXTURE_SIDE });
   expect(size('arena-film.webp')).toEqual({ width: 1024, height: 64 });
   expect(size('guns.webp')).toEqual({ width: 2048, height: 512 });
 });
@@ -72,10 +66,10 @@ test('the whole test holds at most 512 MB of graphics memory', () => {
   };
   let bytes =
     texture('arena-film.webp', false) + texture('bubbles.webp', true) + texture('guns.webp', true);
-  for (let i = 0; i < REEF_KEYS; i++)
-    bytes += texture(`reef-${i}.webp`, true) + texture(`sand-${i}.webp`, true);
-  // the reef's half-resolution picture: a 3x phone at 1290 x 2796 pixels, at half resolution
-  bytes += (1290 / 2) * (2796 / 2) * 4;
+  for (let i = 0; i < REEF_KEYS; i++) bytes += texture(`reef-${i}.webp`, true);
+  bytes += texture('reef-mask.webp', true);
+  // the reef's picture: a 3x phone at 1290 x 2796 pixels, at full resolution
+  bytes += 1290 * 2796 * 4;
   expect(bytes).toBeLessThanOrEqual(512 * MB);
 });
 

@@ -14,10 +14,20 @@ const [base = 'http://127.0.0.1:3137', out = 'ingame-out', query = 'photoreal=1'
 const wanted = only ? new Set(only.split(',')) : null;
 mkdirSync(out, { recursive: true });
 
-const sizes = [
-  { name: 'phone', viewport: { width: 390, height: 844 }, scale: 2, depths: [0, 20, 40, 60] },
-  { name: 'desktop', viewport: { width: 1440, height: 900 }, scale: 1, depths: [0, 60] },
-];
+/**
+ * Optional env CAPTURE_SET=hires: the sharpness check sizes instead, a phone at pixel ratio 3 and a
+ * 1440p desktop.
+ */
+const sizes =
+  process.env.CAPTURE_SET === 'hires'
+    ? [
+        { name: 'phone', viewport: { width: 390, height: 844 }, scale: 3, depths: [0, 20, 40, 60] },
+        { name: 'desktop', viewport: { width: 2560, height: 1440 }, scale: 1, depths: [0, 60] },
+      ]
+    : [
+        { name: 'phone', viewport: { width: 390, height: 844 }, scale: 2, depths: [0, 20, 40, 60] },
+        { name: 'desktop', viewport: { width: 1440, height: 900 }, scale: 1, depths: [0, 60] },
+      ];
 type Size = (typeof sizes)[number];
 
 async function enterRun(page: Page, url: string) {
@@ -50,7 +60,8 @@ async function shot(browser: Browser, size: Size, depth: number) {
     // frames a second, and the arrival plays out frame by frame: give it time.
     await page.waitForTimeout(16000);
     const path = `${out}/${size.name}-d${depth}.png`;
-    await page.screenshot({ path });
+    // software GL takes long for one frame of a large screen
+    await page.screenshot({ path, timeout: 240000 });
     console.log('wrote', path);
   } finally {
     await context.close();

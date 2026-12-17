@@ -130,7 +130,7 @@ export function attachPhotoreal(
     (error: unknown) => console.warn('photoreal: bubble atlas not loaded', error),
   );
   /**
-   * The reef layer's picture of this frame (half resolution), which the film lenses; a neutral
+   * The reef layer's picture of this frame, which the film lenses; a neutral
    * 1x1 picture with the lens off while the reef gives none.
    */
   const reefBackdrop = () => pickBackdrop<Texture>(reef, Texture.WHITE);
@@ -145,10 +145,8 @@ export function attachPhotoreal(
     ]).then(
       ([keys, strip]) => {
         if (destroyed) {
-          for (const key of keys) {
-            key.sand.destroy();
-            key.coral.destroy();
-          }
+          keys.mask.destroy();
+          for (const key of keys.steps) key.coral.destroy();
           strip.source.destroy();
           return;
         }
