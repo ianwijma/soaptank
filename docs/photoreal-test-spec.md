@@ -135,7 +135,7 @@ Every package: `bun run check`, `bun run format`, `bun run test:e2e` for affecte
 - No far-field view (other arenas as bubbles over the reef), no camera pull-back; neighbours not drawn.
 - No player input to skip or steer the journey; no transit invulnerability or arrival protection.
 - No closed-edge look for the wave arena before wave 6 (film drawn the same); test arena skips `jump`.
-- No pinata or shield restyle; projectiles and FX stay the New look. Gun art: only the shared gun models of package 9 (decision 196).
+- No pinata or shield restyle; hit FX stay the New look. Gun art: one live model per weapon (package 9, decisions 196, 197). Projectiles (decision 205, package 10): "Steel tracers" from `design/photoreal-lab/out/ingame/q-bullets.png`: steel slugs with a tracer in the side colour (player blue, enemy pink) and a pale wake, the homing missile a small torpedo; drawn live and instanced, a bit larger than in the picture so they read on a phone; hit sizes and rules unchanged; only behind the switch.
 - No performance budget gate in CI; the readout numbers on the user's phone are the result.
 
 ## 10. Decisions applied
