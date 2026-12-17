@@ -1,5 +1,6 @@
 // The photoreal test's pictures (docs/photoreal-test-spec.md, section 6): within the test's budget
-// of 2 MB download and 64 MB graphics memory, and fetched by nothing but the photoreal module.
+// of 20 MB download (decision 200) and 512 MB graphics memory (decision 203), and fetched by
+// nothing but the photoreal module.
 import { expect, test } from 'bun:test';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -56,15 +57,14 @@ test('the baked pictures are all there', () => {
   }
   expect(size('arena-film.webp')).toEqual({ width: 1024, height: 64 });
   expect(size('guns.webp')).toEqual({ width: 2048, height: 512 });
-  expect(statSync(join(DIR, 'guns.webp')).size).toBeLessThanOrEqual(300 * 1024);
 });
 
-test('the whole test downloads at most 2 MB', () => {
+test('the whole test downloads at most 20 MB', () => {
   const bytes = files.reduce((sum, file) => sum + statSync(join(DIR, file)).size, 0);
-  expect(bytes).toBeLessThanOrEqual(2 * MB);
+  expect(bytes).toBeLessThanOrEqual(20 * MB);
 });
 
-test('the whole test holds at most 64 MB of graphics memory', () => {
+test('the whole test holds at most 512 MB of graphics memory', () => {
   // RGBA, 4 bytes a texel; a mipmapped texture takes a third more.
   const texture = (file: string, mipmaps: boolean) => {
     const { width, height } = size(file);
@@ -76,7 +76,7 @@ test('the whole test holds at most 64 MB of graphics memory', () => {
     bytes += texture(`reef-${i}.webp`, true) + texture(`sand-${i}.webp`, true);
   // the reef's half-resolution picture: a 3x phone at 1290 x 2796 pixels, at half resolution
   bytes += (1290 / 2) * (2796 / 2) * 4;
-  expect(bytes).toBeLessThanOrEqual(64 * MB);
+  expect(bytes).toBeLessThanOrEqual(512 * MB);
 });
 
 test('the bubble atlas frame map fits its picture and has every frame', () => {

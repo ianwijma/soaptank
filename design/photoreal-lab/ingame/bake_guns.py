@@ -1,25 +1,26 @@
-"""Photoreal test: bake the 10 shared gun models (decision 196) seen from above.
+"""Photoreal test: bake one gun model per weapon part (decisions 196, 197) seen from above.
 
 Run (from the repo root):
-  blender -b -noaudio --python design/photoreal-lab/ingame/bake_guns.py -- public/photoreal [work_dir] [samples]
+  blender -b -noaudio --python design/photoreal-lab/ingame/bake_guns.py -- public/photoreal [work_dir] [samples] [ids]
+  ids: optional comma list of part IDs to render only those (no packing), for checking a family.
 
-One model per gun family (pack_guns.py maps the 75 gun parts onto them), plus the variants a
-family needs: barrel count for twin (2, 3, 5) and spread (3, 5), and a long barrel for the
-Rail Driver. Built from the lab kit (design/photoreal-lab/tanks/parts_lib.py) in bright steel
-and brass, under a soft, bright studio light: no black parts, no outlines, so a gun reads on
-light sand and in dark water alike.
+Every one of the 75 gun parts gets its own model. The 10 families (single cannon, heavy cannon,
+machine gun, twin, spread, beam, burst, launcher, bay, utility) stay the base shape, so the kind
+of weapon reads; on top each weapon gets its own body, barrel, muzzle and material from what it
+does (parts.json). Stronger weapons in a family are heavier; enemy versions are rougher (cast
+iron, rivets, crude straps), ally versions cleaner (white enamel, chrome). Built from the lab kit
+(design/photoreal-lab/tanks/parts_lib.py), bright metal under a soft studio light, no black parts.
 
-Frame of every gun: 1 unit = the gun part's radius (the bubble the gun sits in). The barrel
-points along image +x; the pivot (the part's centre) sits 1.0 unit from the left edge and
-1.0 unit from the top. A frame spans -1.0..1.8 units forward and -1.0..1.0 sideways.
-
-Two renders per gun:
-  <name>.png         the whole gun, accents in a neutral light paint;
-  <name>-accent.png  the accent paint alone (everything else held out), the layer a weapon or
-                     side colour tints; drawn over the gun it replaces the neutral paint.
-Then `pack_guns.py` (system Python with Pillow) packs guns.webp + guns.json into the output.
+Frame of every gun: 1 unit = the part's radius. The barrel points along image +x; the pivot (the
+part's centre) sits 1.0 unit from the left edge and 1.0 unit from the top; a frame spans
+-1.0..1.8 units forward and -1.0..1.0 sideways. Rendered at RS px per unit (twice the atlas size,
+at least 120 for the sheet), two renders per part:
+  <id>.png         the whole gun, accents in a neutral light paint;
+  <id>-accent.png  the accent paint alone (everything else held out): the layer a side colour tints.
+meta.json holds per part its family, muzzles and atlas size. Then `pack_guns.py` packs.
 """
 
+import json
 import math
 import os
 import subprocess
@@ -30,76 +31,284 @@ import bpy
 from mathutils import Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-LAB = os.path.join(HERE, "..", "tanks")
-sys.path.insert(0, LAB)
+REPO = os.path.normpath(os.path.join(HERE, "..", "..", ".."))
+sys.path.insert(0, os.path.join(HERE, "..", "tanks"))
 import bubble_lib as bl  # noqa: E402
 import parts_lib as pl  # noqa: E402
-from parts_lib import Rx, Rz, Tr  # noqa: E402
+from parts_lib import Rx, Rz, Sc, Tr  # noqa: E402
 
-args = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
+MAIN = __name__ == "__main__"  # also imported as the model library (gun_proof.py)
+args = sys.argv[sys.argv.index("--") + 1 :] if MAIN and "--" in sys.argv else []
 OUT = args[0] if args else "public/photoreal"
-WORK = args[1] if len(args) > 1 else tempfile.mkdtemp(prefix="guns-")
+WORK = args[1] if len(args) > 1 else None
 SAMPLES = int(args[2]) if len(args) > 2 else 96
-ONLY = args[3].split(",") if len(args) > 3 else None
+ONLY = [int(v) for v in args[3].split(",")] if len(args) > 3 else None
 
-R = 100  # atlas px per unit (pack_guns.py)
-SS = 2  # supersampling of the render
 BACK, FRONT, SIDE = 1.0, 1.8, 1.0  # frame extent in units: behind, in front of and beside the pivot
+# Atlas px per unit = part radius x scale x DEVICE: a phone draws 1 CSS px per stage px
+# (DRAW_SIZE_PHONE) and has at most 3 device px per CSS px, so that is the largest a gun is shown.
+DEVICE = 3
+SCALE = {2014: 1.1, 3008: 1.15, 3017: 1.2}  # heavy cannons grow with their damage
+RADIUS = json.load(open(os.path.join(REPO, "src", "game", "data", "part-radius.json")))
+
+
+def atlas_r(pid):
+    return math.ceil(RADIUS[str(pid)] * SCALE.get(pid, 1.0) * DEVICE)
 
 
 # ---------------------------------------------------------------- materials ----
-# Brighter than the lab's gunmetal: no part darker than mid steel.
+# Bright metal; enemy cast iron and ally enamel; a few coloured stuffs that say what a gun does.
 
 
-@pl.maker("g-steel")
-def _g_steel():
-    m, nt, p = pl._principled("g-steel", (0.90, 0.91, 0.92), 1.0, 0.26, bump=0.02, bump_scale=140)
-    pl._noisy_rough(nt, p, 0.27, 0.08, 7.0)
-    return m
+# Every surface is built from the same layers, all of which bake into the textures:
+#   base       the colour, varied in big soft patches (lo..hi);
+#   grime      darker in crevices (ambient occlusion in the shader);
+#   edge wear  worn edges brighter (bare metal under paint or oxide), from the bevel normal;
+#   scratches  thin random lines: brighter, smoother, slightly cut in;
+#   brushing   fine streaks along the part's axis (+Y) in the roughness and normal;
+#   pitting    a rough cast surface (iron) in the normal.
 
 
-@pl.maker("g-mid")
-def _g_mid():
-    m, nt, p = pl._principled("g-mid", (0.66, 0.68, 0.71), 1.0, 0.34, bump=0.03, bump_scale=120)
-    pl._noisy_rough(nt, p, 0.34, 0.08, 6.0)
-    return m
+def _mix(nt, fac, a, b):
+    """Colour mix node: a -> b by fac (each a socket or a value)."""
+    m = nt.nodes.new("ShaderNodeMix")
+    m.data_type = "RGBA"
+    for sock, v in ((m.inputs[0], fac), (m.inputs[6], a), (m.inputs[7], b)):
+        if isinstance(v, (int, float)):
+            sock.default_value = v
+        elif isinstance(v, tuple):
+            sock.default_value = (*v, 1) if len(v) == 3 else v
+        else:
+            nt.links.new(v, sock)
+    return m.outputs[2]
 
 
-@pl.maker("g-brass")
-def _g_brass():
-    m, nt, p = pl._principled("g-brass", (0.96, 0.76, 0.40), 1.0, 0.28, bump=0.03, bump_scale=90)
-    pl._noisy_rough(nt, p, 0.3, 0.08, 50.0)
-    return m
+def _math(nt, op, a, b=None, clamp=False):
+    n = nt.nodes.new("ShaderNodeMath")
+    n.operation = op
+    n.use_clamp = clamp
+    for i, v in enumerate((a, b)):
+        if v is None:
+            continue
+        if isinstance(v, (int, float)):
+            n.inputs[i].default_value = v
+        else:
+            nt.links.new(v, n.inputs[i])
+    return n.outputs[0]
 
 
-@pl.maker("g-paint")
-def _g_paint():
-    m, nt, p = pl._principled("g-paint", (0.7, 0.7, 0.7), 0.0, 0.38, Coat_Weight=0.6, Coat_Roughness=0.12)
-    return m
+def _noise(nt, vec, scale, detail=6.0, rough=0.55, stretch=None):
+    src = vec
+    if stretch:
+        mp = nt.nodes.new("ShaderNodeMapping")
+        mp.inputs["Scale"].default_value = stretch
+        nt.links.new(vec, mp.inputs["Vector"])
+        src = mp.outputs[0]
+    nz = nt.nodes.new("ShaderNodeTexNoise")
+    nz.noise_dimensions = "3D"
+    nz.inputs["Scale"].default_value = scale
+    nz.inputs["Detail"].default_value = detail
+    nz.inputs["Roughness"].default_value = rough
+    nt.links.new(src, nz.inputs["Vector"])
+    return nz.outputs["Fac"]
 
 
+def _ramp(nt, fac, e0, e1):
+    """Smooth step of fac from e0 to e1 (0..1)."""
+    mr = nt.nodes.new("ShaderNodeMapRange")
+    mr.interpolation_type = "SMOOTHSTEP"
+    mr.inputs["From Min"].default_value = e0
+    mr.inputs["From Max"].default_value = e1
+    nt.links.new(fac, mr.inputs["Value"])
+    return mr.outputs["Result"]
+
+
+def mat(key, base, metal, rough, lo=None, hi=None, grime=0.35, edge=0.0, edge_col=None, scratch=0.0, brushed=0.0, pitted=0.0, **extra):
+    @pl.maker(key)
+    def _make():
+        m, nt = bl.mat_new(key)
+        out = nt.nodes.new("ShaderNodeOutputMaterial")
+        p = nt.nodes.new("ShaderNodeBsdfPrincipled")
+        for k, v in extra.items():
+            k = k.replace("_", " ")
+            if k in p.inputs:
+                p.inputs[k].default_value = v
+        p.inputs["Metallic"].default_value = metal
+        nt.links.new(p.outputs[0], out.inputs["Surface"])
+        vec = nt.nodes.new("ShaderNodeTexCoord").outputs["Object"]
+        # base colour in big soft patches
+        col = _mix(nt, _ramp(nt, _noise(nt, vec, 4.0, 5.0), 0.3, 0.75), lo or base, hi or base)
+        # crevice grime
+        if grime > 0:
+            ao = nt.nodes.new("ShaderNodeAmbientOcclusion")
+            ao.inputs["Distance"].default_value = 0.25
+            ao.samples = 16
+            dirt = _math(nt, "SUBTRACT", 1.0, ao.outputs["AO"])
+            dirt = _math(nt, "MULTIPLY", _ramp(nt, dirt, 0.15, 0.7), grime)
+            col = _mix(nt, dirt, col, tuple(c * 0.35 for c in (lo or base)))
+        # worn edges: where the bevelled normal leaves the true one
+        bev = nt.nodes.new("ShaderNodeBevel")
+        bev.inputs["Radius"].default_value = 0.02
+        bev.samples = 6
+        if edge > 0:
+            geo = nt.nodes.new("ShaderNodeNewGeometry")
+            dot = nt.nodes.new("ShaderNodeVectorMath")
+            dot.operation = "DOT_PRODUCT"
+            nt.links.new(bev.outputs["Normal"], dot.inputs[0])
+            nt.links.new(geo.outputs["Normal"], dot.inputs[1])
+            e = _math(nt, "SUBTRACT", 1.0, dot.outputs["Value"])
+            e = _ramp(nt, _math(nt, "MULTIPLY", e, _math(nt, "ADD", 0.6, _noise(nt, vec, 30.0, 3.0))), 0.01, 0.08)
+            col = _mix(nt, _math(nt, "MULTIPLY", e, edge), col, edge_col or tuple(min(1.0, c * 1.25 + 0.08) for c in (hi or base)))
+        rough_s = _math(nt, "ADD", rough, _math(nt, "MULTIPLY", _math(nt, "SUBTRACT", _noise(nt, vec, 7.0), 0.5), 0.16))
+        height = None
+        # scratches: thin random lines from cell edges, broken up by noise
+        if scratch > 0:
+            vor = nt.nodes.new("ShaderNodeTexVoronoi")
+            vor.feature = "DISTANCE_TO_EDGE"
+            vor.voronoi_dimensions = "3D"
+            vor.inputs["Scale"].default_value = 6.0
+            vor.inputs["Randomness"].default_value = 1.0
+            mp = nt.nodes.new("ShaderNodeMapping")
+            mp.inputs["Scale"].default_value = (1.0, 3.0, 1.0)
+            nt.links.new(vec, mp.inputs["Vector"])
+            nt.links.new(mp.outputs[0], vor.inputs["Vector"])
+            line = _math(nt, "SUBTRACT", 1.0, _ramp(nt, vor.outputs["Distance"], 0.0, 0.07))
+            line = _math(nt, "MULTIPLY", line, _ramp(nt, _noise(nt, vec, 7.0, 2.0), 0.45, 0.6))
+            line = _math(nt, "MULTIPLY", line, scratch)
+            col = _mix(nt, line, col, tuple(min(1.0, c * 1.2 + 0.1) for c in (hi or base)))
+            rough_s = _math(nt, "SUBTRACT", rough_s, _math(nt, "MULTIPLY", line, 0.15))
+            height = _math(nt, "MULTIPLY", line, -0.6)
+        # brushed streaks along the part's axis
+        if brushed > 0:
+            st = _noise(nt, vec, 30.0, 8.0, 0.7, stretch=(40.0, 1.0, 40.0))
+            rough_s = _math(nt, "ADD", rough_s, _math(nt, "MULTIPLY", _math(nt, "SUBTRACT", st, 0.5), 0.25 * brushed))
+            bh = _math(nt, "MULTIPLY", st, 0.4 * brushed)
+            height = bh if height is None else _math(nt, "ADD", height, bh)
+        if pitted > 0:
+            ph = _math(nt, "MULTIPLY", _noise(nt, vec, 60.0, 8.0, 0.7), pitted)
+            height = ph if height is None else _math(nt, "ADD", height, ph)
+        nt.links.new(col, p.inputs["Base Color"])
+        nt.links.new(_math(nt, "MAXIMUM", rough_s, 0.04), p.inputs["Roughness"])
+        normal = bev.outputs["Normal"]
+        if height is not None:
+            bp = nt.nodes.new("ShaderNodeBump")
+            bp.inputs["Strength"].default_value = 0.35
+            bp.inputs["Distance"].default_value = 0.004
+            nt.links.new(height, bp.inputs["Height"])
+            nt.links.new(normal, bp.inputs["Normal"])
+            normal = bp.outputs["Normal"]
+        nt.links.new(normal, p.inputs["Normal"])
+        return m
+
+
+# player metal: brushed steel and brass, a few scratches, clean edges
+mat("g-steel", (0.74, 0.75, 0.76), 1.0, 0.3, lo=(0.5, 0.51, 0.53), hi=(0.82, 0.83, 0.84), scratch=1.0, brushed=1.0, edge=0.6, grime=0.5)
+mat("g-mid", (0.62, 0.64, 0.67), 1.0, 0.38, lo=(0.42, 0.44, 0.46), hi=(0.68, 0.7, 0.72), scratch=1.0, brushed=0.6, edge=0.7, grime=0.55)
+mat("g-brass", (0.94, 0.74, 0.4), 1.0, 0.32, lo=(0.6, 0.42, 0.2), hi=(0.97, 0.79, 0.45), scratch=0.8, brushed=0.6, edge=0.7, grime=0.55)
+mat("g-copper", (0.92, 0.55, 0.38), 1.0, 0.34, lo=(0.6, 0.34, 0.24), hi=(0.95, 0.62, 0.44), scratch=0.4, edge=0.7, grime=0.55)
+# enemy: cast iron, rough, rust-brown patches, bright worn edges, deep grime
+mat("g-iron", (0.5, 0.47, 0.44), 1.0, 0.58, lo=(0.34, 0.29, 0.25), hi=(0.6, 0.58, 0.55), grime=0.6, edge=0.9, edge_col=(0.82, 0.8, 0.78), scratch=1.0, pitted=1.0)
+# ally: white enamel with a clear coat, barely worn
+mat("g-white", (0.9, 0.91, 0.92), 0.0, 0.24, lo=(0.86, 0.87, 0.88), hi=(0.93, 0.94, 0.95), grime=0.2, edge=0.3, edge_col=(0.75, 0.76, 0.78), Coat_Weight=0.8, Coat_Roughness=0.06)
+mat("g-rubber", (0.26, 0.26, 0.28), 0.0, 0.62, lo=(0.2, 0.2, 0.21), hi=(0.3, 0.3, 0.32), grime=0.3, pitted=0.4)
+mat("g-amber", (0.95, 0.6, 0.12), 0.0, 0.08, grime=0.2, Coat_Weight=1.0, Emission_Color=(1.0, 0.55, 0.1, 1), Emission_Strength=0.25)
+mat("g-green", (0.42, 0.72, 0.36), 0.0, 0.08, lo=(0.3, 0.55, 0.26), hi=(0.5, 0.8, 0.42), grime=0.4, Coat_Weight=1.0, Emission_Color=(0.3, 0.9, 0.3, 1), Emission_Strength=0.08)
+mat("g-violet", (0.42, 0.28, 0.62), 0.0, 0.1, lo=(0.3, 0.18, 0.48), hi=(0.5, 0.34, 0.7), grime=0.4, Coat_Weight=1.0, Emission_Color=(0.45, 0.25, 0.9, 1), Emission_Strength=0.06)
+mat("g-glass", (0.42, 0.7, 0.8), 0.0, 0.05, lo=(0.3, 0.55, 0.66), hi=(0.62, 0.86, 0.94), grime=0.4, Coat_Weight=1.0, Emission_Color=(0.4, 0.85, 1.0, 1), Emission_Strength=0.1)
+mat("g-red", (0.84, 0.22, 0.16), 0.0, 0.38, lo=(0.7, 0.16, 0.12), hi=(0.88, 0.26, 0.19), edge=0.8, edge_col=(0.8, 0.8, 0.8), scratch=0.5, Coat_Weight=0.6)
+mat("g-yellow", (0.95, 0.8, 0.25), 0.0, 0.24, lo=(0.85, 0.68, 0.18), hi=(0.97, 0.84, 0.3), edge=0.7, edge_col=(0.8, 0.8, 0.8), scratch=0.5, Coat_Weight=0.8)
+mat("g-paint", (0.72, 0.72, 0.72), 0.0, 0.38, lo=(0.66, 0.66, 0.66), hi=(0.76, 0.76, 0.76), edge=0.6, edge_col=(0.88, 0.89, 0.9), scratch=0.4, Coat_Weight=0.6, Coat_Roughness=0.12)
 ACCENT = "g-paint"
 
 
-# ------------------------------------------------------------------- models ----
-# Frame G: forward +Y, side +X (image down), up +Z (towards the camera). Each returns its
+# ------------------------------------------------------------------ helpers ----
+# Frame: forward +Y, side +X (image down), up +Z (towards the camera). A model returns its
 # muzzles as [(forward, side)] in units: where the shots leave.
 
 UP = Rx(math.pi / 2)  # turns a lathe's axis (+Y) to point up (+Z)
+I4 = pl.I4
 
 
-def breech(k, key, r, y0, y1, P=pl.I4):
-    """A rounded breech block: a fat lathe from y0 to y1 with radius r."""
-    k.lathe(key, [(y0, 0.0), (y0 + 0.02, r * 0.55), (y0 + r * 0.35, r * 0.92), (y0 + r * 0.7, r), (y1 - 0.06, r), (y1, r * 0.8), (y1, 0.0)], P, 40)
+def breech(k, key, r, y0, y1, P=I4, seg=40):
+    k.lathe(key, [(y0, 0.0), (y0 + 0.02, r * 0.55), (y0 + r * 0.35, r * 0.92), (y0 + r * 0.7, r), (y1 - 0.06, r), (y1, r * 0.8), (y1, 0.0)], P, seg)
 
 
-def barrel(k, key, r, y0, y1, ring=None, P=pl.I4, seg=32):
-    """A barrel with a muzzle collar; ring = collar radius."""
+def barrel(k, key, r, y0, y1, ring=None, P=I4, seg=32, ring_key=None):
     ring = ring or r * 1.3
     k.lathe(key, [(y0, 0.0), (y0, r), (y1 - 0.14, r), (y1 - 0.13, ring), (y1, ring), (y1, r * 0.55), (y1 - 0.08, r * 0.55), (y1 - 0.08, 0.0)], P, seg)
 
 
-def single(k):
+def cone(k, key, r0, y0, y1, r1=0.0, P=I4, seg=32):
+    k.lathe(key, [(y0, 0.0), (y0, r0), (y1, r1), (y1, 0.0)], P, seg)
+
+
+def disc(k, key, r, z0, z1, P=I4, seg=48):
+    """A flat round plate, axis up, from z0 to z1."""
+    k.lathe(key, [(z0, 0.0), (z0, r), (z1, r * 0.97), (z1, 0.0)], P @ UP, seg)
+
+
+def dome(k, key, r, z=0.0, squash=0.7, P=I4, seg=40):
+    k.sphere(key, r, P @ Tr(0, 0, z) @ UP @ Sc(1, squash, 1), seg)
+
+
+def rivets(k, pts, r=0.028, key="g-iron"):
+    for x, y, z in pts:
+        k.sphere(key, r, Tr(x, y, z), 10)
+
+
+def ring_pts(n, rad, z, phase=0.0):
+    return [(rad * math.sin(phase + 2 * math.pi * i / n), rad * math.cos(phase + 2 * math.pi * i / n), z) for i in range(n)]
+
+
+def radial(a):
+    """Frame turned by angle a (radians) from forward towards +side."""
+    return Rz(-a)
+
+
+def tip(a, d):
+    return (d * math.cos(a), d * math.sin(a))
+
+
+def fins(k, key, y, span, length, P=I4, thick=0.03):
+    k.box(key, (span, length, thick), P @ Tr(0, y, 0))
+
+
+def missile(k, body, nose, r, y0, y1, P=I4, fin=True):
+    k.lathe(body, [(y0, 0.0), (y0, r * 0.8), (y0 + 0.04, r), (y1 - r * 2.2, r), (y1, 0.0)], P, 24)
+    k.lathe(nose, [(y1 - r * 2.2, 0.0), (y1 - r * 2.2, r * 1.02), (y1 - r * 0.8, r * 0.7), (y1, 0.0)], P, 24)
+    if fin:
+        fins(k, body, y0 + 0.08, r * 4.2, 0.14, P)
+
+
+def spikes(k, key, n, rad, length, r, z=0.0, phase=0.0):
+    for i in range(n):
+        a = phase + 2 * math.pi * i / n
+        cone(k, key, r, rad, rad + length, 0.01, Tr(0, 0, z) @ radial(a), 12)
+
+
+def hose(k, key, pts, r=0.04):
+    k.tube(key, pts, r, seg=10)
+
+
+def arc_pts(rad, a0, a1, n, z=0.0):
+    return [(rad * math.sin(a0 + (a1 - a0) * i / (n - 1)), rad * math.cos(a0 + (a1 - a0) * i / (n - 1)), z) for i in range(n)]
+
+
+def box_housing(k, key, w, l, h, y, top=ACCENT, bolts="g-brass"):
+    k.box(key, (w, l, h), Tr(0, y, 0))
+    k.box("g-mid", (w * 0.82, l * 0.84, 0.03), Tr(0, y, h / 2 + 0.01))
+    if top:
+        k.box(top, (w * 0.6, l * 0.24, 0.02), Tr(0, y - l * 0.18, h / 2 + 0.03))
+    if bolts:
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                k.cyl(bolts, 0.025, 0.03, Tr(sx * w * 0.42, y + sy * l * 0.42, h / 2), 10)
+
+
+# ------------------------------------------------------- 1 single cannon ----
+
+
+def p2001(k):  # Basic Cannon
     breech(k, "g-steel", 0.34, -0.5, 0.25)
     k.torus(ACCENT, 0.33, 0.05, Tr(0, -0.12, 0))
     barrel(k, "g-steel", 0.13, 0.15, 1.42, 0.18)
@@ -109,175 +318,958 @@ def single(k):
     return [(1.42, 0.0)]
 
 
-def heavy(k, long=False):
-    tip = 1.78 if long else 1.5
-    breech(k, "g-steel", 0.46, -0.66, 0.32)
-    k.torus(ACCENT, 0.45, 0.06, Tr(0, -0.28, 0))
-    k.lathe("g-mid", [(0.25, 0.0), (0.25, 0.3), (0.42, 0.24), (0.42, 0.0)], pl.I4, 40)
-    barrel(k, "g-steel", 0.2, 0.35, tip - 0.2, 0.24, seg=40)
-    # muzzle brake: a block with side slots
-    k.box("g-steel", (0.52, 0.24, 0.3), Tr(0, tip - 0.12, 0))
-    for i in range(2):
-        k.box("g-mid", (0.56, 0.035, 0.2), Tr(0, tip - 0.17 + i * 0.09, 0.02))
-    k.torus("g-brass", 0.21, 0.035, Tr(0, 0.7, 0))
-    if long:
-        for s in (-1, 1):
-            k.box("g-brass", (0.06, 1.0, 0.1), Tr(s * 0.25, 0.95, 0))
-        k.torus("g-brass", 0.21, 0.035, Tr(0, 1.15, 0))
-    else:
-        k.torus("g-brass", 0.21, 0.035, Tr(0, 0.95, 0))
+def p2011(k):  # Leech Cannon: suction cup on the muzzle, a hose to a blood-green reservoir
+    breech(k, "g-steel", 0.3, -0.5, 0.2)
+    k.torus(ACCENT, 0.29, 0.05, Tr(0, -0.25, 0))
+    barrel(k, "g-steel", 0.12, 0.1, 1.1, 0.15)
+    k.lathe("g-rubber", [(1.0, 0.0), (1.0, 0.13), (1.3, 0.3), (1.38, 0.34), (1.4, 0.3), (1.2, 0.13), (1.2, 0.0)], I4, 40)
+    k.torus("g-copper", 0.32, 0.035, Tr(0, 1.36, 0))
+    # a glass reservoir in a brass cage, a ribbed hose from the cup back to it
+    k.sphere("g-green", 0.27, Tr(-0.5, -0.15, 0.05), 32)
+    k.torus("g-brass", 0.27, 0.035, Tr(-0.5, -0.15, 0.05) @ UP)
+    for a in (0.0, math.pi / 2):
+        k.torus("g-brass", 0.275, 0.02, Tr(-0.5, -0.15, 0.05) @ Rz(a), 32)
+    k.cyl("g-brass", 0.08, 0.1, Tr(-0.5, -0.15, 0.3) @ UP, 16)
+    pts = [(-0.5, 0.1, 0.12), (-0.48, 0.5, 0.16), (-0.32, 0.9, 0.14), (-0.12, 1.15, 0.08)]
+    hose(k, "g-rubber", pts, 0.055)
+    for p0, p1 in zip(pts[:-1], pts[1:]):
+        k.sphere("g-copper", 0.07, Tr(*p1) if p1 != pts[-1] else Tr(*p0), 10)
+    return [(1.4, 0.0)]
+
+
+def p4001(k):  # Basic Cannon (enemy): octagonal cast-iron breech, riveted, side spikes
+    breech(k, "g-iron", 0.36, -0.55, 0.22, seg=8)
+    k.box(ACCENT, (0.3, 0.22, 0.03), Tr(0, -0.2, 0.36))
+    barrel(k, "g-iron", 0.14, 0.12, 1.36, 0.19, seg=10)
+    k.torus("g-iron", 0.16, 0.04, Tr(0, 0.55, 0), 10)
+    for s in (-1, 1):
+        cone(k, "g-iron", 0.08, 0.3, 0.6, 0.01, Tr(0, -0.15, 0) @ radial(s * math.pi / 2), 10)
+    rivets(k, ring_pts(8, 0.3, 0.2, 0.4))
+    return [(1.36, 0.0)]
+
+
+def p4011(k):  # Sticky Gun: a glue tank on the side and a dripping funnel muzzle
+    breech(k, "g-iron", 0.36, -0.55, 0.2, seg=10)
+    k.torus(ACCENT, 0.35, 0.05, Tr(0, -0.3, 0), 10)
+    barrel(k, "g-iron", 0.15, 0.1, 1.0, 0.18, seg=12)
+    k.lathe("g-iron", [(0.95, 0.0), (0.95, 0.16), (1.3, 0.3), (1.34, 0.3), (1.34, 0.22), (1.05, 0.12), (1.05, 0.0)], I4, 14)
+    k.lathe("g-amber", [(-0.62, 0.0), (-0.62, 0.17), (-0.5, 0.21), (0.3, 0.21), (0.42, 0.17), (0.42, 0.0)], Tr(0.58, 0, 0), 32)
+    for y in (-0.45, 0.25):
+        k.torus("g-iron", 0.22, 0.035, Tr(0.58, y, 0), 16)
+    hose(k, "g-iron", [(0.5, 0.35, 0.1), (0.4, 0.55, 0.12), (0.15, 0.6, 0.1)], 0.05)
+    for x, y in ((0.18, 1.38), (-0.12, 1.42), (0.02, 1.47)):
+        k.sphere("g-amber", 0.07, Tr(x, y, 0), 16)
+    return [(1.34, 0.0)]
+
+
+def p4018(k):  # Ink Gun: a big ink bulb behind, a squid nozzle with fins
+    k.sphere("g-violet", 0.42, Tr(0, -0.42, 0), 40)
+    for a in (-0.5, 0.0, 0.5):
+        k.torus("g-iron", 0.42, 0.03, Tr(0, -0.42, 0) @ Rz(a) @ Rx(math.pi / 2) @ Rz(math.pi / 2), 32)
+    barrel(k, "g-iron", 0.13, 0.0, 1.0, 0.16, seg=12)
+    k.torus(ACCENT, 0.15, 0.045, Tr(0, 0.12, 0), 16)
+    k.lathe("g-iron", [(0.9, 0.0), (0.9, 0.18), (1.12, 0.22), (1.32, 0.14), (1.36, 0.0)], I4, 16)
+    for a in (-0.9, -0.45, 0.45, 0.9):
+        k.box("g-violet", (0.06, 0.32, 0.05), Tr(0, 1.05, 0) @ radial(a) @ Tr(0, 0.2, 0))
+    return [(1.36, 0.0)]
+
+
+def p4025(k):  # Jamming Gun: transmitter box, coil and a two-prong fork
+    k.box("g-iron", (0.62, 0.6, 0.3), Tr(0, -0.3, 0))
+    k.box(ACCENT, (0.4, 0.2, 0.03), Tr(0, -0.4, 0.17))
+    rivets(k, [(sx * 0.26, -0.3 + sy * 0.24, 0.16) for sx in (-1, 1) for sy in (-1, 1)])
+    barrel(k, "g-iron", 0.12, 0.0, 0.75, 0.15, seg=12)
+    for i in range(5):
+        k.torus("g-copper", 0.16, 0.035, Tr(0, 0.15 + i * 0.1, 0))
+    k.box("g-iron", (0.5, 0.08, 0.1), Tr(0, 0.72, 0))
+    for s in (-1, 1):
+        k.box("g-iron", (0.08, 0.7, 0.08), Tr(s * 0.21, 1.05, 0))
+        k.sphere("g-glass", 0.09, Tr(s * 0.21, 1.42, 0), 16)
+    return [(1.42, 0.0)]
+
+
+def p5003(k):  # Auto Cannon: on a turret plate, a sensor eye on the side
+    disc(k, "g-mid", 0.5, -0.12, -0.04)
+    breech(k, "g-steel", 0.3, -0.42, 0.2)
+    k.torus(ACCENT, 0.29, 0.045, Tr(0, -0.2, 0))
+    barrel(k, "g-steel", 0.12, 0.1, 1.35, 0.16)
+    k.box("g-steel", (0.16, 0.24, 0.16), Tr(-0.4, 0.08, 0.06))
+    k.sphere("g-glass", 0.13, Tr(-0.4, 0.2, 0.1), 24)
+    return [(1.35, 0.0)]
+
+
+def p7001(k):  # Ally Auto Cannon: smooth white teardrop, chrome barrel, eye on top
+    k.lathe("g-white", [(-0.55, 0.0), (-0.53, 0.14), (-0.42, 0.27), (-0.15, 0.32), (0.2, 0.28), (0.45, 0.15), (0.5, 0.0)], I4, 48)
+    k.torus(ACCENT, 0.3, 0.04, Tr(0, -0.05, 0))
+    barrel(k, "g-steel", 0.11, 0.4, 1.38, 0.14)
+    k.sphere("g-glass", 0.1, Tr(0, -0.25, 0.28), 24)
+    for s in (-1, 1):
+        k.box("g-white", (0.24, 0.16, 0.04), Tr(s * 0.34, -0.38, 0))
+    return [(1.38, 0.0)]
+
+
+# -------------------------------------------------------- 2 heavy cannon ----
+
+
+def heavy_base(k, key="g-steel", r=0.46, seg=40, y0=-0.66):
+    breech(k, key, r, y0, 0.32, seg=seg)
+    k.torus(ACCENT, r - 0.01, 0.06, Tr(0, y0 + 0.38, 0), seg if seg < 40 else 48)
+
+
+def brake(k, key, y, w=0.52, l=0.24, slots=2):
+    k.box(key, (w, l, 0.3), Tr(0, y, 0))
+    for i in range(slots):
+        k.box("g-mid", (w + 0.04, 0.035, 0.2), Tr(0, y - l / 2 + 0.07 + i * 0.09, 0.02))
+
+
+def p2002(k):  # Heavy Cannon
+    heavy_base(k)
+    barrel(k, "g-steel", 0.2, 0.32, 1.3, 0.24, seg=40)
+    brake(k, "g-steel", 1.38)
+    for y in (0.7, 0.95):
+        k.torus("g-brass", 0.21, 0.035, Tr(0, y, 0))
     for s in (-1, 1):
         k.cyl("g-brass", 0.11, 0.1, Tr(s * 0.44, -0.1, 0) @ Rz(-s * math.pi / 2), 24)
-    return [(tip, 0.0)]
+    return [(1.5, 0.0)]
 
 
-def mg(k):
+def p2009(k):  # Pierce Cannon: a long drill-cone muzzle with spiral bands
+    heavy_base(k, r=0.42)
+    barrel(k, "g-steel", 0.18, 0.3, 1.0, 0.2, seg=40)
+    cone(k, "g-steel", 0.24, 0.95, 1.66, 0.05, I4, 40)
+    for i in range(4):
+        k.torus("g-brass", 0.21 - i * 0.045, 0.025, Tr(0, 1.05 + i * 0.14, 0) @ Rx(0.25))
+    return [(1.66, 0.0)]
+
+
+def p2010(k):  # Exploding Pierce Cannon: a red charge bulb before the drill cone
+    heavy_base(k, r=0.42)
+    barrel(k, "g-steel", 0.17, 0.3, 0.8, 0.19, seg=40)
+    k.sphere("g-red", 0.3, Tr(0, 0.95, 0), 40)
+    for y in (0.82, 1.08):
+        k.torus("g-steel", 0.27, 0.035, Tr(0, y, 0))
+    cone(k, "g-steel", 0.2, 1.12, 1.62, 0.05, I4, 40)
+    return [(1.62, 0.0)]
+
+
+def p2014(k):  # Mega Cannon: a square breech block, recoil cylinders along the barrel
+    box_housing(k, "g-steel", 0.92, 0.72, 0.42, -0.4)
+    barrel(k, "g-steel", 0.22, 0.0, 1.34, 0.26, seg=40)
+    for s in (-1, 1):
+        k.lathe("g-mid", [(-0.05, 0.0), (-0.05, 0.1), (0.85, 0.1), (0.85, 0.0)], Tr(s * 0.34, 0, 0.02), 24)
+        k.lathe("g-steel", [(0.6, 0.0), (0.6, 0.075), (1.05, 0.075), (1.05, 0.0)], Tr(s * 0.34, 0, 0.02), 24)
+    k.box("g-brass", (0.84, 0.1, 0.14), Tr(0, 1.0, 0))
+    brake(k, "g-steel", 1.42, 0.6, 0.28)
+    return [(1.56, 0.0)]
+
+
+def p2016(k):  # Ricochet Gun: brass body, angled deflector wings at the muzzle
+    heavy_base(k, key="g-brass", r=0.4)
+    barrel(k, "g-steel", 0.17, 0.3, 1.32, 0.21, seg=40)
+    for s in (-1, 1):
+        k.box("g-steel", (0.08, 0.5, 0.16), Tr(s * 0.12, 1.15, 0) @ Rz(s * 0.75) @ Tr(0, 0.0, 0) @ Tr(s * 0.0, -0.0, 0) @ Tr(0, 0, 0) @ Tr(s * 0.17, 0, 0))
+        k.cyl("g-rubber", 0.06, 0.18, Tr(s * 0.44, 1.38, -0.09) @ UP, 16)
+    return [(1.32, 0.0)]
+
+
+def p2023(k):  # Rail Driver: two long rails with coils, a capacitor bank behind
+    box_housing(k, "g-steel", 0.84, 0.44, 0.3, -0.62)
+    for s in (-1, 1):
+        k.box("g-steel", (0.1, 1.95, 0.14), Tr(s * 0.2, 0.84, 0))
+        k.box("g-brass", (0.04, 1.8, 0.03), Tr(s * 0.2, 0.86, 0.085))
+    for i in range(6):
+        k.torus("g-copper", 0.27, 0.04, Tr(0, 0.0 + i * 0.25, 0) @ Sc(1.0, 1.0, 0.6))
+    k.box("g-glass", (0.18, 1.5, 0.04), Tr(0, 0.9, 0))
+    return [(1.8, 0.0)]
+
+
+def p3004(k):  # Area Burst Cannon: a fat mortar on a round base, red hazard band
+    disc(k, "g-mid", 0.55, -0.16, -0.06)
+    breech(k, "g-steel", 0.4, -0.5, 0.15)
+    k.lathe("g-steel", [(0.05, 0.0), (0.05, 0.3), (0.85, 0.32), (0.88, 0.38), (1.02, 0.38), (1.02, 0.28), (0.85, 0.24), (0.85, 0.0)], I4, 48)
+    k.torus("g-red", 0.33, 0.045, Tr(0, 0.5, 0))
+    k.torus(ACCENT, 0.39, 0.05, Tr(0, -0.25, 0))
+    return [(1.02, 0.0)]
+
+
+def p3008(k):  # Massive Cannon: enormous breech, thick barrel, a triple brake, side armour
+    heavy_base(k, r=0.52, y0=-0.78)
+    barrel(k, "g-steel", 0.26, 0.3, 1.3, 0.3, seg=48)
+    for y in (0.6, 0.85, 1.1):
+        k.torus("g-brass", 0.27, 0.04, Tr(0, y, 0))
+    brake(k, "g-steel", 1.42, 0.7, 0.32, slots=3)
+    for s in (-1, 1):
+        k.box("g-mid", (0.08, 0.7, 0.36), Tr(s * 0.56, -0.25, 0))
+    return [(1.58, 0.0)]
+
+
+def p3017(k):  # Apocalypse Cannon: finned barrel with a glowing red core, crowned muzzle
+    heavy_base(k, key="g-mid", r=0.5, y0=-0.74)
+    k.torus("g-brass", 0.5, 0.05, Tr(0, 0.1, 0))
+    barrel(k, "g-steel", 0.22, 0.3, 1.36, 0.27, seg=48)
+    for s in (-1, 1):
+        k.box("g-steel", (0.16, 0.9, 0.06), Tr(s * 0.32, 0.78, 0))
+    for y in (0.5, 0.75, 1.0):
+        k.torus("g-red", 0.23, 0.035, Tr(0, y, 0), 40)
+    for i in range(6):
+        a = 2 * math.pi * i / 6
+        k.box("g-steel", (0.08, 0.18, 0.08), Tr(0.27 * math.sin(a), 1.45, 0.27 * math.cos(a)))
+    return [(1.55, 0.0)]
+
+
+def p3018(k):  # Cluster Barrage: a revolver drum of shells, a bundle of tubes
+    k.lathe("g-steel", [(-0.18, 0.0), (-0.18, 0.44), (0.16, 0.44), (0.16, 0.0)], Tr(0, -0.3, 0) @ UP, 48)
+    for x, y, _ in ring_pts(6, 0.27, 0.0):
+        k.cyl("g-brass", 0.09, 0.03, Tr(x, -0.3 + y, 0.15), 20)
+    k.cyl(ACCENT, 0.1, 0.03, Tr(0, -0.3, 0.15), 20)
+    for x in (-0.15, 0.0, 0.15):
+        barrel(k, "g-steel", 0.075, 0.1, 1.38, 0.09, Tr(x, 0, 0), 20)
+    for y in (0.4, 0.9, 1.25):
+        k.box("g-mid", (0.46, 0.07, 0.2), Tr(0, y, 0))
+    return [(1.38, 0.0)]
+
+
+def p4016(k):  # Heavy Cannon (enemy): cast iron, riveted plates, a spiked crown
+    heavy_base(k, key="g-iron", seg=8)
+    barrel(k, "g-iron", 0.2, 0.32, 1.38, 0.25, seg=12)
+    for i in range(6):
+        a = 2 * math.pi * i / 6 + 0.5
+        cone(k, "g-iron", 0.05, 0.0, 0.18, 0.01, Tr(0.25 * math.sin(a), 1.36, 0.25 * math.cos(a)), 8)
+    for s in (-1, 1):
+        k.box("g-iron", (0.1, 0.62, 0.34), Tr(s * 0.48, -0.2, 0))
+        rivets(k, [(s * 0.54, -0.4 + i * 0.2, 0.0) for i in range(4)])
+    k.torus("g-iron", 0.22, 0.04, Tr(0, 0.8, 0), 12)
+    return [(1.5, 0.0)]
+
+
+def p4019(k):  # Spin-Fire: a four-blade rotor at the muzzle
+    heavy_base(k, key="g-iron", r=0.42, seg=10)
+    barrel(k, "g-iron", 0.18, 0.3, 1.22, 0.2, seg=12)
+    k.lathe("g-mid", [(1.12, 0.0), (1.12, 0.14), (1.24, 0.14), (1.24, 0.0)], I4, 24)
+    for a in (0.785, 2.356):
+        k.box("g-iron", (0.12, 0.08, 0.78), Tr(0, 1.18, 0) @ Ry(a))
+    for s in (-1, 1):
+        k.box("g-iron", (0.1, 0.06, 0.08), Tr(s * 0.0, 1.18, 0) @ Rz(s * 0.785) @ Tr(0, 0, 0) @ Sc(1, 1, 1) @ Tr(0, 0, 0))
+        k.box("g-iron", (0.7, 0.08, 0.08), Tr(0, 1.18, 0) @ Rz(s * 0.6))
+    return [(1.24, 0.0)]
+
+
+def Ry(a):
+    return pl.Ry(a)
+
+
+# --------------------------------------------------------- 3 machine gun ----
+
+
+def p2003(k):  # Machine Gun
     pl.housing(k, "g-steel", (0.42, 0.7, 0.3), Tr(0, -0.2, 0), vents=0, bolts=False)
     k.box(ACCENT, (0.3, 0.42, 0.03), Tr(0, -0.22, 0.165))
-    # drum magazine on the side
     k.cyl("g-mid", 0.27, 0.26, Tr(0.36, -0.2, -0.14) @ UP, 40)
-    k.lathe("g-mid", [(0.11, 0.0), (0.11, 0.2), (0.14, 0.2), (0.14, 0.0)], Tr(0.36, -0.2, 0) @ UP, 40)
     k.torus("g-brass", 0.27, 0.03, Tr(0.36, -0.2, 0.11) @ UP, 48)
-    # cooling jacket with ribs, then the barrel
-    k.lathe("g-steel", [(0.12, 0.0), (0.12, 0.17), (0.85, 0.17), (0.9, 0.13), (0.9, 0.0)], pl.I4, 32)
+    k.lathe("g-steel", [(0.12, 0.0), (0.12, 0.17), (0.85, 0.17), (0.9, 0.13), (0.9, 0.0)], I4, 32)
     for i in range(5):
         k.torus("g-mid", 0.175, 0.024, Tr(0, 0.22 + i * 0.14, 0))
     barrel(k, "g-steel", 0.12, 0.85, 1.6, 0.16)
     return [(1.6, 0.0)]
 
 
-def twin(k, n):
-    gap = {2: 0.36, 3: 0.27, 5: 0.2}[n]
-    rr = {2: 0.12, 3: 0.105, 5: 0.088}[n]
-    xs = [(i - (n - 1) / 2) * gap for i in range(n)]
-    width = (n - 1) * gap + 2 * rr + 0.16
-    pl.housing(k, "g-steel", (width, 0.62, 0.3), Tr(0, -0.22, 0), vents=0, bolts=True)
-    k.box(ACCENT, (width * 0.75, 0.14, 0.03), Tr(0, -0.36, 0.165))
-    tip = 1.4
-    for x in xs:
-        barrel(k, "g-steel", rr, 0.0, tip, rr * 1.35, Tr(x, 0, 0), 24)
-        k.torus("g-mid", rr * 1.08, 0.022, Tr(x, 0.35, 0))
-    # two clamps tie the barrels together
-    for y in (0.55, 0.95):
-        k.box("g-brass", (width - 0.08, 0.06, 0.08), Tr(0, y, 0))
-    return [(tip, x) for x in xs]
+def p2004(k):  # Super Machine Gun: a rotary cluster between two front plates, two drums
+    pl.housing(k, "g-steel", (0.46, 0.62, 0.32), Tr(0, -0.3, 0), vents=0, bolts=False)
+    k.box(ACCENT, (0.34, 0.3, 0.03), Tr(0, -0.32, 0.175))
+    for s in (-1, 1):
+        k.cyl("g-mid", 0.24, 0.24, Tr(s * 0.42, -0.3, -0.12) @ UP, 40)
+        k.torus("g-brass", 0.24, 0.03, Tr(s * 0.42, -0.3, 0.12) @ UP, 48)
+    for x in (-0.13, 0.0, 0.13):
+        barrel(k, "g-steel", 0.075, 0.0, 1.55, 0.09, Tr(x, 0, 0.04 if x == 0 else 0), 20)
+    for y in (0.15, 0.75, 1.3):
+        k.lathe("g-mid", [(y, 0.0), (y, 0.26), (y + 0.06, 0.26), (y + 0.06, 0.0)], I4, 40)
+    return [(1.55, 0.0)]
 
 
-def spread(k, n):
-    angles = {3: (-20, 0, 20), 5: (-30, -15, 0, 15, 30)}[n]
-    pl.housing(k, "g-steel", (0.6 if n == 3 else 0.72, 0.56, 0.3), Tr(0, -0.24, 0), vents=0, bolts=True)
-    k.box(ACCENT, (0.4, 0.14, 0.03), Tr(0, -0.38, 0.165))
-    k.lathe("g-mid", [(-0.1, 0.0), (-0.1, 0.3), (0.12, 0.3), (0.12, 0.0)], UP, 40)
-    rr = 0.125 if n == 3 else 0.11
-    length = 1.18
+def p4017(k):  # Machine Gun (enemy): iron receiver, box magazine, belt, perforated jacket
+    k.box("g-iron", (0.44, 0.74, 0.3), Tr(0, -0.22, 0))
+    k.box(ACCENT, (0.3, 0.2, 0.03), Tr(0, -0.4, 0.165))
+    rivets(k, [(sx * 0.18, -0.22 + sy * 0.3, 0.16) for sx in (-1, 1) for sy in (-1, 1)])
+    k.box("g-iron", (0.36, 0.3, 0.26), Tr(0.4, -0.12, -0.02))
+    hose(k, "g-brass", [(0.25, -0.02, 0.1), (0.3, 0.1, 0.12), (0.18, 0.18, 0.1)], 0.04)
+    k.lathe("g-iron", [(0.12, 0.0), (0.12, 0.18), (0.95, 0.18), (0.95, 0.0)], I4, 12)
+    for i in range(5):
+        for s in (-1, 1):
+            k.cyl("g-rubber", 0.04, 0.03, Tr(s * 0.07, 0.25 + i * 0.15, 0.17), 10)
+    barrel(k, "g-iron", 0.12, 0.9, 1.45, 0.14, seg=10)
+    cone(k, "g-iron", 0.12, 1.4, 1.6, 0.2, I4, 10)
+    return [(1.6, 0.0)]
+
+
+def p7002(k):  # Ally Machine Gun: white streamlined body, a round drum on top
+    k.lathe("g-white", [(-0.55, 0.0), (-0.52, 0.16), (-0.3, 0.26), (0.25, 0.24), (0.5, 0.12), (0.55, 0.0)], I4, 48)
+    k.cyl("g-white", 0.24, 0.12, Tr(0, -0.15, 0.18) @ UP, 48)
+    k.cyl(ACCENT, 0.18, 0.02, Tr(0, -0.15, 0.3) @ UP, 40)
+    k.lathe("g-steel", [(0.45, 0.0), (0.45, 0.14), (1.05, 0.14), (1.05, 0.0)], I4, 32)
+    for i in range(4):
+        k.torus("g-mid", 0.145, 0.02, Tr(0, 0.55 + i * 0.13, 0))
+    barrel(k, "g-steel", 0.1, 1.0, 1.55, 0.14)
+    return [(1.55, 0.0)]
+
+
+def p2015(k):  # Bubble Thrower: a brass pressure tank, hose-wrapped barrel, a wide bell
+    k.lathe("g-brass", [(-0.2, 0.0), (-0.2, 0.36), (0.2, 0.38), (0.24, 0.3), (0.26, 0.0)], Tr(0, -0.45, 0) @ UP, 48)
+    k.torus(ACCENT, 0.37, 0.05, Tr(0, -0.45, 0.05) @ UP, 48)
+    k.cyl("g-steel", 0.08, 0.12, Tr(0, -0.45, 0.25) @ UP, 20)
+    barrel(k, "g-steel", 0.13, -0.1, 1.0, 0.14)
+    k.lathe("g-brass", [(0.9, 0.0), (0.9, 0.14), (1.2, 0.22), (1.4, 0.38), (1.44, 0.4), (1.44, 0.34), (1.25, 0.18), (1.0, 0.0)], I4, 48)
+    hose(k, "g-rubber", [(0.15 * math.cos(t * 0.9), -0.05 + t * 0.07, 0.15 * math.sin(t * 0.9)) for t in range(14)], 0.035)
+    for x, y, r in ((0.12, 1.55, 0.08), (-0.18, 1.6, 0.06), (0.0, 1.7, 0.07)):
+        k.sphere("g-glass", r, Tr(x, y, 0), 16)
+    return [(1.44, 0.0)]
+
+
+# ---------------------------------------------------------------- 4 twin ----
+
+
+def twin_bank(k, key, xs, rr, length, housing_key, rough=False, brass=True, lengths=None):
+    width = (max(xs) - min(xs)) + 2 * rr + 0.18
+    k.box(housing_key, (width, 0.62, 0.3), Tr(0, -0.22, 0))
+    k.box("g-mid", (width * 0.82, 0.5, 0.03), Tr(0, -0.22, 0.16))
+    k.box(ACCENT, (width * 0.7, 0.14, 0.02), Tr(0, -0.36, 0.185))
+    if rough:
+        rivets(k, [(sx * width * 0.42, -0.22 + sy * 0.25, 0.16) for sx in (-1, 1) for sy in (-1, 0, 1)])
     out = []
-    for a in angles:
-        t = math.radians(a)
-        P = Tr(0, 0.02, 0) @ Rz(-t)
-        barrel(k, "g-steel", rr, 0.0, length, rr * 1.35, P, 24)
-        k.torus("g-brass", rr * 1.1, 0.024, P @ Tr(0, 0.45, 0))
-        out.append((0.02 + length * math.cos(t), length * math.sin(t)))
+    for i, x in enumerate(xs):
+        L = lengths[i] if lengths else length
+        barrel(k, key, rr, 0.0, L, rr * 1.35, Tr(x, 0, 0), 12 if rough else 24)
+        out.append((L, x))
+    for y in (0.55, 0.95):
+        k.box("g-iron" if rough else ("g-brass" if brass else "g-mid"), (width - 0.06, 0.06, 0.08), Tr(0, y, 0))
     return out
 
 
-def beam(k):
+def p2005(k):  # Dual Large MG: two thick jacketed barrels, a box magazine on each side
+    out = []
+    k.box("g-steel", (0.6, 0.66, 0.32), Tr(0, -0.25, 0))
+    k.box(ACCENT, (0.4, 0.2, 0.03), Tr(0, -0.4, 0.175))
+    for s in (-1, 1):
+        k.lathe("g-steel", [(0.05, 0.0), (0.05, 0.16), (1.0, 0.16), (1.0, 0.0)], Tr(s * 0.2, 0, 0), 32)
+        for i in range(5):
+            k.torus("g-mid", 0.165, 0.022, Tr(s * 0.2, 0.15 + i * 0.17, 0))
+        barrel(k, "g-steel", 0.1, 0.95, 1.55, 0.15, Tr(s * 0.2, 0, 0), 24)
+        k.box("g-brass", (0.26, 0.42, 0.26), Tr(s * 0.52, -0.25, -0.02))
+        out.append((1.55, s * 0.2))
+    return out
+
+
+def p2006(k):  # 2 Parallel
+    return twin_bank(k, "g-steel", [-0.18, 0.18], 0.12, 1.4, "g-steel")
+
+
+def p2022(k):  # 3 Parallel: a wide brass shroud plate across the barrels
+    out = twin_bank(k, "g-steel", [-0.27, 0.0, 0.27], 0.105, 1.42, "g-steel", brass=False)
+    k.box("g-brass", (0.8, 0.3, 0.06), Tr(0, 1.15, 0.1))
+    return out
+
+
+def p4005(k):  # 3 Parallel (enemy): iron, uneven barrels, crude straps, saw teeth behind
+    out = twin_bank(k, "g-iron", [-0.27, 0.0, 0.27], 0.11, 1.4, "g-iron", rough=True, lengths=[1.25, 1.42, 1.32])
+    for i in range(5):
+        cone(k, "g-iron", 0.07, -0.5, -0.72, 0.01, Tr(-0.28 + i * 0.14, 0, 0), 8)
+    return out
+
+
+def p4006(k):  # 5 Parallel: five little basic cannons glued side by side, strapped
+    out = []
+    for i in range(5):
+        x = (i - 2) * 0.2
+        k.sphere("g-iron", 0.12, Tr(x, -0.32, 0), 16)
+        barrel(k, "g-iron", 0.075, -0.3, 1.3, 0.1, Tr(x, 0, 0), 12)
+        out.append((1.3, x))
+    for y in (-0.15, 0.35):
+        k.box("g-iron", (1.04, 0.09, 0.2), Tr(0, y, 0))
+        rivets(k, [(-0.5 + j * 0.25, y, 0.1) for j in range(5)])
+    k.box(ACCENT, (0.9, 0.06, 0.03), Tr(0, 0.35, 0.115))
+    k.box("g-yellow", (0.3, 0.12, 0.02), Tr(0.25, -0.15, 0.11))
+    return out
+
+
+# -------------------------------------------------------------- 5 spread ----
+
+
+def spread_fan(k, angles, rr, length, housing_key, barrel_key, rough=False, flare=False):
+    w = 0.6 if len(angles) == 3 else 0.74
+    k.box(housing_key, (w, 0.56, 0.3), Tr(0, -0.26, 0))
+    k.box("g-mid", (w * 0.8, 0.44, 0.03), Tr(0, -0.26, 0.16))
+    k.box(ACCENT, (w * 0.62, 0.14, 0.02), Tr(0, -0.4, 0.18))
+    if rough:
+        rivets(k, [(sx * w * 0.42, -0.26 + sy * 0.22, 0.16) for sx in (-1, 1) for sy in (-1, 1)])
+    disc(k, "g-mid", 0.3, -0.1, 0.12, Tr(0, 0.02, 0))
+    out = []
+    for a in angles:
+        t = math.radians(a)
+        P = Tr(0, 0.02, 0) @ radial(t)
+        barrel(k, barrel_key, rr, 0.0, length, rr * 1.35, P, 12 if rough else 24)
+        if flare:
+            k.lathe(barrel_key, [(length - 0.2, 0.0), (length - 0.2, rr), (length, rr * 1.9), (length, 0.0)], P, 12)
+        k.torus("g-iron" if rough else "g-brass", rr * 1.1, 0.024, P @ Tr(0, 0.45, 0), 24)
+        f, s = tip(t, length)
+        out.append((round(0.02 + f, 3), round(s, 3)))
+    return out
+
+
+def p2007(k):  # 3 Spread
+    return spread_fan(k, (-20, 0, 20), 0.125, 1.18, "g-steel", "g-steel")
+
+
+def p2008(k):  # 5 Spread: thicker barrels over a big brass fan plate
+    k.lathe("g-brass", [(-0.04, 0.0), (-0.04, 0.72), (0.02, 0.7), (0.02, 0.0)], Tr(0, 0.1, -0.12) @ UP, 64)
+    return spread_fan(k, (-32, -16, 0, 16, 32), 0.12, 1.22, "g-steel", "g-steel")
+
+
+def p4004(k):  # 3 Spread (enemy): iron, splayed wide, flared trumpet ends
+    return spread_fan(k, (-30, 0, 30), 0.12, 1.12, "g-iron", "g-iron", rough=True, flare=True)
+
+
+def p4007(k):  # 5 Spread (enemy): iron, very wide, spikes between the barrels
+    out = spread_fan(k, (-40, -20, 0, 20, 40), 0.11, 1.08, "g-iron", "g-iron", rough=True)
+    for a in (-30, -10, 10, 30):
+        cone(k, "g-iron", 0.06, 0.25, 0.62, 0.01, Tr(0, 0.02, 0) @ radial(math.radians(a)), 8)
+    return out
+
+
+# ---------------------------------------------------------------- 6 beam ----
+
+
+def p2017(k):  # Beam Cannon: coil rings on a core between rails, a lens in a flared horn
     breech(k, "g-steel", 0.3, -0.55, 0.15)
-    # coil rings on a core, two rails, a lens at the front
-    k.lathe("g-mid", [(0.1, 0.0), (0.1, 0.15), (1.15, 0.15), (1.15, 0.0)], pl.I4, 32)
+    k.lathe("g-mid", [(0.1, 0.0), (0.1, 0.15), (1.15, 0.15), (1.15, 0.0)], I4, 32)
     for i in range(4):
         k.torus("g-brass", 0.19, 0.04, Tr(0, 0.25 + i * 0.18, 0))
     for s in (-1, 1):
         k.box("g-steel", (0.08, 1.15, 0.12), Tr(s * 0.26, 0.7, 0))
-        k.box("g-steel", (0.16, 0.08, 0.1), Tr(s * 0.2, 1.18, 0))
-    # a flared emitter horn round a round lens
-    k.lathe("g-steel", [(1.0, 0.0), (1.0, 0.16), (1.3, 0.36), (1.36, 0.36), (1.36, 0.3), (1.1, 0.12), (1.1, 0.0)], pl.I4, 48)
-    k.sphere(ACCENT, 0.17, Tr(0, 1.2, 0.02), 32)
+    k.lathe("g-steel", [(1.0, 0.0), (1.0, 0.16), (1.3, 0.36), (1.36, 0.36), (1.36, 0.3), (1.1, 0.12), (1.1, 0.0)], I4, 48)
+    k.sphere("g-glass", 0.17, Tr(0, 1.2, 0.02), 32)
     k.torus(ACCENT, 0.3, 0.04, Tr(0, -0.2, 0))
     return [(1.36, 0.0)]
 
 
-def burst(k):
-    """A ring of ports round a dome; the whole ring turns."""
-    up = UP
-    k.lathe("g-steel", [(-0.15, 0.0), (-0.15, 0.62), (-0.05, 0.66), (0.06, 0.62), (0.08, 0.0)], up, 64)
-    k.torus("g-brass", 0.5, 0.04, up @ Tr(0, 0.08, 0))
-    k.lathe(ACCENT, [(0.06, 0.0), (0.06, 0.32), (0.16, 0.28), (0.24, 0.16), (0.27, 0.0)], up, 48)
+def p2024(k):  # Prism Beam: a big glass prism splits the beam in three
+    breech(k, "g-steel", 0.34, -0.6, 0.15)
+    k.torus(ACCENT, 0.33, 0.045, Tr(0, -0.3, 0))
+    k.lathe("g-mid", [(0.1, 0.0), (0.1, 0.15), (0.65, 0.15), (0.65, 0.0)], I4, 32)
+    for i in range(3):
+        k.torus("g-brass", 0.19, 0.04, Tr(0, 0.22 + i * 0.16, 0))
+    P = Tr(0, 0.98, 0) @ UP
+    # a cut prism: faceted top (a low pyramid) in a steel frame with corner clamps
+    k.lathe("g-glass", [(-0.14, 0.0), (-0.14, 0.42), (0.1, 0.42), (0.2, 0.2), (0.22, 0.0)], P, 3)
+    k.lathe("g-steel", [(-0.17, 0.0), (-0.17, 0.46), (-0.12, 0.46), (-0.12, 0.0)], P, 3)
+    corners = [P @ Vector((0.44 * math.cos(2 * math.pi * i / 3), 0.11, 0.44 * math.sin(2 * math.pi * i / 3))) for i in range(3)]
+    k.tube("g-steel", [tuple(c) for c in corners], 0.03, seg=8, closed=True)
+    for c in corners:
+        k.sphere("g-brass", 0.06, Tr(*c), 12)
     out = []
-    for i in range(8):
-        a = 2 * math.pi * i / 8
-        P = Rz(-a)
-        barrel(k, "g-steel", 0.1, 0.5, 0.88, 0.14, P, 20)
-        out.append((0.88 * math.cos(a), 0.88 * math.sin(a)))
+    for a in (-35, 0, 35):
+        t = math.radians(a)
+        cone(k, "g-steel", 0.08, 0.3, 0.52, 0.05, Tr(0, 0.98, 0) @ radial(t), 16)
+        f, s = tip(t, 0.52)
+        out.append((round(0.98 + f, 3), round(s, 3)))
     return out
 
 
-def launcher(k):
-    """A wide, short pod: one block holding three tubes, painted rocket noses sticking out."""
-    k.box("g-steel", (0.9, 1.2, 0.3), Tr(0, 0.2, 0))
-    k.box("g-mid", (0.78, 0.36, 0.04), Tr(0, -0.2, 0.16))
+# ------------------------------------------------------- 7 burst / area ----
+
+
+def ports(k, key, n, r0, r1, rr, phase=0.0, seg=20, rough=False):
     out = []
-    for x in (-0.27, 0.0, 0.27):
-        # the tube's top shows as a rounded ridge on the block
-        k.lathe("g-steel", [(-0.1, 0.0), (-0.1, 0.11), (0.82, 0.11), (0.82, 0.0)], Tr(x, 0, 0.1), 32)
-        k.lathe("g-mid", [(0.79, 0.0), (0.79, 0.125), (0.86, 0.125), (0.86, 0.0)], Tr(x, 0, 0.0), 32)
-        k.lathe(ACCENT, [(0.8, 0.0), (0.8, 0.11), (0.92, 0.1), (1.02, 0.07), (1.1, 0.0)], Tr(x, 0, 0), 24)
-        out.append((1.1, x))
-    for y in (0.15, 0.55):
-        k.box("g-brass", (0.94, 0.06, 0.26), Tr(0, y, 0.04))
+    for i in range(n):
+        a = phase + 2 * math.pi * i / n
+        barrel(k, key, rr, r0, r1, rr * 1.4, radial(a), 10 if rough else seg)
+        out.append(tuple(round(v, 3) for v in tip(a, r1)))
     return out
 
 
-def bay(k):
-    """A hangar: a square housing, a two-leaf hatch on top and a chute out the front."""
-    k.box("g-steel", (0.94, 0.94, 0.32), Tr(0, -0.05, 0))
-    k.box("g-mid", (0.8, 0.8, 0.04), Tr(0, -0.05, 0.17))
+def p3001(k):  # Sticky Burst: an amber goo dome, nozzles each holding a goo blob
+    disc(k, "g-steel", 0.6, -0.15, 0.06)
+    k.torus("g-brass", 0.52, 0.04, Tr(0, 0, 0.06) @ UP, 64)
+    dome(k, "g-amber", 0.36, 0.06)
+    k.torus(ACCENT, 0.38, 0.04, Tr(0, 0, 0.05) @ UP, 48)
+    out = ports(k, "g-steel", 8, 0.5, 0.78, 0.09)
+    for f, s in out:
+        k.sphere("g-amber", 0.1, Tr(s * 1.08, f * 1.08, 0), 16)
+    return out
+
+
+def p3002(k):  # Stun Burst: a copper coil tower, four arms with glass electrodes
+    disc(k, "g-steel", 0.42, -0.15, 0.04)
+    for i in range(4):
+        k.torus("g-copper", 0.2, 0.04, Tr(0, 0, 0.06 + i * 0.07) @ UP, 32)
+    k.sphere(ACCENT, 0.13, Tr(0, 0, 0.34), 24)
+    out = []
+    for i in range(4):
+        a = math.pi / 4 + i * math.pi / 2
+        k.box("g-steel", (0.08, 0.5, 0.08), radial(a) @ Tr(0, 0.45, 0.05))
+        f, s = tip(a, 0.75)
+        k.sphere("g-glass", 0.14, Tr(s, f, 0.05), 24)
+        out.append((round(f, 3), round(s, 3)))
+    return out
+
+
+def p3003(k):  # Area Burst: a toothed shock disc round a red dome
+    disc(k, "g-steel", 0.66, -0.12, 0.08, seg=64)
+    for i in range(12):
+        a = 2 * math.pi * i / 12
+        k.box("g-steel", (0.14, 0.2, 0.16), radial(a) @ Tr(0, 0.72, -0.02))
+    k.torus("g-brass", 0.56, 0.035, Tr(0, 0, 0.08) @ UP, 64)
+    dome(k, "g-red", 0.34, 0.08)
+    k.torus(ACCENT, 0.36, 0.04, Tr(0, 0, 0.08) @ UP, 48)
+    return [tuple(round(v, 3) for v in tip(2 * math.pi * i / 12, 0.82)) for i in range(12)]
+
+
+def p3005(k):  # Star Burst: a five-point star with a gem in the middle
+    for i in range(5):
+        a = 2 * math.pi * i / 5
+        k.lathe("g-steel", [(0.0, 0.0), (0.0, 0.26), (0.86, 0.02), (0.88, 0.0)], radial(a) @ Sc(1, 1, 0.5), 4)
+    disc(k, "g-brass", 0.32, -0.08, 0.06)
+    k.sphere("g-glass", 0.2, Tr(0, 0, 0.1), 6)
+    k.torus(ACCENT, 0.3, 0.035, Tr(0, 0, 0.07) @ UP, 48)
+    return [tuple(round(v, 3) for v in tip(2 * math.pi * i / 5, 0.88)) for i in range(5)]
+
+
+def p3014(k):  # Bubble Whip: a hub with a long beaded whip coiled round it
+    disc(k, "g-steel", 0.3, -0.1, 0.08)
+    dome(k, ACCENT, 0.2, 0.08)
+    pts = []
+    n = 40
+    for i in range(n):
+        t = i / (n - 1)
+        a = -0.3 + t * 2 * math.pi * 1.35
+        rad = 0.3 + 0.55 * t
+        pts.append((rad * math.sin(a), rad * math.cos(a), 0.0))
+    k.tube("g-rubber", pts, 0.06, seg=12, taper=lambda t: 1.0 - 0.35 * t)
+    for i in range(3, n, 5):
+        x, y, _ = pts[i]
+        k.sphere("g-glass", 0.07, Tr(x, y, 0.03), 12)
+    x, y, _ = pts[-1]
+    k.sphere("g-brass", 0.08, Tr(x, y, 0), 16)
+    return [(round(y, 3), round(x, 3))]
+
+
+def p4008(k):  # 360 Spread (enemy): an iron ring with twelve short barrels, riveted
+    k.lathe("g-iron", [(-0.15, 0.0), (-0.15, 0.6), (0.1, 0.58), (0.1, 0.0)], UP, 12)
+    rivets(k, ring_pts(12, 0.5, 0.11, math.pi / 12))
+    dome(k, "g-iron", 0.3, 0.1)
+    k.torus(ACCENT, 0.32, 0.04, Tr(0, 0, 0.1) @ UP, 12)
+    return ports(k, "g-iron", 12, 0.5, 0.88, 0.075, rough=True)
+
+
+def p4015(k):  # Rotating Machine Gun (enemy): four MG barrels set as a pinwheel, box magazines
+    k.lathe("g-iron", [(-0.15, 0.0), (-0.15, 0.36), (0.12, 0.34), (0.12, 0.0)], UP, 10)
+    k.cyl(ACCENT, 0.18, 0.03, Tr(0, 0, 0.12) @ UP, 20)
+    out = []
+    for i in range(4):
+        a = i * math.pi / 2
+        P = radial(a) @ Tr(0.16, 0, 0)
+        k.lathe("g-iron", [(0.2, 0.0), (0.2, 0.11), (0.62, 0.11), (0.62, 0.0)], P, 10)
+        barrel(k, "g-iron", 0.07, 0.6, 0.9, 0.09, P, 10)
+        k.box("g-iron", (0.2, 0.22, 0.18), P @ Tr(-0.17, 0.4, 0))
+        fx, fy = 0.9 * math.cos(a) - 0.16 * math.sin(a), 0.9 * math.sin(a) + 0.16 * math.cos(a)
+        out.append((round(fx, 3), round(fy, 3)))
+    return out
+
+
+# ------------------------------------------------------------ 8 launcher ----
+
+
+def p3009(k):  # Seekers: two finned seeker missiles on a launch rail
+    k.box("g-steel", (0.52, 0.5, 0.2), Tr(0, -0.4, -0.04))
+    k.box(ACCENT, (0.34, 0.16, 0.02), Tr(0, -0.5, 0.075))
+    out = []
+    for x in (-0.17, 0.17):
+        k.box("g-mid", (0.06, 1.0, 0.06), Tr(x, 0.2, -0.09))
+        missile(k, "g-steel", "g-red", 0.1, -0.3, 1.05, Tr(x, 0, 0))
+        out.append((1.05, x))
+    return out
+
+
+def p3013(k):  # Doomsday Infector: a green vial in a brass cage, a syringe nose
+    k.lathe("g-green", [(-0.55, 0.0), (-0.55, 0.18), (-0.45, 0.3), (0.3, 0.3), (0.42, 0.18), (0.42, 0.0)], I4, 40)
+    for y in (-0.42, -0.05, 0.3):
+        k.torus("g-brass", 0.31, 0.035, Tr(0, y, 0))
     for s in (-1, 1):
-        k.box("g-steel", (0.36, 0.74, 0.04), Tr(s * 0.2, -0.05, 0.2))
-        k.box(ACCENT, (0.3, 0.12, 0.02), Tr(s * 0.2, 0.18, 0.225))
-        for i in range(2):
-            k.box("g-mid", (0.3, 0.05, 0.02), Tr(s * 0.2, -0.33 + i * 0.2, 0.225))
-    for sx in (-1, 1):
-        for sy in (-1, 1):
-            k.cyl("g-brass", 0.05, 0.03, Tr(sx * 0.41, -0.05 + sy * 0.41, 0.17), 16)
-    k.lathe("g-steel", [(0.38, 0.0), (0.38, 0.2), (0.78, 0.2), (0.8, 0.24), (0.9, 0.24), (0.9, 0.0)], pl.I4, 32)
-    return [(0.9, 0.0)]
+        k.box("g-brass", (0.05, 0.9, 0.05), Tr(s * 0.31, -0.08, 0))
+    k.torus(ACCENT, 0.31, 0.04, Tr(0, 0.12, 0))
+    cone(k, "g-steel", 0.16, 0.4, 0.62, 0.1, I4, 24)
+    cone(k, "g-steel", 0.07, 0.6, 1.15, 0.03, I4, 16)
+    return [(1.15, 0.0)]
 
 
-def utility(k):
-    """A dome on a base with a thin outer ring on three struts, and a short emitter forward."""
-    up = UP
-    k.lathe("g-steel", [(-0.15, 0.0), (-0.15, 0.48), (-0.05, 0.5), (0.03, 0.45), (0.03, 0.0)], up, 64)
-    k.sphere(ACCENT, 0.33, up @ Tr(0, 0.02, 0) @ pl.Sc(1, 0.7, 1), 40)
-    k.torus("g-brass", 0.78, 0.045, up, 96)
+def p3015(k):  # Rocket Launcher: a wide pod, five rocket noses in a row
+    k.box("g-steel", (1.1, 1.0, 0.3), Tr(0, 0.15, 0))
+    k.box(ACCENT, (0.9, 0.22, 0.03), Tr(0, -0.22, 0.165))
+    out = []
+    for i in range(5):
+        x = (i - 2) * 0.21
+        k.lathe("g-steel", [(-0.25, 0.0), (-0.25, 0.09), (0.66, 0.09), (0.66, 0.0)], Tr(x, 0, 0.1), 24)
+        k.lathe("g-mid", [(0.63, 0.0), (0.63, 0.1), (0.68, 0.1), (0.68, 0.0)], Tr(x, 0, 0), 24)
+        k.lathe("g-red", [(0.64, 0.0), (0.64, 0.085), (0.76, 0.075), (0.86, 0.04), (0.9, 0.0)], Tr(x, 0, 0), 20)
+        out.append((0.9, x))
+    for y in (0.0, 0.4):
+        k.box("g-brass", (1.14, 0.05, 0.26), Tr(0, y, 0.04))
+    return out
+
+
+def p4002(k):  # Seekers (enemy): a crude iron rack with three seeker drones
+    k.box("g-iron", (0.9, 0.36, 0.24), Tr(0, -0.55, 0))
+    k.box(ACCENT, (0.6, 0.12, 0.02), Tr(0, -0.6, 0.13))
+    for s in (-1, 1):
+        k.box("g-iron", (0.07, 1.4, 0.08), Tr(s * 0.42, 0.25, 0))
+    out = []
+    for i, (x, y) in enumerate(((-0.22, 0.05), (0.22, 0.05), (0.0, 0.62))):
+        dome(k, "g-iron", 0.17, 0.0, 0.8, Tr(x, y, 0))
+        k.box("g-iron", (0.5, 0.06, 0.04), Tr(x, y - 0.05, 0))
+        k.sphere("g-red", 0.06, Tr(x, y + 0.14, 0.04), 12)
+        out.append((y + 0.2, x))
+    for y in (-0.25, 0.4, 1.0):
+        k.box("g-iron", (0.9, 0.06, 0.06), Tr(0, y, 0))
+    rivets(k, [(s * 0.42, y, 0.05) for s in (-1, 1) for y in (-0.25, 0.4, 1.0)])
+    return out
+
+
+def orbit(k, ring_key, seek_body, seek_nose, n, rad, hub_key, rough=False):
+    k.lathe(hub_key, [(-0.12, 0.0), (-0.12, 0.3), (0.1, 0.28), (0.1, 0.0)], UP, 10 if rough else 40)
+    k.cyl(ACCENT, 0.16, 0.03, Tr(0, 0, 0.1) @ UP, 24)
+    k.torus(ring_key, rad, 0.035, UP, 12 * n if not rough else 6 * n)
+    out = []
+    for i in range(n):
+        a = 2 * math.pi * i / n
+        k.box(ring_key, (0.05, rad - 0.25, 0.04), radial(a) @ Tr(0, 0.25 + (rad - 0.25) / 2, 0))
+        P = radial(a) @ Tr(0, rad, 0.06) @ Rz(-math.pi / 2) @ Tr(0, -0.22, 0)
+        missile(k, seek_body, seek_nose, 0.075, 0.0, 0.44, P, fin=True)
+        f, s = tip(a, rad)
+        out.append((round(f, 3), round(s, 3)))
+    return out
+
+
+def p4010(k):  # Orbital Seeker (enemy): an iron hub, a ring, three seekers riding it
+    return orbit(k, "g-iron", "g-iron", "g-red", 3, 0.66, "g-iron", rough=True)
+
+
+def p5006(k):  # Orbital Seekers: brass ring with four clean seekers
+    return orbit(k, "g-brass", "g-steel", ACCENT, 4, 0.7, "g-steel")
+
+
+def p4012(k):  # Sapper Drone: a quadrotor docked on a pad, a syringe at its nose
+    disc(k, "g-iron", 0.5, -0.16, -0.06, seg=8)
+    k.box("g-iron", (0.3, 0.4, 0.12), Tr(0, 0.0, 0.02))
+    k.box(ACCENT, (0.18, 0.2, 0.02), Tr(0, -0.04, 0.09))
+    for i in range(4):
+        a = math.pi / 4 + i * math.pi / 2
+        k.box("g-iron", (0.06, 0.6, 0.05), radial(a) @ Tr(0, 0.3, 0.04))
+        f, s = tip(a, 0.58)
+        k.torus("g-mid", 0.17, 0.03, Tr(s, f, 0.06) @ UP, 24)
+        k.box("g-iron", (0.04, 0.3, 0.02), Tr(s, f, 0.07) @ Rz(i))
+    cone(k, "g-copper", 0.05, 0.2, 0.92, 0.02, I4, 12)
+    return [(0.92, 0.0)]
+
+
+def p4013(k):  # Seeker Carrier: a big yellow bubble pod with six seeker hatches
+    dome(k, "g-yellow", 0.74, 0.0, 0.6)
+    k.torus("g-iron", 0.72, 0.045, UP, 64)
+    out = []
+    for i in range(6):
+        a = 2 * math.pi * i / 6
+        f, s = tip(a, 0.5)
+        k.cyl("g-iron", 0.13, 0.05, Tr(s, f, 0.26) @ UP, 20)
+        k.cyl("g-red", 0.08, 0.02, Tr(s, f, 0.31) @ UP, 16)
+        out.append((round(f, 3), round(s, 3)))
+    k.cyl(ACCENT, 0.18, 0.03, Tr(0, 0, 0.44) @ UP, 24)
+    return out
+
+
+def p4020(k):  # Rocket Launcher (enemy): four crude tubes of uneven length, iron straps
+    out = []
+    for i, L in enumerate((0.95, 1.1, 1.02, 0.9)):
+        x = (i - 1.5) * 0.24
+        k.lathe("g-iron", [(-0.5, 0.0), (-0.5, 0.11), (L, 0.11), (L, 0.09), (-0.45, 0.09), (-0.45, 0.0)], Tr(x, 0, 0), 12)
+        k.lathe("g-red", [(L - 0.15, 0.0), (L - 0.15, 0.09), (L + 0.02, 0.06), (L + 0.08, 0.0)], Tr(x, 0, 0), 12)
+        out.append((round(L + 0.08, 3), round(x, 3)))
+    for y in (-0.25, 0.4):
+        k.box("g-iron", (1.06, 0.08, 0.28), Tr(0, y, 0))
+        rivets(k, [(-0.48 + j * 0.24, y, 0.14) for j in range(5)])
+    k.box(ACCENT, (0.6, 0.12, 0.02), Tr(0, -0.25, 0.15))
+    return out
+
+
+def p3020(k):  # Singularity: a violet orb held in a three-finger claw
+    breech(k, "g-steel", 0.32, -0.6, 0.05)
+    k.torus(ACCENT, 0.31, 0.045, Tr(0, -0.3, 0))
+    k.sphere("g-violet", 0.4, Tr(0, 0.55, 0), 48)
+    for i in range(3):
+        a = 2 * math.pi * i / 3 + math.pi / 2
+        pts = [(0.48 * math.sin(t) * math.cos(a), 0.05 + 0.5 * (1 - math.cos(t)) + 0.4 * math.sin(t) * 0.0 + 0.48 * t / 2.4, 0.48 * math.sin(t) * math.sin(a)) for t in [j * 0.22 for j in range(11)]]
+        k.tube("g-brass", pts, 0.05, seg=10)
+    k.torus("g-brass", 0.3, 0.04, Tr(0, 0.12, 0))
+    return [(0.98, 0.0)]
+
+
+def p7003(k):  # Ally Seekers: one big white seeker on a clean pylon
+    k.lathe("g-white", [(-0.45, 0.0), (-0.45, 0.2), (0.1, 0.2), (0.3, 0.0)], Tr(0, 0, -0.1), 32)
+    missile(k, "g-white", ACCENT, 0.16, -0.5, 1.2, Tr(0, 0, 0.05))
+    k.box("g-white", (0.6, 0.12, 0.03), Tr(0, -0.35, 0.05))
+    return [(1.2, 0.0)]
+
+
+# --------------------------------------------------------- 9 bay / spawner ----
+
+
+def chute(k, key, y0=0.38, y1=0.9, r=0.2, seg=32):
+    k.lathe(key, [(y0, 0.0), (y0, r), (y1 - 0.12, r), (y1 - 0.1, r * 1.2), (y1, r * 1.2), (y1, 0.0)], I4, seg)
+
+
+def p3007(k):  # Ally Bay: Swarm: a white hexagonal hangar with six round hatches
+    k.lathe("g-white", [(-0.16, 0.0), (-0.16, 0.6), (0.14, 0.56), (0.16, 0.0)], Tr(0, -0.1, 0) @ UP, 6)
+    for x, y, _ in ring_pts(6, 0.34, 0.0, math.pi / 6):
+        k.cyl(ACCENT, 0.1, 0.03, Tr(x, -0.1 + y, 0.15), 20)
+    k.cyl("g-glass", 0.1, 0.03, Tr(0, -0.1, 0.15), 20)
+    chute(k, "g-steel", 0.4, 0.88)
+    return [(0.88, 0.0)]
+
+
+def p3016(k):  # Ally Bay: Mine Layer: a white hangar with a rack of three mines
+    k.box("g-white", (0.92, 0.9, 0.3), Tr(0, -0.1, 0))
+    k.box(ACCENT, (0.8, 0.14, 0.02), Tr(0, -0.46, 0.16))
+    for x in (-0.28, 0.0, 0.28):
+        k.sphere("g-mid", 0.13, Tr(x, -0.05, 0.18), 20)
+        spikes(k, "g-mid", 6, 0.12, 0.08, 0.035, 0.18)
+        k.sphere("g-red", 0.04, Tr(x, -0.05, 0.31), 10)
+    chute(k, "g-steel", 0.3, 0.86, 0.17)
+    return [(0.86, 0.0)]
+
+
+def p3019(k):  # Gunship Bay: a long deck with a little gunship parked on it
+    k.box("g-steel", (0.64, 1.6, 0.18), Tr(0, 0.12, 0))
+    k.box("g-mid", (0.5, 1.5, 0.02), Tr(0, 0.12, 0.1))
+    for i in range(6):
+        k.box("g-yellow", (0.06, 0.12, 0.01), Tr(0, -0.45 + i * 0.22, 0.115))
+    P = Tr(0, 0.05, 0.16)
+    k.lathe("g-white", [(-0.4, 0.0), (-0.4, 0.06), (0.2, 0.1), (0.38, 0.0)], P, 24)
+    k.box("g-white", (0.84, 0.16, 0.03), P @ Tr(0, 0.02, 0))
+    k.box(ACCENT, (0.34, 0.1, 0.03), P @ Tr(0, -0.36, 0.02))
+    return [(0.92, 0.0)]
+
+
+def p4003(k):  # Enemy Spawner: an iron hive dome, ribbed, four red portholes
+    dome(k, "g-iron", 0.74, -0.05, 0.62, seg=16)
+    for r_ in (0.38, 0.6):
+        k.torus("g-iron", r_, 0.04, Tr(0, 0, 0.42 * math.sqrt(max(0.0, 1 - (r_ / 0.74) ** 2)) * 0.62 / 0.42 * 0.42) @ UP, 16)
+    for i in range(4):
+        a = math.pi / 4 + i * math.pi / 2
+        f, s = tip(a, 0.52)
+        k.cyl("g-red", 0.1, 0.04, Tr(s, f, 0.26) @ UP, 16)
+    k.cyl(ACCENT, 0.16, 0.04, Tr(0, 0, 0.42) @ UP, 16)
+    chute(k, "g-iron", 0.55, 1.0, 0.18, 10)
+    return [(1.0, 0.0)]
+
+
+def p4009(k):  # Mine Dropper: a square iron hopper full of spiked mines
+    k.lathe("g-iron", [(-0.16, 0.0), (-0.16, 0.46), (0.18, 0.62), (0.18, 0.0)], Tr(0, -0.1, 0) @ UP @ Rz(0) @ pl.Ry(math.pi / 4), 4)
+    for x, y in ((-0.16, -0.24), (0.16, -0.24), (-0.16, 0.06), (0.16, 0.06)):
+        k.sphere("g-iron", 0.13, Tr(x, y, 0.12), 16)
+        for j in range(4):
+            cone(k, "g-iron", 0.035, 0.11, 0.2, 0.0, Tr(x, y, 0.12) @ radial(j * math.pi / 2 + 0.4), 6)
+    k.box(ACCENT, (0.6, 0.08, 0.02), Tr(0, -0.46, 0.19))
+    chute(k, "g-iron", 0.3, 0.86, 0.18, 8)
+    return [(0.86, 0.0)]
+
+
+def p4021(k):  # Seeker Mine Dropper: an octagonal hopper, finned mines with red eyes
+    k.lathe("g-iron", [(-0.16, 0.0), (-0.16, 0.52), (0.16, 0.6), (0.16, 0.0)], Tr(0, -0.1, 0) @ UP, 8)
+    for x, y in ((-0.2, -0.2), (0.2, -0.2), (0.0, 0.12)):
+        dome(k, "g-mid", 0.14, 0.14, 0.8, Tr(x, y, 0))
+        k.box("g-mid", (0.38, 0.05, 0.03), Tr(x, y, 0.15))
+        k.sphere("g-red", 0.045, Tr(x, y + 0.1, 0.22), 10)
+    k.box(ACCENT, (0.5, 0.08, 0.02), Tr(0, -0.5, 0.17))
+    chute(k, "g-iron", 0.4, 0.92, 0.17, 8)
+    return [(0.92, 0.0)]
+
+
+def p4022(k):  # Seeker Mine Pod: a sealed iron sphere studded with mines round its waist
+    k.sphere("g-iron", 0.5, I4, 16)
+    k.torus(ACCENT, 0.5, 0.045, UP, 16)
+    for x, y, _ in ring_pts(8, 0.62, 0.0, math.pi / 8):
+        k.sphere("g-mid", 0.13, Tr(x, y, 0), 16)
+        k.sphere("g-red", 0.04, Tr(x, y, 0.12), 10)
+    return [(0.75, 0.0)]
+
+
+# ------------------------------------------------------- 10 utility device ----
+
+
+def p3010(k):  # Shield: a curved shield plate in front of an emitter dome
+    disc(k, "g-steel", 0.34, -0.12, 0.06)
+    dome(k, ACCENT, 0.24, 0.06)
+    k.sweep("g-steel", arc_pts(0.72, -1.0, 1.0, 24), [(-0.04, -0.17), (0.04, -0.17), (0.04, 0.17), (-0.04, 0.17)], hint=None)
+    k.sweep("g-brass", arc_pts(0.77, -1.0, 1.0, 24, 0.0), [(-0.015, -0.06), (0.015, -0.06), (0.015, 0.06), (-0.015, 0.06)])
+    for a in (-0.6, 0.0, 0.6):
+        k.box("g-mid", (0.05, 0.42, 0.05), radial(a) @ Tr(0, 0.48, 0))
+    return [(0.8, 0.0)]
+
+
+def p5005(k):  # Forcefield: a dome with a thin outer ring on three struts
+    disc(k, "g-steel", 0.5, -0.15, 0.03)
+    dome(k, ACCENT, 0.33, 0.02)
+    k.torus("g-brass", 0.8, 0.045, UP, 96)
     for i in range(3):
         a = 2 * math.pi * (i + 0.5) / 3
-        k.box("g-mid", (0.06, 0.34, 0.05), Rz(-a) @ Tr(0, 0.62, 0))
+        k.box("g-mid", (0.06, 0.34, 0.05), radial(a) @ Tr(0, 0.62, 0))
     barrel(k, "g-steel", 0.1, 0.4, 0.95, 0.16)
     return [(0.95, 0.0)]
 
 
-MODELS = {
-    "single": single,
-    "heavy": lambda k: heavy(k),
-    "heavy-long": lambda k: heavy(k, long=True),
-    "mg": mg,
-    "twin-2": lambda k: twin(k, 2),
-    "twin-3": lambda k: twin(k, 3),
-    "twin-5": lambda k: twin(k, 5),
-    "spread-3": lambda k: spread(k, 3),
-    "spread-5": lambda k: spread(k, 5),
-    "beam": beam,
-    "burst": burst,
-    "launcher": launcher,
-    "bay": bay,
-    "utility": utility,
+def portal(k, ring_key, glass_key, chev_y, chev_dir):
+    k.torus(ring_key, 0.55, 0.09, UP, 64)
+    disc(k, glass_key, 0.5, -0.06, 0.0)
+    pts = [(0.4 * math.sin(t) * (1 - t / 14), 0.4 * math.cos(t) * (1 - t / 14), 0.03) for t in [j * 0.35 for j in range(30)]]
+    k.tube("g-mid", pts, 0.025, seg=8)
+    for s in (-1, 1):
+        k.box(ACCENT, (0.1, 0.4, 0.08), Tr(s * 0.13, chev_y, 0.04) @ Rz(s * 0.8 * chev_dir))
+
+
+def p3011(k):  # Teleport Before: a portal ring, a chevron pointing forward at its front
+    portal(k, "g-steel", "g-glass", 0.78, 1)
+    return [(0.95, 0.0)]
+
+
+def p3012(k):  # Teleport After: a violet portal ring, a chevron at its back, two pylons
+    portal(k, "g-brass", "g-violet", -0.78, -1)
+    for s in (-1, 1):
+        k.cyl("g-steel", 0.09, 0.2, Tr(s * 0.62, 0.3, -0.05) @ UP, 16)
+    return [(0.65, 0.0)]
+
+
+def p5001(k):  # Radar: a big dish turned to the side on a mast, a rotating arm
+    disc(k, "g-steel", 0.3, -0.12, 0.04)
+    k.box("g-mid", (0.62, 0.08, 0.06), Tr(0, 0, 0.08) @ Rz(0.5))
+    P = Tr(0.12, 0.25, 0.2) @ Rz(0.5) @ pl.Rx(0.7)
+    k.lathe("g-steel", [(0.0, 0.0), (0.02, 0.2), (0.08, 0.38), (0.14, 0.5), (0.12, 0.5), (0.06, 0.38), (0.0, 0.2)], P, 48)
+    cone(k, ACCENT, 0.04, 0.0, 0.3, 0.02, P, 12)
+    k.sphere("g-glass", 0.06, P @ Tr(0, 0.32, 0), 12)
+    return [(0.25, 0.12)]
+
+
+def p5002(k):  # Health Readout: a monitor with a green screen and a red cross
+    k.box("g-steel", (0.8, 0.62, 0.18), Tr(0, 0.0, 0))
+    k.box("g-green", (0.66, 0.48, 0.02), Tr(0, 0.0, 0.1))
+    k.box("g-red", (0.06, 0.24, 0.02), Tr(0, 0.0, 0.12))
+    k.box("g-red", (0.24, 0.06, 0.02), Tr(0, 0.0, 0.12))
+    for i in range(3):
+        k.box("g-steel", (0.4, 0.03, 0.01), Tr(0.0, -0.18 + i * 0.18, 0.115) @ Tr(0.0, 0, 0)) if False else None
+    k.box(ACCENT, (0.8, 0.08, 0.04), Tr(0, -0.35, 0))
+    k.box("g-mid", (0.04, 0.4, 0.04), Tr(0.3, 0.5, 0.05))
+    k.sphere("g-glass", 0.05, Tr(0.3, 0.72, 0.05), 12)
+    return [(0.75, 0.3)]
+
+
+def p5004(k):  # Seeker Flak: a small dome turret with two stubby flak barrels and a sensor
+    dome(k, "g-steel", 0.34, 0.0, 0.7)
+    k.torus(ACCENT, 0.33, 0.04, UP, 48)
+    out = []
+    for s in (-1, 1):
+        barrel(k, "g-steel", 0.1, 0.1, 0.92, 0.15, Tr(s * 0.14, 0, 0.05), 24)
+        out.append((0.92, s * 0.14))
+    k.cyl("g-mid", 0.13, 0.08, Tr(-0.2, -0.3, 0.12) @ UP, 24)
+    k.sphere("g-glass", 0.08, Tr(-0.2, -0.3, 0.22), 16)
+    return out
+
+
+def p4023(k):  # Neutralizer (enemy): an iron canister with a wide perforated diffuser
+    k.lathe("g-iron", [(-0.62, 0.0), (-0.62, 0.22), (-0.55, 0.3), (0.3, 0.3), (0.36, 0.22), (0.36, 0.0)], I4, 12)
+    k.torus(ACCENT, 0.3, 0.045, Tr(0, -0.2, 0), 12)
+    k.lathe("g-iron", [(0.35, 0.0), (0.35, 0.12), (0.5, 0.12), (0.5, 0.0)], I4, 12)
+    k.lathe("g-iron", [(0.5, 0.0), (0.5, 0.48), (0.62, 0.48), (0.62, 0.0)], I4, 16)
+    for z in (-0.3, -0.15, 0.0, 0.15, 0.3):
+        k.box("g-rubber", (0.06, 0.13, 0.05), Tr(z, 0.56, 0.47 * math.sqrt(1 - (z / 0.48) ** 2)))
+    rivets(k, [(s * 0.3, y, 0.0) for s in (-1, 1) for y in (-0.5, 0.2)])
+    return [(0.62, 0.0)]
+
+
+def p4024(k):  # Ripple Generator (enemy): three concentric iron rings on spokes
+    disc(k, "g-iron", 0.22, -0.1, 0.08, seg=12)
+    k.cyl(ACCENT, 0.12, 0.03, Tr(0, 0, 0.08) @ UP, 16)
+    for r_ in (0.4, 0.6, 0.8):
+        k.torus("g-iron", r_, 0.04, UP, 48)
+    for i in range(4):
+        k.box("g-iron", (0.05, 0.62, 0.04), radial(i * math.pi / 2 + 0.4) @ Tr(0, 0.5, 0))
+    rivets(k, ring_pts(4, 0.6, 0.04, 0.4))
+    return [(0.8, 0.0)]
+
+
+def p4032(k):  # Shield Turrets (enemy): a crane arm swinging a hex shield pylon
+    disc(k, "g-iron", 0.32, -0.12, 0.04, seg=10)
+    k.box("g-iron", (0.12, 0.8, 0.1), Tr(-0.15, 0.35, 0.06) @ Rz(0.35))
+    k.box("g-iron", (0.5, 0.1, 0.08), Tr(0.05, 0.75, 0.06))
+    k.lathe("g-iron", [(-0.1, 0.0), (-0.1, 0.24), (0.1, 0.24), (0.1, 0.0)], Tr(0.3, 0.78, 0.0) @ UP, 6)
+    k.lathe("g-glass", [(0.1, 0.0), (0.1, 0.18), (0.16, 0.12), (0.18, 0.0)], Tr(0.3, 0.78, 0.0) @ UP, 6)
+    k.cyl(ACCENT, 0.15, 0.03, Tr(0, 0, 0.05) @ UP, 16)
+    rivets(k, ring_pts(5, 0.25, 0.05))
+    return [(0.78, 0.3)]
+
+
+def p2012(k):  # Bullet Buster: a wide sticky catcher dish facing forward
+    breech(k, "g-steel", 0.28, -0.55, 0.05)
+    k.torus(ACCENT, 0.27, 0.045, Tr(0, -0.3, 0))
+    barrel(k, "g-steel", 0.1, 0.0, 0.45, 0.12)
+    k.lathe("g-steel", [(0.35, 0.0), (0.35, 0.12), (0.55, 0.45), (0.66, 0.72), (0.7, 0.74), (0.62, 0.7), (0.5, 0.42), (0.42, 0.1), (0.42, 0.0)], I4, 64)
+    k.torus("g-brass", 0.73, 0.035, Tr(0, 0.68, 0), 64)
+    for x, z in ((-0.35, 0.2), (0.3, -0.25), (0.0, 0.42), (0.2, 0.35), (-0.25, -0.3)):
+        k.sphere("g-amber", 0.07, Tr(x, 0.58, z), 12)
+    return [(0.7, 0.0)]
+
+
+def p2018(k):  # Repulsor Cannon: a wide horn with copper coils
+    breech(k, "g-steel", 0.32, -0.55, 0.1)
+    k.torus(ACCENT, 0.31, 0.045, Tr(0, -0.3, 0))
+    k.lathe("g-steel", [(0.0, 0.0), (0.0, 0.14), (0.6, 0.16), (0.95, 0.26), (1.2, 0.46), (1.26, 0.5), (1.26, 0.44), (1.0, 0.22), (0.7, 0.0)], I4, 48)
+    for y, r_ in ((0.2, 0.17), (0.4, 0.17), (0.6, 0.18), (0.8, 0.21)):
+        k.torus("g-copper", r_, 0.035, Tr(0, y, 0))
+    return [(1.26, 0.0)]
+
+
+def p3006(k):  # Drone Converter: a fishbone antenna forward, a dish behind
+    disc(k, "g-steel", 0.3, -0.12, 0.04)
+    dome(k, ACCENT, 0.2, 0.04)
+    k.box("g-steel", (0.07, 1.3, 0.07), Tr(0, 0.65, 0.06))
+    for i, w in enumerate((0.9, 0.72, 0.56, 0.42)):
+        k.box("g-brass", (w, 0.05, 0.05), Tr(0, 0.45 + i * 0.25, 0.08))
+    k.lathe("g-steel", [(0.0, 0.0), (0.02, 0.2), (0.08, 0.32), (0.06, 0.32), (0.0, 0.2)], Tr(0, -0.45, 0.1) @ Rx(0.4) @ Rz(math.pi), 40)
+    return [(1.3, 0.0)]
+
+
+def p4026(k):  # Spike (enemy): a big iron ram spike forward, small spikes round the base
+    disc(k, "g-iron", 0.45, -0.12, 0.06, seg=10)
+    k.cyl(ACCENT, 0.18, 0.03, Tr(0, 0, 0.06) @ UP, 16)
+    cone(k, "g-iron", 0.36, 0.1, 1.5, 0.03, I4, 12)
+    spikes(k, "g-iron", 7, 0.4, 0.3, 0.07, 0.0, 2 * math.pi / 8)
+    rivets(k, ring_pts(6, 0.32, 0.06))
+    return [(1.5, 0.0)]
+
+
+FAMILIES = {
+    "single": [2001, 2011, 4001, 4011, 4018, 4025, 5003, 7001],
+    "heavy": [2002, 2009, 2010, 2014, 2016, 2023, 3004, 3008, 3017, 3018, 4016, 4019],
+    "mg": [2003, 2004, 4017, 7002, 2015],
+    "twin": [2005, 2006, 2022, 4005, 4006],
+    "spread": [2007, 2008, 4004, 4007],
+    "beam": [2017, 2024],
+    "burst": [3001, 3002, 3003, 3005, 3014, 4008, 4015],
+    "launcher": [3009, 3013, 3015, 4002, 4010, 4012, 4013, 4020, 5006, 3020, 7003],
+    "bay": [3007, 3016, 3019, 4003, 4009, 4021, 4022],
+    "utility": [3010, 5005, 3011, 3012, 5001, 5002, 5004, 4023, 4024, 4032, 2012, 2018, 3006, 4026],
 }
+MODELS = {pid: globals()["p%d" % pid] for ids in FAMILIES.values() for pid in ids}
 
 
 # -------------------------------------------------------------------- scene ----
 
 
-def studio():
+def studio(rs):
     sc = bpy.context.scene
     sc.render.engine = "CYCLES"
     sc.cycles.device = "CPU"
@@ -288,10 +1280,10 @@ def studio():
     sc.render.image_settings.color_mode = "RGBA"
     sc.render.image_settings.color_depth = "16"
     sc.view_settings.view_transform = "Standard"
-    sc.render.resolution_x = round((BACK + FRONT) * R * SS)
-    sc.render.resolution_y = round(2 * SIDE * R * SS)
+    sc.render.resolution_x = round((BACK + FRONT) * rs)
+    sc.render.resolution_y = round(2 * SIDE * rs)
     sc.render.resolution_percentage = 100
-    # world: a soft bright sky above, a light teal-grey horizon, a mid floor (never black)
+    # world: a soft bright sky above, a teal-grey horizon, a mid floor (never black)
     w = bpy.data.worlds.new("w")
     sc.world = w
     w.use_nodes = True
@@ -324,6 +1316,18 @@ def studio():
     key.rotation_mode = "QUATERNION"
     key.rotation_quaternion = Vector((0, 0, -1)).rotation_difference(d)
     key.visible_camera = False
+    # two long strip lights low at the sides: bright bands along round metal, as in a studio
+    for name, loc, energy in (("strip-a", (-2.2, 0.4, 1.2), 60), ("strip-b", (2.4, 0.4, 1.6), 35)):
+        bpy.ops.object.light_add(type="AREA", location=loc)
+        s = bpy.context.object
+        s.name = name
+        s.data.shape = "RECTANGLE"
+        s.data.size, s.data.size_y = 0.25, 6.0
+        s.data.energy = energy
+        d = (Vector((0, 0.4, 0)) - s.location).normalized()
+        s.rotation_mode = "QUATERNION"
+        s.rotation_quaternion = Vector((0, 0, -1)).rotation_difference(d)
+        s.visible_camera = False
     # camera straight down, image right = forward (+Y), centred on the frame
     bpy.ops.object.camera_add(location=(0, (FRONT - BACK) / 2, 6))
     cam = bpy.context.object
@@ -346,31 +1350,42 @@ def holdout_all_but_accent(obs):
             ob.data.materials[0] = hold
 
 
-def bake(name):
+def bake(pid):
+    r = atlas_r(pid)
+    rs = max(2 * r, 120)
     bl.reset()
     pl.reset_mats()
-    studio()
+    studio(rs)
     kit = pl.Kit("gun")
-    muzzles = MODELS[name](kit)
+    muzzles = MODELS[pid](kit)
+    assert ACCENT in kit.mbs, "part %d has no accent" % pid
     obs = kit.build()
     sc = bpy.context.scene
-    sc.render.filepath = os.path.join(WORK, name + ".png")
+    sc.render.filepath = os.path.join(WORK, "%d.png" % pid)
     bpy.ops.render.render(write_still=True)
     holdout_all_but_accent(obs)
-    sc.render.filepath = os.path.join(WORK, name + "-accent.png")
+    sc.render.filepath = os.path.join(WORK, "%d-accent.png" % pid)
     bpy.ops.render.render(write_still=True)
-    print("BAKED", name, muzzles)
-    return muzzles
+    print("BAKED", pid, r, rs, muzzles)
+    return dict(r=r, rs=rs, muzzles=[[round(float(f), 3), round(float(s), 3)] for f, s in muzzles])
 
 
-os.makedirs(WORK, exist_ok=True)
-muzzle_lines = []
-for name in MODELS:
-    if ONLY and name not in ONLY:
-        continue
-    m = bake(name)
-    muzzle_lines.append(name + " " + " ".join("%.4f,%.4f" % p for p in m))
-with open(os.path.join(WORK, "muzzles.txt"), "w") as f:
-    f.write("\n".join(muzzle_lines) + "\n")
-if not ONLY:
-    subprocess.run(["python3", "-I", os.path.join(HERE, "pack_guns.py"), WORK, OUT, str(R), str(SS)], check=True)
+def main():
+    global WORK
+    WORK = WORK or tempfile.mkdtemp(prefix="guns-")
+    os.makedirs(WORK, exist_ok=True)
+    meta_path = os.path.join(WORK, "meta.json")
+    meta = json.load(open(meta_path)) if os.path.exists(meta_path) else {}
+    for family, ids in FAMILIES.items():
+        for pid in ids:
+            if ONLY and pid not in ONLY:
+                continue
+            meta[str(pid)] = dict(family=family, scale=SCALE.get(pid, 1.0), **bake(pid))
+            with open(meta_path, "w") as f:
+                json.dump(meta, f, indent=1)
+    if not ONLY:
+        subprocess.run(["python3", "-I", os.path.join(HERE, "pack_guns.py"), WORK, OUT], check=True)
+
+
+if MAIN:
+    main()
