@@ -53,6 +53,36 @@ describe('tankIdentity', () => {
     }
     expect(codeTankIdentity('not a code')).toBeUndefined();
   });
+
+  test('a remembered identity follows a tank edited in place', () => {
+    const tank = designOf(codeOf(0, true, true));
+    const fresh = () => tankIdentity(structuredClone(tank));
+    const before = tankIdentity(tank);
+    expect(tankIdentity(tank)).toBe(before);
+    // Moved, turned, hit size, role and code changed on the same objects: each is seen at once.
+    tank.parts[0].x = 20;
+    expect(tankIdentity(tank)).not.toBe(before);
+    expect(tankIdentity(tank)).toBe(fresh());
+    tank.parts[0].rotation = 90;
+    expect(tankIdentity(tank)).toBe(fresh());
+    tank.parts[0].hit = 2;
+    expect(tankIdentity(tank)).toBe(fresh());
+    tank.sourceCode = undefined;
+    expect(tankIdentity(tank)).toBe(fresh());
+    tank.avatar = false;
+    expect(tankIdentity(tank)).toBe(fresh());
+    tank.parts[0].x = Number.NaN;
+    expect(tankIdentity(tank)).toBeUndefined();
+    tank.parts[0].x = 0;
+    tank.parts[0].rotation = 0;
+    delete tank.parts[0].hit;
+    tank.parts.push({ ...tank.parts[0], key: 'part-1', x: 30 });
+    expect(tankIdentity(tank)).toBe(fresh());
+    tank.parts.pop();
+    tank.avatar = true;
+    tank.sourceCode = codeOf(0, true, true);
+    expect(tankIdentity(tank)).toBe(before);
+  });
 });
 
 // The order of the parts counts (draw order, gun order, hit ties) except for a Radar or Health

@@ -47,6 +47,55 @@ export function tankRosterIdentity(design: TankDesign): string {
 export function tankIdentity(
   tank: Pick<TankDesign, 'avatar' | 'sourceCode' | 'parts'>,
 ): string | undefined {
+  // Remembered by everything the identity reads, never by the tank object: an edited tank (even
+  // one changed in place) makes a new key, so a remembered identity cannot go stale.
+  const key = identityKey(tank);
+  if (key === undefined) return computeTankIdentity(tank);
+  if (identities.has(key)) return identities.get(key);
+  const identity = computeTankIdentity(tank);
+  if (identities.size >= IDENTITY_CACHE_MAX) identities.clear();
+  identities.set(key, identity);
+  return identity;
+}
+
+/** Remembered identities (`tankIdentity`): building one costs a validation and a SHA-256. */
+const identities = new Map<string, string | undefined>();
+const IDENTITY_CACHE_MAX = 4096;
+
+/**
+ * Every value `tankIdentity` reads, as one JSON list (eight values per part). Only absent values,
+ * texts, finite numbers and true or false are written, so JSON tells each apart (absent is its
+ * `null`); with any other value (null, a number that is not finite, an object) the tank is not
+ * remembered and the key is undefined.
+ */
+function identityKey(
+  tank: Pick<TankDesign, 'avatar' | 'sourceCode' | 'parts'>,
+): string | undefined {
+  if (!Array.isArray(tank.parts)) return undefined;
+  const values: unknown[] = [tank.avatar, tank.sourceCode];
+  for (const part of tank.parts) {
+    if (!part || typeof part !== 'object') return undefined;
+    values.push(
+      part.key,
+      part.type,
+      part.twin,
+      part.x,
+      part.y,
+      part.rotation,
+      part.scale,
+      part.hit,
+    );
+  }
+  for (const value of values) {
+    if (value === undefined || typeof value === 'string' || typeof value === 'boolean') continue;
+    if (typeof value !== 'number' || !Number.isFinite(value)) return undefined;
+  }
+  return JSON.stringify(values);
+}
+
+function computeTankIdentity(
+  tank: Pick<TankDesign, 'avatar' | 'sourceCode' | 'parts'>,
+): string | undefined {
   try {
     const parts = buildIdentity(orderFreeBuild(canonicalBuild(tank.parts, marksOfDesign(false))));
     return `${rolesOf(tank)}|${parts}`;
@@ -60,6 +109,17 @@ export function tankIdentity(
  * design `subscriptionDesign` makes from it. Undefined for a code that cannot be read.
  */
 export function codeTankIdentity(code: string): string | undefined {
+  if (codeIdentities.has(code)) return codeIdentities.get(code);
+  const identity = computeCodeTankIdentity(code);
+  if (codeIdentities.size >= IDENTITY_CACHE_MAX) codeIdentities.clear();
+  codeIdentities.set(code, identity);
+  return identity;
+}
+
+/** Remembered identities of codes (`codeTankIdentity`); a code is its own key. */
+const codeIdentities = new Map<string, string | undefined>();
+
+function computeCodeTankIdentity(code: string): string | undefined {
   try {
     const build = decodeBuildCode(code);
     const parts = buildIdentity(orderFreeBuild({ ...build, ...marksOfDesign(false) }));
