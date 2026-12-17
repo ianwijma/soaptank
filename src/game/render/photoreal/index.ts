@@ -21,6 +21,8 @@ import { filmShaderWorks, ShaderFilm } from './film-shader';
 import { JourneyFilm, journeyShaderWorks } from './journey-film';
 import { ownBubbleRadius } from './journey-state';
 import { ShotWatch, type ShotLike } from './ripple';
+import { ShotLayer } from './shot-layer';
+import type { ShotInput, ShotMoved, ShotPlace } from './shot-pack';
 import { renderTimeMs } from '../render-clock';
 import { SpriteFilm } from './tank-film-sprites';
 import { FrameStats, memoryMegabytes, Readout } from './readout';
@@ -105,6 +107,22 @@ export interface PhotorealHandle {
    * a ring wave on the arena film. Called once per field per draw, after `drawScene`.
    */
   noteShots(field: Field, shots: ArrayLike<ShotLike>): void;
+  /** The steel tracers (decision 205): the renderer puts this into its shot layer, on top. */
+  readonly shotLayer: Container;
+  /** Once per draw before the shots of the fields, and once after them. */
+  beginShots(): void;
+  endShots(): void;
+  /**
+   * Draws one shot as a steel tracer when its kind has that look. True when it took the shot (the
+   * renderer then skips its own drawing of it); false leaves the shot to today's look. The shot is
+   * read, never changed. `light` is the depth light of this draw.
+   */
+  drawShot(
+    transform: ShotPlace,
+    b: ShotInput,
+    moved: ShotMoved | undefined,
+    light: number,
+  ): boolean;
   /** Called after each render of the picture. */
   frame(world: World): void;
   destroy(): void;
@@ -180,6 +198,17 @@ export function attachPhotoreal(
   if (journeyCheck.log)
     console.warn('photoreal: journey shader failed, no journey', journeyCheck.log);
   const journey = journeyCheck.ok ? new JourneyFilm(resolution) : null;
+  // The steel tracers: instanced shaders on this GL context, so WebGL2 only; else today's shots.
+  let shotLayer: ShotLayer | null = null;
+  const shotRoot = new Container();
+  if (webgl2) {
+    try {
+      shotLayer = new ShotLayer();
+      shotRoot.addChild(shotLayer.root);
+    } catch (error) {
+      console.warn('photoreal: shot layer failed, today’s shots stay', error);
+    }
+  }
   const walls = new Container();
   walls.addChild(film.root);
   if (journey) walls.addChild(journey.root);
@@ -325,6 +354,16 @@ export function attachPhotoreal(
       if (!watch) watches.set(field, (watch = new ShotWatch()));
       watch.update(shots, field.scale, (angle) => film.ripple(field, angle, renderTimeMs()));
     },
+    shotLayer: shotRoot,
+    beginShots() {
+      shotLayer?.begin();
+    },
+    endShots() {
+      shotLayer?.end();
+    },
+    drawShot(transform, b, moved, light) {
+      return shotLayer ? shotLayer.draw(transform, b, moved, light) : false;
+    },
     frame(world) {
       readout.hide(world.mapMode === 2);
       const now = performance.now();
@@ -372,6 +411,8 @@ export function attachPhotoreal(
       spriteFilm?.destroy();
       filmLayer.destroy({ children: true });
       gunLive.destroy();
+      shotLayer?.destroy();
+      shotRoot.destroy({ children: true });
       atlas?.destroy();
       atlas = null;
       reef.destroy();

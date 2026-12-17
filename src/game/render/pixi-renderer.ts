@@ -311,6 +311,8 @@ export class GameRenderer {
         this.photorealHandle.filmLayer,
         this.root.getChildIndex(this.projectiles),
       );
+      // The steel tracers lie in the shot layer, kept on top of its other children each draw.
+      this.projectiles.addChild(this.photorealHandle.shotLayer);
     }
     const gl = (this.app.renderer as WebGLRenderer).gl;
     // The first resolution was chosen before the GPU could be asked; the next draw applies this.
@@ -867,6 +869,7 @@ export class GameRenderer {
     let film: DewdropFrames<Texture> | undefined;
     if (shots) shots.begin(light, this.appliedResolution);
     else this.shotBubbles?.clear();
+    this.photorealHandle?.beginShots();
     for (const { runtime, field } of states) {
       const transform = motion.layer(field, 'bullet');
       let drawing = this.shotLayers.get(field);
@@ -890,6 +893,8 @@ export class GameRenderer {
         const owner =
           b.kind === 'turret' ? tanks.find(({ tank }) => tank.uid === b.owner) : undefined;
         const moved = motion.bullet(b, field);
+        // The photoreal test's steel tracers take the slug and torpedo kinds (decision 205).
+        if (this.photorealHandle?.drawShot(transform, b, moved, light)) continue;
         if (newLook && (b.kind === 'beam' || b.kind === 'healBeam')) {
           // The Dewdrop beam replaces both the art and the plain line; it follows the same
           // smoothed origin and heading as the classic line (`blendProjectile`).
@@ -958,6 +963,12 @@ export class GameRenderer {
           if (moved) drawing.restore();
         }
       }
+    }
+    if (this.photorealHandle) {
+      this.photorealHandle.endShots();
+      const tracers = this.photorealHandle.shotLayer;
+      if (this.projectiles.getChildIndex(tracers) !== this.projectiles.children.length - 1)
+        this.projectiles.setChildIndex(tracers, this.projectiles.children.length - 1);
     }
     if (shots) {
       shots.end();

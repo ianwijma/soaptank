@@ -1,0 +1,133 @@
+// Packs the shots of one frame for the steel tracers (decision 205): one body instance per shot and
+// one wake instance per remembered wake point, in the root layer's pixels. Pure numbers, no Pixi, so
+// a test can check it. The layer (`shot-layer.ts`) uploads these arrays and draws them.
+
+import {
+  SIDE_TRACER,
+  WAKE_POINTS,
+  WakeBook,
+  shotAngle,
+  shotBand,
+  shotLook,
+  shotSide,
+  shotUnit,
+  MAX_TRACKED,
+} from './shots-map';
+import type { ProjectileKind, Status } from '../../core/types';
+
+/** Most shots drawn in one frame; one beyond this keeps its own look. */
+export const MAX_SHOTS = MAX_TRACKED;
+/** Floats per body instance (two texels): x, y, unit, angle | side, band, look, alpha. */
+export const SHOT_FLOATS = 8;
+/** Floats per wake instance (one texel): x, y, radius, alpha. */
+export const WAKE_FLOATS = 4;
+/** Most wake instances in one frame. */
+export const MAX_WAKE = MAX_SHOTS * WAKE_POINTS;
+/** The look numbers the shader reads. */
+export const LOOK_SLUG = 0;
+export const LOOK_TORPEDO = 1;
+
+/** What the batch needs of a shot (a `Projectile` fits). */
+export interface ShotInput {
+  uid: number;
+  enemy: boolean;
+  kind: ProjectileKind;
+  status?: Status;
+  radius: number;
+  angle: number;
+  x: number;
+  y: number;
+  artAlpha?: number;
+}
+
+/** Where a field's shots are drawn in the layer: the field transform, in the layer's pixels. */
+export interface ShotPlace {
+  x: number;
+  y: number;
+  scale: number;
+  alpha?: number;
+}
+
+/** The smoothed place of a shot (a `Placement` fits). */
+export interface ShotMoved {
+  x: number;
+  y: number;
+  angles: readonly number[];
+}
+
+export class ShotBatch {
+  readonly body = new Float32Array(MAX_SHOTS * SHOT_FLOATS);
+  readonly wake = new Float32Array(MAX_WAKE * WAKE_FLOATS);
+  bodies = 0;
+  wakes = 0;
+  /** The depth light of this frame, 0 deep to 1 shallow. */
+  light = 1;
+  private readonly book = new WakeBook();
+
+  begin() {
+    this.bodies = 0;
+    this.wakes = 0;
+    this.book.begin();
+  }
+
+  /** Drops the wakes of the shots that were not drawn this frame. */
+  end() {
+    this.book.end();
+  }
+
+  /**
+   * Adds one shot. True when the batch took it (the shot has a steel look and there is room),
+   * false when the shot keeps its own look. The shot is read, never changed.
+   */
+  add(place: ShotPlace, b: ShotInput, moved: ShotMoved | undefined, light: number): boolean {
+    const look = shotLook(b.kind);
+    if (look !== 'slug') return false;
+    if (this.bodies >= MAX_SHOTS) return false;
+    this.light = light;
+    const fx = moved ? moved.x : b.x,
+      fy = moved ? moved.y : b.y,
+      unit = shotUnit(b.radius, place.scale),
+      alpha = (place.alpha ?? 1) * (b.artAlpha ?? 1);
+    const o = this.bodies++ * SHOT_FLOATS,
+      d = this.body;
+    d[o] = place.x + fx * place.scale;
+    d[o + 1] = place.y + fy * place.scale;
+    d[o + 2] = unit;
+    d[o + 3] = shotAngle(moved ? (moved.angles[0] ?? b.angle) : b.angle);
+    d[o + 4] = shotSide(b);
+    d[o + 5] = shotBand(b);
+    d[o + 6] = LOOK_SLUG;
+    d[o + 7] = alpha;
+    this.addWake(place, b.uid, fx, fy, unit, alpha);
+    return true;
+  }
+
+  /** The wake: soft pale blobs along the shot's recent places, older ones smaller in alpha. */
+  private addWake(place: ShotPlace, uid: number, fx: number, fy: number, unit: number, a: number) {
+    const wake = this.book.note(uid, fx, fy);
+    if (!wake) return;
+    // The first point is where the shot is now: the body covers it, so the wake starts behind.
+    for (let i = 1; i < wake.count && this.wakes < MAX_WAKE; i++) {
+      const age = i / WAKE_POINTS,
+        o = this.wakes++ * WAKE_FLOATS;
+      this.wake[o] = place.x + wake.xs[i]! * place.scale;
+      this.wake[o + 1] = place.y + wake.ys[i]! * place.scale;
+      // It spreads as it ages and fades out.
+      this.wake[o + 2] = unit * (0.42 + 0.5 * age);
+      this.wake[o + 3] = a * 0.34 * (1 - age) * (1 - age);
+    }
+  }
+
+  clear() {
+    this.book.clear();
+    this.bodies = 0;
+    this.wakes = 0;
+  }
+}
+
+/** The side colours as 0..1 floats (for the shader's constants and for tests). */
+export const SIDE_RGB = SIDE_TRACER.map((c) => [
+  ((c >> 16) & 255) / 255,
+  ((c >> 8) & 255) / 255,
+  (c & 255) / 255,
+]);
