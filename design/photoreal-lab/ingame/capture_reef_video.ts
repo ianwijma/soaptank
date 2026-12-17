@@ -29,6 +29,10 @@ try {
     serviceWorkers: 'block',
   });
   const page = await context.newPage();
+  // CAPTURE_STEP_FPS=30: record step by step on a fake clock (one frame per 1/30 s of game time),
+  // so slow software rendering does not show in the video.
+  const stepFps = Number(process.env.CAPTURE_STEP_FPS ?? 0);
+  if (stepFps) await page.clock.install();
   page.on('pageerror', (e) => console.log('pageerror', e.message));
   await page.goto(`${base}/?photoreal=1&depth=${depth}`);
   await page.getByRole('button', { name: 'Play' }).click();
@@ -51,8 +55,32 @@ try {
     [0.75, 'KeyD'],
     [1.0, 'KeyS'],
   ];
-  // screencast frames at device resolution: much faster than one screenshot per frame
   const cdp = await context.newCDPSession(page);
+  if (stepFps) {
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 50);
+    const frames = Math.round(seconds * stepFps);
+    let held = '';
+    for (let frame = 0; frame < frames; frame++) {
+      const t = frame / frames;
+      const key = plan.find(([until]) => t < until)?.[1] ?? '';
+      if (key !== held) {
+        if (held) await page.keyboard.up(held);
+        if (key) await page.keyboard.down(key);
+        held = key;
+      }
+      await page.clock.runFor(1000 / stepFps);
+      // CDP directly: page.screenshot waits for fonts, which never settles on a paused clock
+      const { data } = await cdp.send('Page.captureScreenshot', { format: 'jpeg', quality: 92 });
+      writeFileSync(`${out}/f${String(frame).padStart(4, '0')}.jpg`, Buffer.from(data, 'base64'));
+      if (frame % 15 === 0) console.log('frame', frame, '/', frames);
+    }
+    if (held) await page.keyboard.up(held);
+    writeFileSync(`${out}/fps.txt`, String(stepFps));
+    await context.close();
+    await browser.close();
+    process.exit(0);
+  }
+  // screencast frames at device resolution: much faster than one screenshot per frame
   let frame = 0;
   cdp.on('Page.screencastFrame', ({ data, sessionId }) => {
     writeFileSync(`${out}/f${String(frame++).padStart(4, '0')}.jpg`, Buffer.from(data, 'base64'));
