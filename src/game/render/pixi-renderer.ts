@@ -246,13 +246,20 @@ export class GameRenderer {
     this.app.canvas.addEventListener('webglcontextrestored', this.contextRestored);
     host.appendChild(this.app.canvas);
     if (this.photoreal) {
-      const { attachPhotoreal } = await import('./photoreal/index');
-      if (!this.destroyed)
-        this.photorealHandle = attachPhotoreal(
-          this.app.renderer as WebGLRenderer,
-          host,
-          this.photorealFilm,
-        );
+      // A failure here (the module will not load, the effect will not start) leaves the normal look.
+      try {
+        const { attachPhotoreal } = await import('./photoreal/index');
+        // Destroyed while the module was loading: nothing to attach to.
+        if (!this.destroyed)
+          this.photorealHandle = attachPhotoreal(
+            this.app.renderer as WebGLRenderer,
+            host,
+            this.photorealFilm,
+          );
+      } catch (error) {
+        this.photorealHandle = undefined;
+        console.warn('Photoreal look could not start; using the normal look.', error);
+      }
     }
     this.appliedResolution = resolution;
     this.keepViewSize();
