@@ -92,7 +92,9 @@ No download budget exists in the docs; memory budget is 256 MB of artwork (`v2-p
 | `public/photoreal/reef-0.webp` ... `reef-3.webp` | Reef to abyss key images at world light 1.0, 0.66, 0.33, 0 (Natural colour, our own coral, decision 184), pre-blurred | 1536x1024 WebP q 75 | ~0.9 MB | 2 resident x 6 MB |
 | `public/photoreal/arena-film.webp` | Giant-bubble film strip for the arena edge, wraps around the circle | 1024x64 WebP | ~0.04 MB | 0.25 MB |
 
-Gun art: today's gun part art drawn inside its film bubble with the collar frame on top; no new gun renders.
+| `public/photoreal/guns.webp` + `guns.json` | Real metal guns (decision 196): about 10 shared top-down gun models, brighter metal than the mock-up, size classes like the bubble atlas; `guns.json` maps every weapon part ID (type >= 2000) to a model plus scale and tint (`pkg8/gun-families.txt` grouping: single, heavy, machine gun, twin/parallel, spread, beam, burst ring, launcher, bay, utility) | WebP with alpha; JSON frame map + part ID table | ~0.3 MB | 4 MB |
+
+Gun art (decision 196, replaces "no new gun art"): each weapon part's gun hangs inside its film bubble, drawn untinted over the film so the enemy pink does not wash it; the barrel leaves the bubble through the collar and turns with the part's aim (`FILM_ANGLE` + barrel heading of `collars.ts`). Behaviour-mark parts with no gun (6001-6005) and any part missing from `guns.json` keep today's gold ring. If `guns.webp`/`guns.json` fail to load, all guns fall back to the gold ring.
 Production (a new folder `design/photoreal-lab/ingame/`, scripts only; outputs go to `public/photoreal/`):
 - `bake_bubbles.py`: Blender, uses look L1 from `tanks2/look_lib.py` and `tanks2/single.py`; renders each frame on a transparent background with film transmission as alpha (no ground behind, so no lensing), then packs the atlas with Pillow. Run: `blender -b -noaudio --python ingame/bake_bubbles.py -- public/photoreal`.
 - `export_reef.py`: takes the `backgrounds3/reef3.py` + `post3.py` output, cuts the 4 depth keys, blurs, writes WebP.
@@ -116,9 +118,10 @@ Check before commit: sizes above, and that the coral is our own render (decision
 | 6 | **Popping.** Section 5 for enemies (hide/show events), 4013 gun falling, player mapping. | new `render/photoreal/pop.ts` | unit: player pop order and count per life, heal reverse, never last bubble; images | 3; parallel with 5 if it stays in its own file |
 | 7a | **Planned transit (rules).** Section 4.2: run option `journey`, `JOURNEY_STEPS` table, eased path, next-field tick window, sticky/secondary freeze, replay header key. | `simulation/world.ts`, new `simulation/journey-steps.ts`, `tools/recorded-runs/{codec,recording}.ts`, `core/app-frame.ts` (pass option) | unit with option: transit lasts exactly 350/280/145/75 steps at d 0/20/40/60, ends on `target`, no sideways move or heading change, next field ticks only in the last 55 steps, sticky/secondary frozen; two runs with the option give the same fingerprint; header round-trip; without option: `bun run test:recorded` and all crossing tests unchanged, header bytes identical | 1; parallel with 2-6 |
 | 7b | **Pinch off journey (view).** Journey view ported from `journeys.js` (neck, own bubble, tiny bubbles, leftovers, seed variation), driven by `transit.age / plannedSteps`. | new `render/photoreal/journey.ts` | unit: same seed = same variation, no `simulation/` writes; e2e crossing with switch arrives at the right field; images | 4, 7a |
+| 9 | **Real guns (decision 196).** Gun atlas loader (`guns.json` part ID table), gun sprite per weapon part inside its bubble in both routes, barrel through the collar, turned to the aim, not tinted by the film; gun falls loose when its bubble pops (package 6). Gold ring fallback when the files fail. | new `render/photoreal/guns.ts`, hook in `tank-film-sprites.ts` / `film-shader.ts` / `collars.ts`; assets by the designer (package 2 scripts) | unit: part ID to model lookup, unknown part and failed load fall back to the ring, heading = aim; images phone d 0/40 | 2 (guns bake), 8 |
 | 8 | **Route B, the default (decision 194).** Per-tank film shader (`film=shader`, default), blurred background texture, fallback to package 3. | new `render/photoreal/film-shader.ts`, hook in `tank-view.ts` | unit: fallback path, switch off; readout shows B | 1, 2, 3 (fallback); 5 and 6 hook into it later |
 
-Order: 1 and 2 in parallel; then 4, 7a and 8 (with 3 as its fallback) in parallel; then 5, 6 and 7b in parallel (separate files). Steps for `JOURNEY_STEPS` at d 20/40 are rounded from the table in `FEASIBILITY.md` (5.6 s, 2.9 s); the generated table is the source.
+Order: 1 and 2 in parallel; then 4, 7a and 8 (with 3 as its fallback) in parallel; then 5, 6 and 7b in parallel (separate files); 9 when the gun bake lands. Steps for `JOURNEY_STEPS` at d 20/40 are rounded from the table in `FEASIBILITY.md` (5.6 s, 2.9 s); the generated table is the source.
 Every package: `bun run check`, `bun run format`, `bun run test:e2e` for affected flows, before/after images (user rule). Coders read `node_modules/next/dist/docs/` on serving files from `public/` first.
 
 ## 9. Not in the test
@@ -129,7 +132,7 @@ Every package: `bun run check`, `bun run format`, `bun run test:e2e` for affecte
 - No far-field view (other arenas as bubbles over the reef), no camera pull-back; neighbours not drawn.
 - No player input to skip or steer the journey; no transit invulnerability or arrival protection.
 - No closed-edge look for the wave arena before wave 6 (film drawn the same); test arena skips `jump`.
-- No new gun art beyond the collar; no pinata or shield restyle; projectiles and FX stay the New look.
+- No pinata or shield restyle; projectiles and FX stay the New look. Gun art: only the shared gun models of package 9 (decision 196).
 - No performance budget gate in CI; the readout numbers on the user's phone are the result.
 
 ## 10. Decisions applied
@@ -140,12 +143,14 @@ Every package: `bun run check`, `bun run format`, `bun run test:e2e` for affecte
 - 191: depth jump moves the run for real, never saved.
 - 192: the next field's enemies start moving only in the last 1.1 s (55 steps) of the journey.
 - 193: enemy bullets already in flight can still hit the player during the journey; no new enemy shots.
+- 195: the reef, arena edge and soap film tanks as built are approved; next come wobble, popping and the journey.
+- 196: real metal guns inside the bubbles, barrel out, about 10 shared models (package 9).
 
 No open QUESTIONs.
 
 ## 11. Coder briefs
 
-Rules for both: AGENTS.md (keep render, browser services and simulation separate; per-step units), `docs/delivery.md`, this spec, decisions 175-193. Edit files only with Read/Edit/Write. If a step cannot be done as written, report `BLOCKED:` with one question; do not invent a rule.
+Rules for both: AGENTS.md (keep render, browser services and simulation separate; per-step units), `docs/delivery.md`, this spec, decisions 175-196. Edit files only with Read/Edit/Write. If a step cannot be done as written, report `BLOCKED:` with one question; do not invent a rule.
 
 ### Package 1: switch, readout, depth jump
 Files:
