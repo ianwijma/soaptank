@@ -375,6 +375,37 @@ export class GameRenderer {
    * `photoreal/` module fetched; left off, nothing of it is loaded or run.
    */
   photoreal = false;
+  /**
+   * With the photoreal switch on: keeps the canvas hidden, drawing the world unseen, until the
+   * photoreal look can be the first frame (its reef, film, atlas and the field's guns are in), has
+   * failed, or `FIRST_FRAME_TIMEOUT_MS` has passed; then the canvas is shown. So the player never sees
+   * the normal look first. The world is not stepped here. A failure or a timeout leaves the normal
+   * look (a late arrival of the pictures still replaces it). Switch off: nothing happens at all.
+   */
+  async awaitPhotoreal(world: World, settings: Settings): Promise<void> {
+    const handle = this.photorealHandle;
+    if (!handle) return;
+    const canvas = this.app.canvas;
+    canvas.style.visibility = 'hidden';
+    try {
+      const { waitForFirstFrame } = await import('./photoreal/first-frame');
+      await waitForFirstFrame({
+        check: () => handle.readiness(world),
+        draw: () => this.draw(world, settings),
+        // A hidden tab gets no animation frames: the timer keeps the wait (and its timeout) going.
+        nextFrame: () =>
+          new Promise<void>((resolve) => {
+            const done = () => resolve();
+            requestAnimationFrame(done);
+            setTimeout(done, 100);
+          }),
+        now: () => performance.now(),
+        cancelled: () => this.destroyed || this.photorealHandle !== handle,
+      });
+    } finally {
+      canvas.style.visibility = '';
+    }
+  }
   /** Which route the photoreal test draws the tank film with (the switch's `film`). */
   photorealFilm: 'sprite' | 'shader' = 'shader';
   private photorealHandle?: import('./photoreal/index').PhotorealHandle;

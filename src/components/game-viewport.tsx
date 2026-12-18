@@ -288,6 +288,10 @@ export function GameViewport({
         };
         host.current.focus({ preventScroll: true });
         renderer.setHudLayout(layoutRef.current);
+        // Photoreal switch on: the canvas stays hidden (the world is not stepped) until the photoreal
+        // look can be the first frame, so the normal look never shows first. Off: returns at once.
+        if (renderer.photoreal) await renderer.awaitPhotoreal(world, settingsRef.current);
+        if (cancelled) return;
         renderer.draw(world, settingsRef.current);
         ready = true;
         const painted = stage.flashesHeld;

@@ -492,14 +492,43 @@ export class GunLive {
       console.warn('photoreal: gun shader failed, using sprites', checked.log);
     this.liveOk = checked.ok;
     // The full export's table, when it is served; until then (or without it) the proof's three.
-    if (mode !== 'ring' && typeof fetch === 'function' && renderer)
+    if (mode !== 'ring' && typeof fetch === 'function' && renderer) {
+      this.manifestSettled = false;
       void fetch(GUN_MANIFEST_URL)
         .then((r) => (r.ok ? r.json() : null))
         .then((json) => {
           const manifest = parseGunManifest(json);
           if (manifest) this.models.set(manifest);
         })
-        .catch(() => undefined);
+        .catch(() => undefined)
+        .finally(() => {
+          this.manifestSettled = true;
+        });
+    }
+  }
+
+  /** False while the table of the gun models is still being fetched. */
+  private manifestSettled = true;
+
+  /**
+   * True while a gun of these weapons is still to come: the table is not in, or a model is loading
+   * or not yet up on the GPU. Weapons without a model, a failed load and the ring route are not
+   * waited for (they keep the gold ring). Starts the load of each, like `prefetch`.
+   */
+  pending(partTypes: Iterable<number>): boolean {
+    if (!this.manifestSettled) return true;
+    const cache = this.cacheFor(this.mode);
+    if (!cache) return false;
+    const now = renderTimeMs();
+    let waiting = false;
+    for (const type of partTypes) {
+      if (!this.models.has(type)) continue;
+      const asset = cache.want(type, now),
+        state = cache.state(type);
+      if (state === 'failed') continue;
+      if (!asset || !this.ready.has(asset)) waiting = true;
+    }
+    return waiting;
   }
 
   /**

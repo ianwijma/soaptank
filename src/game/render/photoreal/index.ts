@@ -27,6 +27,7 @@ import { renderTimeMs } from '../render-clock';
 import { SpriteFilm } from './tank-film-sprites';
 import { FrameStats, memoryMegabytes, Readout } from './readout';
 import { GunLive, gunModeFromSearch, textureBytes, type FiredShot } from './gun-live';
+import { firstFrameReadiness, type Readiness } from './first-frame';
 import { ReefAnchor } from './reef-keys';
 import { destroyReefPictures, loadReefSteps, ReefView } from './reef';
 
@@ -124,6 +125,12 @@ export interface PhotorealHandle {
     light: number,
     extras?: SpecialExtras,
   ): boolean;
+  /**
+   * Whether the first frame of this world can be the photoreal look: the reef, the arena film, the
+   * bubble atlas and the guns of the field are in (`ready`), still loading (`wait`), or will not
+   * come (`failed`). The renderer keeps the canvas hidden until it is not `wait`.
+   */
+  readiness(world: World): Readiness;
   /** Called after each render of the picture. */
   frame(world: World): void;
   destroy(): void;
@@ -214,9 +221,13 @@ export function attachPhotoreal(
   walls.addChild(film.root);
   if (journey) walls.addChild(journey.root);
   let atlas: FilmAtlas | null = null;
+  // What the first frame waits for (`readiness`).
+  let atlasSettled = false,
+    pictures: 'loading' | 'loaded' | 'failed' = webgl2 ? 'loading' : 'loaded';
   // The bubble atlas: the film sprites of route A, the gun collars of both routes.
   void loadFilmAtlas().then(
     (loaded) => {
+      atlasSettled = true;
       if (destroyed) {
         loaded.destroy();
         return;
@@ -225,7 +236,10 @@ export function attachPhotoreal(
       shaderFilm?.setAtlas(loaded);
       spriteFilm?.setAtlas(loaded);
     },
-    (error: unknown) => console.warn('photoreal: bubble atlas not loaded', error),
+    (error: unknown) => {
+      atlasSettled = true;
+      console.warn('photoreal: bubble atlas not loaded', error);
+    },
   );
   /**
    * The reef layer's picture of this frame, which the film lenses; a neutral
@@ -250,8 +264,12 @@ export function attachPhotoreal(
         reef.setKeys(keys);
         film.setStrip(strip);
         journey?.setStrip(strip);
+        pictures = 'loaded';
       },
-      (error: unknown) => console.warn('photoreal: pictures not loaded, today’s look stays', error),
+      (error: unknown) => {
+        pictures = 'failed';
+        console.warn('photoreal: pictures not loaded, today’s look stays', error);
+      },
     );
   let last = performance.now(),
     textAt = 0,
@@ -364,6 +382,16 @@ export function attachPhotoreal(
     },
     drawShot(transform, b, moved, light, extras) {
       return shotLayer ? shotLayer.draw(transform, b, moved, light, extras) : false;
+    },
+    readiness(world) {
+      return firstFrameReadiness({
+        loads: webgl2,
+        pictures,
+        atlasSettled,
+        reefReady: reef.ready,
+        filmReady: film.ready,
+        gunsPending: gunLive.pending(fieldWeapons(world)),
+      });
     },
     frame(world) {
       readout.hide(world.mapMode === 2);
