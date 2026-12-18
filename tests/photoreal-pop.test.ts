@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
-import { GUN_UNIT_SHARE, fixedGunRadius } from '../src/game/render/photoreal/gun-rest';
-import { gunPose, gunScale } from '../src/game/render/photoreal/gun-geometry';
+import { gunUnit, tableExtent } from '../src/game/render/photoreal/gun-rest';
+import { gunPose } from '../src/game/render/photoreal/gun-geometry';
 import { FILM_STRIDE, type FilmMatrix, type FilmTank } from '../src/game/render/tank-film-hook';
 import {
   FILM_FLOATS,
@@ -405,19 +405,20 @@ test('seeker carrier 4013: its bubble pops and the gun falls loose and fades in 
   expect(sys.fx.loose.length).toBe(1);
   const g = sys.fx.loose[0]!;
   expect(g.type).toBe(LOOSE_TYPE);
-  // It starts at the size the live gun had on the tank (decision 227), not the bubble's.
-  expect(g.gunR).toBeCloseTo(fixedGunRadius(LOOSE_TYPE, undefined, 20) * 1, 5);
-  expect(gunScale(g.gunR!)).toBeCloseTo(
-    gunPose({ x: 0, y: 0, radius: g.gunR!, heading: 0 }, -1).scale,
-    9,
-  );
+  // It starts at the size the live gun had on the tank (decision 228): the same function of the
+  // design scale times the layer scale and the model's box, not of the bubble.
+  const model = tableExtent(LOOSE_TYPE)!,
+    onTank = (k: number) =>
+      gunPose({ x: 0, y: 0, radius: gunUnit(LOOSE_TYPE, k, model)!, heading: 0 }, -1).scale;
+  expect(g.gunK).toBe(1);
+  expect(gunUnit(LOOSE_TYPE, g.gunK!, model)).toBe(onTank(1));
   const designed = new PopSystem(),
     td = { ...tank({ side: 'enemy', uid: 10 }), design: { parts: [{ scale: 1 }, { scale: 1.2 }] } };
   run(designed, td, c, 0, 16);
   designed.beginFrame(32);
   designed.apply(td, M, gone, 1, 32, 'full');
-  expect(designed.fx.loose[0]!.gunR).toBeCloseTo(fixedGunRadius(LOOSE_TYPE, 1.2, 20), 5);
-  expect(designed.fx.loose[0]!.gunR).toBeCloseTo(40.825 * GUN_UNIT_SHARE * 1.2, 5);
+  expect(designed.fx.loose[0]!.gunK).toBeCloseTo(1.2, 9);
+  expect(gunUnit(LOOSE_TYPE, designed.fx.loose[0]!.gunK!, model)).toBeCloseTo(onTank(1.2), 9);
   const x0 = g.x,
     h0 = g.heading;
   // A kick and a quick turn at the pop that slow down, and a sink that is fast at first.

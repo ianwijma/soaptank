@@ -32,7 +32,6 @@ import {
   type GunRings,
 } from '../tank-film-hook';
 import { bubbleSeed } from './film-data';
-import { fixedGunRadius } from './gun-rest';
 import { LOOSE_KICK, LOOSE_SPIN, PopFx, rng } from './pop-droplets';
 
 /** The film stretches and thins this long before it tears (render ms). */
@@ -555,13 +554,10 @@ export class PopSystem {
         heading: rotation + angle,
         spin: LOOSE_SPIN * (0.8 + 0.4 * rand()) * (rand() < 0.5 ? -1 : 1),
         r: layerR,
-        // The same size the gun had on the tank (decision 227), so it does not jump when it falls.
-        gunR:
-          fixedGunRadius(
-            type,
-            (tank as { design?: { parts?: { scale?: number }[] } }).design?.parts?.[part]?.scale,
-            r,
-          ) * scale,
+        // The same size the gun had on the tank (decision 228), so it does not jump when it falls.
+        gunK:
+          ((tank as { design?: { parts?: { scale?: number }[] } }).design?.parts?.[part]?.scale ??
+            1) * scale,
         type,
         side: tank.side === 'enemy' ? 1 : 0,
         rings,

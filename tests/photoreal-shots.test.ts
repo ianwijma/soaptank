@@ -4,18 +4,21 @@ import { join } from 'node:path';
 import PROJECTILE_ART from '../src/game/data/projectile-art.json';
 import { WEAPONS } from '../src/game/data/weapons';
 import { shotRadius } from '../src/game/render/dewdrop-shots';
-import { newLookRadius, type ShotInput } from '../src/game/render/photoreal/shot-pack';
+import { BEAM_W } from '../src/game/render/beam-view';
+import { ShotBatch, newLookRadius, type ShotInput } from '../src/game/render/photoreal/shot-pack';
+import { SHOT_FRAGMENT } from '../src/game/render/photoreal/shot-shader-source';
+import { SPECIAL_FLOATS, SpecialBatch } from '../src/game/render/photoreal/special-pack';
 import {
-  BASE_UNIT,
+  BEAM_HEAD_RADIUS,
   MAX_TRACKED,
-  MAX_UNIT,
-  MIN_UNIT,
-  REF_RADIUS,
   SHOT_LOOK,
+  SLUG_HALF_WIDTH,
   SPECIAL_CABLE,
   SPECIAL_LOOK,
   SPECIAL_TETHER,
   STATUS_BAND,
+  TORPEDO_HALF_WIDTH,
+  type SpecialKind,
   WAKE_POINTS,
   WAKE_STEP,
   WakeBook,
@@ -96,7 +99,7 @@ test('every special kind has its own object number and a drawn size that reads o
   expect(ids.sort((a, b) => a - b)).toEqual(Array.from({ length: 14 }, (_, i) => i));
   expect(SPECIAL_TETHER).toBe(14);
   expect(SPECIAL_CABLE).toBe(15);
-  for (const { radius } of Object.values(SPECIAL_LOOK)) expect(radius).toBeGreaterThanOrEqual(4);
+  for (const { body } of Object.values(SPECIAL_LOOK)) expect(body).toBeGreaterThan(0.3);
   for (const kind of KINDS) expect(specialKind(kind) !== undefined).toBe(SPECIAL.includes(kind));
 });
 
@@ -121,13 +124,17 @@ test('orientation follows the velocity direction, degrees to radians', () => {
   expect(shotAngle(-180)).toBeCloseTo(-Math.PI);
 });
 
-test('drawn size follows the New look radius, bounded, and a plain slug reads at phone scale', () => {
-  // A plain slug (New-look radius 6) is the phone floor at phone scales.
-  expect(shotUnit(REF_RADIUS, 0.4)).toBeCloseTo(BASE_UNIT, 5);
-  expect(shotUnit(REF_RADIUS, 0.6)).toBeCloseTo(BASE_UNIT, 5);
-  expect(shotUnit(15, 0.5)).toBeGreaterThan(shotUnit(REF_RADIUS, 0.5));
-  expect(shotUnit(0.1, 0.5)).toBe(MIN_UNIT);
-  expect(shotUnit(600, 5)).toBe(MAX_UNIT);
+test('the body of a slug or torpedo is as thick as the New look bullet (decision 228)', () => {
+  // The unit is the radius over the body's half thickness, whatever the zoom; no floor or cap.
+  expect(2 * SLUG_HALF_WIDTH * shotUnit(6, 0.5)).toBeCloseTo(2 * 6 * 0.5, 9);
+  expect(2 * TORPEDO_HALF_WIDTH * shotUnit(6, 2, true)).toBeCloseTo(2 * 6 * 2, 9);
+  expect(shotUnit(0.1, 0.5)).toBeCloseTo(0.05 / SLUG_HALF_WIDTH, 9);
+  expect(shotUnit(600, 5)).toBeCloseTo(3000 / SLUG_HALF_WIDTH, 9);
+  // The shader draws the body at exactly those half thicknesses.
+  expect(SHOT_FRAGMENT).toContain(
+    `hw = torp ? ${TORPEDO_HALF_WIDTH.toFixed(2)} : ${SLUG_HALF_WIDTH.toFixed(2)};`,
+  );
+  expect(BEAM_HEAD_RADIUS).toBe(BEAM_W / 2);
 });
 
 // A shot the way `spawnVolley` builds it: the hit radius is twice the weapon's size, the art is the
@@ -148,25 +155,67 @@ function weaponShot(id: number): Projectile {
     enemy: false,
   } as unknown as Projectile;
 }
-const drawnUnit = (id: number, fieldScale: number) => {
-  const b = weaponShot(id);
-  return shotUnit(newLookRadius(b as unknown as ShotInput), fieldScale);
-};
+const shotInput = (id: number, uid = 1) => ({ ...weaponShot(id), uid }) as unknown as ShotInput;
 
-test('shot sizes keep the New look ratios to the Machine Gun slug at every zoom (decision 227)', () => {
-  for (const fieldScale of [0.5, 1])
-    for (const id of [3008, 2002, 2005]) {
-      const want = shotRadius(weaponShot(id)) / shotRadius(weaponShot(2003)),
-        got = drawnUnit(id, fieldScale) / drawnUnit(2003, fieldScale);
-      expect(Math.abs(got / want - 1)).toBeLessThan(0.1);
+test('the drawn body thickness of slugs and torpedoes equals the New look bullet diameter within 2%', () => {
+  for (const fieldScale of [0.5, 1, 2])
+    for (const id of [2003, 2005, 2001, 2002, 3008, 3015, 3009]) {
+      const b = weaponShot(id),
+        look = shotLook(b.kind);
+      if (look !== 'slug' && look !== 'torpedo') continue;
+      const batch = new ShotBatch();
+      batch.begin();
+      expect(batch.add({ x: 0, y: 0, scale: fieldScale }, shotInput(id), undefined, 1)).toBe(true);
+      const half = look === 'torpedo' ? TORPEDO_HALF_WIDTH : SLUG_HALF_WIDTH,
+        thickness = 2 * half * batch.body[2]!,
+        want = 2 * shotRadius(b) * fieldScale;
+      expect(Math.abs(thickness / want - 1)).toBeLessThan(0.02);
     }
-  // A big cannon's shot is clearly bigger than the Machine Gun's.
-  for (const fieldScale of [0.5, 1]) {
-    expect(drawnUnit(3008, fieldScale)).toBeGreaterThan(1.5 * drawnUnit(2003, fieldScale));
-    expect(drawnUnit(2002, fieldScale)).toBeGreaterThan(1.5 * drawnUnit(2003, fieldScale));
-  }
-  // The plain slug stays at the phone floor.
-  expect(drawnUnit(2003, 0.5)).toBeCloseTo(BASE_UNIT, 0);
+  // A big cannon's shot is clearly thicker than the Machine Gun's.
+  expect(newLookRadius(shotInput(3008))).toBeGreaterThan(5 * newLookRadius(shotInput(2003)));
+  expect(newLookRadius(shotInput(2002))).toBeGreaterThan(2 * newLookRadius(shotInput(2003)));
+});
+
+test('the visible body radius of a special shot equals the New look radius within 5%', () => {
+  const kinds: [number, SpecialKind][] = [
+    [2012, 'buster'],
+    [2015, 'grow'],
+    [3017, 'apocalypse'],
+    [3020, 'singularity'],
+    [4009, 'mine'],
+    [4012, 'sapper'],
+    [4021, 'seekerMine'],
+    [5004, 'flak'],
+    [3014, 'whip'],
+  ];
+  for (const fieldScale of [0.5, 1])
+    for (const [id, kind] of kinds) {
+      const b = weaponShot(id);
+      expect(b.kind).toBe(kind);
+      const batch = new SpecialBatch();
+      batch.begin();
+      batch.add(
+        { x: 0, y: 0, scale: fieldScale },
+        { ...shotInput(id), beamLength: 0 } as never,
+        undefined,
+        {
+          whip: [
+            { x: 0, y: 0 },
+            { x: 5, y: 0 },
+          ],
+        },
+      );
+      // A whip of two samples is one cable link, a bead, and the glowing tip bead: take the first bead.
+      const unit = batch.data[kind === 'whip' ? SPECIAL_FLOATS + 2 : 2]!,
+        body = unit * SPECIAL_LOOK[kind].body,
+        want = shotRadius(b) * fieldScale;
+      expect(Math.abs(body / want - 1)).toBeLessThan(0.05);
+    }
+  // A beam's emitter is the New look beam's head.
+  const beam = new SpecialBatch();
+  beam.begin();
+  beam.add({ x: 0, y: 0, scale: 1 }, shotInput(2017), undefined);
+  expect(beam.data[2]! * SPECIAL_LOOK.beam.body).toBeCloseTo(BEAM_W / 2, 5);
 });
 
 test('the wake history is bounded per shot and drops shots that are gone', () => {

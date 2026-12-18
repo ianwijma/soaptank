@@ -215,19 +215,10 @@ export function buildGunGeometry(mesh: GltfMeshData): GunGeometry {
   };
 }
 
-/**
- * The one enlargement every gun gets (about 25%, decisions 196 and 227). It is the same factor for
- * all, so the guns keep the New look's size ratios; a big gun's housing may reach past its one
- * drawn bubble, as the New-look art of such a weapon does too.
- */
-export const BASE_BOOST = 1.25;
-
-/**
- * Layer pixels per model unit of a gun whose fixed radius (`fixedGunRadius`, in layer pixels) is
- * `radius`. One function for a gun on a tank, a gun that falls loose and the sprite fallback, so a
- * gun never jumps in size when it pops or when the shader fails (decision 227).
- */
-export const gunScale = (radius: number): number => radius * BASE_BOOST;
+/** The model's box in the gun's frame, in model units: length along the barrel, height across. */
+export function modelExtent(extent: GunExtent) {
+  return { length: extent.maxX - extent.minX, height: extent.maxY - extent.minY };
+}
 
 /** How far back along the barrel a gun is kicked `ageMs` after it fired, in units of its radius. */
 export const KICK_UNITS = 0.14;
@@ -249,6 +240,11 @@ export interface GunPose {
   kick: number;
 }
 
+/**
+ * `place.radius` is the gun's layer pixels per model unit (`gunUnit` in `gun-rest.ts`, decision 228):
+ * one number for a gun on a tank, a gun that falls loose and the sprite fallback, so a gun never
+ * jumps in size when it pops or when the shader fails.
+ */
 export function gunPose(
   place: { x: number; y: number; radius: number; heading: number },
   ageMs: number,
@@ -256,7 +252,7 @@ export function gunPose(
   return {
     x: place.x,
     y: place.y,
-    scale: gunScale(place.radius),
+    scale: place.radius,
     turn: place.heading,
     kick: kickAmount(ageMs),
   };

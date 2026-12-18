@@ -10,8 +10,10 @@ import {
   shotAngle,
   shotSide,
   specialKind,
+  specialUnit,
   type SpecialKind,
 } from './shots-map';
+import { newLookRadius } from './new-look-radius';
 import type { ProjectileKind } from '../../core/types';
 
 /** Floats per instance (three texels). */
@@ -29,6 +31,8 @@ export interface SpecialInput {
   x: number;
   y: number;
   radius?: number;
+  /** The art symbol: with `artScale` it decides the New look's drawn size. */
+  symbol?: number;
   artAlpha?: number;
   artScale?: number;
   beamLength?: number;
@@ -122,9 +126,10 @@ export class SpecialBatch {
       side = shotSide(b),
       alpha = (place.alpha ?? 1) * (b.artAlpha ?? 1),
       look = SPECIAL_LOOK[kind];
-    // A growing bubble is drawn as large as it has grown (its look is one number away from `radius`).
+    // The body is as big as the New look draws the shot (decision 228); a growing bubble's art
+    // scale, which is what it has grown to, is part of that radius.
     const grown = kind === 'grow' ? Math.max(0.5, b.artScale ?? 1) : 1,
-      unit = look.radius * grown,
+      unit = specialUnit(kind, newLookRadius(b), place.scale),
       angle = UPRIGHT.has(kind) ? 0 : shotAngle(moved ? (moved.angles[0] ?? b.angle) : b.angle),
       [back, ahead, across] = extent(kind);
     if (kind === 'whip') {

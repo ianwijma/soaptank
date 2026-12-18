@@ -61,25 +61,27 @@ export const SHOT_LOOK: Record<ProjectileKind, ShotLook> = {
 };
 
 /**
- * The object number each special kind has in the shader, and its drawn size: the radius of its
- * body in screen pixels at 1x (it reads on a phone; hit sizes are not touched). Numbers 14 and 15
- * are the pieces that are not a kind: the turret's tether and a whip's cable link.
+ * The object number each special kind has in the shader, and the radius of its visible body in
+ * units (what `special-shader-source.ts` draws: the disc of the ball, the lens, the emitter capsule;
+ * not the spikes, claws, arcs or rings). The unit is chosen so that this body is as big as the New
+ * look draws the shot (`specialUnit`). Numbers 14 and 15 are the pieces that are not a kind: the
+ * turret's tether and a whip's cable link.
  */
-export const SPECIAL_LOOK: Record<SpecialKind, { id: number; radius: number }> = {
-  mine: { id: 0, radius: 9.5 },
-  seekerMine: { id: 1, radius: 10 },
-  sapper: { id: 2, radius: 9.5 },
-  grow: { id: 3, radius: 6.5 },
-  push: { id: 4, radius: 10 },
-  beam: { id: 5, radius: 6 },
-  healBeam: { id: 6, radius: 6 },
-  whip: { id: 7, radius: 4.4 },
-  buster: { id: 8, radius: 10.5 },
-  flak: { id: 9, radius: 8.5 },
-  apocalypse: { id: 10, radius: 17 },
-  singularity: { id: 11, radius: 11.5 },
-  turret: { id: 12, radius: 10 },
-  builder: { id: 13, radius: 9 },
+export const SPECIAL_LOOK: Record<SpecialKind, { id: number; body: number }> = {
+  mine: { id: 0, body: 0.66 },
+  seekerMine: { id: 1, body: 0.62 },
+  sapper: { id: 2, body: 0.68 },
+  grow: { id: 3, body: 0.9 },
+  push: { id: 4, body: 0.8 },
+  beam: { id: 5, body: 0.6 },
+  healBeam: { id: 6, body: 0.6 },
+  whip: { id: 7, body: 0.8 },
+  buster: { id: 8, body: 0.92 },
+  flak: { id: 9, body: 0.92 },
+  apocalypse: { id: 10, body: 0.9 },
+  singularity: { id: 11, body: 0.82 },
+  turret: { id: 12, body: 0.82 },
+  builder: { id: 13, body: 0.72 },
 };
 export const SPECIAL_TETHER = 14;
 export const SPECIAL_CABLE = 15;
@@ -119,22 +121,28 @@ export function shotBand(b: { kind: ProjectileKind; status?: Status }): number {
 export const shotAngle = (degrees: number): number => (degrees * Math.PI) / 180;
 
 /**
- * The drawn size unit of a shot, in screen pixels (decision 227): the radius the New look draws
- * the shot at (`shotRadius`, field units) times the field's scale, times one readability lift that
- * is the same for every shot. The lift makes a plain slug (`REF_RADIUS`) at least `BASE_UNIT`
- * pixels on a phone and falls to `LIFT_MIN` at larger zoom, so every shot keeps its New-look ratio
- * to the plain slug at any zoom. Hit size is not changed by this.
+ * The half thickness of the steel body of a slug and of a torpedo, in units (`shot-shader-source.ts`
+ * draws the body at exactly these: its `hw`). The glow, the tracer and the fins are outside it.
  */
-export const BASE_UNIT = 7;
-/** The New look's radius of a plain slug, field units. */
-export const REF_RADIUS = 6;
-/** The least lift, and the least and most drawn unit, in screen pixels. */
-export const LIFT_MIN = 7 / 6;
-export const MIN_UNIT = 5;
-export const MAX_UNIT = 48;
-export function shotUnit(newRadius: number, fieldScale: number): number {
-  const lift = Math.max(LIFT_MIN, BASE_UNIT / (REF_RADIUS * fieldScale));
-  return Math.min(MAX_UNIT, Math.max(MIN_UNIT, newRadius * fieldScale * lift));
+export const SLUG_HALF_WIDTH = 0.4;
+export const TORPEDO_HALF_WIDTH = 0.33;
+
+/**
+ * The drawn size unit of a shot, in screen pixels (decision 228): the body is as thick as the New
+ * look's round bullet, `2 * newRadius * fieldScale` (`newRadius` is `shotRadius`, field units), so
+ * the unit is that radius over the body's half thickness. Hit size is not changed by this.
+ */
+export function shotUnit(newRadius: number, fieldScale: number, torpedo = false): number {
+  return (newRadius * fieldScale) / (torpedo ? TORPEDO_HALF_WIDTH : SLUG_HALF_WIDTH);
+}
+
+/** The New look's beam sheath is `BEAM_W` (17) wide: a beam's emitter (its head) is half of it. */
+export const BEAM_HEAD_RADIUS = 8.5;
+
+/** The unit of a special kind: its visible body radius is the New look's radius for it (decision 228). */
+export function specialUnit(kind: SpecialKind, newRadius: number, fieldScale: number): number {
+  const radius = kind === 'beam' || kind === 'healBeam' ? BEAM_HEAD_RADIUS : newRadius;
+  return (radius * fieldScale) / SPECIAL_LOOK[kind].body;
 }
 
 /** Most points of wake one shot remembers, and the spacing between them (field pixels). */
