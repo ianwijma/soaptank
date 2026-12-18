@@ -7,8 +7,9 @@ import { createTank } from '../src/game/simulation/tank';
 import {
   JOURNEY_STEPS,
   NEXT_FIELD_WAKE_STEPS,
+  entrySlope,
+  journeyProgress,
   journeySteps,
-  smootherstep,
 } from '../src/game/simulation/journey-steps';
 import { createProjectile } from '../src/game/simulation/create-projectile';
 import { World, emptyInput } from '../src/game/simulation/world';
@@ -52,17 +53,41 @@ function finish(world: World, each: (steps: number) => void = () => {}) {
   return steps;
 }
 
-test('the table holds 61 integers from 350 steps at the centre to 75 at 60 fields', () => {
+test('the table holds 61 integers from 105 steps at the centre to 70 at 60 fields', () => {
   expect(JOURNEY_STEPS).toHaveLength(61);
   expect(JOURNEY_STEPS.every((steps) => Number.isInteger(steps))).toBe(true);
-  expect([0, 20, 40, 60].map(journeySteps)).toEqual([350, 279, 146, 75]);
+  expect([0, 20, 40, 60].map(journeySteps)).toEqual([105, 96, 79, 70]);
   // Never longer when further out, clamped outside 0..60, and the floor of a fractional distance.
   for (let d = 1; d <= 60; d++) expect(JOURNEY_STEPS[d]).toBeLessThanOrEqual(JOURNEY_STEPS[d - 1]);
-  expect(journeySteps(-5)).toBe(350);
-  expect(journeySteps(500)).toBe(75);
+  expect(JOURNEY_STEPS[0]).toBeLessThanOrEqual(1.5 * JOURNEY_STEPS[60]);
+  expect(journeySteps(-5)).toBe(105);
+  expect(journeySteps(500)).toBe(70);
   expect(journeySteps(19.9)).toBe(JOURNEY_STEPS[19]);
   expect(NEXT_FIELD_WAKE_STEPS).toBe(55);
-  expect([smootherstep(0), smootherstep(0.5), smootherstep(1)]).toEqual([0, 0.5, 1]);
+});
+
+test('the path curve starts at the entry slope, ends at rest and stays monotone up to slope 3', () => {
+  expect([journeyProgress(0, 2), journeyProgress(1, 2)]).toEqual([0, 1]);
+  expect(journeyProgress(-1, 2)).toBe(0);
+  expect(journeyProgress(2, 2)).toBe(1);
+  // Slope at both ends, by a small difference.
+  const e = 1e-6;
+  expect((journeyProgress(e, 1.7) - journeyProgress(0, 1.7)) / e).toBeCloseTo(1.7, 4);
+  expect((journeyProgress(1, 1.7) - journeyProgress(1 - e, 1.7)) / e).toBeCloseTo(0, 4);
+  for (const slope of [0, 1, 3]) {
+    let last = 0;
+    for (let i = 1; i <= 200; i++) {
+      const now = journeyProgress(i / 200, slope);
+      expect(now).toBeGreaterThanOrEqual(last);
+      expect(now).toBeLessThanOrEqual(1 + 1e-12);
+      last = now;
+    }
+  }
+  // The slope is the speed in path lengths per journey, clamped to 0..3; no way gives 0.
+  expect(entrySlope(6, 105, 630)).toBeCloseTo(1, 9);
+  expect(entrySlope(1000, 105, 630)).toBe(3);
+  expect(entrySlope(-4, 105, 630)).toBe(0);
+  expect(entrySlope(6, 105, 0)).toBe(0);
 });
 
 test('a journey lasts exactly the planned steps at distance 0, 20, 40 and 60', () => {
@@ -108,18 +133,73 @@ test('the avatar goes straight to the target, keeps its heading and ends on the 
   ).toBeLessThan(5);
 });
 
-test('the avatar starts slowly: the first step covers a small share of the way', () => {
-  const world = crossingAt(true, 0);
+/** A world standing at the edge going `speed` px a step towards +x, then crossing east. */
+function crossingWithSpeed(speed: number, distance = 0) {
+  const world = build(true);
+  world.mapPosition = { col: distance, row: 0 };
+  world.player.velocity = { x: speed, y: 0 };
+  world.jump({ x: 1, y: 0 });
+  return world;
+}
+
+test('no lock at the edge: the avatar keeps the speed it had and never goes backwards', () => {
+  for (const d of [0, 40]) {
+    const speed = 6;
+    const world = crossingWithSpeed(speed, d);
+    const { start, target, plannedSteps } = world.transit!;
+    expect(world.transit!.entrySlope).toBeGreaterThan(0);
+    const way = { x: target.x - start!.x, y: target.y - start!.y };
+    const length = Math.hypot(way.x, way.y);
+    let last = { x: start!.x, y: start!.y };
+    const moves: number[] = [];
+    finish(world, () => {
+      if (!world.transit) return;
+      const step = { x: world.player.x - last.x, y: world.player.y - last.y };
+      const along = (step.x * way.x + step.y * way.y) / length;
+      expect(along).toBeGreaterThanOrEqual(-1e-9);
+      expect(Math.abs(step.x * way.y - step.y * way.x) / length).toBeLessThan(0.01);
+      moves.push(along);
+      last = { x: world.player.x, y: world.player.y };
+    });
+    // The first step runs at the entry speed (within 10%), not at a crawl, and it never slows down
+    // below that over the first steps.
+    expect(moves[0]).toBeGreaterThan(speed * 0.9);
+    expect(moves[0]).toBeLessThan(speed * 1.1);
+    for (const move of moves.slice(0, 5)) expect(move).toBeGreaterThan(speed * 0.9);
+    // It ends exactly on the marker, at the planned step.
+    expect(moves.length).toBe(plannedSteps! - 1);
+    expect(world.transit).toBeNull();
+  }
+});
+
+test('a standing start still eases in: no entry speed, no slope', () => {
+  const world = crossingWithSpeed(0);
+  expect(world.transit!.entrySlope).toBe(0);
+  world.step(emptyInput());
+  const { start } = world.transit!;
+  expect(Math.hypot(world.player.x - start!.x, world.player.y - start!.y)).toBeLessThan(1);
+});
+
+test('a very high entry speed is clamped: the way never overshoots or goes backwards', () => {
+  const world = crossingWithSpeed(500);
+  expect(world.transit!.entrySlope).toBe(3);
   const { start, target } = world.transit!;
-  const total = Math.hypot(target.x - start!.x, target.y - start!.y);
-  const covered = () => Math.hypot(world.player.x - start!.x, world.player.y - start!.y) / total;
-  // A tenth of the journey's time covers well under a tenth of the way, and the middle half of it.
-  for (let step = 1; step <= 35; step++) world.step(emptyInput());
-  expect(covered()).toBeGreaterThan(0);
-  expect(covered()).toBeLessThan(0.02);
-  for (let step = 36; step <= 175; step++) world.step(emptyInput());
-  expect(covered()).toBeGreaterThan(0.45);
-  expect(covered()).toBeLessThan(0.55);
+  const way = { x: target.x - start!.x, y: target.y - start!.y };
+  const length = Math.hypot(way.x, way.y);
+  let progress = 0;
+  finish(world, () => {
+    if (!world.transit) return;
+    const along =
+      ((world.player.x - start!.x) * way.x + (world.player.y - start!.y) * way.y) / length;
+    expect(along).toBeGreaterThanOrEqual(progress - 1e-6);
+    expect(along).toBeLessThanOrEqual(length + 1e-6);
+    progress = along;
+  });
+});
+
+test('a movement away from the way gives no slope, so the tank does not go backwards', () => {
+  const world = crossingWithSpeed(-6);
+  expect(world.transit!.entrySlope).toBe(0);
 });
 
 test('the next field ticks only in the last 55 steps', () => {

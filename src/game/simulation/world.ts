@@ -1,6 +1,6 @@
 import type { WorldCommand } from '../core/commands';
 import * as exactMath from '../core/exact-math';
-import { NEXT_FIELD_WAKE_STEPS, journeySteps, smootherstep } from './journey-steps';
+import { NEXT_FIELD_WAKE_STEPS, entrySlope, journeyProgress, journeySteps } from './journey-steps';
 import { enemySourcesOf, validEnemySources, type EnemySources } from '../core/enemy-sources';
 import { shownFavorites, tankIdentity } from '../core/tank-identity';
 import { BOSS_TRIGGER_GROWTH, GROWTH_LENGTH, SIMULATION_BOX } from '../core/constants';
@@ -148,10 +148,13 @@ export interface Transit {
   /**
    * Only with the `journey` option (docs/photoreal-test-spec.md, section 4): the transit's planned
    * length in steps, and where the avatar was when it began. The avatar then goes in a straight
-   * line from `start` to `target` over `plannedSteps` steps. The renderer reads `age / plannedSteps`.
+   * line from `start` to `target` over `plannedSteps` steps along `journeyProgress(age / plannedSteps,
+   * entrySlope)`. The renderer reads the same three values.
    */
   plannedSteps?: number;
   start?: Vec;
+  /** The tank's speed on the jump frame, as the curve's start slope (decision 225). */
+  entrySlope?: number;
 }
 export interface FieldConnection {
   from: Pick<Field, 'col' | 'row'>;
@@ -2121,7 +2124,17 @@ export class World {
       this.transit.plannedSteps = journeySteps(
         exactMath.hypot(this.previousMapPosition.col, this.previousMapPosition.row),
       );
-      this.transit.start = this.avatarPosition();
+      const start = this.avatarPosition();
+      this.transit.start = start;
+      // The tank keeps the speed it had along the way (`velocity` already holds the push), so the
+      // journey is one movement with the push through the edge, not a stop and a restart.
+      const wayX = this.transit.target.x - start.x,
+        wayY = this.transit.target.y - start.y,
+        wayLength = exactMath.hypot(wayX, wayY);
+      const speed = wayLength
+        ? (this.player.velocity.x * wayX + this.player.velocity.y * wayY) / wayLength
+        : 0;
+      this.transit.entrySlope = entrySlope(speed, this.transit.plannedSteps, wayLength);
     }
     const currentRoot = this.fieldDisplays.read(this.currentField).root.pose;
     this.fieldDisplays.attach(next, { x: currentRoot.x + offset.x, y: currentRoot.y + offset.y });
@@ -2160,13 +2173,14 @@ export class World {
     const dx = target.x / 20 - avatar.x,
       dy = target.y / 20 - avatar.y;
     // A planned journey (`journey` option): each step covers the share of the remaining way that
-    // the eased path asks for, in a straight line to the marker, so it ends on the marker at
+    // the path curve asks for, in a straight line to the marker, so it ends on the marker at
     // exactly `plannedSteps`. An ordinary crossing ends when the marker is near.
     const planned = tr.plannedSteps;
     if (planned !== undefined) {
+      const slope = tr.entrySlope ?? 0;
       const done = tr.age >= planned;
-      const before = smootherstep((tr.age - 1) / planned);
-      const share = done ? 1 : (smootherstep(tr.age / planned) - before) / (1 - before);
+      const before = journeyProgress((tr.age - 1) / planned, slope);
+      const share = done ? 1 : (journeyProgress(tr.age / planned, slope) - before) / (1 - before);
       this.moveTransit(tr, dx * share, dy * share);
     }
     if (planned !== undefined ? tr.age >= planned : dx * dx + dy * dy < 25) {

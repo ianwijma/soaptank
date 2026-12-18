@@ -1,7 +1,7 @@
 // The photoreal pinch-off journey's shapes (docs/photoreal-journey-spec.md), as a pure function: no
 // Pixi, no clock, no stored state. The rules already move the avatar in a straight line from
-// `transit.start` to `transit.target` over `plannedSteps` steps, eased by `smootherstep`. This
-// module takes where the tank is drawn, where the two arenas are and how many steps have passed,
+// `transit.start` to `transit.target` over `plannedSteps` steps along `journeyProgress` (the tank's
+// entry slope, ending at rest). This module takes where the tank is drawn, where the two arenas are and how many steps have passed,
 // and derives every shape from the geometry: the press of the tank into the arena film, the neck,
 // the pinch off, the own bubble, the join with the next arena and the ring on. So the picture
 // matches the tank at any length and has no jump at the start or the end.
@@ -10,7 +10,7 @@
 // seconds the lab's springs were written in. All the lab's pixel constants (own bubble 164 px at
 // depth 0) are scaled by `rb / 164`. Ported from `design/photoreal-lab/live/journeys/journeys.js`.
 
-import { smootherstep } from '../../simulation/journey-steps';
+import { journeyProgress } from '../../simulation/journey-steps';
 import { mulberry32, type JourneyVariation } from './journey-variation';
 
 export const DT = 1 / 50;
@@ -60,6 +60,8 @@ export interface JourneyTransit {
   target: JourneyVec;
   /** `Transit.plannedSteps`. */
   planned: number;
+  /** `Transit.entrySlope`: the path curve's start slope (decision 225). */
+  entrySlope: number;
 }
 
 export interface JourneyInput {
@@ -185,9 +187,9 @@ function blob(x: number, y: number, r: number, on: boolean): JourneyBlob {
   };
 }
 
-/** How far `age` steps along a transit's way the tank is: the rules' eased straight line. */
+/** How far `age` steps along a transit's way the tank is: the rules' straight line. */
 export function pathAt(transit: JourneyTransit, steps: number): JourneyVec {
-  const p = smootherstep(clamp(steps / transit.planned, 0, 1));
+  const p = journeyProgress(steps / transit.planned, transit.entrySlope);
   return {
     x: transit.start.x + (transit.target.x - transit.start.x) * p,
     y: transit.start.y + (transit.target.y - transit.start.y) * p,
@@ -270,6 +272,7 @@ function cachedEvents(
   const key = [
     variation.seed,
     transit.planned,
+    transit.entrySlope,
     transit.start.x,
     transit.start.y,
     transit.target.x,
@@ -913,6 +916,7 @@ function cachedBirths(
   const key = [
     variation.seed,
     transit.planned,
+    transit.entrySlope,
     transit.start.x,
     transit.start.y,
     transit.target.x,

@@ -54,8 +54,8 @@ Each step while `world.transit` is set: `stats.frames++`, `tickActiveFields`, `p
 ### 4.2 Smallest rule change
 
 1. New run option `journey: true`, set only by the switch, passed to the `World` constructor (`:587-612`) and written in the replay header only when set (`tools/recorded-runs/codec.ts:140-157`, same pattern as `arena`). Not in checkpoints, profile or tank codes; a restored run takes it from the switch again (no checkpoint can be taken mid-transit, `checkpoint.ts:249`).
-2. With the option, `jump` stores `plannedSteps` and `start` in `Transit` (`:137-145`). `plannedSteps = JOURNEY_STEPS[min(d, 60)]`, an integer table (350 at d 0 to 75 at d 60) generated from `journeys.js:32-37` (7.0 s to 1.5 s, smoothstep) and committed, so no float curve runs in the rules. `d` = rule distance of the field being left (`floor(hypot(col,row))` with `exact-math.ts`).
-3. With the option, `tickTransit` places the avatar at `start + (target - start) * smootherstep(age / plannedSteps)` and ends at `age == plannedSteps`, exactly on `target`. Straight line, heading unchanged (decision 221).
+2. With the option, `jump` stores `plannedSteps` and `start` in `Transit` (`:137-145`). `plannedSteps = JOURNEY_STEPS[min(d, 60)]`, an integer table (105 at d 0 to 70 at d 60 after decision 224; first 350 to 75) generated from `journeys.js:32-37` (7.0 s to 1.5 s, smoothstep) and committed, so no float curve runs in the rules. `d` = rule distance of the field being left (`floor(hypot(col,row))` with `exact-math.ts`).
+3. With the option, `tickTransit` places the avatar at `start + (target - start) * journeyProgress(age / plannedSteps, entrySlope)` (decision 225; first `smootherstep`, see `docs/photoreal-journey-spec.md`, round 3) and ends at `age == plannedSteps`, exactly on `target`. Straight line, heading unchanged (decision 221).
 4. With the option, the next field only ticks during the last 55 steps of the transit (today's length), so arrival looks like today (handling of effect 3 below).
 5. With the option, `sticky` and `secondaryCounter` are frozen during transit like the other player timers (effect 4).
    Without the option every branch is skipped, so replays, recorded runs, saves, tank codes and all crossing tests (`tests/crossing-order.test.ts`, `world.test.ts:401-406`, `field-runtime.test.ts:232-235`, `e2e/crossing.spec.ts`) stay identical. The renderer reads `transit.age / plannedSteps` to drive the Pinch off journey; the variation seed is hash(run seed, col, row), render-side only.
@@ -180,13 +180,13 @@ Files:
 
 Files:
 
-- new `src/game/simulation/journey-steps.ts`: `JOURNEY_STEPS: readonly number[]` with 61 integers, index = distance 0..60, value = `round(50 * journeySeconds(d))` from `design/photoreal-lab/live/journeys/journeys.js:32-37` (350 at 0, 280 at 20, 145 at 40, 75 at 60). Generated once and committed as literal numbers, with a comment naming the formula. `journeySteps(d)` clamps d to 0..60. `NEXT_FIELD_WAKE_STEPS = 55`.
+- new `src/game/simulation/journey-steps.ts`: `JOURNEY_STEPS: readonly number[]` with 61 integers, index = distance 0..60, value = `round(50 * journeySeconds(d))` from `design/photoreal-lab/live/journeys/journeys.js:32-37` (105 at 0, 96 at 20, 79 at 40, 70 at 60 after decision 224; first 350, 280, 145, 75). Generated once and committed as literal numbers, with a comment naming the formula. `journeySteps(d)` clamps d to 0..60. `NEXT_FIELD_WAKE_STEPS = 55`.
 - `src/game/simulation/world.ts`: optional constructor option `journey?: boolean` (`:587-612`). `Transit` (`:137-145`) gets optional `plannedSteps` and `start`. In `jump` (`:2034-2043`), with the option only: `start` = avatar position, `plannedSteps = journeySteps(d)`, d = `floor(hypot(col,row))` of the field being left using `core/exact-math.ts`. In `tickTransit` (`:2064`), with the option only: position = `start + (target - start) * s`, `s = t*t*t*(t*(6t-15)+10)`, `t = age / plannedSteps`; heading unchanged; finish on `age >= plannedSteps` at exactly `target`, running today's arrival code (`:2110-2145`). In `tickActiveFields` (`:1093-1097`), with the option only: skip `tickField` for `transit.next` while `plannedSteps - age > 55` (artwork may still animate like orphaned fields). With the option only, do not advance `sticky` (`:1044`) and `secondaryCounter` during transit. Enemy fire and in-flight bullets stay exactly as today (decision 193).
 - `tools/recorded-runs/recording.ts` (`RunConfig`, `:7-22`) and `codec.ts` (`:140-157`): optional `journey`, written only when true; `RUN_VERSION` unchanged.
 - `src/game/core/app-frame.ts` or the run start site: pass `journey: true` when the switch is on.
   Without the option: no behaviour, RNG draw or header byte changes.
   Tests (new `tests/journey-transit.test.ts`, plus codec test):
-- with the option, a crossing from d 0, 20, 40, 60 lasts exactly 350, 280, 145, 75 steps and ends at `target`;
+- with the option, a crossing from d 0, 20, 40, 60 lasts exactly 105, 96, 79, 70 steps (decision 224; first written as 350, 280, 145, 75) and ends at `target`;
 - every step moves along the centre line only (no sideways offset, heading constant, never backwards);
 - next-field enemies do not move until 55 steps before arrival, then do;
 - `sticky` and `secondaryCounter` unchanged during transit with the option, changing without it;

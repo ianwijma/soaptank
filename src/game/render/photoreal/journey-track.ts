@@ -24,7 +24,10 @@ export interface JourneyWorld {
   readonly journey: boolean;
   readonly mode: string;
   readonly player: Pick<Tank, 'radius' | 'dead'>;
-  readonly transit: Pick<Transit, 'next' | 'age' | 'plannedSteps' | 'start' | 'target'> | null;
+  readonly transit: Pick<
+    Transit,
+    'next' | 'age' | 'plannedSteps' | 'start' | 'target' | 'entrySlope'
+  > | null;
   readonly stats: { readonly frames: number };
   readonly currentWrapper: Field;
   waveArenaClosed(field: Field): boolean;
@@ -60,6 +63,7 @@ interface Run {
   rb: number;
   depth: number;
   planned: number;
+  entrySlope: number;
   start: JourneyVec;
   target: JourneyVec;
   /** Arena B's centre from arena A's, in layer px, as of the last transit draw. */
@@ -150,6 +154,7 @@ export class JourneyTrack {
           rb: ownBubbleRadius(tankRadius),
           depth: Math.floor(Math.hypot(pa.field.col, pa.field.row)),
           planned: transit.plannedSteps,
+          entrySlope: transit.entrySlope ?? 0,
           start: transit.start,
           target: transit.target,
           toB: { x: b.x - a.x, y: b.y - a.y },
@@ -175,7 +180,12 @@ export class JourneyTrack {
         b,
         tank: avatar,
         rb: run.rb,
-        transit: { start: run.start, target: run.target, planned: run.planned },
+        transit: {
+          start: run.start,
+          target: run.target,
+          planned: run.planned,
+          entrySlope: run.entrySlope,
+        },
         press: run.press,
         age,
         sinceArrival: 0,
@@ -219,7 +229,12 @@ export class JourneyTrack {
           b,
           tank: avatar,
           rb: run.rb,
-          transit: { start: run.start, target: run.target, planned: run.planned },
+          transit: {
+            start: run.start,
+            target: run.target,
+            planned: run.planned,
+            entrySlope: run.entrySlope,
+          },
           age,
           sinceArrival,
           arrived: true,

@@ -4,7 +4,7 @@
 
 import { World, emptyInput } from './world';
 
-/** More steps than the longest planned transit (350) plus the ordinary one: a guard, not a rule. */
+/** More steps than the longest planned transit (105) plus the ordinary one: a guard, not a rule. */
 const MAX_PLACE_STEPS = 1000;
 
 /**

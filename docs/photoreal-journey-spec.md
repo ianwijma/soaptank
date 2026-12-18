@@ -15,7 +15,7 @@ With `?photoreal=1`, an arena change looks like the lab's J1 "Pinch off" (`desig
 
 ## Core idea: geometry drives the journey, not a clock
 
-The sim already moves the avatar from `transit.start` to `transit.target` on a straight line over `plannedSteps` (350 at depth 0 to 75 at depth 60). The view takes the tank's interpolated position (the same `motion.avatar()` the tank is drawn at) and derives every shape from where the tank is relative to the two arena circles. So the picture always matches the tank, at any length, and there is no jump at the start or end.
+The sim already moves the avatar from `transit.start` to `transit.target` on a straight line over `plannedSteps` (105 at depth 0 to 70 at depth 60; round 3, decision 224; it was 350 to 75 before). The view takes the tank's interpolated position (the same `motion.avatar()` the tank is drawn at) and derives every shape from where the tank is relative to the two arena circles. So the picture always matches the tank, at any length, and there is no jump at the start or end.
 
 Shapes, in world units (`u` = distance along the path direction `dir = normalize(target - start)`):
 
@@ -30,7 +30,7 @@ Phases (all from geometry and step counters, no wall clock):
 3. **Travel**: own bubble around the tank, wobble modes 2-5 (lab kick every 25 steps, `journeys.js:805`), spin.
 4. **Join**: when the own bubble touches B's film, smooth-min with `k = 320/164 * rb` (`journeys.js:833`, scaled) plus the shared wall (`wallAt`, `journeys.js:209-229`); the shared wall pops after at least 6 steps of contact (leftover tiny bubbles), the own bubble merges into B over at least 12 steps.
 5. **Ring-on**: after arrival, B's film rings down over 60 steps (dent at the entry angle, modes decaying to 0). Counted in steps since arrival, kept render-side.
-   At 75 steps the minimum durations above (neck >= 12, merge >= 12, ring 60) keep every phase visible; check this in the 75-step unit test.
+   At 70 steps (the shortest journey) the minimum durations above (neck >= 12, merge >= 12, ring 60) keep every phase visible; check this in the 70-step unit test.
 
 Scale the lab's pixel constants by `rb / 164` (lab own bubble 164 px at d 0): neck `k` 130-420 px, dent 40-120 px, tiny radius 3-22 px, ripple 14-58 px.
 
@@ -56,7 +56,7 @@ Per covered pixel: 3 shape evaluations (A, B, own bubble, each 4 cos terms) + 2 
 
 ## Tests
 
-- `tests/journey-state.test.ts`: at transit start, shapes equal the press shapes of the same position (no jump); at arrival + 60 steps all deformation is 0; at 75, 145 and 350 planned steps the neck shows >= 12 steps, merge >= 12 steps; tank-centred shapes follow the given position exactly (no sideways offset); same seed same variation, different jump frame different variation; closed edge gives no press.
+- `tests/journey-state.test.ts`: at transit start, shapes equal the press shapes of the same position (no jump); at arrival + 60 steps all deformation is 0; at 70, 79 and 105 planned steps the neck shows >= 12 steps, merge >= 12 steps; tank-centred shapes follow the given position exactly (no sideways offset); same seed same variation, different jump frame different variation; closed edge gives no press.
 - `tests/journey-variation.test.ts`: ranges, determinism.
 - Seam: a fixture or e2e capture at the arena edge with the journey layer forced active at zero deformation versus `ArenaFilm`; max channel difference <= 2/255.
 - e2e (extend `e2e/photoreal-switch.spec.ts`): with `?photoreal=1` a crossing at depth 0 and depth 60 completes and arrives at the right field; no console errors; without the switch no `journey` code runs (module already lazy). Run `e2e/crossing.spec.ts` too.
@@ -91,6 +91,14 @@ Changes:
    - The reef passes below with depth: the own bubble lenses the reef (full-res backdrop allowed) with a visible refraction offset and a rim highlight. Also a soft shadow or caustic of the bubble on the reef.
    - The film must read on the light reef at depth 0: stronger rim and Fresnel, thicker colour at the edges. Compare with the approved tank film and arena edge, not brighter than they are.
 4. Deliverables again. `journey.webp` adds two moments: press with spring-back, and wall contact without leaving (no bubble). `journey.mp4` adds a turn-back before leaving. Keep the tank large enough to judge: if the phone view is too wide, add a 2x crop of the tank region per moment.
+
+## Round 3 (decisions 224-225): faster, and no lock at the edge
+
+- **Durations (224).** `JOURNEY_STEPS[d] = round(50 * s(d))`, `s(d) = 2.1 + (1.4 - 2.1) * smoothstep(d / 60)`: 105 steps at depth 0, 96 at 20, 79 at 40, 70 at 60. Shallow is still a little longer than deep (at most 1.5 times).
+- **Cause of the lock (225).** The path ran on `smootherstep(age / N)`, which has zero speed and zero acceleration at the start. The tank came through the edge at about 6 px a step, then the path speed fell to 0 and crawled up again (step 50 of 350 covered 2.3% of the way). At depth 60 the short `N` hid it.
+- **Curve.** A cubic Hermite that starts at the tank's incoming speed and ends at rest: `journeyProgress(t, m0) = (t^3 - 2t^2 + t) * m0 + (3t^2 - 2t^3)`, `t = age / N`. `m0 = clamp(v * N / D, 0, 3)`, with `v` the avatar's speed along the path on the jump frame (`player.velocity`, which already holds the push), `D = |target - start|`, 0 if `D` is 0. Up to 3 the curve is monotone: no overshoot, never backwards. `Transit.entrySlope` stores `m0`; the rules (`tickTransit`) and the renderer (`pathAt`, through `journey-track.ts`) call the same `journeyProgress`. It still ends exactly on the marker at step `N`.
+- **Render floors.** The neck, waist and merge minimums (12, 10, 12 steps) only shape the film; none of them holds the drawn tank, which is the avatar's own position every step. With `N = 70` every phase stays visible.
+- **Not decided.** Steering or firing during travel: no control is added (decision 225 leaves it open).
 
 ## Done when
 

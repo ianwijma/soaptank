@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { FIELD_RADIUS } from '../src/game/core/constants';
 import { growthAtDistance } from '../src/game/core/field-radius';
-import { journeySteps } from '../src/game/simulation/journey-steps';
+import { journeyProgress, journeySteps } from '../src/game/simulation/journey-steps';
 import {
   EFFICIENT_TINY,
   MAX_TINY,
@@ -39,6 +39,7 @@ function scene(depth: number, planned = journeySteps(depth), tankRadius = 22.5 +
       start: { x: R + 4, y: 0 },
       target: { x: spacing - 317 * s, y: 0 },
       planned,
+      entrySlope: 1,
     },
   };
 }
@@ -127,10 +128,10 @@ test('the journey starts from the motion package press exactly', () => {
   }
 });
 
-test('the waist thins steadily over the last 10 steps before the snap, at 75 and 350 steps', () => {
+test('the waist thins steadily over the last 10 steps before the snap, at 70 and 105 steps', () => {
   for (const [depth, planned] of [
-    [60, 75],
-    [0, 350],
+    [60, 70],
+    [0, 105],
   ] as const) {
     const world = scene(depth, planned);
     for (let seed = 1; seed <= 8; seed++) {
@@ -231,11 +232,11 @@ test('60 steps after arrival every film is a plain circle again', () => {
   }
 });
 
-test('the neck and the merge keep every phase visible at 75, 145 and 350 steps', () => {
+test('the neck and the merge keep every phase visible at 70, 79 and 105 steps', () => {
   const cases = [
-    { depth: 60, planned: 75 },
-    { depth: 40, planned: 145 },
-    { depth: 0, planned: 350 },
+    { depth: 60, planned: 70 },
+    { depth: 40, planned: 79 },
+    { depth: 0, planned: 105 },
   ];
   for (const { depth, planned } of cases) {
     const world = scene(depth, planned);
@@ -346,4 +347,18 @@ test('the plain shapes bend nothing and carry no own bubble', () => {
   expect(plain.t.on).toBe(false);
   expect(plain.a.modes.every((m) => m === 0)).toBe(true);
   expect(plain.neckK + plain.joinK + plain.wall[0]).toBe(0);
+});
+
+test('the drawn path is the rules curve: pathAt uses journeyProgress with the entry slope', () => {
+  const world = scene(0, 105);
+  for (const entrySlope of [0, 1.2, 3]) {
+    const transit = { ...world.transit, entrySlope };
+    const way = transit.target.x - transit.start.x;
+    for (let age = 0; age <= 105; age += 7) {
+      const expected = transit.start.x + way * journeyProgress(age / 105, entrySlope);
+      expect(pathAt(transit, age).x).toBeCloseTo(expected, 9);
+    }
+    expect(pathAt(transit, 0).x).toBeCloseTo(transit.start.x, 9);
+    expect(pathAt(transit, 105).x).toBeCloseTo(transit.target.x, 9);
+  }
 });

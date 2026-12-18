@@ -113,12 +113,36 @@ async function journey(browser: Browser, depth: number, dir: string, every = fal
   let tick = 0,
     jumpTick = -1,
     lastStep = -1,
+    arriveTick = -1,
+    lastPhase = '',
     frame = 0;
   await page.keyboard.down('KeyD');
   try {
     for (; tick < 4000; tick++) {
       await page.clock.runFor(16);
       const j = await probe(page);
+      // JOURNEY_FROM=<tick> (video only): one picture per rule step (0.8 steps a 16 ms tick) from that
+      // tick on, the run up to the wall included, until JOURNEY_TAIL (default 75) steps after arrival.
+      // Without it the video starts at the jump. Logs the tick of each change of phase.
+      if (every && process.env.JOURNEY_FROM !== undefined) {
+        if (j && j.phase !== lastPhase) {
+          lastPhase = j.phase;
+          console.log('phase', j.phase, 'tick', tick, 'next frame', frame, 'age', j.age.toFixed(2));
+        }
+        if (j && j.phase !== 'press' && jumpTick < 0) jumpTick = tick;
+        if (j && j.age >= j.planned && j.planned > 0 && arriveTick < 0) {
+          arriveTick = tick;
+          console.log('arrival (age >= planned) tick', tick, 'next frame', frame);
+        }
+        const key = Math.floor(tick * 0.8);
+        if (tick >= Number(process.env.JOURNEY_FROM) && key !== lastStep) {
+          lastStep = key;
+          await snap(page, `${dir}/f${String(frame++).padStart(4, '0')}.png`);
+        }
+        const tail = Number(process.env.JOURNEY_TAIL ?? 75);
+        if (arriveTick >= 0 && tick > arriveTick + tail / 0.8) break;
+        continue;
+      }
       if (!j) continue;
       if (j.phase !== 'press' && jumpTick < 0) jumpTick = tick;
       const progress = j.phase === 'press' ? 0 : smootherstep(Math.min(1, j.age / j.planned));
