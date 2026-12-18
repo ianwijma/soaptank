@@ -3,16 +3,17 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Container } from 'pixi.js';
 import { GunArtFilter, barrelHeading, forEachCollar } from '../src/game/render/photoreal/collars';
-import { clusterExtent, gunUnit, tableExtent } from '../src/game/render/photoreal/gun-rest';
+import partRadius from '../src/game/data/part-radius.json';
+import { GUN_UNIT_SHARE, fixedGunRadius } from '../src/game/render/photoreal/gun-rest';
 import { parseGlb, readAccessor, readGltfMesh } from '../src/game/render/photoreal/gltf-lite';
 import {
   GUN_MASK_SIZE,
   GUN_VERTEX_FLOATS,
   KICK_MS,
   KICK_UNITS,
+  BASE_BOOST,
   buildGunGeometry,
   gunPose,
-  modelExtent,
   kickAmount,
   sortBackToFront,
   toGameFrame,
@@ -445,63 +446,37 @@ test('a gun keeps its size while its bubble breathes, and follows the bubble pla
   expect(xs[0]).not.toBe(xs[2]);
 });
 
-/** The model box of weapon `id` in model units, from its glb. */
-function meshExtent(id: number) {
-  const file = join(
-    PHOTOREAL,
-    table.base.replace('/photoreal/', ''),
-    table.models[id]!.file ?? `${id}.glb`,
-  );
-  return modelExtent(
-    buildGunGeometry(readGltfMesh(new Uint8Array(readFileSync(file)).buffer)).extent,
-  );
-}
-
-test('a gun has a fixed size from the New-look cluster, whatever its animated bubble does', () => {
-  const model = { length: 2, height: 1 },
-    cluster = clusterExtent(2001)!;
-  // Nothing in the size takes the animated circle: the fire clip scales the bubble by a quarter.
-  const unit = gunUnit(2001, 1.2, model)!;
-  expect(unit).toBeCloseTo(
-    (cluster.length >= cluster.height ? cluster.length / 2 : cluster.height) * 1.2,
-    9,
-  );
-  expect(gunUnit(2001, 1.2, model)).toBe(unit);
-  // No layout, no model box or no scale: no size (the caller keeps the circle's).
-  expect(gunUnit(1, 1.2, model)).toBeUndefined();
-  expect(gunUnit(2001, 1.2, null)).toBeUndefined();
-  expect(gunUnit(2001, 0, model)).toBeUndefined();
-  expect(gunUnit(2001, 1.2, { length: 0, height: 0 })).toBeUndefined();
+test('a gun has a fixed size from the New-look part radius, whatever its animated bubble does', () => {
+  const radius = (partRadius as Record<string, number>)[2001]!;
+  // The fire clip scales the bubble by a quarter: the gun's size does not follow.
+  for (const animated of [6, 8.5, 10.6])
+    expect(fixedGunRadius(2001, 1.2, animated)).toBeCloseTo(radius * GUN_UNIT_SHARE * 1.2, 3);
+  // The Machine Gun keeps the size it had before decision 227 (10.1 px per design scale 1).
+  expect(fixedGunRadius(2003, 1, 7)).toBeCloseTo(10.1, 0);
+  // No radius or no design scale: the circle's own radius, as before.
+  expect(fixedGunRadius(1, 1.2, 7)).toBe(7);
+  expect(fixedGunRadius(2001, undefined, 7)).toBe(7);
+  expect(fixedGunRadius(2001, 0, 7)).toBe(7);
 });
 
-test('a gun is as long, or as high, as its New-look bubble cluster, within 2% (decision 228)', () => {
-  for (const id of [2003, 2005, 2001, 2002, 3008, 3017, 3015, 3020]) {
-    const cluster = clusterExtent(id)!,
-      model = meshExtent(id),
-      unit = gunUnit(id, 1, model)!,
-      long = cluster.length >= cluster.height,
-      drawn = unit * (long ? model.length : model.height),
-      want = long ? cluster.length : cluster.height;
-    expect(Math.abs(drawn / want - 1)).toBeLessThan(0.02);
-    // Through the pose, as drawn on a tank with a design scale of 1.5 on a layer scaled 2.
-    const k = 1.5 * 2,
-      pose = gunPose({ x: 0, y: 0, radius: gunUnit(id, k, model)!, heading: 0 }, -1);
-    expect(pose.scale * (long ? model.length : model.height)).toBeCloseTo(want * k, 6);
+test('gun sizes keep the New look ratios to the Machine Gun (decision 227)', () => {
+  const models = new GunModels();
+  models.set(table);
+  const drawn = (type: number) =>
+    gunPose({ x: 0, y: 0, radius: fixedGunRadius(type, 1, 1), heading: 0 }, -1).scale *
+    models.scale(type);
+  const radii = partRadius as Record<string, number>;
+  for (const type of [3008, 2002, 2005]) {
+    const want = radii[type]! / radii[2003]!,
+      got = drawn(type) / drawn(2003);
+    expect(Math.abs(got / want - 1)).toBeLessThan(0.2);
   }
-  // The big cannon is clearly bigger than the Machine Gun, as in the New look.
-  const size = (id: number) =>
-    gunUnit(id, 1, meshExtent(id))! * Math.max(...Object.values(meshExtent(id)));
-  expect(size(3008)).toBeGreaterThan(1.5 * size(2003));
-  // The table the sprite route reads is the models' own boxes.
-  for (const id of Object.keys(table.models)) {
-    const t = tableExtent(Number(id))!,
-      m = meshExtent(Number(id));
-    expect(Math.abs(t.length - m.length)).toBeLessThan(0.002);
-    expect(Math.abs(t.height - m.height)).toBeLessThan(0.002);
-  }
+  // The big ones are clearly bigger than the Machine Gun.
+  expect(drawn(3008)).toBeGreaterThan(1.5 * drawn(2003));
+  expect(drawn(2002)).toBeGreaterThan(drawn(2003));
 });
 
-test('recoil is a short kick back that is gone after its time, and the pose takes its size as given', () => {
+test('recoil is a short kick back that is gone after its time, and every gun is enlarged alike', () => {
   expect(kickAmount(-5)).toBe(0);
   expect(kickAmount(0)).toBe(0);
   expect(kickAmount(KICK_MS)).toBe(0);
@@ -509,9 +484,12 @@ test('recoil is a short kick back that is gone after its time, and the pose take
   const peak = Math.max(...Array.from({ length: KICK_MS }, (_, ms) => kickAmount(ms)));
   expect(peak).toBeGreaterThan(KICK_UNITS * 0.5);
   expect(peak).toBeLessThanOrEqual(KICK_UNITS);
-  // The pose's scale is the gun's layer pixels per unit as given: no per-gun fit or enlargement.
+  // Every gun is one quarter larger, small bubble or big, whatever its housing (decision 227).
   for (const radius of [5, 20, 44, 120])
-    expect(gunPose({ x: 0, y: 0, radius, heading: 0 }, -1).scale).toBe(radius);
+    expect(gunPose({ x: 0, y: 0, radius, heading: 0 }, -1).scale).toBeCloseTo(
+      radius * BASE_BOOST,
+      9,
+    );
 });
 
 test('the shader sources are WebGL2, use few uniforms and the attributes the geometry has', () => {

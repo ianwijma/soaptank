@@ -28,7 +28,7 @@ import {
 import type { FilmMatrix, FilmTank } from '../tank-film-hook';
 import { renderTimeMs } from '../render-clock';
 import { forEachCollar } from './collars';
-import { gunUnit, tableExtent, type Extent } from './gun-rest';
+import { fixedGunRadius } from './gun-rest';
 import { readGltfMesh, type GltfImage } from './gltf-lite';
 import {
   GUN_INSTANCE_FLOATS,
@@ -36,7 +36,7 @@ import {
   GUN_VERTEX_FLOATS,
   buildGunGeometry,
   gunPose,
-  modelExtent,
+  gunScale,
   type GunPose,
 } from './gun-geometry';
 import {
@@ -104,8 +104,6 @@ export function gunShaderWorks(gl: WebGL2RenderingContext): { ok: boolean; log: 
 interface GunAsset extends CachedGun {
   /** How far the housing reaches, in units (for the fit inside the bubble). */
   readonly bodyRadius: number;
-  /** The model's box in model units (length along the barrel, height across), or null if unknown. */
-  readonly extent: Extent | null;
   /** Triangles one instance draws. */
   readonly triangles: number;
   /**
@@ -132,9 +130,6 @@ const mipSource = (bitmap: ImageBitmap, data: boolean) =>
     alphaMode: data ? 'no-premultiply-alpha' : 'premultiply-alpha-on-upload',
   });
 
-/** A gun with no layout or model box keeps the animated circle's radius, a quarter larger (as before 228). */
-const FALLBACK_BOOST = 1.25;
-
 /** The graphics memory of a mipmapped RGBA texture, in bytes. */
 export const textureBytes = (w: number, h: number) => Math.round(w * h * 4 * (4 / 3));
 
@@ -159,7 +154,6 @@ async function decode(image: GltfImage | undefined, base: string): Promise<Image
 class LiveGun implements GunAsset {
   readonly triangles: number;
   readonly bodyRadius: number;
-  readonly extent: Extent;
   readonly bytes: number;
   count = 0;
   private readonly instances = new Float32Array(MAX_GUN_INSTANCES * GUN_INSTANCE_FLOATS);
@@ -176,7 +170,6 @@ class LiveGun implements GunAsset {
   ) {
     this.triangles = geometry.triangles;
     this.bodyRadius = geometry.bodyRadius;
-    this.extent = modelExtent(geometry.extent);
     const vertices = new Buffer({
       data: geometry.vertices,
       usage: BufferUsage.VERTEX | BufferUsage.COPY_DST,
@@ -324,7 +317,6 @@ class SpriteGun implements GunAsset {
   constructor(
     private readonly root: Container,
     readonly bodyRadius: number,
-    readonly extent: Extent | null,
     private readonly base: Texture,
     private readonly accent: Texture,
     private readonly anchors: { base: [number, number]; accent: [number, number] },
@@ -542,8 +534,7 @@ export class GunLive {
 
   /**
    * One loose gun (a gun that fell off a popped tank): drawn like the guns of a tank, at layer pixel
-   * `x`, `y`, `k` the part's design scale times the layer scale (the gun is as big as on the tank),
-   * `angle` the barrel's heading in radians, `sink`
+   * `x`, `y`, `radius` layer pixels per model unit, `angle` the barrel's heading in radians, `sink`
    * 0..1 (it shrinks a little and fades as it goes under), `side` 0 player, 1 enemy. Call between
    * `begin` and `end` of the frame. False when the model is not drawn (not loaded yet, or no model:
    * the caller then draws its own ring). The shader has no tilt: a tilt is for the caller to fake.
@@ -552,7 +543,7 @@ export class GunLive {
     partType: number,
     x: number,
     y: number,
-    k: number,
+    radius: number,
     angle: number,
     sink: number,
     alpha: number,
@@ -566,13 +557,7 @@ export class GunLive {
     this.put(
       asset,
       partType,
-      {
-        x,
-        y,
-        scale: (gunUnit(partType, k, asset.extent) ?? k * FALLBACK_BOOST) * (1 - 0.3 * s),
-        turn: angle,
-        kick: 0,
-      },
+      { x, y, scale: gunScale(radius) * (1 - 0.3 * s), turn: angle, kick: 0 },
       alpha * (1 - s),
       side,
     );
@@ -655,7 +640,6 @@ export class GunLive {
     return new SpriteGun(
       this.root,
       this.models.body(id),
-      tableExtent(id),
       frame(base),
       frame(accent),
       { base: anchor(base), accent: anchor(accent) },
@@ -669,8 +653,9 @@ export class GunLive {
     );
   }
 
-  /** Adds one gun instance with the accent of its weapon; `pose.scale` is final (decision 228). */
+  /** Adds one gun instance, with the table's scale and accent for its weapon. */
   private put(asset: GunAsset, type: number, pose: GunPose, alpha: number, side: number) {
+    pose.scale *= this.models.scale(type);
     asset.add(pose, alpha, side, this.models.accent(type));
   }
 
@@ -729,14 +714,13 @@ export class GunLive {
       circles,
       count,
       (place) => {
+        // A fixed size: the part's New-look radius and design scale (decision 227), not the
+        // animated circle. The margin below (3 radii) holds the biggest reach, 1.9 x 1.25.
+        place.radius =
+          fixedGunRadius(place.type, designParts?.[place.part]?.scale, place.radius / layerScale) *
+          layerScale;
         const asset = cache.want(place.type, now);
         if (!asset || !this.usable(asset)) return;
-        // A fixed size (decision 228): as big as the weapon's New-look bubble cluster, not the
-        // animated circle (kept only when the weapon has no layout or model box). The margin
-        // below (3 units) holds the biggest reach, 2.7 units.
-        place.radius =
-          gunUnit(place.type, (designParts?.[place.part]?.scale ?? 1) * layerScale, asset.extent) ??
-          place.radius * FALLBACK_BOOST;
         // Covered even when off screen: the film then draws no ring glow for it either.
         this.covered.add(place.part);
         // A gun out of view is not uploaded or drawn (a margin of its reach and its shadow).

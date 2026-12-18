@@ -20,7 +20,6 @@ import {
   SPECIAL_LOOK,
   SPECIAL_TETHER,
   shotAngle,
-  specialUnit,
   type SpecialKind,
 } from '../src/game/render/photoreal/shots-map';
 
@@ -62,8 +61,7 @@ test('an instance holds the place, unit, angle, side, object number and alpha', 
   const d = at(batch, 0);
   expect(d[0]).toBe(100 + 10 * 2);
   expect(d[1]).toBe(50 + 20 * 2);
-  // No art symbol: the New look sizes the shot by its hit radius (2 -> 1.3 field units).
-  expect(d[2]).toBeCloseTo(specialUnit('buster', 1.3, 2), 5);
+  expect(d[2]).toBe(SPECIAL_LOOK.buster.radius);
   expect(d[3]).toBeCloseTo(shotAngle(90), 5);
   expect(d[4]).toBe(1);
   expect(d[5]).toBe(SPECIAL_LOOK.buster.id);
@@ -88,7 +86,7 @@ test('a beam reaches its beam length from the emitter, scaled to the layer', () 
   batch.add(PLACE, shot('healBeam', { beamLength: 40 }), undefined);
   const beam = at(batch, 0),
     heal = at(batch, 1);
-  const unit = specialUnit('beam', 0, 2);
+  const unit = SPECIAL_LOOK.beam.radius;
   // texel 2: behind, ahead, across, reach (all in units of the emitter)
   expect(beam[11]).toBeCloseTo((100 * 2) / unit, 5);
   expect(beam[9]).toBeGreaterThan(beam[11]!);
@@ -103,11 +101,9 @@ test('a beam reaches its beam length from the emitter, scaled to the layer', () 
 test('a growing bubble is drawn as large as it has grown', () => {
   const batch = new SpecialBatch();
   batch.begin();
-  // The grown size is in the New look's radius, which reads the art scale (the grow art's symbol).
-  const full = { heading: 0, age: 0, symbol: 1943 } as Partial<ShotInput>;
-  batch.add(PLACE, shot('grow', { artScale: 1, ...full }), undefined);
-  batch.add(PLACE, shot('grow', { artScale: 2, ...full }), undefined);
-  batch.add(PLACE, shot('grow', full), undefined);
+  batch.add(PLACE, shot('grow', { artScale: 1 }), undefined);
+  batch.add(PLACE, shot('grow', { artScale: 2 }), undefined);
+  batch.add(PLACE, shot('grow'), undefined);
   expect(at(batch, 1)[2]).toBeCloseTo(2 * at(batch, 0)[2]!, 5);
   expect(at(batch, 2)[2]).toBe(at(batch, 0)[2]!);
   expect(at(batch, 1)[7]).toBe(2);
@@ -203,15 +199,8 @@ test('every object and the slugs get the side-colour halo in the same quad (deci
   expect(SPECIAL_FRAGMENT).toContain('float haloSd(int k, vec2 p)');
   expect(SPECIAL_FRAGMENT).toContain('vec4(gTr * halo * 0.85, halo * 0.4)');
   for (let k = 0; k <= 13; k++) expect(SPECIAL_FRAGMENT).toContain(`k == ${k}`);
-  // The apocalypse shot keeps its orange glow instead (decision 228).
-  expect(SPECIAL_FRAGMENT).toContain('if (k != 10) o = o + vec4(gTr * halo');
   // The quad grows by the halo reach (about one unit), except for the tether.
-  expect(SPECIAL_VERTEX).toContain(
-    'float halo = kind == 14 ? 0.0 : min(1.0, 16.0 / (pxu * unit));',
-  );
-  // The reach is capped at 16 screen pixels in both shaders.
-  expect(SPECIAL_FRAGMENT).toContain('/ min(1.0, 16.0 / max(vPx, 1e-3))');
-  expect(SHOT_FRAGMENT).toContain('/ min(1.0, 16.0 / max(vPx, 1e-3))');
+  expect(SPECIAL_VERTEX).toContain('float halo = kind == 14 ? 0.0 : 1.0;');
   expect(SHOT_FRAGMENT).toContain('exp(-(outD * outD) / 0.16)');
   expect(SHOT_FRAGMENT).toContain('tracer * halo * 0.85, halo * 0.4');
   // A thin rim light in the side colour on the slug's silhouette.

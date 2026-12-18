@@ -66,16 +66,13 @@ const shotOf = (id: number) => {
     symbol: art.symbol,
     artScale: art.scale,
     angle: 0,
-    heading: 0,
-    age: 0,
-    orbit: 0,
     x: 0,
     y: 0,
   };
 };
 
 /** Draws every weapon's cell in `mode`: 'new' (the New look) or 'photo' (the photoreal look). */
-async function drawColumn(mode: 'new' | 'photo' | 'exact') {
+async function drawColumn(mode: 'new' | 'photo') {
   const a = await ensureApp();
   a.stage.removeChildren().forEach((child) => child.destroy({ children: true }));
   const world = a.stage.addChild(new Graphics());
@@ -140,18 +137,6 @@ async function drawColumn(mode: 'new' | 'photo' | 'exact') {
     await new Promise((resolve) => setTimeout(resolve, 30));
   }
   for (let f = 0; f < 10; f++) frame(f);
-  if (mode === 'exact') {
-    // The New look's outlines over the photoreal art, faint: the bubble cluster and the bullet.
-    const outline = a.stage.addChild(new Graphics());
-    outline.scale.set(ZOOM);
-    for (const row of rows) {
-      for (const b of row.bubbles)
-        outline.circle(row.ox + b.x, row.oy + b.y, b.r).stroke({ width: 0.8, color: 0xffffff, alpha: 0.55 });
-      const r = shotRadius({ ...shotOf(row.type), heading: 0, age: 0, orbit: 0 } as never);
-      outline.circle(row.sx, row.sy, r).stroke({ width: 0.8, color: 0xffffff, alpha: 0.55 });
-    }
-    a.renderer.render(a.stage);
-  }
   await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
 }
 

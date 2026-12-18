@@ -75,7 +75,7 @@ try {
       });
       await tab.goto(`http://localhost:${server.port}/`);
       await tab.waitForFunction(() => typeof window.drawColumn === 'function');
-      await tab.evaluate((m) => window.drawColumn(m as 'new' | 'photo' | 'exact'), mode);
+      await tab.evaluate((m) => window.drawColumn(m as 'new' | 'photo'), mode);
       const path = `${out}/${tag}-${mode}.png`;
       await tab.locator('#stage').screenshot({ path, timeout: 120000 });
       console.log('wrote', path);

@@ -8,8 +8,6 @@
 // A slug is a small steel capsule lit from the top left, with an optional thin band and a tracer
 // streak behind it in the side colour (player blue, enemy pink). The wake is a pale soft blob.
 
-import { SLUG_HALF_WIDTH, TORPEDO_HALF_WIDTH } from './shots-map';
-
 export const SHOT_VERTEX = `#version 300 es
 precision highp float;
 precision highp sampler2D;
@@ -62,8 +60,7 @@ void main() {
     // Look 0, the slug: a capsule, a little narrower at the nose. Look 1, the torpedo: longer and
     // slimmer, a pointed nose and four fins at the tail (two seen from the side).
     bool torp = vB.z > 0.5;
-    // The body's half thickness is what shots-map.ts sizes the unit by (decision 228).
-    float hl = torp ? 1.25 : 0.95, hw = torp ? ${TORPEDO_HALF_WIDTH.toFixed(2)} : ${SLUG_HALF_WIDTH.toFixed(2)};
+    float hl = torp ? 1.25 : 0.95, hw = torp ? 0.33 : 0.40;
     float nose = smoothstep(0.1, 1.0, p.x / hl);
     float width = hw * (1.0 - (torp ? 0.75 : 0.35) * nose);
     float sd = length(vec2(max(abs(p.x) - (hl - hw), 0.0), p.y)) - width;
@@ -116,9 +113,7 @@ void main() {
     // The halo (decision 226): a gaussian fall-off in the side colour from the body edge to about
     // one unit out, strongest at the edge, under the body. Emissive: the world light does not dim
     // it. Alpha stays well under 1 and the rgb is above it, so it adds light over the water.
-    // Its reach is capped at 16 screen pixels (the profile shrinks to fit), so a big slug does not
-    // get a huge glow; a slug under that size is as it was.
-    float outD = max(sd, 0.0) / min(1.0, 16.0 / max(vPx, 1e-3));
+    float outD = max(sd, 0.0);
     float halo = exp(-(outD * outD) / 0.16) * (1.0 - smoothstep(0.7, 1.0, outD));
     vec4 haloPm = vec4(tracer * halo * 0.85, halo * 0.4);
     outc = outc + haloPm * (1.0 - outc.a);

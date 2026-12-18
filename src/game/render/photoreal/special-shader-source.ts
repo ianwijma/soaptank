@@ -34,7 +34,7 @@ void main() {
     float pad = 1.5 / (pxu * unit);
     int kind = int(b.y + 0.5);
     // The side-colour halo (decision 226) reaches about one unit beyond the body; the tether has none.
-    float halo = kind == 14 ? 0.0 : min(1.0, 16.0 / (pxu * unit));
+    float halo = kind == 14 ? 0.0 : 1.0;
     float hy = c.z + pad + halo;
     // The light beams and the tether have a halo some pixels wide, whatever their unit.
     if (kind == 5 || kind == 6 || kind == 14) hy = max(hy, 5.0 / (pxu * unit));
@@ -449,11 +449,9 @@ void main() {
     else o = kCable(p);
     // The halo, under the object: a gaussian fall-off in the side colour from the edge to about one
     // unit out. Emissive (not dimmed by the world light), alpha well under 1 with the rgb above it.
-    // Capped at 16 screen pixels (the profile shrinks to fit), like the slugs' halo.
-    float outD = max(haloSd(k, p), 0.0) / min(1.0, 16.0 / max(vPx, 1e-3));
+    float outD = max(haloSd(k, p), 0.0);
     float halo = exp(-(outD * outD) / 0.16) * (1.0 - smoothstep(0.7, 1.0, outD));
-    // The apocalypse shot keeps its own orange glow (kApocalypse), not the side colour's.
-    if (k != 10) o = o + vec4(gTr * halo * 0.85, halo * 0.4) * (1.0 - o.a);
+    o = o + vec4(gTr * halo * 0.85, halo * 0.4) * (1.0 - o.a);
     if (o.a <= 0.002 && max(o.r, max(o.g, o.b)) <= 0.002) discard;
     finalColor = o * vB.z;
 }`;

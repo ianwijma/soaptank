@@ -22,18 +22,14 @@ names = {p["id"]: p["name"] for p in json.load(open(os.path.join(REPO, "src", "g
 F = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 f_title, f_head, f_name = (ImageFont.truetype(F, s) for s in (22, 18, 15))
 
-cols = [
-    ("New look", "after-new"),
-    ("photoreal now (6bbea474)", "before-photo"),
-    ("photoreal exact (New look outlines)", "after-exact"),
-]
+cols = [("New look", "after-new"), ("photoreal before", "before-photo"), ("photoreal after", "after-photo")]
 pics = [Image.open(f"{CAP}/{name}.png").convert("RGB") for _, name in cols]
 gap, bar, left = 12, 64, 0
 W = len(cols) * cw + (len(cols) - 1) * gap
 H = bar + len(ids) * ch
 sheet = Image.new("RGB", (int(W), int(H)), (14, 20, 28))
 d = ImageDraw.Draw(sheet)
-d.text((10, 6), "Gun and shot sizes (decision 228), same scale in every cell", font=f_title, fill=(235, 240, 245))
+d.text((10, 6), "Gun and shot sizes (decision 227), same scale in every cell", font=f_title, fill=(235, 240, 245))
 for i, ((label, _), img) in enumerate(zip(cols, pics)):
     x = int(i * (cw + gap))
     sheet.paste(img, (x, bar))
