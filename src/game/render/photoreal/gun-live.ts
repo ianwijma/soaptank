@@ -28,7 +28,7 @@ import {
 import type { FilmMatrix, FilmTank } from '../tank-film-hook';
 import { renderTimeMs } from '../render-clock';
 import { forEachCollar } from './collars';
-import { gunFit, tableExtent, type ModelBox } from './gun-rest';
+import { gunUnit, tableExtent, type Extent } from './gun-rest';
 import { readGltfMesh, type GltfImage } from './gltf-lite';
 import {
   GUN_INSTANCE_FLOATS,
@@ -105,7 +105,7 @@ interface GunAsset extends CachedGun {
   /** How far the housing reaches, in units (for the fit inside the bubble). */
   readonly bodyRadius: number;
   /** The model's box in model units (length along the barrel, height across), or null if unknown. */
-  readonly extent: ModelBox | null;
+  readonly extent: Extent | null;
   /** Triangles one instance draws. */
   readonly triangles: number;
   /**
@@ -159,7 +159,7 @@ async function decode(image: GltfImage | undefined, base: string): Promise<Image
 class LiveGun implements GunAsset {
   readonly triangles: number;
   readonly bodyRadius: number;
-  readonly extent: ModelBox;
+  readonly extent: Extent;
   readonly bytes: number;
   count = 0;
   private readonly instances = new Float32Array(MAX_GUN_INSTANCES * GUN_INSTANCE_FLOATS);
@@ -324,7 +324,7 @@ class SpriteGun implements GunAsset {
   constructor(
     private readonly root: Container,
     readonly bodyRadius: number,
-    readonly extent: ModelBox | null,
+    readonly extent: Extent | null,
     private readonly base: Texture,
     private readonly accent: Texture,
     private readonly anchors: { base: [number, number]; accent: [number, number] },
@@ -562,17 +562,14 @@ export class GunLive {
     if (!cache) return false;
     const asset = cache.want(partType, renderTimeMs());
     if (!asset || !this.usable(asset)) return false;
-    const s = Math.max(0, Math.min(1, sink)),
-      fit = gunFit(partType, k, asset.extent, angle),
-      shrink = 1 - 0.3 * s;
+    const s = Math.max(0, Math.min(1, sink));
     this.put(
       asset,
       partType,
       {
-        // The shift of the pivot shrinks with the gun as it sinks.
-        x: x + (fit ? fit.x * shrink : 0),
-        y: y + (fit ? fit.y * shrink : 0),
-        scale: (fit ? fit.unit : k * FALLBACK_BOOST) * shrink,
+        x,
+        y,
+        scale: (gunUnit(partType, k, asset.extent) ?? k * FALLBACK_BOOST) * (1 - 0.3 * s),
         turn: angle,
         kick: 0,
       },
@@ -734,20 +731,16 @@ export class GunLive {
       (place) => {
         const asset = cache.want(place.type, now);
         if (!asset || !this.usable(asset)) return;
-        // A fixed size and place (decision 228): the gun's box covers the weapon's New-look bubble
-        // cluster, not the animated circle (kept only when the weapon has no layout or model box).
-        const fit = gunFit(
-          place.type,
-          (designParts?.[place.part]?.scale ?? 1) * layerScale,
-          asset.extent,
-          place.heading,
-        );
-        place.radius = fit ? fit.unit : place.radius * FALLBACK_BOOST;
+        // A fixed size (decision 228): as big as the weapon's New-look bubble cluster, not the
+        // animated circle (kept only when the weapon has no layout or model box). The margin
+        // below (3 units) holds the biggest reach, 2.7 units.
+        place.radius =
+          gunUnit(place.type, (designParts?.[place.part]?.scale ?? 1) * layerScale, asset.extent) ??
+          place.radius * FALLBACK_BOOST;
         // Covered even when off screen: the film then draws no ring glow for it either.
         this.covered.add(place.part);
-        // A gun out of view is not uploaded or drawn (a margin of its reach, its shadow and shift;
-        // the biggest reach is 2.7 units).
-        const m = place.radius * 3 + (fit ? Math.hypot(fit.x, fit.y) : 0);
+        // A gun out of view is not uploaded or drawn (a margin of its reach and its shadow).
+        const m = place.radius * 3;
         if (
           view &&
           (place.x < view.x0 - m ||
@@ -761,12 +754,13 @@ export class GunLive {
         for (const kick of this.recent)
           if (kick.owner === tank.uid && kick.part === place.part && kick.at > kickedAt)
             kickedAt = kick.at;
-        const pose = gunPose(place, kickedAt < 0 ? -1 : now - kickedAt);
-        if (fit) {
-          pose.x += fit.x;
-          pose.y += fit.y;
-        }
-        this.put(asset, place.type, pose, place.alpha, side);
+        this.put(
+          asset,
+          place.type,
+          gunPose(place, kickedAt < 0 ? -1 : now - kickedAt),
+          place.alpha,
+          side,
+        );
         this.frameTriangles += asset.triangles;
         this.frameInstances++;
       },

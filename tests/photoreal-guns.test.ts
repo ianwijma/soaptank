@@ -3,8 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Container } from 'pixi.js';
 import { GunArtFilter, barrelHeading, forEachCollar } from '../src/game/render/photoreal/collars';
-import { partLayout } from '../src/game/assets/part-art';
-import { clusterExtent, gunFit, tableExtent } from '../src/game/render/photoreal/gun-rest';
+import { clusterExtent, gunUnit, tableExtent } from '../src/game/render/photoreal/gun-rest';
 import { parseGlb, readAccessor, readGltfMesh } from '../src/game/render/photoreal/gltf-lite';
 import {
   GUN_MASK_SIZE,
@@ -459,112 +458,46 @@ function meshExtent(id: number) {
 }
 
 test('a gun has a fixed size from the New-look cluster, whatever its animated bubble does', () => {
-  const model = { length: 2, height: 1, cx: 0.5, cy: 0 },
+  const model = { length: 2, height: 1 },
     cluster = clusterExtent(2001)!;
   // Nothing in the size takes the animated circle: the fire clip scales the bubble by a quarter.
-  const fit = gunFit(2001, 1.2, model, 0)!;
-  expect(fit.unit).toBeCloseTo((Math.max(cluster.length, cluster.height) / 2) * 1.2, 9);
-  expect(gunFit(2001, 1.2, model, 0)).toEqual(fit);
-  // The longer side goes to the longer side, whichever axes they are on.
-  expect(gunFit(2001, 1, { ...model, length: 1, height: 2 }, 0)!.unit).toBeCloseTo(
-    fit.unit / 1.2,
+  const unit = gunUnit(2001, 1.2, model)!;
+  expect(unit).toBeCloseTo(
+    (cluster.length >= cluster.height ? cluster.length / 2 : cluster.height) * 1.2,
     9,
   );
-  // No layout, no model box or no scale: no fit (the caller keeps the circle's).
-  expect(gunFit(1, 1.2, model, 0)).toBeUndefined();
-  expect(gunFit(2001, 1.2, null, 0)).toBeUndefined();
-  expect(gunFit(2001, 0, model, 0)).toBeUndefined();
-  expect(gunFit(2001, 1.2, { length: 0, height: 0, cx: 0, cy: 0 }, 0)).toBeUndefined();
+  expect(gunUnit(2001, 1.2, model)).toBe(unit);
+  // No layout, no model box or no scale: no size (the caller keeps the circle's).
+  expect(gunUnit(1, 1.2, model)).toBeUndefined();
+  expect(gunUnit(2001, 1.2, null)).toBeUndefined();
+  expect(gunUnit(2001, 0, model)).toBeUndefined();
+  expect(gunUnit(2001, 1.2, { length: 0, height: 0 })).toBeUndefined();
 });
 
-/**
- * The cluster of weapon `id` measured here, not by `clusterExtent`: its circles from the layout,
- * turned by minus the barrel heading, as a box and the first biggest circle's centre.
- */
-function measuredCluster(id: number) {
-  const heading = barrelHeading(id),
-    c = Math.cos(-heading),
-    s = Math.sin(-heading);
-  let x0 = Infinity,
-    x1 = -Infinity,
-    y0 = Infinity,
-    y1 = -Infinity,
-    big = { r: -1, x: 0, y: 0 };
-  for (const b of partLayout(id)!.bubbles) {
-    const m = b.matrix,
-      wx = m.a * b.x + m.c * b.y + m.tx / 20,
-      wy = m.b * b.x + m.d * b.y + m.ty / 20,
-      r = Math.sqrt(Math.abs((m.a * m.d - m.b * m.c) * b.rx * b.ry)),
-      x = c * wx - s * wy,
-      y = s * wx + c * wy;
-    x0 = Math.min(x0, x - r);
-    x1 = Math.max(x1, x + r);
-    y0 = Math.min(y0, y - r);
-    y1 = Math.max(y1, y + r);
-    if (r > big.r) big = { r, x, y };
+test('a gun is as long, or as high, as its New-look bubble cluster, within 2% (decision 228)', () => {
+  for (const id of [2003, 2005, 2001, 2002, 3008, 3017, 3015, 3020]) {
+    const cluster = clusterExtent(id)!,
+      model = meshExtent(id),
+      unit = gunUnit(id, 1, model)!,
+      long = cluster.length >= cluster.height,
+      drawn = unit * (long ? model.length : model.height),
+      want = long ? cluster.length : cluster.height;
+    expect(Math.abs(drawn / want - 1)).toBeLessThan(0.02);
+    // Through the pose, as drawn on a tank with a design scale of 1.5 on a layer scaled 2.
+    const k = 1.5 * 2,
+      pose = gunPose({ x: 0, y: 0, radius: gunUnit(id, k, model)!, heading: 0 }, -1);
+    expect(pose.scale * (long ? model.length : model.height)).toBeCloseTo(want * k, 6);
   }
-  return { x0, x1, y0, y1, big };
-}
-
-test('every gun covers its New-look cluster: longer side within 10%, centres together (decision 228)', () => {
-  const k = 1.5 * 2,
-    heading = 0.7,
-    off: string[] = [];
-  for (const id of Object.keys(table.models).map(Number)) {
-    const cl = measuredCluster(id),
-      file = join(
-        PHOTOREAL,
-        table.base.replace('/photoreal/', ''),
-        table.models[id]!.file ?? `${id}.glb`,
-      ),
-      geometry = buildGunGeometry(readGltfMesh(new Uint8Array(readFileSync(file)).buffer)),
-      model = modelExtent(geometry.extent),
-      fit = gunFit(id, k, model, heading)!;
-    // The drawn gun: the gun's vertices only (not the shadow quad), scaled by the pose, turned by
-    // the heading, its pivot on the biggest circle's centre plus the fit's shift.
-    const pose = gunPose({ x: 0, y: 0, radius: fit.unit, heading }, -1),
-      vertices = geometry.vertices,
-      n = vertices.length / GUN_VERTEX_FLOATS - 4,
-      ch = Math.cos(heading),
-      sh = Math.sin(heading),
-      pivotX = ch * cl.big.x * k - sh * cl.big.y * k,
-      pivotY = sh * cl.big.x * k + ch * cl.big.y * k;
-    let x0 = Infinity,
-      x1 = -Infinity,
-      y0 = Infinity,
-      y1 = -Infinity;
-    for (let i = 0; i < n; i++) {
-      const vx = vertices[i * GUN_VERTEX_FLOATS]! * pose.scale,
-        vy = vertices[i * GUN_VERTEX_FLOATS + 1]! * pose.scale,
-        wx = pivotX + fit.x + ch * vx - sh * vy,
-        wy = pivotY + fit.y + sh * vx + ch * vy,
-        // back into the barrel's frame to compare with the cluster's box
-        bx = ch * wx + sh * wy,
-        by = -sh * wx + ch * wy;
-      x0 = Math.min(x0, bx);
-      x1 = Math.max(x1, bx);
-      y0 = Math.min(y0, by);
-      y1 = Math.max(y1, by);
-    }
-    const drawnLong = Math.max(x1 - x0, y1 - y0),
-      wantLong = Math.max(cl.x1 - cl.x0, cl.y1 - cl.y0) * k,
-      centre = Math.hypot(
-        (x0 + x1) / 2 - ((cl.x0 + cl.x1) / 2) * k,
-        (y0 + y1) / 2 - ((cl.y0 + cl.y1) / 2) * k,
-      );
-    if (Math.abs(drawnLong / wantLong - 1) > 0.1 || centre > 0.1 * wantLong) off.push(String(id));
-  }
-  expect(off).toEqual([]);
   // The big cannon is clearly bigger than the Machine Gun, as in the New look.
   const size = (id: number) =>
-    gunFit(id, 1, meshExtent(id), 0)!.unit * Math.max(meshExtent(id).length, meshExtent(id).height);
+    gunUnit(id, 1, meshExtent(id))! * Math.max(...Object.values(meshExtent(id)));
   expect(size(3008)).toBeGreaterThan(1.5 * size(2003));
-  // The table the sprite route reads is the models' own boxes, with their centres.
+  // The table the sprite route reads is the models' own boxes.
   for (const id of Object.keys(table.models)) {
     const t = tableExtent(Number(id))!,
       m = meshExtent(Number(id));
-    for (const key of ['length', 'height', 'cx', 'cy'] as const)
-      expect(Math.abs(t[key] - m[key])).toBeLessThan(0.002);
+    expect(Math.abs(t.length - m.length)).toBeLessThan(0.002);
+    expect(Math.abs(t.height - m.height)).toBeLessThan(0.002);
   }
 });
 

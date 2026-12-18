@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
-import { gunFit, tableExtent } from '../src/game/render/photoreal/gun-rest';
+import { gunUnit, tableExtent } from '../src/game/render/photoreal/gun-rest';
 import { gunPose } from '../src/game/render/photoreal/gun-geometry';
 import { FILM_STRIDE, type FilmMatrix, type FilmTank } from '../src/game/render/tank-film-hook';
 import {
@@ -409,19 +409,16 @@ test('seeker carrier 4013: its bubble pops and the gun falls loose and fades in 
   // design scale times the layer scale and the model's box, not of the bubble.
   const model = tableExtent(LOOSE_TYPE)!,
     onTank = (k: number) =>
-      gunPose({ x: 0, y: 0, radius: gunFit(LOOSE_TYPE, k, model, 0)!.unit, heading: 0 }, -1).scale;
+      gunPose({ x: 0, y: 0, radius: gunUnit(LOOSE_TYPE, k, model)!, heading: 0 }, -1).scale;
   expect(g.gunK).toBe(1);
-  expect(gunFit(LOOSE_TYPE, g.gunK!, model, 0)!.unit).toBe(onTank(1));
+  expect(gunUnit(LOOSE_TYPE, g.gunK!, model)).toBe(onTank(1));
   const designed = new PopSystem(),
     td = { ...tank({ side: 'enemy', uid: 10 }), design: { parts: [{ scale: 1 }, { scale: 1.2 }] } };
   run(designed, td, c, 0, 16);
   designed.beginFrame(32);
   designed.apply(td, M, gone, 1, 32, 'full');
   expect(designed.fx.loose[0]!.gunK).toBeCloseTo(1.2, 9);
-  expect(gunFit(LOOSE_TYPE, designed.fx.loose[0]!.gunK!, model, 0)!.unit).toBeCloseTo(
-    onTank(1.2),
-    9,
-  );
+  expect(gunUnit(LOOSE_TYPE, designed.fx.loose[0]!.gunK!, model)).toBeCloseTo(onTank(1.2), 9);
   const x0 = g.x,
     h0 = g.heading;
   // A kick and a quick turn at the pop that slow down, and a sink that is fast at first.
