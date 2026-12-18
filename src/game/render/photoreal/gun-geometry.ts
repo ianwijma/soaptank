@@ -215,9 +215,17 @@ export function buildGunGeometry(mesh: GltfMeshData): GunGeometry {
   };
 }
 
-/** The model's box in the gun's frame, in model units: length along the barrel, height across. */
+/**
+ * The model's box in the gun's frame, in model units: length along the barrel, height across, and
+ * the box centre (the pivot is the origin).
+ */
 export function modelExtent(extent: GunExtent) {
-  return { length: extent.maxX - extent.minX, height: extent.maxY - extent.minY };
+  return {
+    length: extent.maxX - extent.minX,
+    height: extent.maxY - extent.minY,
+    cx: (extent.maxX + extent.minX) / 2,
+    cy: (extent.maxY + extent.minY) / 2,
+  };
 }
 
 /** How far back along the barrel a gun is kicked `ageMs` after it fired, in units of its radius. */
