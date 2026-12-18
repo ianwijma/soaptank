@@ -380,15 +380,14 @@ export class GameRenderer {
   /**
    * With the photoreal switch on: keeps the canvas hidden, drawing the world unseen, until the
    * photoreal look can be the first frame (its reef, film, atlas and the field's guns are in), has
-   * failed, or `FIRST_FRAME_TIMEOUT_MS` has passed; then the canvas is shown. So the player never sees
-   * the normal look first. The world is not stepped here. A failure or a timeout leaves the normal
+   * failed, or `FIRST_FRAME_TIMEOUT_MS` has passed; then it returns and `showPhotoreal` shows the canvas.
+   * So the player never sees the normal look first. The world is not stepped here. A failure or a timeout leaves the normal
    * look (a late arrival of the pictures still replaces it). Switch off: nothing happens at all.
    */
   async awaitPhotoreal(world: World, settings: Settings): Promise<void> {
     const handle = this.photorealHandle;
-    const canvas = this.app.canvas;
     try {
-      // Hidden since `init` (the canvas and the readout), so no frame of it shows before this.
+      // The canvas and the readout are held since `init`; `showPhotoreal` lets them go.
       if (!handle) return;
       const { waitForFirstFrame } = await import('./photoreal/first-frame');
       await waitForFirstFrame({
@@ -404,10 +403,19 @@ export class GameRenderer {
         now: () => performance.now(),
         cancelled: () => this.destroyed || this.photorealHandle !== handle,
       });
-    } finally {
-      canvas.style.visibility = '';
-      handle?.reveal();
+    } catch (error) {
+      // Never leave the game hidden: a wait that broke shows what there is.
+      this.showPhotoreal();
+      throw error;
     }
+  }
+  /**
+   * Shows the canvas and the readout that `init` held. Called with the start flash's first paint
+   * (`GameViewport`), so the picture does not come before the flash. A no-op when nothing is held.
+   */
+  showPhotoreal() {
+    this.app.canvas.style.visibility = '';
+    this.photorealHandle?.reveal();
   }
   /** Which route the photoreal test draws the tank film with (the switch's `film`). */
   photorealFilm: 'sprite' | 'shader' = 'shader';

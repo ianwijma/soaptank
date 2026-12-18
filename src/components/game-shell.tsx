@@ -2697,10 +2697,13 @@ export default function GameShell() {
                   closePause={() => pauseControls.current?.closeByPad()}
                   onChange={refresh}
                   onReady={() => {
-                    if (photoreal.on) setFramedWorld(world);
                     if (startingWorld.current !== world) return;
                     startingWorld.current = null;
                     stage.effects.flash();
+                  }}
+                  // The HUD comes with the first picture (the viewport shows it with the flash).
+                  onShown={() => {
+                    if (photoreal.on) setFramedWorld(world);
                   }}
                 />
                 {photoreal.on && framedWorld !== world ? null : (

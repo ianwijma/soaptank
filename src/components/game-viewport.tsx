@@ -59,6 +59,7 @@ export function GameViewport({
   views,
   onChange,
   onReady,
+  onShown,
   isUpgradeOpen,
   closePause,
   layout = DEFAULT_HUD_LAYOUT,
@@ -83,6 +84,11 @@ export function GameViewport({
   views?: WindowViewSource;
   onChange: () => void;
   onReady?: () => void;
+  /**
+   * The first picture is on screen: the stage's first draw after `onReady`, in which (switch on) the
+   * held canvas and readout are shown, together with the start flash `onReady` began.
+   */
+  onShown?: () => void;
   isUpgradeOpen?: () => boolean;
   /** Closes the pause menu, for the gamepad's pause button. */
   closePause?: () => void;
@@ -114,6 +120,7 @@ export function GameViewport({
     layoutForRef = useRef(layoutFor),
     changeRef = useRef(onChange),
     readyRef = useRef(onReady),
+    shownRef = useRef(onShown),
     upgradeOpenRef = useRef(isUpgradeOpen),
     closePauseRef = useRef(closePause),
     insetsRef = useRef(insets),
@@ -145,6 +152,9 @@ export function GameViewport({
   useEffect(() => {
     readyRef.current = onReady;
   }, [onReady]);
+  useEffect(() => {
+    shownRef.current = onShown;
+  }, [onShown]);
   useLayoutEffect(() => {
     upgradeOpenRef.current = isUpgradeOpen;
   }, [isUpgradeOpen]);
@@ -306,7 +316,8 @@ export function GameViewport({
           if (stage.presentPicture === present) stage.presentPicture = presented;
         };
         readyRef.current?.();
-        let lastRevision = -1;
+        let lastRevision = -1,
+          shown = false;
         unsubscribe = stage.subscribe({
           mainStep: () => {
             // While the picture is lost the world gets no frame, so nobody is played against
@@ -335,6 +346,13 @@ export function GameViewport({
             renderer!.captionsHidden = hideCaptionsRef.current;
             renderer!.avatarHidden = hideAvatarRef.current;
             renderer!.draw(world, settingsRef.current, slow.blend(alpha));
+            // The first draw after the start flash began: the held picture is shown in the very
+            // frame the flash first paints, so no sharp frame comes before the flash.
+            if (!shown) {
+              shown = true;
+              renderer!.showPhotoreal();
+              shownRef.current?.();
+            }
             // No touch controls while a screen is up over the run: nothing there is to be driven.
             const touching =
               upgradeOpenRef.current?.() || screenOverRun(world.mode) ? null : input!.sticks();
