@@ -173,7 +173,21 @@ export class Readout {
 
   /** Out of the way while something of the HUD needs the place (the large map). */
   hide(hidden: boolean) {
-    this.root.style.visibility = hidden ? 'hidden' : 'visible';
+    this.large = hidden;
+    this.paint();
+  }
+
+  /** Held out of sight until the game's first photoreal frame (`hold(false)` shows it). */
+  hold(held: boolean) {
+    this.held = held;
+    this.paint();
+  }
+
+  private large = false;
+  private held = false;
+
+  private paint() {
+    this.root.style.visibility = this.large || this.held ? 'hidden' : 'visible';
   }
 
   show(values: ReadoutValues) {

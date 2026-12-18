@@ -131,6 +131,8 @@ export interface PhotorealHandle {
    * come (`failed`). The renderer keeps the canvas hidden until it is not `wait`.
    */
   readiness(world: World): Readiness;
+  /** Shows the readout, which starts hidden so it does not show over the wait for the first frame. */
+  reveal(): void;
   /** Called after each render of the picture. */
   frame(world: World): void;
   destroy(): void;
@@ -173,6 +175,7 @@ export function attachPhotoreal(
   const counter = new DrawCounter(renderer.gl);
   const stats = new FrameStats();
   const readout = new Readout(host, requestDepthJump);
+  readout.hold(true);
   const reef = new ReefView(renderer);
   const film = new ArenaFilm();
   const anchor = new ReefAnchor();
@@ -382,6 +385,9 @@ export function attachPhotoreal(
     },
     drawShot(transform, b, moved, light, extras) {
       return shotLayer ? shotLayer.draw(transform, b, moved, light, extras) : false;
+    },
+    reveal() {
+      readout.hold(false);
     },
     readiness(world) {
       return firstFrameReadiness({

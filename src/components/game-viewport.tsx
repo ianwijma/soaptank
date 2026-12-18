@@ -275,6 +275,13 @@ export function GameViewport({
               ),
           },
         );
+        renderer.setHudLayout(layoutRef.current);
+        // Photoreal switch on: the canvas, the readout and (in the shell) the HUD stay hidden, and the
+        // stage's background keeps what the menu had, while the world is drawn unseen (and not
+        // stepped) until the photoreal look can be the first frame. So the player sees the menu, then
+        // photoreal; never the normal look. Off: returns at once.
+        if (renderer.photoreal) await renderer.awaitPhotoreal(world, settingsRef.current);
+        if (cancelled) return;
         world.onCameraMove = (x, y) => stage.background.move(x, y);
         const still = stage.cameraLag;
         const slow = new SlowMotion();
@@ -287,11 +294,6 @@ export function GameViewport({
           stage.backgroundLight = stillLight;
         };
         host.current.focus({ preventScroll: true });
-        renderer.setHudLayout(layoutRef.current);
-        // Photoreal switch on: the canvas stays hidden (the world is not stepped) until the photoreal
-        // look can be the first frame, so the normal look never shows first. Off: returns at once.
-        if (renderer.photoreal) await renderer.awaitPhotoreal(world, settingsRef.current);
-        if (cancelled) return;
         renderer.draw(world, settingsRef.current);
         ready = true;
         const painted = stage.flashesHeld;

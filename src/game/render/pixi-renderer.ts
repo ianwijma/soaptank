@@ -245,6 +245,8 @@ export class GameRenderer {
     // Added after Pixi's own listener, so Pixi has rebuilt its GPU state when this one runs.
     this.app.canvas.addEventListener('webglcontextrestored', this.contextRestored);
     host.appendChild(this.app.canvas);
+    // Switch on: nothing of the game shows until `awaitPhotoreal` says the photoreal look is ready.
+    if (this.photoreal) this.app.canvas.style.visibility = 'hidden';
     if (this.photoreal) {
       // A failure here (the module will not load, the effect will not start) leaves the normal look.
       try {
@@ -384,10 +386,10 @@ export class GameRenderer {
    */
   async awaitPhotoreal(world: World, settings: Settings): Promise<void> {
     const handle = this.photorealHandle;
-    if (!handle) return;
     const canvas = this.app.canvas;
-    canvas.style.visibility = 'hidden';
     try {
+      // Hidden since `init` (the canvas and the readout), so no frame of it shows before this.
+      if (!handle) return;
       const { waitForFirstFrame } = await import('./photoreal/first-frame');
       await waitForFirstFrame({
         check: () => handle.readiness(world),
@@ -404,6 +406,7 @@ export class GameRenderer {
       });
     } finally {
       canvas.style.visibility = '';
+      handle?.reveal();
     }
   }
   /** Which route the photoreal test draws the tank film with (the switch's `film`). */

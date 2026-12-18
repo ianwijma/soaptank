@@ -510,6 +510,9 @@ export default function GameShell() {
   // places the first run there.
   const [photoreal] = useState(photorealSwitch);
   const pendingDepth = useRef(photoreal.on ? photoreal.depth : null);
+  // The world whose first photoreal frame is up: its HUD shows from then on, not before (with the
+  // switch on the player sees the menu, then photoreal with its HUD; never the HUD over the old look).
+  const [framedWorld, setFramedWorld] = useState<World | null>(null);
   // Which Play the profile in state belongs to. Everything that changes the profile later (a tank
   // file read after a slow disk, a world's progression callback) remembers the session it started
   // in and is ignored once that session is over: it must not reach another one.
@@ -2694,31 +2697,34 @@ export default function GameShell() {
                   closePause={() => pauseControls.current?.closeByPad()}
                   onChange={refresh}
                   onReady={() => {
+                    if (photoreal.on) setFramedWorld(world);
                     if (startingWorld.current !== world) return;
                     startingWorld.current = null;
                     stage.effects.flash();
                   }}
                 />
-                <GameHud
-                  world={world}
-                  layout={hudPlacement}
-                  onMap={() => {
-                    world.command({ type: 'cycle-map' });
-                    refresh();
-                  }}
-                  onPause={() => {
-                    world.command({ type: 'pause' });
-                    refresh();
-                  }}
-                  onEdit={() => {
-                    if (!world.canEdit) return;
-                    world.command({ type: 'pause' });
-                    world.command({ type: 'open-edit-offers' });
-                    openUpgradeMenu(world, false);
-                    setOverlay('edit-choice');
-                    refresh();
-                  }}
-                />
+                {photoreal.on && framedWorld !== world ? null : (
+                  <GameHud
+                    world={world}
+                    layout={hudPlacement}
+                    onMap={() => {
+                      world.command({ type: 'cycle-map' });
+                      refresh();
+                    }}
+                    onPause={() => {
+                      world.command({ type: 'pause' });
+                      refresh();
+                    }}
+                    onEdit={() => {
+                      if (!world.canEdit) return;
+                      world.command({ type: 'pause' });
+                      world.command({ type: 'open-edit-offers' });
+                      openUpgradeMenu(world, false);
+                      setOverlay('edit-choice');
+                      refresh();
+                    }}
+                  />
+                )}
                 {upgrade ? <UpgradeBackdrop menu={upgrade.menu} /> : null}
                 {screen === 'arena' &&
                 world.arena &&

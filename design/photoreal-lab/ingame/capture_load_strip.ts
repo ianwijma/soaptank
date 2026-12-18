@@ -1,16 +1,18 @@
-// A strip of frames of a level load with the photoreal switch on, at phone size: the video of the
-// page is cut into frames from the moment the game canvas is attached, every STEP ms.
+// A strip of frames of a level load with the photoreal switch on, at phone size, on the player's
+// own path: the menu, a tap on Play, and what the screen shows from there. The video of the page is
+// cut into frames every STEP ms, starting just before the menu first changes after the tap.
 //   flock /workspace/build-cache/ian/capture.lock bun design/photoreal-lab/ingame/capture_load_strip.ts <base url> <out dir> [count] [step ms] [start ms]
-// Writes f00.png ... into <out dir> and times.json. `load_strip_sheet.py` makes the labelled picture.
-// Software GL (SwiftShader) only; closes the browser at the end.
+// <base url> is a running game (`next start` of a production build, or a preview). Writes f00.png ...
+// into <out dir>. The labelled picture is made from those by hand. Software GL (SwiftShader) only;
+// closes the browser at the end.
 import { chromium } from '@playwright/test';
-import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync } from 'node:fs';
 
 const [
   base = 'http://127.0.0.1:3147',
   out = 'load-strip-out',
-  countArg = '12',
-  stepArg = '100',
+  countArg = '24',
+  stepArg = '50',
   startArg = '0',
 ] = process.argv.slice(2);
 const count = Number(countArg),
@@ -33,30 +35,60 @@ try {
   const page = await context.newPage();
   const born = Date.now();
   page.on('pageerror', (e) => console.log('pageerror', e.message));
-  await page.goto(`${base}/?photoreal=1&depth=0`);
-  await page.getByRole('button', { name: 'Play' }).click();
-  const play = page.getByRole('button', { name: 'Play', exact: true });
-  await play.waitFor({ timeout: 90000 });
-  for (let i = 0; i < 60 && !(await play.isEnabled()); i++) await page.waitForTimeout(500);
-  await play.click();
+  await page.goto(`${base}/?photoreal=1`);
+  const menuPlay = page.getByRole('button', { name: 'Play' });
+  await menuPlay.waitFor({ timeout: 90000 });
+  // The menu settles, the assets of the game load.
+  await page.waitForTimeout(6000);
+  let tapped = Date.now() - born;
+  await menuPlay.click();
+  // Some builds show a second Play (the start of the run) first: that tap is the one that counts.
+  const second = page.getByRole('button', { name: 'Play', exact: true });
+  const hasSecond = await second
+    .waitFor({ timeout: 1500 })
+    .then(() => true)
+    .catch(() => false);
+  if (hasSecond) {
+    for (let i = 0; i < 60 && !(await second.isEnabled()); i++) await page.waitForTimeout(500);
+    await page.waitForTimeout(3000);
+    tapped = Date.now() - born;
+    await second.click();
+  }
   await page.locator('.game-canvas canvas').waitFor({ state: 'attached', timeout: 120000 });
-  const attached = Date.now() - born;
-  await page.waitForTimeout(start + count * step + 6000);
+  await page.waitForTimeout(start + count * step + 8000);
   const video = page.video();
   await context.close();
   const file = (await video?.path()) ?? '';
-  const times: number[] = [];
+  // Software GL takes seconds between the tap and the first change of the picture: the strip starts
+  // there (a few frames before the first picture that differs much from the menu's).
+  const SMALL = 16 * 30,
+    raw = Bun.spawnSync([
+      'ffmpeg', '-loglevel', 'error', '-i', file, '-vf',
+      `fps=${1000 / step},scale=16:30,format=gray`, '-f', 'rawvideo', '-',
+    ]).stdout;
+  const frames = Math.floor(raw.length / SMALL),
+    at = (k: number) => raw.subarray(k * SMALL, (k + 1) * SMALL),
+    tappedFrame = Math.min(frames - 1, Math.floor(tapped / step));
+  let changed = tappedFrame;
+  for (let k = tappedFrame + 1; k < frames; k++) {
+    let sum = 0;
+    for (let p = 0; p < SMALL; p++) sum += Math.abs(at(k)[p]! - at(tappedFrame)[p]!);
+    if (sum / SMALL > 12) {
+      changed = k;
+      break;
+    }
+  }
+  const from = Math.max(0, changed - 2) * step;
+  console.log('tap frame', tappedFrame, 'first change', changed, 'of', frames);
   for (let i = 0; i < count; i++) {
-    const t = (attached + start + i * step) / 1000;
-    times.push(t);
+    const t = Math.max(0, (from + start + i * step) / 1000);
     const name = `${out}/f${String(i).padStart(2, '0')}.png`;
     const run = Bun.spawnSync([
       'ffmpeg', '-y', '-loglevel', 'error', '-ss', String(t), '-i', file, '-frames:v', '1', name,
     ]);
     if (run.exitCode !== 0) console.log('ffmpeg failed', run.stderr.toString());
   }
-  writeFileSync(`${out}/times.json`, JSON.stringify({ attached, step, start, times }));
-  console.log('frames', readdirSync(out).filter((n) => n.endsWith('.png')).length, 'attached at', attached);
+  console.log('frames', readdirSync(out).filter((n) => n.endsWith('.png')).length, 'tapped at', tapped);
 } finally {
   await browser.close();
 }
