@@ -322,6 +322,8 @@ export class GameRenderer {
       );
       // The steel tracers lie in the shot layer, kept on top of its other children each draw.
       this.projectiles.addChild(this.photorealHandle.shotLayer);
+      // The glow and trail of the XP bubbles flying in (decision 231), under the pickup drops.
+      this.pickupArt.addChildAt(this.photorealHandle.pickupGlow.layer, 0);
     }
     const gl = (this.app.renderer as WebGLRenderer).gl;
     // The first resolution was chosen before the GPU could be asked; the next draw applies this.
@@ -1049,6 +1051,10 @@ export class GameRenderer {
     let pickupDrops: DropFrames<Texture> | undefined;
     if (pickups) pickups.begin();
     else this.pickupBubbles?.clear();
+    // Photoreal only: a glow and a short trail on the pickups that move (decision 231).
+    const pickupGlow = this.photorealHandle?.pickupGlow;
+    pickupGlow?.setReduced(this.appliedReduced ?? false);
+    pickupGlow?.begin();
     let pickupIndex = 0;
     for (const { field } of states) {
       const transform = motion.field(field, 'life');
@@ -1078,6 +1084,16 @@ export class GameRenderer {
             transform.alpha ?? 1,
             this.appliedResolution,
           );
+          pickupGlow?.add(
+            b,
+            moved ? moved.x : b.x,
+            moved ? moved.y : b.y,
+            point.x,
+            point.y,
+            transform.scale,
+            size,
+            transform.alpha ?? 1,
+          );
           continue;
         }
         let drawing = this.pickupNodes.get(b);
@@ -1100,6 +1116,7 @@ export class GameRenderer {
       }
     }
     pickups?.end();
+    pickupGlow?.end();
     for (const [pickup, drawing] of this.pickupNodes)
       // The new look has no Graphics per pickup: what classic drew goes when the look changes.
       if (newLook || !displayedPickups.has(pickup)) {

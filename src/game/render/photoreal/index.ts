@@ -11,6 +11,8 @@ import type { World } from '../../simulation/world';
 import type { TankFilmHook } from '../tank-film-hook';
 import { fieldLight } from '../world-light-source';
 import { ArenaFilm } from './arena-film';
+import { ClearedPulse } from './cleared-pulse';
+import { PickupGlow } from './pickup-glow';
 import { ARENA_FILM_FILE, loadPicture } from './assets';
 import { depthOf, requestDepthJump } from './depth-jump';
 import { DrawCounter } from './draw-counter';
@@ -110,6 +112,11 @@ export interface PhotorealHandle {
   noteShots(field: Field, shots: ArrayLike<ShotLike>): void;
   /** The steel tracers (decision 205): the renderer puts this into its shot layer, on top. */
   readonly shotLayer: Container;
+  /**
+   * The glow and trail behind the XP bubbles flying to the player (decision 231). The renderer puts
+   * `pickupGlow.layer` into its pickup art once, calls `begin`, one `add` per drawn pickup, then `end`.
+   */
+  readonly pickupGlow: PickupGlow;
   /** Once per draw before the shots of the fields, and once after them. */
   beginShots(): void;
   endShots(): void;
@@ -178,6 +185,8 @@ export function attachPhotoreal(
   readout.hold(true);
   const reef = new ReefView(renderer);
   const film = new ArenaFilm();
+  const clearedPulse = new ClearedPulse();
+  const pickupGlow = new PickupGlow();
   const anchor = new ReefAnchor();
   let destroyed = false;
   // The reef's shader is GLSL ES 3.00: on WebGL1 nothing is loaded and today's look stays.
@@ -345,7 +354,18 @@ export function attachPhotoreal(
               }
             : null;
       }
-      film.update(fields, renderTimeMs(), hidden);
+      // The cleared pulse (decision 231): only the current field pulses; reduced motion freezes the
+      // rim's time (steady, slightly brighter rim instead of the animation).
+      const frame = world.stats.frames;
+      const here = world.currentWrapper;
+      clearedPulse.update(here, here.cleared, world.stats.visited, frame);
+      film.update(fields, renderTimeMs(), hidden, {
+        time: reduced ? 0 : frame,
+        field: here,
+        level: clearedPulse.level(here, frame, reduced),
+        // Dark water (deep, low light) lifts the rim; render only.
+        dark: Math.min(1, Math.max(0, 1 - light)),
+      });
       // Without the journey's own shader a film bubble round the avatar stands in for the flat disc.
       film.setBubble(
         !journey && journeyDraw && world.transit
@@ -377,6 +397,7 @@ export function attachPhotoreal(
       watch.update(shots, field.scale, (angle) => film.ripple(field, angle, renderTimeMs()));
     },
     shotLayer: shotRoot,
+    pickupGlow,
     beginShots() {
       shotLayer?.begin();
     },
@@ -452,6 +473,7 @@ export function attachPhotoreal(
       atlas = null;
       reef.destroy();
       journey?.destroy();
+      pickupGlow.destroy();
       film.destroy();
       counter.destroy();
       readout.destroy();

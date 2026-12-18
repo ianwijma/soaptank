@@ -2,12 +2,17 @@
 // In place of the field's blue disc and of the closed wave arena's ring (`field-disc.ts`,
 // `field-gates.ts`), each drawn field gets its bubble wall: a faint pale veil over the reef inside,
 // and along the wall a band of film (`arena-film.webp`: the bubble's own colours, soft rise at the
-// wall, slow fall inward, pale bands). No hard bright line: the wall is only where the veil and
-// the band begin, soft over about a pixel. A wave arena's closed edge looks the same (spec, 9).
+// wall, slow fall inward, pale bands). Decision 230: the wall also reads as a clear bubble. A thin
+// bright line (about 2 px, thin-film tint, uneven along the angle) sits at the wall, a soap-colour
+// sheen just inside it, and a soft dark halo just outside it (`arena-rim-glsl.ts`, shared with the
+// journey shader). Decision 231: `uRim` carries the time and the cleared pulse (`cleared-pulse.ts`)
+// that brightens the line and sheen. The interior stays clear. A wave arena's closed edge looks the
+// same (spec, 9).
 
 import { Container, Geometry, GlProgram, Mesh, Shader, Texture, type TextureSource } from 'pixi.js';
 import { fieldBaseRadius } from '../../core/field-radius';
 import type { Field } from '../../core/types';
+import { ARENA_RIM_GLSL } from './arena-rim-glsl';
 import type { LoadedPicture } from './assets';
 import { MAX_PRESS, wallPress } from './press';
 import { MAX_RIPPLES, RippleSet } from './ripple';
@@ -16,8 +21,14 @@ import { MAX_RIPPLES, RippleSet } from './ripple';
 export const ARENA_FILM_BAND = 78;
 /** The veil over the whole inside: its colour (straight) and alpha. */
 const VEIL = { colour: [0.86, 0.9, 0.9] as const, alpha: 0.06 };
-/** The quad reaches this far past the wall, for the soft edge. */
-const MARGIN = 18;
+/** The quad reaches this far past the wall, for the soft edge and the dark halo (up to 3 x 14). */
+const MARGIN = 44;
+
+/** What the cleared pulse asks of one wall this draw: breathing 0..1, shimmer progress 0..1 (0 off). */
+export interface RimLevel {
+  breathe: number;
+  shimmer: number;
+}
 
 const vertex = `
 in vec2 aPosition;
@@ -52,7 +63,9 @@ uniform float uRippleN;
 // Where bubbles press on this wall: per contact (angle, half width along the wall, height outward, 0).
 uniform vec4 uPress[${MAX_PRESS}];
 uniform float uPressN;
-
+// The rim's animation: x time (render frames; 0 with reduced motion), y breathing, z shimmer progress.
+uniform vec4 uRim;
+${ARENA_RIM_GLSL}
 // The wall's bulge at an angle: a smooth bump outward at each contact.
 float press(float ang) {
     float h = 0.0;
@@ -100,7 +113,10 @@ void main() {
     vec4 film = texture(uStrip, vec2(x, clamp((inside - wave * 7.0) / uBand, 0.0, 1.0)));
     film += vec4(0.78, 0.9, 1.0, 0.55) * wave * 0.4;
     vec4 veil = uVeil * coverage;
-    finalColor = (film * coverage + veil * (1.0 - film.a * coverage)) * uAlpha;
+    vec4 base = film * coverage + veil * (1.0 - film.a * coverage);
+    // The clear rim lies over everything: line and sheen bend with the press and brighten with the wave.
+    vec4 rimLight = arenaRim(inside, ang, vPixels, wave, uRim);
+    finalColor = (rimLight + base * (1.0 - rimLight.a)) * uAlpha;
 }`;
 
 /** The arena film's shader sources, for the test that counts their uniform vectors. */
@@ -201,6 +217,7 @@ export class ArenaFilm {
               size: MAX_PRESS,
             },
             uPressN: { value: 0, type: 'f32' },
+            uRim: { value: new Float32Array(4), type: 'vec4<f32>' },
           },
         },
       });
@@ -216,7 +233,12 @@ export class ArenaFilm {
    * `hidden` keeps its mesh but is not drawn: the journey layer (`journey-film.ts`) draws it while
    * the tank presses into it, leaves it or enters it.
    */
-  update(fields: readonly FieldPlacement[], now = 0, hidden?: ReadonlySet<Field>) {
+  update(
+    fields: readonly FieldPlacement[],
+    now = 0,
+    hidden?: ReadonlySet<Field>,
+    rim?: { time: number; field?: Field; level?: RimLevel; dark?: number },
+  ) {
     this.walls.length = 0;
     const keep = new Set(fields.map(({ field }) => field));
     keep.add(this.bubbleKey);
@@ -245,6 +267,14 @@ export class ArenaFilm {
         transform.scale,
         uniforms.uniforms.uPress as Float32Array,
       );
+      // The rim's time and, for the current field only, the cleared pulse.
+      const level = rim?.field === field ? rim.level : undefined;
+      (uniforms.uniforms.uRim as Float32Array).set([
+        rim?.time ?? 0,
+        level?.breathe ?? 0,
+        level?.shimmer ?? 0,
+        rim?.dark ?? 0,
+      ]);
       uniforms.update();
       this.walls.push({
         x: transform.x,

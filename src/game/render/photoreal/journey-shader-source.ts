@@ -15,6 +15,8 @@
 // 90 ALU (modes 30, bump with one `atan` 25, two ripples with two `atan` 40), so the worst pixel is
 // about 250 ALU. That is over the spec's 80 ALU and 3 reads target (reported as a deviation).
 
+import { ARENA_RIM_GLSL } from './arena-rim-glsl';
+
 /** The numbers the report quotes; `tests/journey-shader.test.ts` checks them against the source. */
 export const JOURNEY_COST = {
   /** Rough ALU operations of one covered pixel outside the own bubble. */
@@ -69,7 +71,7 @@ uniform vec4 uVeil;
 uniform vec4 uLook;
 // x, y where the neck snapped (layer px), z how bright the snap still is, w its reach
 uniform vec4 uSnap;
-
+${ARENA_RIM_GLSL}
 float smin(float a, float b, float k) {
     if (k <= 0.0) return min(a, b);
     float h = max(k - abs(a - b), 0.0) / k;
@@ -145,6 +147,15 @@ void main() {
     film += vec4(0.62, 0.82, 0.95, 0.5) * shimmer * 0.4;
     vec4 veil = uVeil * coverage;
     vec4 col = film * coverage + veil * (1.0 - film.a * coverage);
+
+    // The clear rim of the arena film (decision 230): line, sheen and outer halo on the bent wall,
+    // in field units (the band is 78 field units wide), left out where the own bubble owns the pixel.
+    float rimUnit = max(mix(bandBig, uBands.y, wT) / 78.0, 1e-4);
+    if (abs(inside) < 130.0 * rimUnit && wT < 0.999) {
+        vec4 rimLight = arenaRim(inside / rimUnit, atan(qb.y, qb.x), vPixels * rimUnit, 0.0,
+                                 vec4(uLook.z, 0.0, 0.0, 0.0)) * (1.0 - wT);
+        col = rimLight + col * (1.0 - rimLight.a);
+    }
 
     // The lens of the own bubble: the reef behind, looked at slightly displaced, more so near the rim;
     // only the light that is added is drawn, as the tank film does.
