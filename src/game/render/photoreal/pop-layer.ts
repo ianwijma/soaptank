@@ -109,7 +109,8 @@ export function drawLoose(
     // It blurs as it sinks: a small shake of its place stands in for a blur.
     jx = looseJitter(g.age),
     jy = looseJitter(g.age + 1.3);
-  if (live?.drawLooseGun(g.type, g.x + jx, g.y + jy, g.r, heading, sink, alpha, g.side)) return;
+  if (live?.drawLooseGun(g.type, g.x + jx, g.y + jy, g.gunR ?? g.r, heading, sink, alpha, g.side))
+    return;
   rings.put(g, heading, sink, alpha, resolution, jx, jy);
 }
 

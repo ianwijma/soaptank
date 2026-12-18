@@ -9,6 +9,7 @@ import {
   SPECIAL_FLOATS,
   SpecialBatch,
 } from '../src/game/render/photoreal/special-pack';
+import { SHOT_FRAGMENT } from '../src/game/render/photoreal/shot-shader-source';
 import {
   SPECIAL_FRAGMENT,
   SPECIAL_VERTEX,
@@ -191,6 +192,19 @@ test('packing does not change the shot', () => {
 test('the array fits the texture the layer makes', () => {
   expect(new SpecialBatch().data.length).toBe(MAX_SPECIAL * SPECIAL_FLOATS);
   expect(SPECIAL_FLOATS).toBe(12);
+});
+
+test('every object and the slugs get the side-colour halo in the same quad (decision 226)', () => {
+  // One halo sd per object number, and the halo is composited under the object, not dimmed by the light.
+  expect(SPECIAL_FRAGMENT).toContain('float haloSd(int k, vec2 p)');
+  expect(SPECIAL_FRAGMENT).toContain('vec4(gTr * halo * 0.85, halo * 0.4)');
+  for (let k = 0; k <= 13; k++) expect(SPECIAL_FRAGMENT).toContain(`k == ${k}`);
+  // The quad grows by the halo reach (about one unit), except for the tether.
+  expect(SPECIAL_VERTEX).toContain('float halo = kind == 14 ? 0.0 : 1.0;');
+  expect(SHOT_FRAGMENT).toContain('exp(-(outD * outD) / 0.16)');
+  expect(SHOT_FRAGMENT).toContain('tracer * halo * 0.85, halo * 0.4');
+  // A thin rim light in the side colour on the slug's silhouette.
+  expect(SHOT_FRAGMENT).toContain('float rim =');
 });
 
 test('the shader has a look for every object and reads the three texels', () => {

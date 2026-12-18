@@ -3,19 +3,16 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Container } from 'pixi.js';
 import { GunArtFilter, barrelHeading, forEachCollar } from '../src/game/render/photoreal/collars';
-import { fixedGunRadius, restRadius } from '../src/game/render/photoreal/gun-rest';
+import partRadius from '../src/game/data/part-radius.json';
+import { GUN_UNIT_SHARE, fixedGunRadius } from '../src/game/render/photoreal/gun-rest';
 import { parseGlb, readAccessor, readGltfMesh } from '../src/game/render/photoreal/gltf-lite';
 import {
-  BIG_PX,
   GUN_MASK_SIZE,
   GUN_VERTEX_FLOATS,
   KICK_MS,
   KICK_UNITS,
   BASE_BOOST,
-  MAX_BOOST,
-  SMALL_PX,
   buildGunGeometry,
-  fitScale,
   gunPose,
   kickAmount,
   sortBackToFront,
@@ -415,14 +412,14 @@ test('the aim is the part angle with the tank turn and the barrel heading, as th
   expect(seen[0]!.part).toBe(3);
   expect(seen[0]!.type).toBe(2001);
   expect(seen[0]!.alpha).toBe(0.75);
-  const pose = gunPose(seen[0]!, 0.6, -1);
+  const pose = gunPose(seen[0]!, -1);
   expect(pose.turn).toBeCloseTo(Math.PI / 2 + barrelHeading(2001));
   expect(pose.x).toBe(120);
   expect(pose.y).toBe(40);
   // A tank turned a quarter turn adds it.
   const turned: FilmMatrix = { a: 0, b: 1, c: -1, d: 0, tx: 0, ty: 0 };
   forEachCollar(turned, circles, 1, (place) => seen.push({ ...place }));
-  expect(gunPose(seen[1]!, 0.6, -1).turn).toBeCloseTo(Math.PI + barrelHeading(2001));
+  expect(gunPose(seen[1]!, -1).turn).toBeCloseTo(Math.PI + barrelHeading(2001));
 });
 
 test('a gun keeps its size while its bubble breathes, and follows the bubble place', () => {
@@ -438,7 +435,7 @@ test('a gun keeps its size while its bubble breathes, and follows the bubble pla
       moved,
       1,
       (place) => {
-        sizes.push(gunPose(place, 0.6, -1).scale);
+        sizes.push(gunPose(place, -1).scale);
         xs.push(place.x);
       },
       base,
@@ -449,18 +446,37 @@ test('a gun keeps its size while its bubble breathes, and follows the bubble pla
   expect(xs[0]).not.toBe(xs[2]);
 });
 
-test('a gun has a fixed size from the part layout, whatever its animated bubble does', () => {
-  expect(restRadius(2001)).toBeCloseTo(8.5, 2);
-  expect(restRadius(1)).toBe(0);
+test('a gun has a fixed size from the New-look part radius, whatever its animated bubble does', () => {
+  const radius = (partRadius as Record<string, number>)[2001]!;
   // The fire clip scales the bubble by a quarter: the gun's size does not follow.
   for (const animated of [6, 8.5, 10.6])
-    expect(fixedGunRadius(2001, 1.2, animated)).toBeCloseTo(8.5 * 1.2, 3);
-  // No layout or no design scale: the circle's own radius, as before.
+    expect(fixedGunRadius(2001, 1.2, animated)).toBeCloseTo(radius * GUN_UNIT_SHARE * 1.2, 3);
+  // The Machine Gun keeps the size it had before decision 227 (10.1 px per design scale 1).
+  expect(fixedGunRadius(2003, 1, 7)).toBeCloseTo(10.1, 0);
+  // No radius or no design scale: the circle's own radius, as before.
   expect(fixedGunRadius(1, 1.2, 7)).toBe(7);
   expect(fixedGunRadius(2001, undefined, 7)).toBe(7);
+  expect(fixedGunRadius(2001, 0, 7)).toBe(7);
 });
 
-test('recoil is a short kick back that is gone after its time, and small guns scale up to a limit', () => {
+test('gun sizes keep the New look ratios to the Machine Gun (decision 227)', () => {
+  const models = new GunModels();
+  models.set(table);
+  const drawn = (type: number) =>
+    gunPose({ x: 0, y: 0, radius: fixedGunRadius(type, 1, 1), heading: 0 }, -1).scale *
+    models.scale(type);
+  const radii = partRadius as Record<string, number>;
+  for (const type of [3008, 2002, 2005]) {
+    const want = radii[type]! / radii[2003]!,
+      got = drawn(type) / drawn(2003);
+    expect(Math.abs(got / want - 1)).toBeLessThan(0.2);
+  }
+  // The big ones are clearly bigger than the Machine Gun.
+  expect(drawn(3008)).toBeGreaterThan(1.5 * drawn(2003));
+  expect(drawn(2002)).toBeGreaterThan(drawn(2003));
+});
+
+test('recoil is a short kick back that is gone after its time, and every gun is enlarged alike', () => {
   expect(kickAmount(-5)).toBe(0);
   expect(kickAmount(0)).toBe(0);
   expect(kickAmount(KICK_MS)).toBe(0);
@@ -468,19 +484,12 @@ test('recoil is a short kick back that is gone after its time, and small guns sc
   const peak = Math.max(...Array.from({ length: KICK_MS }, (_, ms) => kickAmount(ms)));
   expect(peak).toBeGreaterThan(KICK_UNITS * 0.5);
   expect(peak).toBeLessThanOrEqual(KICK_UNITS);
-  // Fit: a big bubble is not scaled; a small one grows, never past the limit or past its bubble.
-  // Every gun is a quarter larger where it fits; small bubbles grow more, to the limit or their room.
-  expect(fitScale(0.6, BIG_PX)).toBe(BASE_BOOST);
-  expect(fitScale(0.6, 500)).toBe(BASE_BOOST);
-  expect(fitScale(0.6, SMALL_PX)).toBeCloseTo(0.92 / 0.6, 5);
-  expect(fitScale(0.6, 5)).toBeCloseTo(0.92 / 0.6, 5);
-  expect(fitScale(0.3, 5)).toBeCloseTo(MAX_BOOST, 5);
-  expect(fitScale(0.6, 33)).toBeGreaterThan(BASE_BOOST);
-  expect(fitScale(0.6, 33)).toBeLessThan(0.92 / 0.6);
-  // A housing that already fills the bubble is not scaled up.
-  expect(fitScale(1, 10)).toBe(1);
-  expect(fitScale(1, 500)).toBe(1);
-  expect(fitScale(0.827, 10) * 0.827).toBeLessThanOrEqual(0.92 + 1e-9);
+  // Every gun is one quarter larger, small bubble or big, whatever its housing (decision 227).
+  for (const radius of [5, 20, 44, 120])
+    expect(gunPose({ x: 0, y: 0, radius, heading: 0 }, -1).scale).toBeCloseTo(
+      radius * BASE_BOOST,
+      9,
+    );
 });
 
 test('the shader sources are WebGL2, use few uniforms and the attributes the geometry has', () => {

@@ -33,10 +33,12 @@ void main() {
     float unit = max(a.z, 1e-3);
     float pad = 1.5 / (pxu * unit);
     int kind = int(b.y + 0.5);
-    float hy = c.z + pad;
+    // The side-colour halo (decision 226) reaches about one unit beyond the body; the tether has none.
+    float halo = kind == 14 ? 0.0 : 1.0;
+    float hy = c.z + pad + halo;
     // The light beams and the tether have a halo some pixels wide, whatever their unit.
     if (kind == 5 || kind == 6 || kind == 14) hy = max(hy, 5.0 / (pxu * unit));
-    float x0 = -c.x - pad, x1 = c.y + pad;
+    float x0 = -c.x - pad - halo, x1 = c.y + pad + halo;
     vec2 q = vec2(mix(x0, x1, aPosition.x * 0.5 + 0.5), aPosition.y * hy);
     float cs = cos(a.w), sn = sin(a.w);
     vec2 pos = a.xy + unit * vec2(cs * q.x - sn * q.y, sn * q.x + cs * q.y);
@@ -390,6 +392,33 @@ vec4 kTether(vec2 p) {
     return vec4(rgb * dash * end * 0.8, a * dash * end * 0.55);
 }
 
+// About the signed distance to each kind's body, for the halo (decision 226): a disc, an ellipse or
+// a capsule that follows the silhouette closely enough for a soft glow. Far away for the tether.
+float haloSd(int k, vec2 p) {
+    float rr = length(p);
+    if (k == 0) return rr - 0.9;
+    if (k == 1) return rr - 0.96;
+    if (k == 2) return rr - 0.86;
+    if (k == 3) return rr - 0.9;
+    if (k == 4) return (length(vec2((p.x + 0.38) / 0.42, p.y / 0.72)) - 1.0) * 0.42;
+    if (k == 5 || k == 6) return length(vec2(p.x - clamp(p.x, -0.8, -0.4), p.y)) - 0.6;
+    if (k == 7) return rr - 0.8;
+    if (k == 8 || k == 9) return rr - 0.92;
+    if (k == 10) return rr - 0.9;
+    if (k == 11) {
+        float cs = cos(0.35), sn = sin(0.35);
+        vec2 pr = vec2(cs * p.x + sn * p.y, -sn * p.x + cs * p.y);
+        return min((length(vec2(pr.x / 1.3, pr.y / 0.4)) - 1.0) * 1.3, rr - 0.82);
+    }
+    if (k == 12) return rr - 1.0;
+    if (k == 13) {
+        vec2 q = abs(p) - vec2(0.60);
+        return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 0.12;
+    }
+    if (k == 14) return 1e3;
+    return max(abs(p.y) - 0.8, -0.05 - p.x);
+}
+
 void main() {
     float L = clamp(uLook.x, 0.0, 1.0);
     gAa = 1.0 / max(vPx, 1e-3);
@@ -418,6 +447,11 @@ void main() {
     else if (k == 13) o = kBuilder(p);
     else if (k == 14) o = kTether(p);
     else o = kCable(p);
+    // The halo, under the object: a gaussian fall-off in the side colour from the edge to about one
+    // unit out. Emissive (not dimmed by the world light), alpha well under 1 with the rgb above it.
+    float outD = max(haloSd(k, p), 0.0);
+    float halo = exp(-(outD * outD) / 0.16) * (1.0 - smoothstep(0.7, 1.0, outD));
+    o = o + vec4(gTr * halo * 0.85, halo * 0.4) * (1.0 - o.a);
     if (o.a <= 0.002 && max(o.r, max(o.g, o.b)) <= 0.002) discard;
     finalColor = o * vB.z;
 }`;

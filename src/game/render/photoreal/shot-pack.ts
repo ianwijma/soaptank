@@ -14,7 +14,8 @@ import {
   MAX_TRACKED,
 } from './shots-map';
 import { SpecialBatch, type SpecialExtras } from './special-pack';
-import type { ProjectileKind, Status } from '../../core/types';
+import { shotRadius } from '../dewdrop-shots';
+import type { Projectile, ProjectileKind, Status } from '../../core/types';
 
 export type { SpecialExtras } from './special-pack';
 
@@ -41,6 +42,8 @@ export interface ShotInput {
   x: number;
   y: number;
   artAlpha?: number;
+  /** The art symbol: with `artScale` it decides the New look's drawn size (decision 227). */
+  symbol?: number;
   /** Only the special kinds read these (decision 206). */
   artScale?: number;
   beamLength?: number;
@@ -60,6 +63,28 @@ export interface ShotMoved {
   x: number;
   y: number;
   angles: readonly number[];
+}
+
+const radiusBySymbol = new Map<number, Map<number, number>>();
+
+/**
+ * The radius the New look draws this shot at (field units), cached per symbol and art scale in
+ * nested maps, so a frame allocates nothing per shot. A shot without art is sized by its own hit
+ * radius, which the symbol does not fix: it is read each time and not cached.
+ */
+export function newLookRadius(b: ShotInput): number {
+  const fallback = Math.max(0.9, b.radius * 0.65);
+  if (b.symbol === undefined) return fallback;
+  const scale = b.artScale ?? 1;
+  let byScale = radiusBySymbol.get(b.symbol);
+  const known = byScale?.get(scale);
+  if (known !== undefined) return known;
+  const r = shotRadius(b as unknown as Projectile);
+  if (r !== fallback) {
+    if (!byScale) radiusBySymbol.set(b.symbol, (byScale = new Map()));
+    byScale.set(scale, r);
+  }
+  return r;
 }
 
 export class ShotBatch {
@@ -107,7 +132,7 @@ export class ShotBatch {
     this.light = light;
     const fx = moved ? moved.x : b.x,
       fy = moved ? moved.y : b.y,
-      unit = shotUnit(b.radius, place.scale),
+      unit = shotUnit(newLookRadius(b), place.scale),
       alpha = (place.alpha ?? 1) * (b.artAlpha ?? 1);
     const o = this.bodies++ * SHOT_FLOATS,
       d = this.body;

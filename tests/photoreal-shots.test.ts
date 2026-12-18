@@ -1,9 +1,16 @@
 import { expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import PROJECTILE_ART from '../src/game/data/projectile-art.json';
+import { WEAPONS } from '../src/game/data/weapons';
+import { shotRadius } from '../src/game/render/dewdrop-shots';
+import { newLookRadius, type ShotInput } from '../src/game/render/photoreal/shot-pack';
 import {
   BASE_UNIT,
   MAX_TRACKED,
+  MAX_UNIT,
+  MIN_UNIT,
+  REF_RADIUS,
   SHOT_LOOK,
   SPECIAL_CABLE,
   SPECIAL_LOOK,
@@ -19,7 +26,7 @@ import {
   shotUnit,
   specialKind,
 } from '../src/game/render/photoreal/shots-map';
-import type { ProjectileKind } from '../src/game/core/types';
+import type { Projectile, ProjectileKind } from '../src/game/core/types';
 
 const KINDS: ProjectileKind[] = [
   'shell',
@@ -114,10 +121,52 @@ test('orientation follows the velocity direction, degrees to radians', () => {
   expect(shotAngle(-180)).toBeCloseTo(-Math.PI);
 });
 
-test('drawn size grows with the hit size, bounded, and never below the phone floor', () => {
-  expect(shotUnit(2, 0.4)).toBe(BASE_UNIT);
-  expect(shotUnit(5, 0.5)).toBeGreaterThan(shotUnit(2, 0.5));
-  expect(shotUnit(60, 5)).toBeLessThanOrEqual(16);
+test('drawn size follows the New look radius, bounded, and a plain slug reads at phone scale', () => {
+  // A plain slug (New-look radius 6) is the phone floor at phone scales.
+  expect(shotUnit(REF_RADIUS, 0.4)).toBeCloseTo(BASE_UNIT, 5);
+  expect(shotUnit(REF_RADIUS, 0.6)).toBeCloseTo(BASE_UNIT, 5);
+  expect(shotUnit(15, 0.5)).toBeGreaterThan(shotUnit(REF_RADIUS, 0.5));
+  expect(shotUnit(0.1, 0.5)).toBe(MIN_UNIT);
+  expect(shotUnit(600, 5)).toBe(MAX_UNIT);
+});
+
+// A shot the way `spawnVolley` builds it: the hit radius is twice the weapon's size, the art is the
+// weapon's own (`projectile-art.json`).
+function weaponShot(id: number): Projectile {
+  const spec = WEAPONS[id]!,
+    art = (PROJECTILE_ART as Record<string, { symbol: number; scale: number }>)[id]!;
+  return {
+    kind: spec.kind ?? 'shell',
+    radius: 2 * (spec.size ?? 1),
+    symbol: art.symbol,
+    artScale: art.scale,
+    x: 0,
+    y: 0,
+    angle: 0,
+    heading: 0,
+    age: 0,
+    enemy: false,
+  } as unknown as Projectile;
+}
+const drawnUnit = (id: number, fieldScale: number) => {
+  const b = weaponShot(id);
+  return shotUnit(newLookRadius(b as unknown as ShotInput), fieldScale);
+};
+
+test('shot sizes keep the New look ratios to the Machine Gun slug at every zoom (decision 227)', () => {
+  for (const fieldScale of [0.5, 1])
+    for (const id of [3008, 2002, 2005]) {
+      const want = shotRadius(weaponShot(id)) / shotRadius(weaponShot(2003)),
+        got = drawnUnit(id, fieldScale) / drawnUnit(2003, fieldScale);
+      expect(Math.abs(got / want - 1)).toBeLessThan(0.1);
+    }
+  // A big cannon's shot is clearly bigger than the Machine Gun's.
+  for (const fieldScale of [0.5, 1]) {
+    expect(drawnUnit(3008, fieldScale)).toBeGreaterThan(1.5 * drawnUnit(2003, fieldScale));
+    expect(drawnUnit(2002, fieldScale)).toBeGreaterThan(1.5 * drawnUnit(2003, fieldScale));
+  }
+  // The plain slug stays at the phone floor.
+  expect(drawnUnit(2003, 0.5)).toBeCloseTo(BASE_UNIT, 0);
 });
 
 test('the wake history is bounded per shot and drops shots that are gone', () => {

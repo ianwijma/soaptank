@@ -85,6 +85,8 @@ export interface LooseGun {
   spin: number;
   /** The part's radius in layer px. */
   r: number;
+  /** The gun's fixed radius in layer px (`fixedGunRadius`, decision 227); `r` when unset. */
+  gunR?: number;
   type: number;
   /** 0 player, 1 enemy. */
   side: number;

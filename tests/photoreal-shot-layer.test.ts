@@ -88,7 +88,7 @@ test('a body instance holds the place, unit, angle, side, band, look and alpha',
   const d = batch.body;
   expect(d[0]).toBe(100 + 10 * 2);
   expect(d[1]).toBe(50 + 20 * 2);
-  expect(d[2]).toBeCloseTo(shotUnit(4, 2), 5);
+  expect(d[2]).toBeCloseTo(shotUnit(0.65 * 4, 2), 5);
   expect(d[3]).toBeCloseTo(Math.PI / 2, 5);
   expect(d[4]).toBe(1);
   expect(d[5]).toBe(0x7a3fc8 + 1);

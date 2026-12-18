@@ -119,14 +119,22 @@ export function shotBand(b: { kind: ProjectileKind; status?: Status }): number {
 export const shotAngle = (degrees: number): number => (degrees * Math.PI) / 180;
 
 /**
- * The drawn size unit of a shot, in screen pixels: the hit radius (2 times the weapon's size) and
- * the field's scale decide, with a floor so that a plain slug reads on a phone. Hit size is not
- * changed by this.
+ * The drawn size unit of a shot, in screen pixels (decision 227): the radius the New look draws
+ * the shot at (`shotRadius`, field units) times the field's scale, times one readability lift that
+ * is the same for every shot. The lift makes a plain slug (`REF_RADIUS`) at least `BASE_UNIT`
+ * pixels on a phone and falls to `LIFT_MIN` at larger zoom, so every shot keeps its New-look ratio
+ * to the plain slug at any zoom. Hit size is not changed by this.
  */
 export const BASE_UNIT = 7;
-export function shotUnit(radius: number, fieldScale: number): number {
-  const heavy = Math.max(0, radius - 2) * fieldScale * 2.4;
-  return Math.min(16, BASE_UNIT + heavy);
+/** The New look's radius of a plain slug, field units. */
+export const REF_RADIUS = 6;
+/** The least lift, and the least and most drawn unit, in screen pixels. */
+export const LIFT_MIN = 7 / 6;
+export const MIN_UNIT = 5;
+export const MAX_UNIT = 48;
+export function shotUnit(newRadius: number, fieldScale: number): number {
+  const lift = Math.max(LIFT_MIN, BASE_UNIT / (REF_RADIUS * fieldScale));
+  return Math.min(MAX_UNIT, Math.max(MIN_UNIT, newRadius * fieldScale * lift));
 }
 
 /** Most points of wake one shot remembers, and the spacing between them (field pixels). */

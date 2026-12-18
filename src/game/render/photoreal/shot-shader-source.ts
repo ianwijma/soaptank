@@ -28,9 +28,10 @@ void main() {
     mat3 m = uProjectionMatrix * uWorldTransformMatrix * uTransformMatrix;
     float pxu = max(length(m[0].xy * uResolution * 0.5), 1e-3);
     float unit = max(a.z, 1e-3);
-    // The quad holds the body and the tracer behind it, with a pixel and a half to spare.
+    // The quad holds the body, the halo round it (about one unit beyond the edge) and the tracer
+    // behind it, with a pixel and a half to spare.
     float pad = 1.5 / (pxu * unit);
-    float x0 = -4.2 - pad, x1 = 1.6 + pad, hy = 1.6 + pad;
+    float x0 = -4.2 - pad, x1 = 2.3 + pad, hy = 1.8 + pad;
     vec2 q = vec2(mix(x0, x1, aPosition.x * 0.5 + 0.5), aPosition.y * hy);
     float c = cos(a.w), s = sin(a.w);
     vec2 pos = a.xy + unit * vec2(c * q.x - s * q.y, s * q.x + c * q.y);
@@ -101,10 +102,21 @@ void main() {
         steel = mix(steel * 0.85, tracer * (0.6 + 0.5 * lit), 1.0 - smoothstep(0.07, 0.07 + 2.0 * aa, abs(p.x - 0.45)));
     }
     steel *= dim;
+    // A thin bright rim light in the side colour along the silhouette (emissive, so not dimmed),
+    // so the dark steel reads in deep water.
+    float rim = 1.0 - smoothstep(0.0, max(0.04, 0.6 * aa), -sd);
+    steel = mix(steel, tracer * 1.1, 0.5 * rim);
     // Premultiplied, like the film: the body over the streak, the streak glowing (alpha under rgb).
     float glowA = clamp(streak * 0.85, 0.0, 1.0);
     vec3 glow = tracer * (0.75 + 0.9 * core) * mix(0.85, 1.0, L);
     vec4 outc = vec4(glow * glowA, glowA * 0.7);
+    // The halo (decision 226): a gaussian fall-off in the side colour from the body edge to about
+    // one unit out, strongest at the edge, under the body. Emissive: the world light does not dim
+    // it. Alpha stays well under 1 and the rgb is above it, so it adds light over the water.
+    float outD = max(sd, 0.0);
+    float halo = exp(-(outD * outD) / 0.16) * (1.0 - smoothstep(0.7, 1.0, outD));
+    vec4 haloPm = vec4(tracer * halo * 0.85, halo * 0.4);
+    outc = outc + haloPm * (1.0 - outc.a);
     vec3 finRgb = mix(vec3(0.18, 0.21, 0.26), tracer, 0.35) * dim;
     outc = vec4(finRgb * fin, fin) + outc * (1.0 - fin);
     outc = vec4(steel * body, body) + outc * (1.0 - body);

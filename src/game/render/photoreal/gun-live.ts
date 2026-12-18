@@ -36,6 +36,7 @@ import {
   GUN_VERTEX_FLOATS,
   buildGunGeometry,
   gunPose,
+  gunScale,
   type GunPose,
 } from './gun-geometry';
 import {
@@ -556,7 +557,7 @@ export class GunLive {
     this.put(
       asset,
       partType,
-      { x, y, scale: radius * (1 - 0.3 * s), turn: angle, kick: 0 },
+      { x, y, scale: gunScale(radius) * (1 - 0.3 * s), turn: angle, kick: 0 },
       alpha * (1 - s),
       side,
     );
@@ -713,7 +714,8 @@ export class GunLive {
       circles,
       count,
       (place) => {
-        // A fixed size: the part's rest radius and design scale, not the animated circle.
+        // A fixed size: the part's New-look radius and design scale (decision 227), not the
+        // animated circle. The margin below (3 radii) holds the biggest reach, 1.9 x 1.25.
         place.radius =
           fixedGunRadius(place.type, designParts?.[place.part]?.scale, place.radius / layerScale) *
           layerScale;
@@ -739,7 +741,7 @@ export class GunLive {
         this.put(
           asset,
           place.type,
-          gunPose(place, asset.bodyRadius, kickedAt < 0 ? -1 : now - kickedAt),
+          gunPose(place, kickedAt < 0 ? -1 : now - kickedAt),
           place.alpha,
           side,
         );

@@ -215,26 +215,19 @@ export function buildGunGeometry(mesh: GltfMeshData): GunGeometry {
   };
 }
 
-/** The most a small gun is scaled up inside its bubble. */
-export const MAX_BOOST = 1.6;
-/** The enlargement every gun gets where it fits (decision: about 25%). */
+/**
+ * The one enlargement every gun gets (about 25%, decisions 196 and 227). It is the same factor for
+ * all, so the guns keep the New look's size ratios; a big gun's housing may reach past its one
+ * drawn bubble, as the New-look art of such a weapon does too.
+ */
 export const BASE_BOOST = 1.25;
-/** Bubble radii (layer pixels) under which the gun is scaled up fully, and over which not at all. */
-export const SMALL_PX = 22;
-export const BIG_PX = 44;
 
 /**
- * How much a gun is scaled up inside its bubble: as far as its housing stays inside the bubble
- * (`bodyRadius` units against the bubble's one), at most `MAX_BOOST`, and only while the bubble is
- * small on the screen (a phone), fading out as it grows.
+ * Layer pixels per model unit of a gun whose fixed radius (`fixedGunRadius`, in layer pixels) is
+ * `radius`. One function for a gun on a tank, a gun that falls loose and the sprite fallback, so a
+ * gun never jumps in size when it pops or when the shader fails (decision 227).
  */
-export function fitScale(bodyRadius: number, bubblePx: number): number {
-  const room = Math.min(MAX_BOOST, Math.max(1, 0.92 / Math.max(bodyRadius, 1e-3)));
-  const t = Math.min(1, Math.max(0, (BIG_PX - bubblePx) / (BIG_PX - SMALL_PX)));
-  const small = 1 + (room - 1) * t * t * (3 - 2 * t);
-  // Every gun is about a quarter larger inside its bubble, as far as its housing stays inside it.
-  return Math.max(small, Math.min(BASE_BOOST, room));
-}
+export const gunScale = (radius: number): number => radius * BASE_BOOST;
 
 /** How far back along the barrel a gun is kicked `ageMs` after it fired, in units of its radius. */
 export const KICK_UNITS = 0.14;
@@ -258,13 +251,12 @@ export interface GunPose {
 
 export function gunPose(
   place: { x: number; y: number; radius: number; heading: number },
-  bodyRadius: number,
   ageMs: number,
 ): GunPose {
   return {
     x: place.x,
     y: place.y,
-    scale: place.radius * fitScale(bodyRadius, place.radius),
+    scale: gunScale(place.radius),
     turn: place.heading,
     kick: kickAmount(ageMs),
   };
