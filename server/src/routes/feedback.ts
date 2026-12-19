@@ -263,13 +263,11 @@ function attachmentsPart(attachments: IssueAttachments, listed: Set<string> | nu
     if (picture !== undefined) lines.push(`![Screenshot](${link(picture)}?raw=true)`, '');
     for (const name of names) lines.push(`- [${name}](${link(name)})`);
   }
-  // The performance recording is a report of its own: a report without it does not list it as
-  // missing, and one with it lists nothing else (it carries no screenshot or save).
-  const missing = names.some((name) => name.startsWith('performance.'))
-    ? []
-    : ATTACHMENT_FIELDS.filter(
-        (field) => field !== 'performance' && !names.some((name) => name.startsWith(`${field}.`)),
-      );
+  // The performance recording is optional: a report without it does not list it as missing. A
+  // report with it still lists a screenshot or save the client did not send (it sends them too).
+  const missing = ATTACHMENT_FIELDS.filter(
+    (field) => field !== 'performance' && !names.some((name) => name.startsWith(`${field}.`)),
+  );
   if (missing.length > 0) {
     const same =
       listed !== null &&

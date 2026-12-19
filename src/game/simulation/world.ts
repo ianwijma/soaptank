@@ -1627,7 +1627,9 @@ export class World {
   getOffers(): TankDesign[] {
     const current = this.player.design.classId,
       level = unlockLevel(this);
-    this.partUnlocks.unlockThrough(level);
+    // The run's own unlocks follow the real level only: the unlock-all cheat judges the offers by
+    // `level` but never writes to the run (its unlocks are saved and outlast turning it off).
+    this.partUnlocks.unlockThrough(this.progression.level);
     const offers: TankDesign[] = [];
     const library = [...AVATARS, ...this.avatarLibrary];
     const limit = classLimitForLevel(level, unlockBossBeaten(this));

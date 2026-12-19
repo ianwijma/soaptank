@@ -461,4 +461,12 @@ export class PerfMonitor {
   }
 }
 
-export const perfMonitor = new PerfMonitor();
+let shared: PerfMonitor | null = null;
+
+/**
+ * The page's one monitor, made on first use: a build without the developer tools never asks for
+ * it, so release builds allocate none of its buffers.
+ */
+export function getPerfMonitor(): PerfMonitor {
+  return (shared ??= new PerfMonitor());
+}

@@ -9,7 +9,7 @@ import {
   viewGeometry,
   type ViewGeometry,
 } from '@/game/core/view-geometry';
-import { perfMonitor } from '@/game/services/perf-monitor';
+import { getPerfMonitor } from '@/game/services/perf-monitor';
 import { DEV_TOOLS_ENABLED } from './dev-tools/enabled';
 import { MainBackground } from './main-background';
 
@@ -77,7 +77,7 @@ export function MainStage({
     const unsubscribe = runtime.subscribe({
       beforeStep: () => {
         presentTransform();
-        if (DEV_TOOLS_ENABLED) perfMonitor.step(performance.now());
+        if (DEV_TOOLS_ENABLED) getPerfMonitor().step(performance.now());
       },
     });
     const limiter = new DrawLimiter();
@@ -89,7 +89,7 @@ export function MainStage({
       runtime.advance(now - last, draw);
       last = now;
       if (draw) {
-        if (DEV_TOOLS_ENABLED) perfMonitor.frame(now);
+        if (DEV_TOOLS_ENABLED) getPerfMonitor().frame(now);
         presentTransform();
         paintFlashes();
       }

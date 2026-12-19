@@ -129,6 +129,17 @@ describe('with devTools', () => {
     expect(world.acceptsEdit(tier8)).toBe(false);
   });
 
+  test('unlock-all never writes to the run: the offers it builds leave the unlocked parts as they were', () => {
+    const world = start();
+    const before = world.unlockedParts;
+    world.command({ type: 'dev-unlock-all', on: true });
+    expect(world.getOffers().length).toBeGreaterThan(0);
+    expect(world.unlockedParts).toEqual(before);
+    expect(world.keptDraws.unlockedParts).toEqual(before);
+    world.command({ type: 'dev-unlock-all', on: false });
+    expect(world.unlockedParts).toEqual(before);
+  });
+
   test('kill-self takes the normal death path', () => {
     const world = start();
     // At level 0 the tank is thrown back with full health and a half-full bar.

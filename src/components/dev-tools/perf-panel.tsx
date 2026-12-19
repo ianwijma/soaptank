@@ -1,6 +1,12 @@
 'use client';
 import { useState } from 'react';
-import { browserDeviceInfo, perfMonitor, type PerfSnapshot } from '@/game/services/perf-monitor';
+import {
+  browserDeviceInfo,
+  getPerfMonitor,
+  webglRendererString,
+  type PerfSnapshot,
+} from '@/game/services/perf-monitor';
+import { getRenderProbe } from '@/game/services/render-probe';
 import {
   deviceLine,
   gzipPerformanceReport,
@@ -41,14 +47,19 @@ export function PerfPanel({
   const [busy, setBusy] = useState(false);
   const [, redraw] = useState(0);
   const recording = snapshot.recording;
+  const perfMonitor = getPerfMonitor();
   const finished = recording.active ? null : perfMonitor.lastRecording();
   const censusEntries = Object.entries(snapshot.census);
 
   const record = () => {
-    const canvas = document.querySelector('canvas');
+    // The game stage's own canvas, not the first `<canvas>` of the page.
+    const probe = getRenderProbe();
     perfMonitor.startRecording(
       browserDeviceInfo({
-        canvas: canvas ? { width: canvas.width, height: canvas.height } : null,
+        canvas: probe ? { width: probe.canvas.width, height: probe.canvas.height } : null,
+        renderScale: probe?.resolution() ?? null,
+        efficiencyMode: probe?.efficient() ?? null,
+        glRenderer: probe?.gl ? webglRendererString(probe.gl) : null,
       }),
       performance.now(),
     );

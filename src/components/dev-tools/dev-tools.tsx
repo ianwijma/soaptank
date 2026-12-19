@@ -4,7 +4,8 @@ import type { WorldCommand } from '@/game/core/commands';
 import { HUD } from '@/game/core/hud';
 import { MINIMAP } from '@/game/core/minimap';
 import type { Vec } from '@/game/core/types';
-import { perfMonitor, type PerfSnapshot } from '@/game/services/perf-monitor';
+import { getPerfMonitor, pixiTextureBytes, type PerfSnapshot } from '@/game/services/perf-monitor';
+import { getRenderProbe } from '@/game/services/render-probe';
 import type { Pace } from '@/game/services/slow-motion';
 import { censusOf } from '@/game/simulation/entity-census';
 import type { World } from '@/game/simulation/world';
@@ -39,8 +40,9 @@ export default function DevTools({
 }) {
   const [menu, setMenu] = useState(false);
   const [size, setSize] = useState<1 | 2 | 3>(1);
-  const [snapshot, setSnapshot] = useState<PerfSnapshot>(() => perfMonitor.snapshot());
+  const [snapshot, setSnapshot] = useState<PerfSnapshot>(() => getPerfMonitor().snapshot());
   useEffect(() => {
+    const perfMonitor = getPerfMonitor();
     perfMonitor.setSource({
       census: () => censusOf(world),
       state: () => ({
@@ -48,7 +50,7 @@ export default function DevTools({
         level: world.progression.level,
         cheatsUsed: [...world.cheatsUsed],
       }),
-      textureBytes: () => null,
+      textureBytes: () => pixiTextureBytes(getRenderProbe()?.renderer),
     });
     const unsubscribe = perfMonitor.subscribe(setSnapshot);
     return () => {
@@ -67,9 +69,16 @@ export default function DevTools({
 
   const left = MINIMAP.origin.x + offset.x,
     top = offset.y + HUD.edit.modes[world.mapMode - 1].y + GAP;
-  // A click on a button never moves the keyboard focus off the game; a number field keeps it.
+  // A click on a button never moves the keyboard focus off the game; a number field, a choice
+  // list and a text box keep it.
   const keepFocus = (event: MouseEvent) => {
-    if (!(event.target instanceof HTMLInputElement)) event.preventDefault();
+    const target = event.target;
+    if (!(
+      target instanceof HTMLInputElement ||
+      target instanceof HTMLSelectElement ||
+      target instanceof HTMLTextAreaElement
+    ))
+      event.preventDefault();
   };
   return (
     <div className="dev-tools-layer" data-testid="soaptank-dev-tools">

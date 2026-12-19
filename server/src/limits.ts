@@ -25,17 +25,20 @@ export function tankBodyLimit(maxSize = MAX_TANK_REQUEST_BYTES) {
 
 /**
  * The most a feedback report may weigh (decision 22): the screenshot (250 KB), two saves (500 KB
- * each, zipped) and the text (2,000 characters), plus 64 KB for the multipart framing and the
- * details. Used for the route and, when feedback is on, for the program's own ceiling.
+ * each, zipped), a performance recording (250 KB, zipped) and the text (2,000 characters), plus
+ * 64 KB for the multipart framing and the details. Used for the route and, when feedback is on,
+ * for the program's own ceiling.
  */
-export const MAX_FEEDBACK_REQUEST_BYTES = 250 * 1024 + 2 * 500 * 1024 + 2000 + 64 * 1024;
+export const MAX_FEEDBACK_REQUEST_BYTES =
+  250 * 1024 + 2 * 500 * 1024 + 250 * 1024 + 2000 + 64 * 1024;
 
 /**
- * The most parts a feedback report's multipart body may have: the seven fields the route knows
- * (`message`, `details`, `turnstileToken`, `category`, `screenshot`, `profile`, `run`). Counted
- * in the raw body before it is parsed, so many tiny parts cannot make the parser do much work.
+ * The most parts a feedback report's multipart body may have: the eight fields the route knows
+ * (`message`, `details`, `turnstileToken`, `category`, `screenshot`, `profile`, `run`,
+ * `performance`). Counted in the raw body before it is parsed, so many tiny parts cannot make the
+ * parser do much work.
  */
-export const MAX_FEEDBACK_PARTS = 7;
+export const MAX_FEEDBACK_PARTS = 8;
 
 /**
  * What a report's `details` may be (the 64 KB of the line above is shared with the framing, so the

@@ -15,6 +15,7 @@ import {
   MAX_FEEDBACK_DETAILS_BYTES,
   MAX_FEEDBACK_DETAILS_DEPTH,
   MAX_FEEDBACK_PARTS,
+  MAX_FEEDBACK_REQUEST_BYTES,
 } from '../src/limits';
 import {
   FEEDBACK_PER_ADDRESS_PER_HOUR,
@@ -1363,11 +1364,12 @@ describe('attachments (level 2, decisions 4, 6 and 22)', () => {
 
   test('a body with more parts than the route knows is refused before it is parsed or counted', async () => {
     const w = world();
-    // message, details, turnstileToken + category + three files = 7: accepted.
+    // message, details, turnstileToken + category + four files = 8: accepted.
     const all: [string, Blob][] = [
       ['screenshot', webp()],
       ['profile', PROFILE()],
       ['run', RUN()],
+      ['performance', PROFILE()],
     ];
     expect((await w.sendFiles(all, { category: 'bug' })).status).toBe(201);
     const extra = world();
@@ -1496,7 +1498,7 @@ describe('attachments (level 2, decisions 4, 6 and 22)', () => {
     expect((await w.sendFiles([['profile', gzipped(json)]])).status).toBe(201);
   });
 
-  test('a performance report: category label, performance.json.gz on the branch, no "Not sent" line', async () => {
+  test('a performance report: category label, performance.json.gz on the branch, and the screenshot and saves it lacks are listed as not sent', async () => {
     const w = world();
     const response = await w.sendFiles([['performance', PROFILE()]], { category: 'performance' });
     expect(response.status).toBe(201);
@@ -1506,7 +1508,30 @@ describe('attachments (level 2, decisions 4, 6 and 22)', () => {
     expect(tree.tree[0].path).toBe(`${FOLDER}performance.json.gz`);
     const { body } = w.edit()!;
     expect(body).toContain('/performance.json.gz)');
-    expect(body).not.toContain('Not sent');
+    expect(body).toContain('Not sent: screenshot, profile, run.');
+  });
+
+  test('a performance report sent from a run (screenshot, save, run and recording, with a category) is accepted and none is listed as not sent', async () => {
+    const w = world();
+    const response = await w.sendFiles(
+      [
+        ['screenshot', webp()],
+        ['profile', PROFILE()],
+        ['run', RUN()],
+        ['performance', PROFILE()],
+      ],
+      { category: 'performance' },
+    );
+    expect(response.status).toBe(201);
+    const tree = JSON.parse(String(w.calls.find((c) => c.url.endsWith('/git/trees'))!.init.body));
+    expect(tree.tree).toHaveLength(4);
+    expect(w.edit()!.body).not.toContain('Not sent');
+  });
+
+  test('the whole-request cap has room for the screenshot, two saves and the recording at their caps', () => {
+    expect(MAX_FEEDBACK_REQUEST_BYTES).toBeGreaterThanOrEqual(
+      MAX_SCREENSHOT_BYTES + 2 * MAX_SAVE_BYTES + MAX_PERFORMANCE_BYTES + 2000 + 64 * 1024,
+    );
   });
 
   test('a performance file is optional, and an ordinary report never lists it as not sent', async () => {
