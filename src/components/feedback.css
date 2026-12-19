@@ -330,6 +330,14 @@
   .feedback-item {
     font-size: 14px;
   }
+  /* Four categories stay on one line on a phone, so the dialog does not grow (decision 131). */
+  .feedback-chips {
+    gap: 6px;
+  }
+  .feedback-chip {
+    padding: 0 10px;
+    font-size: 15px;
+  }
   /* Decision 128: the picture is a small thumbnail beside the "Screenshot" title, not under it. */
   .feedback-item[data-feedback-item='screenshot'] .feedback-item-body {
     display: flex;
