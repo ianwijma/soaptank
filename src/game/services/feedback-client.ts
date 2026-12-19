@@ -12,6 +12,7 @@ import {
   addLeftOut,
   detailsJson,
   FEEDBACK_FILE_FIELDS,
+  FEEDBACK_PERFORMANCE_CATEGORY,
   feedbackOutcome,
   refusedFiles,
   type FeedbackCategory,
@@ -111,6 +112,21 @@ export interface FeedbackClient {
     token: string;
     /** The picture, the save and the run (level 2); none sends a text report (level 1). */
     files?: FeedbackFiles;
+  }): Promise<FeedbackOutcome>;
+  /**
+   * A performance recording of the preview developer tools (docs/preview-dev-tools-spec.md,
+   * section 5): category `performance` and the gzipped JSON under the `performance` field. The
+   * answers are the send's own (`unavailable` when feedback cannot be sent right now). A refused
+   * file is not left out and resent: a performance report without its recording is no report, so
+   * it ends as `error`.
+   */
+  sendPerformanceReport(report: {
+    /** The generated summary and the player's note (`performanceMessage`). */
+    message: string;
+    details: FeedbackDetails;
+    token: string;
+    /** The gzip file (`gzipPerformanceReport`). */
+    file: Blob;
   }): Promise<FeedbackOutcome>;
   copy(text: string): Promise<boolean>;
 }
@@ -364,6 +380,34 @@ export function browserFeedbackClient({
         left = { ...left };
         for (const { file } of refused) delete left[file];
         told = addLeftOut(told, refused);
+      }
+    },
+    async sendPerformanceReport({ message, details, token, file }) {
+      const base = workshopBaseUrl();
+      if (!base) return { kind: 'unavailable' };
+      const form = new FormData();
+      form.set('message', message);
+      form.set('details', detailsJson(details));
+      form.set('turnstileToken', token);
+      form.set('category', FEEDBACK_PERFORMANCE_CATEGORY);
+      form.set('performance', file, 'performance.json.gz');
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), sendTimeoutMs(1));
+      try {
+        const answer = await fetch(`${base}${FEEDBACK_PATH}`, {
+          method: 'POST',
+          body: form,
+          signal: controller.signal,
+        });
+        let body: unknown = null;
+        try {
+          body = await answer.json();
+        } catch {}
+        return feedbackOutcome(answer.status, body);
+      } catch {
+        return { kind: 'unavailable' };
+      } finally {
+        clearTimeout(timer);
       }
     },
     async copy(text) {

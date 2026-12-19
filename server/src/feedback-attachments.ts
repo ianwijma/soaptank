@@ -20,8 +20,20 @@ export const ATTACHMENT_BRANCH = 'attachments';
 /** How often a write to the branch is tried when another report moved it first (decision 123). */
 export const MAX_REF_ATTEMPTS = 3;
 
-export type AttachmentField = 'screenshot' | 'profile' | 'run';
-export const ATTACHMENT_FIELDS: readonly AttachmentField[] = ['screenshot', 'profile', 'run'];
+/**
+ * A performance recording of the preview developer tools (docs/preview-dev-tools-spec.md,
+ * section 5): gzipped JSON like a save, with its own caps.
+ */
+export const MAX_PERFORMANCE_BYTES = 250 * 1024;
+export const MAX_PERFORMANCE_UNZIPPED_BYTES = 2.5 * 1024 * 1024;
+
+export type AttachmentField = 'screenshot' | 'profile' | 'run' | 'performance';
+export const ATTACHMENT_FIELDS: readonly AttachmentField[] = [
+  'screenshot',
+  'profile',
+  'run',
+  'performance',
+];
 
 /** A checked file: its name on the branch and its bytes. */
 export interface Attachment {
@@ -236,7 +248,7 @@ export async function readAttachments(form: FormData): Promise<Attachment[] | At
   for (const [name, value] of form.entries()) {
     if (typeof value === 'string') continue;
     if (!ATTACHMENT_FIELDS.includes(name as AttachmentField))
-      return bad('Files go only in "screenshot", "profile" and "run".');
+      return bad('Files go only in "screenshot", "profile", "run" and "performance".');
     if (seen.has(name)) return bad(`"${name}" is one file.`);
     seen.add(name);
   }
@@ -245,7 +257,12 @@ export async function readAttachments(form: FormData): Promise<Attachment[] | At
     const value = form.get(field);
     if (value === null) continue;
     if (typeof value === 'string') return bad(`"${field}" is a file.`);
-    const cap = field === 'screenshot' ? MAX_SCREENSHOT_BYTES : MAX_SAVE_BYTES;
+    const cap =
+      field === 'screenshot'
+        ? MAX_SCREENSHOT_BYTES
+        : field === 'performance'
+          ? MAX_PERFORMANCE_BYTES
+          : MAX_SAVE_BYTES;
     if (value.size > cap) return { status: 413, error: 'attachment_too_large', field };
     const bytes = new Uint8Array(await value.arrayBuffer());
     if (field === 'screenshot') {
@@ -254,7 +271,10 @@ export async function readAttachments(form: FormData): Promise<Attachment[] | At
       attachments.push({ field, name, bytes });
       continue;
     }
-    const check = await checkSave(bytes, MAX_SAVE_UNZIPPED_BYTES);
+    const check = await checkSave(
+      bytes,
+      field === 'performance' ? MAX_PERFORMANCE_UNZIPPED_BYTES : MAX_SAVE_UNZIPPED_BYTES,
+    );
     if (check === 'too_large') return { status: 413, error: 'attachment_too_large', field };
     if (check === 'invalid') return bad(`"${field}" is gzipped JSON.`);
     attachments.push({ field, name: `${field}.json.gz`, bytes });

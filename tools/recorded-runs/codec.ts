@@ -62,6 +62,18 @@ const COMMAND_TYPES: Record<WorldCommand['type'], true> = {
   'arena-damage-target': true,
   'arena-invulnerable': true,
   'arena-enemy-fire': true,
+  'dev-invisible': true,
+  'dev-invulnerable': true,
+  'dev-enemy-fire': true,
+  'dev-heal': true,
+  'dev-growth': true,
+  'dev-rank-up': true,
+  'dev-unlock-all': true,
+  'dev-kill-self': true,
+  'dev-teleport': true,
+  'dev-pull-bubbles': true,
+  'dev-clear-field': true,
+  'dev-spawn-enemy': true,
 };
 
 const isObject = (value: unknown): value is Record<string, unknown> =>

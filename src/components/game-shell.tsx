@@ -46,7 +46,9 @@ import { WindowViewSource } from '@/game/services/window-view';
 import { HudEnvironmentSource, type HudEnvironment } from '@/game/services/hud-environment';
 import type { HudLayout } from '@/game/core/hud-layout';
 import type { WindowView } from '@/game/core/view-geometry';
+import dynamic from 'next/dynamic';
 import { usePathname } from 'next/navigation';
+import { DEV_TOOLS_ENABLED } from './dev-tools/enabled';
 import {
   arenaKey,
   builtinIdOfKey,
@@ -227,6 +229,17 @@ import { AddressNotice } from './address-notice';
 import { mayReloadForUpdate, showsUpdateDialog, showsUpdateNotice } from '@/game/core/app-update';
 import { readDismissedUpdate, rememberDismissedUpdate } from '@/game/services/update-dialog-memory';
 import { AppUpdate } from '@/game/services/service-worker';
+
+/**
+ * The preview developer tools, loaded only where `DEV_TOOLS_ENABLED` holds: in a production build
+ * the condition folds to false and no chunk of the tools is made.
+ */
+const DevTools =
+  // The same test as `DEV_TOOLS_ENABLED`, written out here: webpack drops the `import()` of a
+  // condition it can evaluate in this very module, but not one behind another module's constant.
+  process.env.NEXT_PUBLIC_BUILD_PREVIEW_PR !== '' || process.env.NODE_ENV === 'development'
+    ? dynamic(() => import('./dev-tools/dev-tools'), { ssr: false })
+    : null;
 
 /** How long the menu waits for the run save before it stops holding up Play and Continue. */
 const SLOW_SAVE_MS = 1000;
@@ -590,6 +603,10 @@ export default function GameShell() {
     };
   }, [menuFor, session]);
   const refresh = useCallback(() => setRevision((r) => r + 1), []);
+  // The developer cheats are refused unless the shell allows them, and only a preview or dev build does.
+  useEffect(() => {
+    if (world) world.devTools = DEV_TOOLS_ENABLED;
+  }, [world]);
   // The offline worker, and whether a newer version of the game is ready.
   const [appUpdate] = useState(() => new AppUpdate());
   useEffect(() => appUpdate.start(), [appUpdate]);
@@ -2612,7 +2629,7 @@ export default function GameShell() {
                   hideCaptions={overlay === 'settings' || pauseHint || world.arena}
                   // On an upright phone the tank goes too, behind settings and tank information.
                   hideAvatar={overlay === 'settings' || pauseInfo}
-                  pace={world.arena ? pace : 1}
+                  pace={world.arena || DEV_TOOLS_ENABLED ? pace : 1}
                   onStickHeld={world.arena ? setStickHeld : undefined}
                   isUpgradeOpen={() => upgradeRef.current !== null}
                   closePause={() => pauseControls.current?.closeByPad()}
@@ -2643,6 +2660,19 @@ export default function GameShell() {
                     refresh();
                   }}
                 />
+                {DevTools ? (
+                  <DevTools
+                    world={world}
+                    offset={hudPlacement.offsets.devTools}
+                    onCommand={(command) => {
+                      const done = world.command(command);
+                      refresh();
+                      return done;
+                    }}
+                    pace={pace}
+                    onPace={setPace}
+                  />
+                ) : null}
                 {upgrade ? <UpgradeBackdrop menu={upgrade.menu} /> : null}
                 {screen === 'arena' &&
                 world.arena &&

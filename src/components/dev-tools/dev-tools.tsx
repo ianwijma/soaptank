@@ -1,0 +1,103 @@
+'use client';
+import { useEffect, useState, type MouseEvent } from 'react';
+import type { WorldCommand } from '@/game/core/commands';
+import { HUD } from '@/game/core/hud';
+import { MINIMAP } from '@/game/core/minimap';
+import type { Vec } from '@/game/core/types';
+import { perfMonitor, type PerfSnapshot } from '@/game/services/perf-monitor';
+import type { Pace } from '@/game/services/slow-motion';
+import { censusOf } from '@/game/simulation/entity-census';
+import type { World } from '@/game/simulation/world';
+import { DevMenu } from './dev-menu';
+import { PerfPanel } from './perf-panel';
+import './dev-tools.css';
+
+/** Gap between the edit control's bottom edge and the first button. */
+const GAP = 16;
+
+/**
+ * The preview developer tools (docs/preview-dev-tools-spec.md, section 6): two buttons under the
+ * minimap, Developer on top and FPS below. Loaded with `next/dynamic` behind `DEV_TOOLS_ENABLED`
+ * only. Performance panel sizes: 1 the button, 2 the panel, 3 the larger panel.
+ */
+export default function DevTools({
+  world,
+  offset,
+  onCommand,
+  pace,
+  onPace,
+}: {
+  world: World;
+  /** The HUD layout's `devTools` offset. */
+  offset: Vec;
+  onCommand: (command: WorldCommand) => boolean;
+  pace: Pace;
+  onPace: (pace: Pace) => void;
+}) {
+  const [menu, setMenu] = useState(false);
+  const [size, setSize] = useState<1 | 2 | 3>(1);
+  const [snapshot, setSnapshot] = useState<PerfSnapshot>(() => perfMonitor.snapshot());
+  useEffect(() => {
+    perfMonitor.setSource({
+      census: () => censusOf(world),
+      state: () => ({
+        depth: world.mapPosition.col,
+        level: world.progression.level,
+        cheatsUsed: [...world.cheatsUsed],
+      }),
+      textureBytes: () => null,
+    });
+    const unsubscribe = perfMonitor.subscribe(setSnapshot);
+    return () => {
+      unsubscribe();
+      perfMonitor.setSource(null);
+    };
+  }, [world]);
+  useEffect(() => {
+    if (!menu) return;
+    const close = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMenu(false);
+    };
+    window.addEventListener('keydown', close);
+    return () => window.removeEventListener('keydown', close);
+  }, [menu]);
+
+  const left = MINIMAP.origin.x + offset.x,
+    top = offset.y + HUD.edit.modes[world.mapMode - 1].y + GAP;
+  // A click on a button never moves the keyboard focus off the game; a number field keeps it.
+  const keepFocus = (event: MouseEvent) => {
+    if (!(event.target instanceof HTMLInputElement)) event.preventDefault();
+  };
+  return (
+    <div className="dev-tools-layer" data-testid="soaptank-dev-tools">
+      <div className="dev-stack" style={{ left, top }} onMouseDown={keepFocus}>
+        <button
+          type="button"
+          className="dev-button dev-main"
+          aria-expanded={menu}
+          onClick={(event) => {
+            setMenu(!menu);
+            event.currentTarget.blur();
+          }}
+        >
+          Developer
+        </button>
+        {size === 1 ? (
+          <button
+            type="button"
+            className="dev-button dev-main"
+            onClick={(event) => {
+              setSize(2);
+              event.currentTarget.blur();
+            }}
+          >
+            FPS {snapshot.fps}
+          </button>
+        ) : (
+          <PerfPanel snapshot={snapshot} size={size} onCycle={() => setSize(size === 2 ? 3 : 1)} />
+        )}
+        {menu ? <DevMenu world={world} onCommand={onCommand} pace={pace} onPace={onPace} /> : null}
+      </div>
+    </div>
+  );
+}

@@ -28,4 +28,30 @@ export type WorldCommand =
   | { type: 'arena-damage-target'; at: Vec | null }
   | { type: 'arena-invulnerable'; on: boolean }
   /** Whether enemies shoot: off, their shots are never made. A world starts with it on. */
-  | { type: 'arena-enemy-fire'; on: boolean };
+  | { type: 'arena-enemy-fire'; on: boolean }
+  // Developer cheats (preview builds and `next dev`). A world refuses all of them (returns false)
+  // unless `world.devTools` is true; an accepted one is recorded in `world.cheatsUsed`.
+  /** Enemies and enemy weapons do not see or target the player. */
+  | { type: 'dev-invisible'; on: boolean }
+  /** The player takes no damage, in the arena or not. */
+  | { type: 'dev-invulnerable'; on: boolean }
+  /** Whether enemies shoot, in the arena or not. */
+  | { type: 'dev-enemy-fire'; on: boolean }
+  /** The player to full health. */
+  | { type: 'dev-heal' }
+  /** Adds (positive) or removes (negative) growth, clamped to 0..`growthLength`. */
+  | { type: 'dev-growth'; amount: number }
+  /** Fills the growth bar so the normal level-up runs on the next step; refused at the top level. */
+  | { type: 'dev-rank-up' }
+  /** Every tank and part counts as unlocked and allowed for the player's level. */
+  | { type: 'dev-unlock-all'; on: boolean }
+  /** The player's health to 0 through the normal death path. */
+  | { type: 'dev-kill-self' }
+  /** Moves the run to field (`depth`, 0) by the game's own crossing; `depth` is a whole number >= 0. */
+  | { type: 'dev-teleport'; depth: number }
+  /** Pulls every bubble of the current field to the player. */
+  | { type: 'dev-pull-bubbles' }
+  /** Kills every enemy of the current field through the normal kill path. */
+  | { type: 'dev-clear-field' }
+  /** Spawns `count` (1..20) enemies of the current field's own kinds near the player. */
+  | { type: 'dev-spawn-enemy'; count: number };

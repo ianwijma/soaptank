@@ -40,6 +40,10 @@ const INVENTORY: Record<string, Kind> = {
   waveArena: 'instance',
   invulnerable: 'plain',
   enemyFire: 'plain',
+  devTools: 'plain',
+  cheatsUsed: 'plain',
+  devInvisible: 'plain',
+  devUnlockAll: 'plain',
   // graph
   player: 'graph',
   practiceTarget: 'graph',

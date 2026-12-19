@@ -57,6 +57,9 @@
     "crossing-order.test.ts": "engine",
     "damage-accounting.test.ts": "engine",
     "damage.test.ts": "engine",
+    "dev-cheats.test.ts": "engine",
+    "entity-census.test.ts": "engine",
+    "perf-monitor.test.ts": "engine",
     "default-draw-size.test.ts": "presentation",
     "dewdrop-atlas.test.ts": "presentation",
     "dewdrop-drops.test.ts": "presentation",
@@ -345,6 +348,7 @@
     "world.test.ts": "engine"
   },
   "e2e": {
+    "dev-tools-gate.spec.ts": "presentation",
     "account-library.spec.ts": "engine",
     "account-login.spec.ts": "engine",
     "account-subscriptions-pack.spec.ts": "engine",

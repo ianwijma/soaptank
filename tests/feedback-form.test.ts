@@ -12,6 +12,8 @@ import {
   feedbackSentItems,
   feedbackSettings,
   FEEDBACK_FILE_FIELDS,
+  FEEDBACK_PERFORMANCE_MAX_BYTES,
+  FEEDBACK_PERFORMANCE_MAX_UNZIPPED_BYTES,
   FEEDBACK_SAVE_MAX_BYTES,
   FEEDBACK_SAVE_MAX_UNZIPPED_BYTES,
   FEEDBACK_SCREENSHOT_MAX_BYTES,
@@ -22,6 +24,8 @@ import {
 } from '../src/game/core/feedback-form';
 import {
   ATTACHMENT_FIELDS,
+  MAX_PERFORMANCE_BYTES,
+  MAX_PERFORMANCE_UNZIPPED_BYTES,
   MAX_SAVE_BYTES,
   MAX_SAVE_UNZIPPED_BYTES,
   MAX_SCREENSHOT_BYTES,
@@ -141,7 +145,10 @@ describe('files (level 2, decision 22)', () => {
     expect(FEEDBACK_SCREENSHOT_MAX_BYTES).toBe(MAX_SCREENSHOT_BYTES);
     expect(FEEDBACK_SAVE_MAX_BYTES).toBe(MAX_SAVE_BYTES);
     expect(FEEDBACK_SAVE_MAX_UNZIPPED_BYTES).toBe(MAX_SAVE_UNZIPPED_BYTES);
-    expect([...FEEDBACK_FILE_FIELDS]).toEqual([...ATTACHMENT_FIELDS]);
+    // The performance recording is the backend's fourth field, sent only by the developer tools.
+    expect([...FEEDBACK_FILE_FIELDS, 'performance']).toEqual([...ATTACHMENT_FIELDS]);
+    expect(FEEDBACK_PERFORMANCE_MAX_BYTES).toBe(MAX_PERFORMANCE_BYTES);
+    expect(FEEDBACK_PERFORMANCE_MAX_UNZIPPED_BYTES).toBe(MAX_PERFORMANCE_UNZIPPED_BYTES);
   });
 
   test('a refused file is left out of the resend, with why; other answers are the outcome', () => {

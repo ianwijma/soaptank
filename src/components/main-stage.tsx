@@ -9,6 +9,8 @@ import {
   viewGeometry,
   type ViewGeometry,
 } from '@/game/core/view-geometry';
+import { perfMonitor } from '@/game/services/perf-monitor';
+import { DEV_TOOLS_ENABLED } from './dev-tools/enabled';
 import { MainBackground } from './main-background';
 
 /**
@@ -72,7 +74,12 @@ export function MainStage({
       paintFlashes();
     });
     // Resolve the transform before input reads mouse coordinates, including catch-up frames.
-    const unsubscribe = runtime.subscribe({ beforeStep: presentTransform });
+    const unsubscribe = runtime.subscribe({
+      beforeStep: () => {
+        presentTransform();
+        if (DEV_TOOLS_ENABLED) perfMonitor.step(performance.now());
+      },
+    });
     const limiter = new DrawLimiter();
     let frame = 0,
       last = performance.now();
@@ -82,6 +89,7 @@ export function MainStage({
       runtime.advance(now - last, draw);
       last = now;
       if (draw) {
+        if (DEV_TOOLS_ENABLED) perfMonitor.frame(now);
         presentTransform();
         paintFlashes();
       }

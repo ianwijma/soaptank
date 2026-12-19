@@ -56,6 +56,7 @@ export function acquireWeaponTarget(world: World, owner: Tank, gun: GunState) {
     owner.side,
     {
       avatar: world.player,
+      avatarHidden: world.devInvisible,
       enemies: world.currentWrapper.enemies,
       allies: world.runtimeFor(world.currentWrapper).allies,
     },

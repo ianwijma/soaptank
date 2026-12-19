@@ -108,7 +108,7 @@ export const FEEDBACK_PER_DAY = 50;
 export const FEEDBACK_SHARED_KEY = 'shared-counter';
 
 /** The categories a player may pick (decision 113). The category is optional. */
-export const FEEDBACK_CATEGORIES = ['bug', 'idea', 'other'] as const;
+export const FEEDBACK_CATEGORIES = ['bug', 'idea', 'other', 'performance'] as const;
 export type FeedbackCategory = (typeof FEEDBACK_CATEGORIES)[number];
 
 /** Zero-width space: breaks a mention or a reference without showing. */
@@ -263,9 +263,13 @@ function attachmentsPart(attachments: IssueAttachments, listed: Set<string> | nu
     if (picture !== undefined) lines.push(`![Screenshot](${link(picture)}?raw=true)`, '');
     for (const name of names) lines.push(`- [${name}](${link(name)})`);
   }
-  const missing = ATTACHMENT_FIELDS.filter(
-    (field) => !names.some((name) => name.startsWith(`${field}.`)),
-  );
+  // The performance recording is a report of its own: a report without it does not list it as
+  // missing, and one with it lists nothing else (it carries no screenshot or save).
+  const missing = names.some((name) => name.startsWith('performance.'))
+    ? []
+    : ATTACHMENT_FIELDS.filter(
+        (field) => field !== 'performance' && !names.some((name) => name.startsWith(`${field}.`)),
+      );
   if (missing.length > 0) {
     const same =
       listed !== null &&
@@ -391,7 +395,8 @@ export function feedbackRoutes(connection: Connection, options: FeedbackRoutesOp
     let category: FeedbackCategory | null = null;
     if (rawCategory !== null) {
       const picked = FEEDBACK_CATEGORIES.find((name) => name === rawCategory);
-      if (picked === undefined) return bad('"category" is bug, idea or other, or left out.');
+      if (picked === undefined)
+        return bad('"category" is bug, idea, other or performance, or left out.');
       category = picked;
     }
     const message = rawMessage.trim();

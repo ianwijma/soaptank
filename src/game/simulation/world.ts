@@ -92,6 +92,7 @@ import { createTank, deactivateTankData } from './tank';
 import { spawnPickups, tickPickups } from './pickups';
 import { PickupDisplays, PickupChildRemovalError, clearPickups } from './pickup-display';
 import { damageTank } from './damage';
+import { applyDevCommand, unlockBossBeaten, unlockLevel } from './dev-cheats';
 import { bossBadge, HIVE_MOTHER_ID, tickBossPhases } from './hive-mother';
 import { bossChance, bossPool, miniBossChance, rollBossWave, rollWave, UnitRoster } from './waves';
 import { PINATA_UID_BASE, pinataReward, pinataSeed, rollPinata } from './pinata';
@@ -727,6 +728,17 @@ export class World {
   invulnerable = false;
   /** In the arena: whether enemies shoot. Off, no shot of an enemy is made. */
   enemyFire = true;
+  /**
+   * Whether the developer cheats (`dev-*` commands) are allowed. Set once by the shell, only in
+   * preview and development builds; a world refuses every cheat while it is false.
+   */
+  devTools = false;
+  /** The `dev-*` command types accepted in this world so far. Reports carry it. */
+  readonly cheatsUsed = new Set<string>();
+  /** Cheat: enemies and enemy weapons do not see or target the player. */
+  devInvisible = false;
+  /** Cheat: every tank and part counts as unlocked for the player's level (`unlockLevel`). */
+  devUnlockAll = false;
   /** In the arena: the damage target and what it has taken, or null. */
   practiceTarget: PracticeTarget | null = null;
   private placeTarget(at: Vec | null) {
@@ -864,6 +876,8 @@ export class World {
         this.enemyFire = command.on;
         this.revision++;
         break;
+      default:
+        return applyDevCommand(this, command);
     }
     return true;
   }
@@ -1612,11 +1626,11 @@ export class World {
   }
   getOffers(): TankDesign[] {
     const current = this.player.design.classId,
-      level = this.progression.level;
+      level = unlockLevel(this);
     this.partUnlocks.unlockThrough(level);
     const offers: TankDesign[] = [];
     const library = [...AVATARS, ...this.avatarLibrary];
-    const limit = classLimitForLevel(level, this.firstBossBeaten);
+    const limit = classLimitForLevel(level, unlockBossBeaten(this));
     for (const classId of upgradeClasses(current, level > FIRST_BOSS_LEVEL ? limit : undefined)) {
       // A fresh profile still rolls its default-vs-search preference, because the draw
       // advances the random stream; both routes reach the default tank since online
@@ -1632,11 +1646,7 @@ export class World {
     // is offered then, the lookup a fresh profile uses for the level's own class. It draws no
     // random numbers. Level 0 has no default tank (no upgrade happens there).
     if (!offers.length) {
-      const fallback = this.offerTank(
-        library,
-        classLimitForLevel(level, this.firstBossBeaten),
-        level,
-      );
+      const fallback = this.offerTank(library, limit, level);
       if (fallback) offers.push(fallback);
     }
     return offers;
@@ -1670,14 +1680,14 @@ export class World {
     // A copy of the run's unlocks taken through this level: nothing of the run is changed.
     const unlocks = new RunPartUnlocks();
     unlocks.restore(this.partUnlocks.parts);
-    unlocks.unlockThrough(this.progression.level);
+    unlocks.unlockThrough(unlockLevel(this));
     // Usable first, then one entry per id: a library form that is not usable (a locked weapon)
     // must not hide the built-in tank of the same id.
     for (const found of usableTanks(
       [...AVATARS, ...this.avatarLibrary],
-      this.progression.level,
+      unlockLevel(this),
       unlocks.parts,
-      this.firstBossBeaten,
+      unlockBossBeaten(this),
     ))
       byId.set(found.tank.id, found);
     // The same tank held twice is listed once (docs/decisions.md 179): two built-in tanks are never
@@ -1750,7 +1760,7 @@ export class World {
   }
   /** Whether the design's calculated class is one the current level allows (`classLimitForLevel`). */
   private withinClassLimit(design: TankDesign) {
-    return design.classId <= classLimitForLevel(this.progression.level, this.firstBossBeaten);
+    return design.classId <= classLimitForLevel(unlockLevel(this), unlockBossBeaten(this));
   }
   /**
    * Whether the first boss is beaten in this run. A level above 6 can only be reached after it, so
@@ -2044,8 +2054,8 @@ export class World {
         if (enemy.dataActive)
           for (const gun of enemy.guns)
             if (Math.floor(gun.part.type / 1000) !== 3 && gun.targeting) {
-              gun.targeting.target = this.player;
-              if (gun.part.type === 4032) gun.turretTarget = this.player;
+              gun.targeting.target = this.devInvisible ? null : this.player;
+              if (gun.part.type === 4032) gun.turretTarget = this.devInvisible ? null : this.player;
             }
     }
     this.mapPosition = { col, row };

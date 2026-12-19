@@ -74,6 +74,14 @@ export const FEEDBACK_SCREENSHOT_MAX_BYTES = 250 * 1024;
 export const FEEDBACK_SAVE_MAX_BYTES = 500 * 1024;
 /** A save's unzipped size may be 10 times its zipped cap. */
 export const FEEDBACK_SAVE_MAX_UNZIPPED_BYTES = 10 * FEEDBACK_SAVE_MAX_BYTES;
+/**
+ * A performance recording (preview developer tools, docs/preview-dev-tools-spec.md, section 5):
+ * its own field, sent only by `sendPerformanceReport`, never part of `FEEDBACK_FILE_FIELDS`.
+ */
+export const FEEDBACK_PERFORMANCE_MAX_BYTES = 250 * 1024;
+export const FEEDBACK_PERFORMANCE_MAX_UNZIPPED_BYTES = 2.5 * 1024 * 1024;
+/** The category of a performance report: set by the panel, never offered by the picker. */
+export const FEEDBACK_PERFORMANCE_CATEGORY = 'performance';
 
 /**
  * Why a file was left out of a report (decision 130), as the game details list it:
