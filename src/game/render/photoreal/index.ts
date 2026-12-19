@@ -8,7 +8,10 @@ import { Container, Texture, type WebGLRenderer } from 'pixi.js';
 import type { PhotorealFilm } from '../../core/photoreal-switch';
 import type { Field } from '../../core/types';
 import type { World } from '../../simulation/world';
-import type { TankFilmHook } from '../tank-film-hook';
+import type { TankFilmHook, TankShieldHook } from '../tank-film-hook';
+import type { FxRecord } from '../../core/types';
+import { ShieldLayer } from './shield-layer';
+import type { CentreOf } from './shield-state';
 import { fieldLight } from '../world-light-source';
 import { ArenaFilm } from './arena-film';
 import { ClearedPulse } from './cleared-pulse';
@@ -85,6 +88,16 @@ export interface PhotorealHandle {
   readonly filmLayer: Container;
   /** The hook the tank views hand their bubbles to; undefined when no film can be drawn. */
   readonly film: TankFilmHook | undefined;
+  /**
+   * The shield dome (decision 232): the renderer hands it to the tank views, which then leave
+   * out today's flat circle. Its layer is part of `filmLayer`.
+   */
+  readonly shields: TankShieldHook;
+  /**
+   * The sim's FX records of this draw (the one drain): the `shield-hit` ones make the dome react.
+   * `centreOf` gives the centre of the tank with an id, where it is in the field.
+   */
+  noteFx(records: readonly FxRecord[], centreOf: CentreOf): void;
   /**
    * True once the film is in: the pinch-off journey's bubble (or, without its shader, a film
    * bubble round the avatar) replaces the rules' flat bubble under the avatar, which the renderer
@@ -212,6 +225,9 @@ export function attachPhotoreal(
   const hook: TankFilmHook = (shaderFilm ?? spriteFilm)!;
   const filmLayer = new Container();
   filmLayer.addChild((shaderFilm ?? spriteFilm)!.root);
+  // The shield domes lie over the film: today's circle lay over the tank's parts as well.
+  const shields = new ShieldLayer(() => hook.active);
+  filmLayer.addChild(shields.root);
   // The pinch-off journey (package 7b): its shader must compile and link here, else the crossing is
   // today's slide with the new arena edge.
   const journeyCheck = webgl2 ? journeyShaderWorks(gl) : { ok: false, log: '' };
@@ -294,6 +310,10 @@ export function attachPhotoreal(
     walls,
     filmLayer,
     film: hook,
+    shields,
+    noteFx(records, centreOf) {
+      shields.noteFx(records, centreOf);
+    },
     get journeyBubble() {
       // The journey's own bubble, or the film bubble that stands in for it, replaces the flat disc.
       return film.ready;
@@ -304,6 +324,7 @@ export function attachPhotoreal(
       // Efficiency Mode: no wobble, no ripple animation; reduced motion: no wobble, dent or ripple.
       const rules = motionRules(efficient, reduced);
       motion.setRules(rules);
+      shields.setReduced(reduced);
       // In the rules' transit the wall press lets go, so the tank springs back to round.
       motion.setTransit(!!world.transit);
       film.setRipples(rules.ripple);
@@ -465,6 +486,7 @@ export function attachPhotoreal(
       // The renderer drops its handle with this call, so the tank views get no hook after it.
       shaderFilm?.destroy();
       spriteFilm?.destroy();
+      shields.destroy();
       filmLayer.destroy({ children: true });
       gunLive.destroy();
       shotLayer?.destroy();

@@ -203,6 +203,7 @@
     "photoreal-pickup-trail.test.ts": "presentation",
     "photoreal-pop.test.ts": "presentation",
     "photoreal-readout.test.ts": "presentation",
+    "photoreal-shield.test.ts": "presentation",
     "photoreal-shot-layer.test.ts": "presentation",
     "photoreal-shots.test.ts": "presentation",
     "photoreal-special-shots.test.ts": "presentation",

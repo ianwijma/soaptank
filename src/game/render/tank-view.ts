@@ -26,7 +26,9 @@ import {
   FILM_TYPE,
   FILM_X,
   FILM_Y,
+  type ShieldCircle,
   type TankFilmHook,
+  type TankShieldHook,
 } from './tank-film-hook';
 
 type ColorMatrix = ColorMatrixFilter['matrix'];
@@ -184,6 +186,12 @@ export class TankView {
     return this.bubbles ? 'new' : 'classic';
   }
   private shield = new Graphics();
+  /**
+   * The photoreal shield (`tank-film-hook.ts`), set by the renderer. While it is active the circles
+   * of the shield are given to it by `drawShield` and today's flat circle is not drawn.
+   */
+  shieldHook?: TankShieldHook;
+  private shieldCircles: ShieldCircle[] = [];
   private statusMark = new Graphics();
   private halo = new Graphics({ blendMode: 'add' });
   // The filter's own texture holds the whole tank and the halo ring. Left at its default of 1 it
@@ -402,6 +410,9 @@ export class TankView {
     }
     if (this.bubbles) this.updateBubbles(t, this.bubbles);
     this.shield.clear();
+    // The photoreal shield draws the circles itself (decision 232): today's are then left out.
+    const photorealShield = !!this.shieldHook?.active;
+    this.shieldCircles.length = 0;
     const shieldFilm = t.displayChildren.includes('shield-film');
     const films = t.shieldClips.filter((clip) => clip.kind === 'film');
     const keys = new Set<TankChild>(films.map((clip) => clip.key));
@@ -421,7 +432,13 @@ export class TankView {
         this.mountedShields.set(clip.key, view);
       }
       view.alpha = t.alpha;
-      view.visible = t.displayChildren.includes(clip.key);
+      const shown = t.displayChildren.includes(clip.key);
+      view.visible = shown && !photorealShield;
+      if (shown && photorealShield)
+        this.shieldCircles.push({
+          radius: Number.isNaN(clip.diameter) ? 65 : clip.diameter / 2,
+          alpha: t.alpha,
+        });
     }
     if (
       shieldFilm ||
@@ -435,10 +452,13 @@ export class TankView {
           ? (t.shieldDiameter ?? tankProtectionRadius(this.poses, t) * 2)
           : t.radius * 2
         : this.poses.forcefieldRadius(t) * 2.1;
-      this.shield
-        .circle(0, 0, Number.isNaN(diameter) ? 65 : diameter / 2)
-        .fill({ color: 0xaaddff, alpha: 0.07 })
-        .stroke({ color: 0xbbeeff, alpha: 0.65, width: 1.5 });
+      const radius = Number.isNaN(diameter) ? 65 : diameter / 2;
+      if (photorealShield) this.shieldCircles.push({ radius, alpha: t.alpha });
+      else
+        this.shield
+          .circle(0, 0, radius)
+          .fill({ color: 0xaaddff, alpha: 0.07 })
+          .stroke({ color: 0xbbeeff, alpha: 0.65, width: 1.5 });
     }
     this.orderChildren(t);
     this.statusMark.clear();
@@ -621,6 +641,17 @@ export class TankView {
       this.filmUsed,
       this.weaponFrames,
     );
+  }
+  /**
+   * Hands the shield circles of the last update to the photoreal shield, with the matrix that
+   * takes them into the layer above. Call after the container has been placed. Does nothing unless
+   * the hook is active.
+   */
+  drawShield(t: Tank) {
+    const hook = this.shieldHook;
+    if (!hook?.active || this.shieldCircles.length === 0) return;
+    this.container.updateLocalTransform();
+    hook.draw(t, this.shieldCircles, this.container.localTransform);
   }
   /** Moves the films of slots `start` to `start + count` to where the tank's turn puts them. */
   private turnFilms(start: number, count: number) {

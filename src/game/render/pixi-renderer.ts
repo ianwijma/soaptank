@@ -663,11 +663,15 @@ export class GameRenderer {
     if (node.container.parent !== parent) parent.addChild(node.container);
     // The photoreal film draws this tank's bubbles instead of its sprites (`tank-film-hook.ts`).
     node.film = this.photorealHandle?.film;
+    node.shieldHook = this.photorealHandle?.shields;
     node.update(t, blended?.angles);
     const point = fieldPoint(blended && !avatar ? { x: blended.x, y: blended.y } : t, transform);
     node.container.position.set(point.x, point.y);
     node.container.scale.set(transform.scale);
-    if (shown) node.drawFilm(t);
+    if (shown) {
+      node.drawFilm(t);
+      node.drawShield(t);
+    }
     return node;
   }
   /** Where the player's tank is drawn and the draw's alpha, for the photoreal pinch-off journey. */
@@ -715,6 +719,8 @@ export class GameRenderer {
     this.fxSystem.ingest(records, this.appliedLook, now, hitEnv);
     if (this.appliedLook === 'new') this.noteHits(records, now);
     this.beamView.noteContacts(records);
+    // Photoreal only: the shield dome reacts where a shot was stopped (decision 232).
+    this.photorealHandle?.noteFx(records, (id) => this.hitTankOf(id));
     this.fxSystem.update(now);
     if (settings.efficient !== this.appliedEfficient) {
       this.appliedEfficient = settings.efficient;
@@ -855,6 +861,7 @@ export class GameRenderer {
     // Actual enemyLayer children, including empty/deactivated and display-only clips.
     // Field transforms remain the separate presentation adapter above.
     this.photorealHandle?.film?.beginFrame();
+    this.photorealHandle?.shields.beginFrame();
     const tanks = states.flatMap(({ field, transform }, index) => {
       let layer = this.actorLayers.get(field);
       if (!layer) {
@@ -889,6 +896,7 @@ export class GameRenderer {
       avatar,
     );
     this.photorealHandle?.film?.endFrame();
+    this.photorealHandle?.shields.endFrame();
     playerNode.container.visible = avatar;
     tanks.push({ tank: world.player, transform: playerTransform, field: undefined });
     const retained = new Set(tanks.map(({ tank }) => tank));

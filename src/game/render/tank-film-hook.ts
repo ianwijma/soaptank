@@ -62,6 +62,25 @@ export interface FilmMatrix {
   ty: number;
 }
 
+/** One shield circle of a tank, as today's code draws it: its radius in the tank's own units. */
+export interface ShieldCircle {
+  radius: number;
+  alpha: number;
+}
+
+/**
+ * The photoreal shield (decision 232): while it is `active` the tank view leaves out today's flat
+ * circle and hands each circle to `draw` instead, with the matrix that takes the tank's space into
+ * the layer above (its translation is the circle's centre, its scale the field's scale). Per draw:
+ * `beginFrame`, `draw` for each tank that is shown, `endFrame`.
+ */
+export interface TankShieldHook {
+  readonly active: boolean;
+  beginFrame(): void;
+  draw(tank: FilmTank, circles: readonly ShieldCircle[], matrix: FilmMatrix): void;
+  endFrame(): void;
+}
+
 /**
  * What the photoreal module implements. Per draw: `beginFrame`, then `drawTank` for each tank that
  * is shown, then `endFrame`.
