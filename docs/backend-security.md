@@ -9,7 +9,7 @@
 | Game (static files) | `https://soaptank.wijma.cloud`, also the release address |
 | API | `https://api-soaptank.wijma.cloud` |
 | PR previews of the game | `https://soaptank-pr-<n>.wijma.cloud` |
-| PR preview of the API | `https://api-soaptank-pr-<n>.wijma.cloud`: its own empty database, started with `SOAPTANK_NO_LOGIN=true` and `SOAPTANK_BEHIND_CLOUDFLARE=true` (no login, no production secrets; only the three feedback secrets, decisions 117 and 193), outbound traffic only to DNS and the egress proxy (section 8), and only Traefik may reach it (NetworkPolicy). Deleted with the preview ([deployment.md](deployment.md), "Preview deployments") |
+| PR preview of the API | `https://api-soaptank-pr-<n>.wijma.cloud`: its own empty database, started with `SOAPTANK_NO_LOGIN=true` and `SOAPTANK_BEHIND_CLOUDFLARE=true` (no login, no production secrets; only the three feedback secrets, of which the GitHub token and the hash secret are the preview's own and the Turnstile secret is shared with the release, decisions 199 and 193), outbound traffic only to DNS and the egress proxy (section 8), and only Traefik may reach it (NetworkPolicy). Deleted with the preview ([deployment.md](deployment.md), "Preview deployments") |
 | Path into the cluster | Cloudflare edge, then the Cloudflare Tunnel, then Traefik's `public` entrypoint, then an Ingress, then the API pod |
 | Data | One SQLite file on a persistent volume |
 | Login | Discord, scope `identify` only |
@@ -285,7 +285,7 @@ Rules:
 
 The pod is hardened like the game's (see [deployment.md](deployment.md)): non-root user, read-only root file system, writable only on `/tmp` and the database volume. A network policy lets in only Traefik (the uptime check comes through the public address). Going out, it allows DNS, the error tracker and HTTPS (port 443) to the internet for Discord and the Cloudflare API; a plain network policy cannot name hosts, so a tighter limit needs an egress proxy or IP ranges (left to BE9 for production, decision 195).
 
-A preview's API goes out differently (decisions 114, 115 and 190 to 194; built in the homelab repository, pending the merge of its two pull requests): DNS and TCP 3128 to a shared Squid proxy in the namespace `egress-proxy`, set through `HTTPS_PROXY`. The proxy allows only `CONNECT` on port 443 to `api.github.com` and `challenges.cloudflare.com`. **Residual risk:** a preview holds the feedback token (decision 117), so a pull request's code that runs there can use it, but it can reach only those two hosts. Production does not use the proxy.
+A preview's API goes out differently (decisions 114, 115 and 190 to 194; built in the homelab repository, pending the merge of its two pull requests): DNS and TCP 3128 to a shared Squid proxy in the namespace `egress-proxy`, set through `HTTPS_PROXY`. The proxy allows only `CONNECT` on port 443 to `api.github.com` and `challenges.cloudflare.com`. **Residual risk:** a preview holds its own feedback token (decision 199), not the release's, so a pull request's code that runs there can use that token, but it can reach only those two hosts. Production does not use the proxy.
 
 ## 9. Logs and personal data
 
