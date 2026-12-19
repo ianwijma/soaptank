@@ -16,9 +16,15 @@ export const MAX_SHAPE = 0.18;
 /** A render frame counts at most this many 60 Hz frames: a hitch cannot make a spring jump. */
 export const MAX_FRAME_UNITS = 1.5;
 export const FRAME_MS = 1000 / 60;
-/** The idle shimmer of a bubble at rest, as a share of the radius (stable per bubble). */
-export const IDLE_BREATH = 0.01;
-export const IDLE_OVAL = 0.008;
+/**
+ * Below these a bubble is at rest (decision 235): its springs snap to zero so a bubble nobody
+ * touches stands perfectly still. The shape and offset are far under a pixel at these sizes.
+ */
+export const REST_SHAPE = 0.0004;
+export const REST_OFFSET = 0.004;
+/** What counts as a push: smaller accelerations and turns are the float noise of a standing tank. */
+export const DRIVE_DEADBAND = 0.002;
+export const TURN_DEADBAND = 0.0002;
 
 /** Floats per bubble in a spring state. */
 export const SPRING_FLOATS = 12;
@@ -81,8 +87,8 @@ function bound(s: Float32Array, o: number) {
   for (let k = 0; k < 10; k++) if (!Number.isFinite(s[o + k]!)) s[o + k] = 0;
   limit2(s, o + OX, o + OY, MAX_OFFSET);
   limit2(s, o + OVX, o + OVY, 1.5);
-  // The oval and the breath share the shape budget, less the idle shimmer on top.
-  const room = MAX_SHAPE - IDLE_BREATH - IDLE_OVAL;
+  // The oval and the breath share the shape budget.
+  const room = MAX_SHAPE;
   limit2(s, o + EX, o + EY, room);
   limit2(s, o + EVX, o + EVY, 0.12);
   const left = room - Math.hypot(s[o + EX]!, s[o + EY]!);
@@ -103,10 +109,14 @@ export function stepBubble(
   u: number,
   drive: Drive,
 ) {
-  const ax = finite(drive.ax),
+  // A standing tank has no push: the tiny accelerations and turns of float noise (a velocity
+  // dying away, a matrix rounded) are not pushes, so they cannot keep a bubble moving.
+  let ax = finite(drive.ax),
     ay = finite(drive.ay),
-    turn = finite(drive.turn),
-    a = Math.hypot(ax, ay),
+    turn = finite(drive.turn);
+  if (Math.hypot(ax, ay) < DRIVE_DEADBAND) ax = ay = 0;
+  if (Math.abs(turn) < TURN_DEADBAND) turn = 0;
+  const a = Math.hypot(ax, ay),
     w = springRate(radius, seed),
     w2 = w * w;
   // The offset: a spring that wants to sit against the push (the jelly lags), like the lab's.
@@ -138,6 +148,14 @@ export function stepBubble(
   s[o + BV] = s[o + BV]! + (kick - 0.15 * s[o + B]! - 0.2 * s[o + BV]!) * u;
   s[o + B] = s[o + B]! + s[o + BV]! * u;
   bound(s, o);
+  // At rest: nothing pushes and what is left is too small to see, so the springs stop.
+  if (
+    a === 0 &&
+    turn === 0 &&
+    Math.hypot(s[o + OX]!, s[o + OY]!, s[o + OVX]!, s[o + OVY]!) < REST_OFFSET &&
+    Math.hypot(s[o + EX]!, s[o + EY]!, s[o + EVX]!, s[o + EVY]!, s[o + B]!, s[o + BV]!) < REST_SHAPE
+  )
+    for (let k = 0; k < 10; k++) s[o + k] = 0;
 }
 
 /**
@@ -162,26 +180,23 @@ export function impulseBubble(s: Float32Array, o: number, ix: number, iy: number
 }
 
 /**
- * Reads the bubble's shape out of its state: the springs plus a small idle shimmer (`seconds` of
- * the render clock; a stable phase and rate per `seed`), scaled down when together they would pass
- * `MAX_SHAPE`. Writes into `out`.
+ * Reads the bubble's shape out of its state: the springs, scaled down when together they would
+ * pass `MAX_SHAPE`. A bubble at rest reads exactly zero (decision 235: no idle shimmer, a bubble
+ * nobody touches stands still). `seed` and `seconds` are kept in the signature for the callers.
+ * Writes into `out`.
  */
 export function readBubble(
   s: Float32Array,
   o: number,
-  seed: number,
-  seconds: number,
+  _seed: number,
+  _seconds: number,
   out: Wobble,
 ): Wobble {
-  const phase = seed * 6.2831853,
-    rate = 0.9 + 0.8 * seed,
-    idle = Math.sin(seconds * rate + phase),
-    idle2 = Math.sin(seconds * rate * 0.7 + phase * 2.3);
   out.ox = s[o + OX]!;
   out.oy = s[o + OY]!;
-  out.ex = s[o + EX]! + IDLE_OVAL * idle2 * Math.cos(phase);
-  out.ey = s[o + EY]! + IDLE_OVAL * idle2 * Math.sin(phase);
-  out.breath = s[o + B]! + IDLE_BREATH * idle;
+  out.ex = s[o + EX]!;
+  out.ey = s[o + EY]!;
+  out.breath = s[o + B]!;
   const total = Math.hypot(out.ex, out.ey) + Math.abs(out.breath);
   if (total > MAX_SHAPE) {
     const k = MAX_SHAPE / total;

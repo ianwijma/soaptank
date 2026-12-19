@@ -125,6 +125,62 @@ test('a struck bubble settles: the springs come to rest after a hit', () => {
   expect(shapeChange(w.ex, w.ey, w.breath)).toBeLessThan(0.03);
 });
 
+test('a tank that stands still and is not hit settles: no shape, no offset, and it stays so (decision 235)', () => {
+  const motion = new FilmMotion(),
+    circles = circlesOf([
+      [0, 0, 40, 0],
+      [60, 0, 30, 1],
+      [-50, 20, 12, 2],
+    ]),
+    tank = tankOf(5, { x: 0, y: 0 });
+  let worst = 0;
+  // 10 s at 60 fps, with the float noise of a velocity that is still dying away on the first frames.
+  for (let f = 0; f < 600; f++) {
+    tank.velocity!.x = f < 30 ? 0.0004 * 0.8 ** f : 0;
+    motion.beginFrame();
+    const out = motion.shape(tank, identity, circles, 3, 1000 + f * FRAME_MS);
+    if (f >= 120) {
+      // After 2 s: the same circles as put in, and no oval.
+      for (let k = 0; k < 3 * FILM_STRIDE; k++)
+        worst = Math.max(worst, Math.abs(out.circles[k]! - circles[k]!));
+      for (let k = 0; k < 3; k++)
+        worst = Math.max(worst, Math.abs(out.shapes?.[k * SHAPE_FLOATS] ?? 0));
+    }
+  }
+  expect(worst).toBe(0);
+  // A hit still shakes it, a push still moves it, and both settle again.
+  const swing = (act: (f: number) => void, from: number) => {
+    let peak = 0,
+      late = 0;
+    for (let f = 0; f < 300; f++) {
+      act(f);
+      motion.beginFrame();
+      const out = motion.shape(tank, identity, circles, 3, from + f * FRAME_MS);
+      let m = 0;
+      for (let k = 0; k < 3; k++)
+        for (const at of [FILM_X, FILM_Y, FILM_R])
+          m = Math.max(
+            m,
+            Math.abs(out.circles[k * FILM_STRIDE + at]! - circles[k * FILM_STRIDE + at]!),
+          );
+      peak = Math.max(peak, m, Math.abs(out.shapes?.[0] ?? 0));
+      if (f >= 150) late = Math.max(late, m, Math.abs(out.shapes?.[0] ?? 0));
+    }
+    return { peak, late };
+  };
+  const hit = swing((f) => f === 0 && motion.impulse(5, -1, 1, 0.5, 0.3), 20_000);
+  expect(hit.peak).toBeGreaterThan(0.2);
+  expect(hit.late).toBeLessThan(0.05);
+  const push = swing((f) => {
+    tank.velocity!.x = f < 6 ? 0.15 * (f + 1) : 0.9;
+  }, 40_000);
+  expect(push.peak).toBeGreaterThan(0.1);
+  const stop = swing(() => {
+    tank.velocity!.x = 0;
+  }, 60_000);
+  expect(stop.late).toBeLessThan(0.05);
+});
+
 test('the wobble is seeded: the same tank and part always give the same motion, others differ', () => {
   const run = (uid: number, part: number) => {
     const springs = new BubbleSprings(),
@@ -494,7 +550,11 @@ test('wobble: pushes move a bubble a few pixels at most, whatever the tank does'
       worstMove = Math.max(worstMove, move);
       worstShape = Math.max(
         worstShape,
-        shapeChange(out.shapes![i * SHAPE_FLOATS]!, out.shapes![i * SHAPE_FLOATS + 1]!, breath),
+        shapeChange(
+          out.shapes?.[i * SHAPE_FLOATS] ?? 0,
+          out.shapes?.[i * SHAPE_FLOATS + 1] ?? 0,
+          breath,
+        ),
       );
     }
   }
