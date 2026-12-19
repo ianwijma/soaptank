@@ -76,7 +76,7 @@ vec3 sphereN(vec2 q) { return vec3(q, sqrt(max(1.0 - dot(q, q), 0.0))); }
 vec3 steel(vec3 n, vec3 base) {
     float lit = clamp(dot(n, gL3), 0.0, 1.0);
     vec3 h = normalize(gL3 + vec3(0.0, 0.0, 1.0));
-    float spec = pow(max(dot(n, h), 0.0), 48.0);
+    float spec = pow(clamp(dot(n, h), 0.0, 1.0), 48.0);
     float bounce = pow(clamp(dot(n.xy, -gLd), 0.0, 1.0), 2.0) * (1.0 - n.z);
     vec3 c = base * 1.2 * (0.3 + 0.95 * lit) + vec3(0.35, 0.5, 0.7) * bounce * 0.55;
     c += vec3(0.9, 0.95, 1.0) * spec * 0.85;
@@ -88,7 +88,7 @@ vec4 glassBall(vec3 n, vec3 tint, float cvg, float body) {
     float rim = pow(1.0 - n.z, 2.0);
     float lit = clamp(dot(n, gL3), 0.0, 1.0);
     vec3 h = normalize(gL3 + vec3(0.0, 0.0, 1.0));
-    float spec = pow(max(dot(n, h), 0.0), 70.0);
+    float spec = pow(clamp(dot(n, h), 0.0, 1.0), 70.0);
     float far = pow(clamp(dot(n.xy, -gLd), 0.0, 1.0), 2.0) * (1.0 - n.z);
     float a = clamp(body + 0.55 * rim + 0.4 * far + 0.8 * spec, 0.0, 0.95);
     vec3 c = tint * (0.3 + 0.5 * lit + 0.9 * rim + 0.9 * far) + vec3(1.0) * spec;
@@ -101,7 +101,9 @@ vec4 lens(vec2 d, float r, vec3 col) {
     vec3 n = sphereN(d / r);
     float hot = exp(-sq(rr / (r * 0.65)));
     vec3 h = normalize(gL3 + vec3(0.0, 0.0, 1.0));
-    float spec = pow(max(dot(n, h), 0.0), 60.0);
+    // Far from the lens (a long beam's quad) n is not a unit vector: clamp the dot, or pow overflows
+    // to inf, and inf times a zero coverage is NaN, which drew as a black line along the beam.
+    float spec = pow(clamp(dot(n, h), 0.0, 1.0), 60.0);
     vec3 c = col * (0.45 + 1.0 * hot) + vec3(1.0) * spec * 0.9;
     return pm(c, cov(rr - r));
 }

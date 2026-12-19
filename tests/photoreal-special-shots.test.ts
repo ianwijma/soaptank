@@ -245,6 +245,19 @@ test('the shader has a look for every object and reads the three texels', () => 
     expect(source).not.toMatch(/\b(half|packed|sample|common|input|output|filter)\b\s*[=;(]/);
 });
 
+test('a specular term never takes the power of an unbounded dot (the black line by the beam)', () => {
+  // A beam's quad is long: far from the lens `sphereN` is no unit vector, `dot(n, h)` grows with the
+  // distance, `pow(dot, 60)` overflows to inf and inf times zero coverage is NaN (a black line along
+  // the beam on some GPUs). Every highlight clamps the dot to 1, so no `pow(max(dot(` is left.
+  expect(SPECIAL_FRAGMENT).not.toMatch(/pow\(\s*max\(\s*dot\(/);
+  const powers = SPECIAL_FRAGMENT.match(/pow\(clamp\(dot\(n, h\), 0\.0, 1\.0\), (\d+)\.0\)/g) ?? [];
+  expect(powers.length).toBe(3);
+  // The lens (also the beam's emitter) is one of them.
+  expect(SPECIAL_FRAGMENT).toMatch(
+    /vec4 lens\([^)]*\) \{[^}]*pow\(clamp\(dot\(n, h\), 0\.0, 1\.0\), 60\.0\)/,
+  );
+});
+
 test('the special files do not import the simulation', () => {
   const dir = join(import.meta.dir, '../src/game/render/photoreal');
   for (const file of ['special-pack.ts', 'special-shader-source.ts']) {
