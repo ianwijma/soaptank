@@ -208,6 +208,7 @@
     "photoreal-test-run.test.ts": "engine",
     "pickup-display.test.ts": "engine",
     "pickup-playback.test.ts": "presentation",
+    "pickups-persist.test.ts": "engine",
     "pickups.test.ts": "engine",
     "pinata.test.ts": "engine",
     "play-stats.test.ts": "engine",

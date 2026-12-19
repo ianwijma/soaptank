@@ -1,4 +1,4 @@
-import type { Field, Tank } from '../core/types';
+import type { Field, Pickup, Tank } from '../core/types';
 
 interface StoredEnemy {
   tank: Tank;
@@ -10,6 +10,8 @@ export interface StoredField {
   scale: number;
   destroyed: boolean;
   enemies: StoredEnemy[];
+  /** The XP bubbles that lie in the field (decision 233); handed to the next visit, then emptied. */
+  pickups: Pickup[];
 }
 
 /** The field cache stores enemy references and pose scalars, never the Bubblefield wrapper. */
@@ -18,8 +20,9 @@ export class FieldCache {
   get(col: number, row: number) {
     return this.cells.get(`${col},${row}`);
   }
-  store(field: Field, col = field.col, row = field.row) {
+  store(field: Field, col = field.col, row = field.row, pickups: Pickup[] = []) {
     this.cells.set(`${col},${row}`, {
+      pickups,
       scale: field.scale,
       destroyed: field.destroyed === true,
       // Pending removals still belong to the raw array at this point.

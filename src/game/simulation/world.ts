@@ -2076,6 +2076,13 @@ export class World {
       next.boss = this.fields.get(`${col},${row}`)?.boss ?? false;
       next.enemies = this.cache.restore(stored);
       for (const tank of next.enemies) this.attachActor(tank, next);
+      // The XP that lay here comes back at the same places; the cache gives it up (decision 233).
+      this.runtimeFor(next).pickups = stored.pickups;
+      for (const pickup of stored.pickups) {
+        this.pickupDisplays.attach(pickup, next);
+        this.pickupDisplays.setup(pickup, pickup.value, next, this.player);
+      }
+      stored.pickups = [];
       // Cached attachment resets only the offensive primary target.
       for (const enemy of next.enemies)
         if (enemy.dataActive)
@@ -2204,11 +2211,22 @@ export class World {
           this.actorParents.detach(enemy);
           this.actorArtwork.release(enemy);
         }
+      // Decision 233: the XP bubbles lying in a field stay there, also in a completed one. Only a
+      // wave arena that starts over loses them.
+      const keptPickups: Pickup[] = [];
+      if (!resetArena) {
+        const lying = this.runtimeFor(this.currentField);
+        for (const pickup of lying.pickups) {
+          this.pickupDisplays.remove(pickup, this.currentField);
+          if (!pickup.dead) keptPickups.push(pickup);
+        }
+        lying.pickups = [];
+      }
       if (this.fieldVisit.completed || resetArena) {
         const outgoing = this.runtimeFor(this.currentField);
         for (const bullet of outgoing.bullets) killShot(bullet, 'leave');
         this.replaceBullets(outgoing, []);
-        clearPickups(this, this.currentField);
+        if (resetArena) clearPickups(this, this.currentField);
         outgoing.enemyRemovals = [];
         outgoing.allyRemovals = [];
         // Deactivation clears the effect queue only for a completed wrapper. Engine
@@ -2228,6 +2246,7 @@ export class World {
           this.currentField,
           this.previousMapPosition.col,
           this.previousMapPosition.row,
+          keptPickups,
         );
       if (leftArena) this.waveArena = null;
       this.cameFrom = { col: outgoingField.col, row: outgoingField.row };
