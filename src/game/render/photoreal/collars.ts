@@ -3,14 +3,13 @@
 // routes draw it the same way, as a sprite from the bubble atlas over the film, so a gun's bubble
 // is a weapon part's bubble: `FILM_TYPE` 2000 and up in the tank's circle list.
 //
-// Where the barrel leaves: the rules fire a gun from its first emitter point (`world.muzzle`,
-// `data/emitters.json`, in the part's own space, turned by the gun's angle; 13 units ahead when
-// the part has none), so the barrel points from the part's origin towards that point. The collar
-// frame is the bubble's own frame with the ring on the +x side of the rim, so the sprite is put on
-// the bubble's centre and turned to the barrel's heading.
+// Where the barrel leaves: the rules fire a gun along the tank's angle plus the gun's angle (plus
+// the centre barrel's offset of a spread), whatever its emitter points are (decision 234). The
+// collar frame is the bubble's own frame with the ring on the +x side of the rim, so the sprite is
+// put on the bubble's centre and turned to the barrel's heading.
 
 import { Container, Sprite } from 'pixi.js';
-import emitterData from '../../data/emitters.json';
+import { WEAPONS } from '../../data/weapons';
 import { DEWDROP_SIZE_CLASSES, sizeClassFor } from '../dewdrop-atlas';
 import {
   FILM_ALPHA,
@@ -32,11 +31,18 @@ export const COLLAR_SCALE = 2;
 /** Where the collar's pill sits in its frame, as a share of the bubble's radius, on the +x side. */
 export const COLLAR_AT = 0.94;
 
-/** Where a gun's barrel points, in the part's frame: the direction of its first emitter. */
+/**
+ * Where a gun's barrel points, in the part's frame: the direction the rules fire it
+ * (`spawnVolley`: tank angle + gun angle + the volley's offset). The emitters are where shots are
+ * born, not where they go: a spread's first emitter sits on its rim, a Ricochet Gun's behind it.
+ * A spread or multi-barrel volley (`angles`) points along its centre barrel, the offset nearest 0.
+ */
 export function barrelHeading(partType: number): number {
-  const points = (emitterData as Record<string, { x: number; y: number }[]>)[partType];
-  const first = points?.[0];
-  return first ? Math.atan2(first.y, first.x) : 0;
+  const angles = (WEAPONS as Record<number, { angles?: number[] }>)[partType]?.angles;
+  if (!angles?.length) return 0;
+  let centre = angles[0]!;
+  for (const a of angles) if (Math.abs(a) < Math.abs(centre)) centre = a;
+  return (centre * Math.PI) / 180;
 }
 
 /** One collar: where its bubble is in the film layer, how big, and which way the barrel points. */
