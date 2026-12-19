@@ -306,10 +306,10 @@ test('a beam quad grows only for its burst; the reach is unchanged (decision 241
   const beam = at(batch, 0);
   const unit = SPECIAL_LOOK.beam.radius;
   expect(beam[11]).toBeCloseTo((100 * 2) / unit, 5);
-  // ahead = 0.6 + reach, as before; the burst room is added by the vertex shader (16 px).
+  // ahead = 0.6 + reach, as before; the burst room is added by the vertex shader (30 px).
   expect(beam[9]).toBeCloseTo(0.6 + beam[11]!, 5);
-  expect(SPECIAL_VERTEX).toContain('ahead = max(halo, 16.0 / (pxu * unit))');
-  expect(SPECIAL_VERTEX).toContain('hy = max(hy, 16.0 / (pxu * unit))');
+  expect(SPECIAL_VERTEX).toContain('ahead = max(halo, 30.0 / (pxu * unit))');
+  expect(SPECIAL_VERTEX).toContain('hy = max(hy, 30.0 / (pxu * unit))');
   expect(SPECIAL_VERTEX).toContain('x1 = c.y + pad + ahead');
 });
 

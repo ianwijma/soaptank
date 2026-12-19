@@ -37,12 +37,12 @@ void main() {
     float halo = kind == 14 ? 0.0 : 1.0;
     float hy = c.z + pad + halo;
     // The tether has a halo some pixels wide, whatever its unit. A beam grows only as much as its
-    // bubble burst at the end of the reach needs (16 px round the end), not in its drawn length.
+    // bubble burst at the end of the reach needs (30 px round the end), not in its drawn length.
     float ahead = halo;
     if (kind == 14) hy = max(hy, 5.0 / (pxu * unit));
     if (kind == 5 || kind == 6) {
-        hy = max(hy, 16.0 / (pxu * unit));
-        ahead = max(halo, 16.0 / (pxu * unit));
+        hy = max(hy, 30.0 / (pxu * unit));
+        ahead = max(halo, 30.0 / (pxu * unit));
     }
     float x0 = -c.x - pad - halo, x1 = c.y + pad + ahead;
     vec2 q = vec2(mix(x0, x1, aPosition.x * 0.5 + 0.5), aPosition.y * hy);
@@ -281,20 +281,20 @@ vec4 beamBubbles(vec2 q, vec3 col) {
 vec4 beamBurst(vec2 b, vec3 col) {
     float rr = length(b);
     float pulse = 0.78 + 0.22 * sin(uFrame * 0.3);
-    vec4 o = pm(col * 0.65, (1.0 - smoothstep(4.0, 13.0, rr)) * 0.55 * pulse);
+    vec4 o = pm(col * 0.65, (1.0 - smoothstep(7.0, 26.0, rr)) * 0.5 * pulse);
     // A ring of the colour that spreads from the end and fades, once per cycle.
     float wave = fract(uFrame / 24.0);
-    o = over(pm(col, (1.0 - smoothstep(0.0, 1.1, abs(rr - (3.0 + 9.0 * wave)))) * (1.0 - wave) * 0.8), o);
-    o = over(pm(mix(col, vec3(1.0), 0.5), exp(-sq(rr / 5.5)) * 0.9 * pulse), o);
+    o = over(pm(col, (1.0 - smoothstep(0.0, 1.4, abs(rr - (6.0 + 18.0 * wave)))) * (1.0 - wave) * 0.85), o);
+    o = over(pm(mix(col, vec3(1.0), 0.5), exp(-sq(rr / 9.0)) * 0.9 * pulse), o);
     for (int i = 0; i < 8; i++) {
         float fi = float(i);
         float t = uFrame / 24.0 + h11(fi * 1.3 + 9.1);
         float ph = fract(t);
         float ang = h11(fi * 3.1 + floor(t) * 7.7) * 6.2832;
-        float dist = 2.0 + ph * 10.0;
-        float r = (1.0 + 1.5 * h11(fi + 17.0)) * (1.0 - 0.4 * ph);
+        float dist = 4.0 + ph * 18.0;
+        float r = (2.2 + 2.0 * h11(fi + 17.0)) * (1.0 - 0.35 * ph);
         vec4 bb = bubbleDot(b - dist * vec2(cos(ang), sin(ang)), r, col);
-        o = over(bb * (1.0 - ph * ph), o);
+        o = over(bb * (1.0 - ph * ph * ph), o);
     }
     return o;
 }
@@ -313,7 +313,7 @@ vec4 kBeam(vec2 p, bool heal) {
     }
     // The burst at the end of the reach (the quad is grown to hold it), where the beam stops.
     vec2 bq = q - vec2(reach * vPx, 0.0);
-    if (reach > 0.05 && dot(bq, bq) < 256.0) o = over(beamBurst(bq, hc), o);
+    if (reach > 0.05 && dot(bq, bq) < 900.0) o = over(beamBurst(bq, hc), o);
     // The emitter: a steel capsule, a glowing collar and a lens at the nose.
     float cx = clamp(p.x, -0.8, -0.4);
     float sd = length(vec2(p.x - cx, p.y)) - 0.6;
