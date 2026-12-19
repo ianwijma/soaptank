@@ -26,6 +26,7 @@ export default function DevTools({
   onCommand,
   pace,
   onPace,
+  onSendPerformance,
 }: {
   world: World;
   /** The HUD layout's `devTools` offset. */
@@ -33,6 +34,8 @@ export default function DevTools({
   onCommand: (command: WorldCommand) => boolean;
   pace: Pace;
   onPace: (pace: Pace) => void;
+  /** Opens the Feedback dialog with the recording attached (category Performance). */
+  onSendPerformance: (report: { message: string; file: Blob }) => void;
 }) {
   const [menu, setMenu] = useState(false);
   const [size, setSize] = useState<1 | 2 | 3>(1);
@@ -94,7 +97,12 @@ export default function DevTools({
             FPS {snapshot.fps}
           </button>
         ) : (
-          <PerfPanel snapshot={snapshot} size={size} onCycle={() => setSize(size === 2 ? 3 : 1)} />
+          <PerfPanel
+            snapshot={snapshot}
+            size={size}
+            onCycle={() => setSize(size === 2 ? 3 : 1)}
+            onSend={onSendPerformance}
+          />
         )}
         {menu ? <DevMenu world={world} onCommand={onCommand} pace={pace} onPace={onPace} /> : null}
       </div>

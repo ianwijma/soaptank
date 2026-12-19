@@ -1003,7 +1003,7 @@ describe('the issue', () => {
     expect(w.issue().labels).toEqual(['from-game', 'preview', 'pr-5']);
   });
 
-  test('the category label is bug, idea or other, after the version', async () => {
+  test('the category label is bug, idea, other or performance, after the version', async () => {
     for (const category of ['bug', 'idea', 'other', 'performance']) {
       const w = world();
       expect((await w.send({ category })).status).toBe(201);
@@ -1020,7 +1020,7 @@ describe('the issue', () => {
     expect(w.issue().labels).toEqual(['from-game', 'release', 'v1.2.3']);
   });
 
-  test('a category that is not bug, idea or other is 400, counts nothing and calls nothing', async () => {
+  test('a category that is not bug, idea, other or performance is 400, counts nothing and calls nothing', async () => {
     const w = world();
     for (const category of ['Bug', 'BUG', 'bug ', 'feature', '', 'bug,idea', 'security', '{}']) {
       const response = await w.send({ category });

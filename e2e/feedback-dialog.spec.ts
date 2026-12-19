@@ -182,7 +182,7 @@ test('from the menu: two panes, optional category, consent, and a sent report', 
   await expect(send).toBeDisabled();
   // None picked at first; a second press takes the pick back.
   const categories = dialog.getByRole('group', { name: 'Category (optional)' });
-  for (const name of ['Bug', 'Idea', 'Other'])
+  for (const name of ['Bug', 'Idea', 'Other', 'Performance'])
     await expect(categories.getByRole('button', { name })).toHaveAttribute('aria-pressed', 'false');
   await categories.getByRole('button', { name: 'Bug' }).click();
   await categories.getByRole('button', { name: 'Idea' }).click();

@@ -396,22 +396,22 @@ test('a resend waits as long as what it sends needs (decision 134)', async () =>
 });
 
 test('a performance report goes as category performance with its file, and is never resent without it', async () => {
-  const file = new Blob([new Uint8Array(40)], { type: 'application/gzip' });
-  const report = { message: 'Perf.', details: REPORT.details, token: 't', file };
+  const performance = new Blob([new Uint8Array(40)], { type: 'application/gzip' });
+  const report = { ...REPORT, category: 'performance' as const, performance };
   const forms = backend([
     { status: 201, body: { issue: 9 } },
     { status: 413, body: { error: 'attachment_too_large', field: 'performance' } },
     { status: 503, body: { error: 'x' } },
   ]);
   const client = browserFeedbackClient();
-  expect(await client.sendPerformanceReport(report)).toEqual({ kind: 'sent', issue: 9 });
+  expect(await client.send(report)).toEqual({ kind: 'sent', issue: 9 });
   const form = forms[0]!;
   expect(form.get('category')).toBe('performance');
   expect((form.get('performance') as File).name).toBe('performance.json.gz');
   expect((form.get('performance') as File).size).toBe(40);
   expect(form.get('screenshot')).toBeNull();
-  expect(await client.sendPerformanceReport(report)).toEqual({ kind: 'error' });
-  expect(await client.sendPerformanceReport(report)).toEqual({ kind: 'unavailable' });
+  expect(await client.send(report)).toEqual({ kind: 'error' });
+  expect(await client.send(report)).toEqual({ kind: 'unavailable' });
   expect(forms).toHaveLength(3);
 });
 

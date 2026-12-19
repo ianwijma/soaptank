@@ -1,11 +1,5 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
-import { buildInfo } from '../build-info';
-import {
-  browserFeedbackClient,
-  browserFeedbackDetails,
-  type FeedbackCheck,
-} from '@/game/services/feedback-client';
+import { useState } from 'react';
 import { browserDeviceInfo, perfMonitor, type PerfSnapshot } from '@/game/services/perf-monitor';
 import {
   deviceLine,
@@ -28,27 +22,24 @@ const TOP_LEVEL = [
   'effects',
 ];
 
-type Send =
-  | { kind: 'idle' }
-  | { kind: 'sending' }
-  | { kind: 'sent'; issue: number }
-  | { kind: 'failed'; why: string };
+type Send = { kind: 'idle' } | { kind: 'failed'; why: string };
 
 /** The performance panel at sizes 2 and 3 (size 1 is the button). */
 export function PerfPanel({
   snapshot,
   size,
   onCycle,
+  onSend,
 }: {
   snapshot: PerfSnapshot;
   size: PanelSize;
   onCycle: () => void;
+  /** Opens the Feedback dialog with this summary and recording (the normal send path). */
+  onSend: (report: { message: string; file: Blob }) => void;
 }) {
   const [send, setSend] = useState<Send>({ kind: 'idle' });
-  const widget = useRef<HTMLDivElement>(null);
-  const check = useRef<FeedbackCheck | null>(null);
+  const [busy, setBusy] = useState(false);
   const [, redraw] = useState(0);
-  useEffect(() => () => check.current?.remove(), []);
   const recording = snapshot.recording;
   const finished = recording.active ? null : perfMonitor.lastRecording();
   const censusEntries = Object.entries(snapshot.census);
@@ -82,47 +73,19 @@ export function PerfPanel({
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   };
+  // Send opens the Feedback dialog: Performance, the generated summary, the recording attached.
   const sendReport = async () => {
-    if (!finished || send.kind === 'sending') return;
-    setSend({ kind: 'sending' });
+    if (!finished || busy) return;
+    setBusy(true);
     try {
       const blob = await file();
       if (!blob) return setSend({ kind: 'failed', why: 'The recording could not be zipped.' });
-      const client = browserFeedbackClient();
-      const key = await client.siteKey();
-      if (key === null || !widget.current)
-        return setSend({
-          kind: 'failed',
-          why: 'Feedback cannot be sent right now. Download the file instead.',
-        });
-      check.current?.remove();
-      check.current = client.startCheck(key, widget.current, () => {});
-      const answer = await check.current.token();
-      if ('failure' in answer)
-        return setSend({ kind: 'failed', why: 'The bot check failed. Download the file instead.' });
-      const { address, ...browser } = browserFeedbackDetails();
-      const outcome = await client.sendPerformanceReport({
-        message: performanceMessage(finished),
-        details: { build: buildInfo(), page: { address }, ...browser },
-        token: answer.token,
-        file: blob,
-      });
-      setSend(
-        outcome.kind === 'sent'
-          ? { kind: 'sent', issue: outcome.issue }
-          : {
-              kind: 'failed',
-              why:
-                outcome.kind === 'unavailable'
-                  ? 'Feedback cannot be sent right now. Download the file instead.'
-                  : 'The report was not sent.',
-            },
-      );
+      setSend({ kind: 'idle' });
+      onSend({ message: performanceMessage(finished), file: blob });
     } catch {
-      setSend({ kind: 'failed', why: 'The report was not sent.' });
+      setSend({ kind: 'failed', why: 'The recording could not be zipped.' });
     } finally {
-      check.current?.remove();
-      check.current = null;
+      setBusy(false);
     }
   };
 
@@ -185,7 +148,7 @@ export function PerfPanel({
               <button
                 type="button"
                 className="dev-button"
-                disabled={send.kind === 'sending'}
+                disabled={busy}
                 onClick={() => void sendReport()}
               >
                 Send
@@ -196,10 +159,7 @@ export function PerfPanel({
             </>
           ) : null}
         </div>
-        {send.kind === 'sending' ? <p role="status">Sending…</p> : null}
-        {send.kind === 'sent' ? <p role="status">Sent. Report number {send.issue}.</p> : null}
         {send.kind === 'failed' ? <p role="status">{send.why}</p> : null}
-        <div ref={widget} className="dev-turnstile" />
       </div>
     </div>
   );

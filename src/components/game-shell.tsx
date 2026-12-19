@@ -390,6 +390,8 @@ export default function GameShell() {
   const [feedback, setFeedback] = useState<{
     details: FeedbackDetailsInput;
     files: Promise<FeedbackFileSet>;
+    /** From the performance panel's Send (preview developer tools). */
+    performance?: { message: string; file: Blob };
   } | null>(null);
   // The errors a report carries are caught from the start, once per page (plan, section 5).
   useEffect(() => {
@@ -444,7 +446,7 @@ export default function GameShell() {
   // A run and the test arena are both a world on the stage, at the draw size.
   const inPlay = screen === 'game' || screen === 'arena';
   /** Opens the Feedback dialog from the menu or the pause panel; a run stays paused under it. */
-  const openFeedback = () => {
+  const openFeedback = (performance?: { message: string; file: Blob }) => {
     if (!profile) return;
     // The picture first, in this very task (docs/feedback-plan.md, section 7): the game's picture
     // as it stands, behind pause the one held at the moment of pausing, never the dialog over it.
@@ -491,7 +493,7 @@ export default function GameShell() {
       // The last console errors and unhandled errors, as they are now (plan, section 5).
       errors: capturedErrors(),
     };
-    setFeedback({ details, files });
+    setFeedback({ details, files, performance });
   };
   const [upgrade, setUpgrade] = useState<UpgradeContext | null>(null);
   const upgradeRef = useRef<UpgradeContext | null>(null);
@@ -2671,6 +2673,11 @@ export default function GameShell() {
                     }}
                     pace={pace}
                     onPace={setPace}
+                    onSendPerformance={(report) => {
+                      // Typing the note must not steer the tank: the run pauses under the dialog.
+                      if (world.mode === 'playing') world.command({ type: 'pause' });
+                      openFeedback(report);
+                    }}
                   />
                 ) : null}
                 {upgrade ? <UpgradeBackdrop menu={upgrade.menu} /> : null}
@@ -2762,7 +2769,7 @@ export default function GameShell() {
                     onSettingsClose={closeOverlay}
                     onMenu={menu}
                     renderScale={renderScale}
-                    onFeedback={openFeedback}
+                    onFeedback={() => openFeedback()}
                     away={feedback !== null}
                   />
                 ) : null}
@@ -2895,12 +2902,13 @@ export default function GameShell() {
       ) : null}
       {/* The menu's Feedback button (decision 3): never over the game. */}
       {pack && profile && screen === 'menu' && overlay === null ? (
-        <FeedbackPill onOpen={openFeedback} covered={feedback !== null || accountOpen} />
+        <FeedbackPill onOpen={() => openFeedback()} covered={feedback !== null || accountOpen} />
       ) : null}
       {pack && profile && feedback ? (
         <FeedbackDialog
           details={feedback.details}
           files={feedback.files}
+          performance={feedback.performance}
           onClose={() => setFeedback(null)}
         />
       ) : null}

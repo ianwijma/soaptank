@@ -107,7 +107,7 @@ export const FEEDBACK_PER_DAY = 50;
  */
 export const FEEDBACK_SHARED_KEY = 'shared-counter';
 
-/** The categories a player may pick (decision 113). The category is optional. */
+/** The categories a player may pick (decision 113, changed 2026-12-19). The category is optional. */
 export const FEEDBACK_CATEGORIES = ['bug', 'idea', 'other', 'performance'] as const;
 export type FeedbackCategory = (typeof FEEDBACK_CATEGORIES)[number];
 

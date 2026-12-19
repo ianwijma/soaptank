@@ -62,11 +62,12 @@ describe('message cap (decision 22)', () => {
   });
 });
 
-test('the categories are Bug, Idea and Other, with the backend values (decision 107)', () => {
+test('the categories are Bug, Idea, Other and Performance, with the backend values (decision 107, changed)', () => {
   expect(FEEDBACK_CATEGORIES.map((c) => [c.value, c.label])).toEqual([
     ['bug', 'Bug'],
     ['idea', 'Idea'],
     ['other', 'Other'],
+    ['performance', 'Performance'],
   ]);
 });
 
@@ -125,6 +126,12 @@ describe('"Sent with your message"', () => {
       ['save', 'Save', 'Profile, run'],
       ['details', 'Game details', 'Game version'],
     ]);
+  });
+  test('a performance recording adds its own row before the game details', () => {
+    const details = buildFeedbackDetails({ build: { version: '0.2.0' } });
+    expect(
+      feedbackSentItems(details, { screenshot: true, performance: true }).map((item) => item.id),
+    ).toEqual(['screenshot', 'performance', 'details']);
   });
   test('a file that is not sent has no row; the save names only what it holds', () => {
     const details = buildFeedbackDetails({ build: { version: '0.2.0' } });

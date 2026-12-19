@@ -45,6 +45,7 @@ export function FeedbackDialog({
   files,
   onClose,
   client: given,
+  performance,
 }: {
   /** The game details as they are when the dialog opens. */
   details: FeedbackDetailsInput;
@@ -55,6 +56,11 @@ export function FeedbackDialog({
   files: Promise<FeedbackFileSet>;
   onClose: () => void;
   client?: FeedbackClient;
+  /**
+   * A performance recording from the preview developer tools: the dialog opens with category
+   * Performance, the generated summary as the (editable) message, and the recording attached.
+   */
+  performance?: { message: string; file: Blob };
 }) {
   const client = useMemo(() => given ?? browserFeedbackClient(), [given]);
   const report = useMemo(() => buildFeedbackDetails(details), [details]);
@@ -78,11 +84,13 @@ export function FeedbackDialog({
     };
   }, [files]);
   const items = useMemo(
-    () => feedbackSentItems(report, filesSent(attached.files)),
-    [report, attached.files],
+    () => feedbackSentItems(report, { ...filesSent(attached.files), performance: !!performance }),
+    [report, attached.files, performance],
   );
-  const [message, setMessage] = useState('');
-  const [category, setCategory] = useState<FeedbackCategory | null>(null);
+  const [message, setMessage] = useState(() => clipFeedback(performance?.message ?? ''));
+  const [category, setCategory] = useState<FeedbackCategory | null>(
+    performance ? 'performance' : null,
+  );
   const [phase, setPhase] = useState<Phase>({ kind: 'form' });
   // The bot check, started as soon as the site key is known; null when there is no key.
   const check = useRef<Promise<FeedbackCheck | null> | null>(null);
@@ -150,6 +158,7 @@ export function FeedbackDialog({
       details: addLeftOut(report, ready.leftOut),
       token: answer.token,
       files: ready.files,
+      performance: performance?.file,
     });
     if (!alive.current) return;
     setPhase(outcome.kind === 'sent' ? { kind: 'sent', issue: outcome.issue } : outcome);

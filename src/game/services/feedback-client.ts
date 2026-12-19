@@ -12,7 +12,6 @@ import {
   addLeftOut,
   detailsJson,
   FEEDBACK_FILE_FIELDS,
-  FEEDBACK_PERFORMANCE_CATEGORY,
   feedbackOutcome,
   refusedFiles,
   type FeedbackCategory,
@@ -112,21 +111,12 @@ export interface FeedbackClient {
     token: string;
     /** The picture, the save and the run (level 2); none sends a text report (level 1). */
     files?: FeedbackFiles;
-  }): Promise<FeedbackOutcome>;
-  /**
-   * A performance recording of the preview developer tools (docs/preview-dev-tools-spec.md,
-   * section 5): category `performance` and the gzipped JSON under the `performance` field. The
-   * answers are the send's own (`unavailable` when feedback cannot be sent right now). A refused
-   * file is not left out and resent: a performance report without its recording is no report, so
-   * it ends as `error`.
-   */
-  sendPerformanceReport(report: {
-    /** The generated summary and the player's note (`performanceMessage`). */
-    message: string;
-    details: FeedbackDetails;
-    token: string;
-    /** The gzip file (`gzipPerformanceReport`). */
-    file: Blob;
+    /**
+     * A performance recording of the preview developer tools (docs/preview-dev-tools-spec.md,
+     * section 5), gzipped JSON under the `performance` field. Never left out and resent: a
+     * performance report without its recording is no report.
+     */
+    performance?: Blob;
   }): Promise<FeedbackOutcome>;
   copy(text: string): Promise<boolean>;
 }
@@ -335,7 +325,7 @@ export function browserFeedbackClient({
       // Offline, or Turnstile cannot be loaded: the service cannot be reached (decision 108).
       return createCheck(turnstile, siteKey, container, onInteraction);
     },
-    async send({ message, category, details, token, files = {} }) {
+    async send({ message, category, details, token, files = {}, performance }) {
       const base = workshopBaseUrl();
       if (!base) return { kind: 'unavailable' };
       // The files the backend refuses are left out and the same report goes again, at most once
@@ -355,8 +345,12 @@ export function browserFeedbackClient({
           form.set(field, file, FEEDBACK_FILE_NAMES[field](file));
         }
         // Each send waits as long as what it carries needs: a resend without files is text only.
+        if (performance) form.set('performance', performance, 'performance.json.gz');
         const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), sendTimeoutMs(sent.length));
+        const timer = setTimeout(
+          () => controller.abort(),
+          sendTimeoutMs(sent.length + (performance ? 1 : 0)),
+        );
         let status: number;
         let body: unknown = null;
         try {
@@ -380,34 +374,6 @@ export function browserFeedbackClient({
         left = { ...left };
         for (const { file } of refused) delete left[file];
         told = addLeftOut(told, refused);
-      }
-    },
-    async sendPerformanceReport({ message, details, token, file }) {
-      const base = workshopBaseUrl();
-      if (!base) return { kind: 'unavailable' };
-      const form = new FormData();
-      form.set('message', message);
-      form.set('details', detailsJson(details));
-      form.set('turnstileToken', token);
-      form.set('category', FEEDBACK_PERFORMANCE_CATEGORY);
-      form.set('performance', file, 'performance.json.gz');
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), sendTimeoutMs(1));
-      try {
-        const answer = await fetch(`${base}${FEEDBACK_PATH}`, {
-          method: 'POST',
-          body: form,
-          signal: controller.signal,
-        });
-        let body: unknown = null;
-        try {
-          body = await answer.json();
-        } catch {}
-        return feedbackOutcome(answer.status, body);
-      } catch {
-        return { kind: 'unavailable' };
-      } finally {
-        clearTimeout(timer);
       }
     },
     async copy(text) {
