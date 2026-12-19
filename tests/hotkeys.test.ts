@@ -143,36 +143,86 @@ test('fire on a key stops when the key is let go, not when a button is', () => {
   });
 });
 
-test('the context menu is suppressed only on the stage, while the right button is bound', () => {
+test('the context menu is cancelled over the game, bound or not, and never lets go', () => {
   for (const bound of [true, false])
-    withDevice({ h7: bound ? 'Mouse2' : 'Mouse0' }, (dom) => {
+    withDevice({ h7: bound ? 'Mouse2' : 'Mouse0' }, (dom, poll, actions) => {
       const menu = (clientX: number, clientY: number) =>
         dom.win.emit('contextmenu', { target: dom.host, clientX, clientY });
+      dom.keydown('KeyD');
       // The fake stage is 1100x900 at (100, 50).
-      expect(menu(100, 50)).toBe(bound);
-      expect(menu(1199, 949)).toBe(bound);
       for (const [x, y] of [
+        [100, 50],
+        [1199, 949],
         [99, 500],
         [1200, 500],
         [600, 49],
         [600, 950],
       ])
-        expect(menu(x, y)).toBe(false);
+        expect(menu(x, y)).toBe(true);
+      expect(poll()).toMatchObject({ move: { x: 1, y: 0 } });
+      expect(actions).toEqual([]);
     });
 });
 
-test('a browser menu that opens lets go of everything held, so nothing stays on', () => {
+test('a right-click on the picture beside the stage box keeps movement and fire', () => {
+  const dom = installInputDom(),
+    settings = { ...DEFAULT_SETTINGS, h7: 'Mouse0', h8: 'Mouse2' },
+    actions: DeviceAction[] = [],
+    // The game canvas covers the whole window; the host is only the stage box.
+    canvas = {
+      closest: () => null,
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 1500, height: 1000 }),
+    },
+    device = new KeyboardMouseDevice(
+      dom.hostElement,
+      () => settings,
+      (action) => actions.push(action),
+      () => canvas as unknown as HTMLElement,
+    );
+  try {
+    dom.keydown('KeyW');
+    dom.pointerdown({ button: 0 });
+    // A point on the canvas, outside the stage box (100..1200 x 50..950).
+    const at = { clientX: 30, clientY: 500, pointerId: 1 };
+    dom.host.emit('pointermove', { ...at, button: 2, buttons: 3 });
+    expect(dom.win.emit('contextmenu', { target: canvas, ...at })).toBe(true);
+    expect(device.poll(settings)).toMatchObject({
+      fire: true,
+      secondary: true,
+      move: { x: 0, y: -1 },
+    });
+    expect(actions).toEqual([]);
+    // Letting go of the right button lifts only that one.
+    dom.host.emit('pointermove', { ...at, button: 2, buttons: 1 });
+    expect(device.poll(settings)).toMatchObject({
+      fire: true,
+      secondary: false,
+      move: { x: 0, y: -1 },
+    });
+    expect(actions).toEqual([]);
+    // The last button up clears the mouse buttons but not the keys.
+    dom.pointerup({ button: 0 });
+    expect(device.poll(settings)).toMatchObject({ fire: false, move: { x: 0, y: -1 } });
+    expect(actions).toEqual(['release-fire']);
+  } finally {
+    device.dispose();
+    dom.restore();
+  }
+});
+
+test('a context menu that really opens elsewhere lets go of everything held', () => {
   withDevice({ h7: 'Mouse2' }, (dom, poll, actions) => {
-    const menu = (clientX: number) =>
-      dom.win.emit('contextmenu', { target: dom.host, clientX, clientY: 500 });
+    const menu = (target: object, defaultPrevented: boolean) =>
+      dom.win.emit('contextmenu', { target, clientX: 20, clientY: 500, defaultPrevented });
+    const elsewhere = { closest: () => null };
     dom.keydown('KeyD');
     dom.pointerdown({ button: 2 });
-    // On the stage no menu opens: the fire goes on.
-    menu(600);
+    // Outside the game, but something already cancelled the menu: nothing to take the release.
+    menu(elsewhere, true);
     expect(poll()).toMatchObject({ fire: true, move: { x: 1, y: 0 } });
     expect(actions).toEqual([]);
-    // Beside it the menu takes the button's release.
-    menu(20);
+    // The menu opens: it takes the button's release.
+    menu(elsewhere, false);
     expect(poll()).toMatchObject({ fire: false, move: { x: 0, y: 0 } });
     expect(actions).toEqual(['release-fire']);
   });
