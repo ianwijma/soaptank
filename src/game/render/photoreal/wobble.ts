@@ -1,6 +1,8 @@
 // Render-only wobble of the film bubbles (docs/photoreal-test-spec.md, package 5): one small
-// damped spring system per bubble. It gives the bubble a centre offset (the jelly lags behind a
-// push), a two-lobed oval (the bubble is stretched along the push) and a breathing radius. Nothing
+// over-damped spring system per bubble. It gives the bubble a centre offset (it lags a little
+// behind a push), a two-lobed oval (a small give along a change of speed, or a hit) and a radius
+// that swells when a bubble next door pops. Driving and turning at a steady speed leave every
+// bubble round and in place (decision 245). Nothing
 // here reads or writes the simulation: the numbers come from what the renderer draws (a tank's
 // acceleration and turn, a hit, a pop next door), and the clock is the render clock, so the
 // springs may follow the wall-clock time. Units are tank-local pixels and 60 Hz frame units.
@@ -24,7 +26,6 @@ export const REST_SHAPE = 0.0004;
 export const REST_OFFSET = 0.004;
 /** What counts as a push: smaller accelerations and turns are the float noise of a standing tank. */
 export const DRIVE_DEADBAND = 0.002;
-export const TURN_DEADBAND = 0.0002;
 
 /** Floats per bubble in a spring state. */
 export const SPRING_FLOATS = 12;
@@ -46,7 +47,7 @@ export interface Drive {
   /** Acceleration in px per 60 Hz frame squared. */
   ax: number;
   ay: number;
-  /** Turn in radians per 60 Hz frame. */
+  /** Turn in radians per 60 Hz frame. Does not shape a bubble (decision 245). */
   turn: number;
 }
 
@@ -67,10 +68,28 @@ export const newWobble = (): Wobble => ({ ox: 0, oy: 0, ex: 0, ey: 0, breath: 0 
 const finite = (x: number): number => (Number.isFinite(x) ? x : 0);
 const clamp = (x: number, lo: number, hi: number): number => (x < lo ? lo : x > hi ? hi : x);
 
-/** The spring's own rate in rad per frame: small bubbles ring faster (the lab's `wN`, n = 2). */
-export function springRate(radius: number, seed: number): number {
-  const r = Math.max(radius, 3);
-  return Math.min(0.9, 15.8 * Math.sqrt(8 / (r * r * r))) * (0.92 + 0.16 * seed);
+/**
+ * Decision 245: one spring rate (rad per 60 Hz frame) for every bubble's offset, oval and breath,
+ * and a damping ratio over one, so a give settles in about 10 to 15 frames without ringing. The
+ * old rate fell with the radius (big bubbles swung slowly) and was damped at 0.04 to 0.34 of
+ * critical, which read as jelly while a tank drove.
+ */
+export const SPRING_RATE = 0.3;
+export const SPRING_DAMPING = 1.15;
+/** The offset target per unit of acceleration (px per px/frame^2), the same for all bubbles. */
+export const DRIVE_LAG = 3;
+/** The largest offset driving asks for, in tank-local px (a hit may push further, to `MAX_OFFSET`). */
+export const MAX_DRIVE_OFFSET = 1.5;
+/** The oval target per unit of acceleration; the acceleration counts up to 0.5 (1.5% of r). */
+export const DRIVE_OVAL = 0.03;
+
+const SPRING_K = SPRING_RATE * SPRING_RATE;
+const SPRING_C = 2 * SPRING_DAMPING * SPRING_RATE;
+
+/** One step of the shared over-damped spring of value `x` and speed `v` towards `target`. */
+function settle(s: Float32Array, x: number, v: number, target: number, dt: number) {
+  s[v] = s[v]! + (SPRING_K * (target - s[x]!) - SPRING_C * s[v]!) * dt;
+  s[x] = s[x]! + s[v]! * dt;
 }
 
 /** Pulls a 2D vector back to length `max` when it is longer. */
@@ -86,14 +105,14 @@ function limit2(s: Float32Array, x: number, y: number, max: number) {
 function bound(s: Float32Array, o: number) {
   for (let k = 0; k < 10; k++) if (!Number.isFinite(s[o + k]!)) s[o + k] = 0;
   limit2(s, o + OX, o + OY, MAX_OFFSET);
-  limit2(s, o + OVX, o + OVY, 1.5);
+  limit2(s, o + OVX, o + OVY, 6);
   // The oval and the breath share the shape budget.
   const room = MAX_SHAPE;
   limit2(s, o + EX, o + EY, room);
-  limit2(s, o + EVX, o + EVY, 0.12);
+  limit2(s, o + EVX, o + EVY, 0.3);
   const left = room - Math.hypot(s[o + EX]!, s[o + EY]!);
   s[o + B] = clamp(s[o + B]!, -left, left);
-  s[o + BV] = clamp(s[o + BV]!, -0.08, 0.08);
+  s[o + BV] = clamp(s[o + BV]!, -0.15, 0.15);
 }
 
 /**
@@ -104,54 +123,48 @@ function bound(s: Float32Array, o: number) {
 export function stepBubble(
   s: Float32Array,
   o: number,
-  radius: number,
-  seed: number,
+  _radius: number,
+  _seed: number,
   u: number,
   drive: Drive,
 ) {
-  // A standing tank has no push: the tiny accelerations and turns of float noise (a velocity
-  // dying away, a matrix rounded) are not pushes, so they cannot keep a bubble moving.
+  // A standing tank has no push: the tiny accelerations of float noise (a velocity dying away)
+  // are not pushes, so they cannot keep a bubble moving. A turn is no push (decision 245).
   let ax = finite(drive.ax),
-    ay = finite(drive.ay),
-    turn = finite(drive.turn);
+    ay = finite(drive.ay);
   if (Math.hypot(ax, ay) < DRIVE_DEADBAND) ax = ay = 0;
-  if (Math.abs(turn) < TURN_DEADBAND) turn = 0;
-  const a = Math.hypot(ax, ay),
-    w = springRate(radius, seed),
-    w2 = w * w;
-  // The offset: a spring that wants to sit against the push (the jelly lags), like the lab's.
-  const tx = clamp(-ax * 6, -MAX_OFFSET, MAX_OFFSET),
-    ty = clamp(-ay * 6, -MAX_OFFSET, MAX_OFFSET);
-  s[o + OVX] = s[o + OVX]! + (0.1 * (tx - s[o + OX]!) - 0.22 * s[o + OVX]!) * u;
-  s[o + OVY] = s[o + OVY]! + (0.1 * (ty - s[o + OY]!) - 0.22 * s[o + OVY]!) * u;
-  s[o + OX] = s[o + OX]! + s[o + OVX]! * u;
-  s[o + OY] = s[o + OY]! + s[o + OVY]! * u;
-  // The oval (mode two): pushed along the acceleration axis, and a little along a seeded axis by a turn.
-  let fx = 0,
-    fy = 0;
+  const a = Math.hypot(ax, ay);
+  // Decision 245: the springs are the same for every bubble (no radius or seed in them) and a
+  // little over-damped, so the bubbles of one tank move as one body and a give never rings. A
+  // turn does not shape a bubble at all; only a change of speed gives a small oval along it.
+  // The offset: the whole tank's bubbles lag a little behind a push, all by the same amount.
+  const lag = a > 1e-6 ? Math.min(a * DRIVE_LAG, MAX_DRIVE_OFFSET) / a : 0,
+    tx = -ax * lag,
+    ty = -ay * lag;
+  // The oval (mode two) wants to sit along the push: amplitude min(a, 0.5) * DRIVE_OVAL at the
+  // double angle of the push ((ax^2 - ay^2, 2 ax ay) / a^2 is the unit vector).
+  let gx = 0,
+    gy = 0;
   if (a > 1e-6) {
-    // Amplitude min(a, 0.6) at the double angle of the push: (ax^2 - ay^2, 2 ax ay) / a^2 is the unit vector.
-    const k = Math.min(a, 0.6) / (a * a);
-    fx = (ax * ax - ay * ay) * k * 0.012;
-    fy = 2 * ax * ay * k * 0.012;
+    const k = (Math.min(a, 0.5) * DRIVE_OVAL) / (a * a);
+    gx = (ax * ax - ay * ay) * k;
+    gy = 2 * ax * ay * k;
   }
-  const turned = clamp(turn, -0.3, 0.3),
-    axis = seed * 6.2831853;
-  fx += turned * 0.05 * Math.cos(axis);
-  fy += turned * 0.05 * Math.sin(axis);
-  s[o + EVX] = s[o + EVX]! + (fx - w2 * s[o + EX]! - 0.06 * s[o + EVX]!) * u;
-  s[o + EVY] = s[o + EVY]! + (fy - w2 * s[o + EY]! - 0.06 * s[o + EVY]!) * u;
-  s[o + EX] = s[o + EX]! + s[o + EVX]! * u;
-  s[o + EY] = s[o + EY]! + s[o + EVY]! * u;
-  // The breath: a swell spring, kicked by turning and by pushes.
-  const kick = Math.abs(turned) * 0.03 + Math.min(a, 0.6) * 0.012;
-  s[o + BV] = s[o + BV]! + (kick - 0.15 * s[o + B]! - 0.2 * s[o + BV]!) * u;
-  s[o + B] = s[o + B]! + s[o + BV]! * u;
+  // Substeps of at most one frame keep the over-damped springs from overshooting on a long frame.
+  const steps = u > 1 ? 2 : 1,
+    dt = u / steps;
+  for (let i = 0; i < steps; i++) {
+    settle(s, o + OX, o + OVX, tx, dt);
+    settle(s, o + OY, o + OVY, ty, dt);
+    settle(s, o + EX, o + EVX, gx, dt);
+    settle(s, o + EY, o + EVY, gy, dt);
+    // The breath: only a pop next door swells it (`impulseBubble`); driving leaves the size alone.
+    settle(s, o + B, o + BV, 0, dt);
+  }
   bound(s, o);
   // At rest: nothing pushes and what is left is too small to see, so the springs stop.
   if (
     a === 0 &&
-    turn === 0 &&
     Math.hypot(s[o + OX]!, s[o + OY]!, s[o + OVX]!, s[o + OVY]!) < REST_OFFSET &&
     Math.hypot(s[o + EX]!, s[o + EY]!, s[o + EVX]!, s[o + EVY]!, s[o + B]!, s[o + BV]!) < REST_SHAPE
   )
@@ -169,13 +182,16 @@ export function impulseBubble(s: Float32Array, o: number, ix: number, iy: number
     l = Math.hypot(x, y);
   if (l > 1e-9) {
     const k = Math.min(l, 2) / l;
-    s[o + OVX] = s[o + OVX]! + x * k * 0.8;
-    s[o + OVY] = s[o + OVY]! + y * k * 0.8;
+    // Kicks sized for the over-damped springs (decision 245): a hit of strength 1 peaks at about
+    // 1.5 px and a 7% oval, then settles without swinging back and forth.
+    // (The first spring step takes about two thirds of a kick away, hence the large numbers.)
+    s[o + OVX] = s[o + OVX]! + x * k * 3;
+    s[o + OVY] = s[o + OVY]! + y * k * 3;
     // The oval is kicked along the push: the double-angle vector of the direction.
-    s[o + EVX] = s[o + EVX]! + ((x * x - y * y) / (l * l)) * Math.min(l, 2) * 0.04;
-    s[o + EVY] = s[o + EVY]! + ((2 * x * y) / (l * l)) * Math.min(l, 2) * 0.04;
+    s[o + EVX] = s[o + EVX]! + ((x * x - y * y) / (l * l)) * Math.min(l, 2) * 0.15;
+    s[o + EVY] = s[o + EVY]! + ((2 * x * y) / (l * l)) * Math.min(l, 2) * 0.15;
   }
-  s[o + BV] = s[o + BV]! + clamp(finite(shape), -1, 1) * 0.05;
+  s[o + BV] = s[o + BV]! + clamp(finite(shape), -1, 1) * 0.15;
   bound(s, o);
 }
 

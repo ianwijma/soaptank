@@ -181,15 +181,15 @@ test('a tank that stands still and is not hit settles: no shape, no offset, and 
   expect(stop.late).toBeLessThan(0.05);
 });
 
-test('the wobble is seeded: the same tank and part always give the same motion, others differ', () => {
-  const run = (uid: number, part: number) => {
+test('driving moves every bubble of a tank as one body: no seed, no radius in it (decision 245)', () => {
+  const run = (uid: number, part: number, radius: number) => {
     const springs = new BubbleSprings(),
       w = newWobble(),
       at = springs.slot(part * 16),
       seed = bubbleSeed(uid, part * 16),
       out: number[] = [];
     for (let frame = 0; frame < 90; frame++) {
-      stepBubble(springs.data, at, 30, seed, 1, {
+      stepBubble(springs.data, at, radius, seed, 1, {
         ax: frame < 5 ? 0.4 : 0,
         ay: frame < 5 ? -0.2 : 0,
         turn: 0.05,
@@ -199,10 +199,97 @@ test('the wobble is seeded: the same tank and part always give the same motion, 
     }
     return out;
   };
-  expect(run(7, 2)).toEqual(run(7, 2));
-  expect(run(7, 2)).not.toEqual(run(7, 3));
-  expect(run(7, 2)).not.toEqual(run(8, 2));
+  expect(run(7, 2, 30)).toEqual(run(7, 2, 30));
+  expect(run(7, 2, 30)).toEqual(run(7, 3, 12));
+  expect(run(7, 2, 30)).toEqual(run(8, 2, 64));
   expect(bubbleSeed(7, 2)).toBe(bubbleSeed(7, 2));
+});
+
+/** Runs one bubble for `frames` frames with `drive(f)` and gives the oval, breath and offset per frame. */
+function trace(
+  drive: (f: number) => { ax: number; ay: number; turn: number },
+  frames: number,
+  radius = 60,
+) {
+  const s = new Float32Array(SPRING_FLOATS),
+    w = newWobble(),
+    rows: { ex: number; ey: number; breath: number; ox: number; oy: number }[] = [];
+  for (let f = 0; f < frames; f++) {
+    stepBubble(s, 0, radius, 0.37, 1, drive(f));
+    readBubble(s, 0, 0.37, f / 60, w);
+    rows.push({ ex: w.ex, ey: w.ey, breath: w.breath, ox: w.ox, oy: w.oy });
+  }
+  return rows;
+}
+
+test('steady driving and steady turning leave a bubble round and in place (decision 245)', () => {
+  for (const radius of [8, 30, 64, 120]) {
+    // Steady speed: no acceleration, turning at up to 0.3 rad per frame, for 5 s.
+    for (const turn of [0, 0.006, 0.05, 0.3, -0.3]) {
+      const rows = trace(() => ({ ax: 0, ay: 0, turn }), 300, radius);
+      for (const r of rows) {
+        expect(Math.hypot(r.ex, r.ey)).toBe(0);
+        expect(r.breath).toBe(0);
+        expect(Math.hypot(r.ox, r.oy)).toBe(0);
+      }
+    }
+  }
+});
+
+test('a sudden start, stop or reverse gives at most a small give that settles in 15 frames without ringing (decision 245)', () => {
+  // A hard push for 8 frames (a heavy tank speeding up or braking), then steady speed again.
+  for (const [ax, ay] of [
+    [0.3, 0],
+    [-0.5, 0],
+    [0, 0.8],
+    [2, -2],
+  ] as const) {
+    for (const radius of [10, 40, 64]) {
+      const rows = trace(
+        (f) => ({ ax: f < 8 ? ax : 0, ay: f < 8 ? ay : 0, turn: 0.02 }),
+        60,
+        radius,
+      );
+      const ovals = rows.map((r) => Math.hypot(r.ex, r.ey));
+      const peak = Math.max(...ovals);
+      // At most 1.5% of the radius (the old springs reached the 18% limit).
+      expect(peak).toBeLessThanOrEqual(0.015 + 1e-6);
+      expect(Math.max(...rows.map((r) => Math.abs(r.breath)))).toBe(0);
+      // The offset stays a small lag: at most 1.5 px.
+      expect(Math.max(...rows.map((r) => Math.hypot(r.ox, r.oy)))).toBeLessThanOrEqual(1.5 + 1e-6);
+      // No ringing: the oval along the push never flips to the other axis, the offset never
+      // swings past rest.
+      const along = rows.map(
+        (r) => (r.ex * (ax * ax - ay * ay) + r.ey * 2 * ax * ay) / (ax * ax + ay * ay),
+      );
+      expect(Math.min(...along)).toBeGreaterThanOrEqual(-1e-6);
+      const back = rows.map((r) => -(r.ox * ax + r.oy * ay));
+      expect(Math.min(...back)).toBeGreaterThanOrEqual(-1e-6);
+      // Settled within 15 frames of the push ending: under a fifth of the peak, and at rest later.
+      expect(ovals[8 + 15]!).toBeLessThan(peak * 0.2);
+      expect(ovals[59]!).toBe(0);
+    }
+  }
+});
+
+test('a hit still gives a clear dent-like give, and it settles without swinging back (decision 245)', () => {
+  const s = new Float32Array(SPRING_FLOATS),
+    w = newWobble(),
+    ovals: number[] = [],
+    along: number[] = [];
+  impulseBubble(s, 0, 1, 0, 0.3);
+  for (let f = 0; f < 60; f++) {
+    stepBubble(s, 0, 40, 0.5, 1, { ax: 0, ay: 0, turn: 0 });
+    readBubble(s, 0, 0.5, 0, w);
+    ovals.push(Math.hypot(w.ex, w.ey));
+    along.push(w.ex);
+  }
+  const peak = Math.max(...ovals);
+  expect(peak).toBeGreaterThan(0.04);
+  expect(peak).toBeLessThan(0.1);
+  expect(Math.min(...along)).toBeGreaterThanOrEqual(-1e-6);
+  expect(ovals[20]!).toBeLessThan(peak * 0.25);
+  expect(ovals[59]!).toBe(0);
 });
 
 test('the dent eases in over 60 ms and out over 400 ms and stays deep for several frames', () => {
