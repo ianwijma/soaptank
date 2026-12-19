@@ -16,6 +16,7 @@ import { fieldLight } from '../world-light-source';
 import { ArenaFilm } from './arena-film';
 import { ClearedPulse } from './cleared-pulse';
 import { PickupGlow } from './pickup-glow';
+import { PinataGlow, withPinataGlow } from './pinata-glow';
 import { ARENA_FILM_FILE, loadPicture } from './assets';
 import { depthOf, requestDepthJump } from './depth-jump';
 import { DrawCounter } from './draw-counter';
@@ -222,9 +223,11 @@ export function attachPhotoreal(
   );
   const shaderFilm = choice.route === 'B' ? new ShaderFilm(resolution, motion, gunLive) : null;
   const spriteFilm = choice.route === 'A' ? new SpriteFilm(resolution, motion, gunLive) : null;
-  const hook: TankFilmHook = (shaderFilm ?? spriteFilm)!;
+  // The piñata's green halo lies under the film (decisions 240 and 242); the hook adds it.
+  const pinataGlow = new PinataGlow();
+  const hook: TankFilmHook = withPinataGlow((shaderFilm ?? spriteFilm)!, pinataGlow);
   const filmLayer = new Container();
-  filmLayer.addChild((shaderFilm ?? spriteFilm)!.root);
+  filmLayer.addChild(pinataGlow.layer, (shaderFilm ?? spriteFilm)!.root);
   // The shield domes lie over the film: today's circle lay over the tank's parts as well.
   const shields = new ShieldLayer(() => hook.active);
   filmLayer.addChild(shields.root);
@@ -378,6 +381,8 @@ export function attachPhotoreal(
       // The cleared pulse (decision 231): only the current field pulses; reduced motion freezes the
       // rim's time (steady, slightly brighter rim instead of the animation).
       const frame = world.stats.frames;
+      // The piñata's glow pulses by the frame counter; reduced motion and Efficiency Mode hold it.
+      pinataGlow.setFrame(frame, reduced || efficient);
       const here = world.currentWrapper;
       clearedPulse.update(here, here.cleared, world.stats.visited, frame);
       film.update(fields, renderTimeMs(), hidden, {
@@ -496,6 +501,7 @@ export function attachPhotoreal(
       reef.destroy();
       journey?.destroy();
       pickupGlow.destroy();
+      pinataGlow.destroy();
       film.destroy();
       counter.destroy();
       readout.destroy();

@@ -16,7 +16,7 @@ const TRAIL_MIN_WIDTH = 3;
 /** With reduced motion the trail is this much shorter (the glow stays). */
 const REDUCED_TRAIL = 0.4;
 
-function gradientTexture(
+export function gradientTexture(
   width: number,
   height: number,
   paint: (g: CanvasRenderingContext2D) => void,

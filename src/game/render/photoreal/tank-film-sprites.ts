@@ -28,6 +28,7 @@ import { CollarLayer, GunAnchors, GunArtFilter, GunRingLayer } from './collars';
 import { GunLive } from './gun-live';
 import { PopSpriteLayer } from './pop-layer';
 import { filmClass, type FilmAtlas } from './film-atlas';
+import { TINT_ENEMY, TINT_PINATA, TINT_PLAYER, tintOf } from './film-data';
 
 /** The film body's alpha in light water and in the abyss. */
 const BODY_ALPHA = { light: 1, deep: 0.55 };
@@ -37,6 +38,9 @@ const RIM_ALPHA = { light: 1, deep: 0.7 };
 const WARM_ALPHA = { light: 1, deep: 1 };
 /** The own bubble's and the enemies' rim: it does not dim with depth. */
 const OWN_RIM_ALPHA = { light: 1, deep: 1 };
+
+/** What the blue film sprites are multiplied with for the piñata (decisions 240 and 242): green. */
+export const PINATA_SPRITE_TINT = 0x55ff40;
 
 /** `deep` at light 0, `light` at light 1. */
 export function lightAlpha(range: { light: number; deep: number }, light: number): number {
@@ -158,15 +162,17 @@ export class SpriteFilm implements TankFilmHook {
     );
     circles = shaped.circles;
     const shapes = shaped.shapes;
-    const side = tank.side === 'enemy' ? 'pink' : 'blue',
+    const tint = tintOf(tank),
+      // The piñata has no baked green frames: it takes the blue ones, multiplied to green.
+      side = tint === TINT_ENEMY ? 'pink' : 'blue',
+      warm = tint !== TINT_PLAYER,
+      spriteTint = tint === TINT_PINATA ? PINATA_SPRITE_TINT : 0xffffff,
       scale = Math.sqrt(Math.abs(matrix.a * matrix.d - matrix.b * matrix.c)),
-      // Enemies keep their warm pink at depth (decision 211): body and rim do not dim.
-      bodyAlpha = lightAlpha(side === 'pink' ? WARM_ALPHA : BODY_ALPHA, this.light),
+      // Enemies keep their warm pink at depth (decision 211), the piñata its green: body and rim
+      // do not dim.
+      bodyAlpha = lightAlpha(warm ? WARM_ALPHA : BODY_ALPHA, this.light),
       // The own bubble keeps its full rim in the abyss, so it stays easy to find there.
-      rimAlpha = lightAlpha(
-        tank.side === 'player' || side === 'pink' ? OWN_RIM_ALPHA : RIM_ALPHA,
-        this.light,
-      );
+      rimAlpha = lightAlpha(tank.side === 'player' || warm ? OWN_RIM_ALPHA : RIM_ALPHA, this.light);
     for (let i = 0; i < all; i++) {
       const o = i * FILM_STRIDE,
         x = circles[o + FILM_X]!,
@@ -218,6 +224,7 @@ export class SpriteFilm implements TankFilmHook {
         bodySprite.scale.set(r / body.r);
         rimSprite.scale.set(r / rim.r);
       }
+      bodySprite.tint = rimSprite.tint = spriteTint;
       bodySprite.alpha = bodyAlpha * a;
       rimSprite.alpha = rimAlpha * a;
       bodySprite.visible = rimSprite.visible = true;

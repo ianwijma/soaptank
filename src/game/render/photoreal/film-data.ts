@@ -3,7 +3,7 @@
 // shader reads. Pure numbers, no Pixi and no DOM, so a test can run all of it.
 //
 // One bubble is `TEXELS` RGBA32F texels in one row of the texture (texel x = 0..4, row = bubble):
-//   0: centre x, centre y, radius (all in the film layer's units), tint (0 player, 1 enemy)
+//   0: centre x, centre y, radius (all in the film layer's units), tint (0 player, 1 enemy, 2 piñata)
 //   1: seed (0..1, stable per bubble), alpha (0..1, the bubble's visibility), spare, spare
 //   2: neighbours 0..3 (indices of other bubbles in this texture, -1 = none)
 //   3: neighbours 4..7
@@ -44,6 +44,13 @@ export const MAX_NEIGHBOURS = 8;
 export const MAX_FILM_BUBBLES = 4096;
 export const TINT_PLAYER = 0;
 export const TINT_ENEMY = 1;
+/** The piñata's tint (decisions 240 and 242): green, and the film's strongest. */
+export const TINT_PINATA = 2;
+
+/** The tint of a tank's film (and of its pops): the piñata is green, enemies pink, the rest blue. */
+export function tintOf(tank: { side: 'player' | 'enemy' | 'ally'; pinata?: boolean }): number {
+  return tank.pinata === true ? TINT_PINATA : tank.side === 'enemy' ? TINT_ENEMY : TINT_PLAYER;
+}
 
 /** The neighbours of one tank's bubbles, kept until its build changes. */
 export interface NeighbourCache {

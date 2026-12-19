@@ -2,7 +2,7 @@
 // live by shader). One instanced quad each, all in one draw call; the numbers are in a float
 // texture of two texels per item (row = item):
 //   texel 0: centre x, centre y, radius (layer px), alpha
-//   texel 1: kind (0 droplet, 1 tiny bubble), seed (0..1), tint (0 player blue, 1 enemy pink), spare
+//   texel 1: kind (0 droplet, 1 tiny bubble), seed (0..1), tint (0 player blue, 1 enemy pink, 2 piñata green), spare
 // Source text only, so a test can check it without Pixi. GLSL ES 3.00 (WebGL2).
 //
 // A droplet is a small water bead: nearly clear, a dark-blue edge, a hard specular spot top left and
@@ -55,8 +55,10 @@ void main() {
     float rn = min(len, 0.999);
     float nz = sqrt(1.0 - rn * rn);
     float fr = 1.0 - nz;
-    vec3 team = mix(vec3(0.55, 0.78, 1.0), vec3(1.0, 0.55, 0.80), vB.z);
-    vec3 deep = mix(vec3(0.16, 0.45, 0.90), vec3(0.88, 0.28, 0.62), vB.z);
+    // vB.z: 0 player blue, 1 enemy pink, 2 piñata green (decisions 240 and 242).
+    float pk = step(1.5, vB.z);
+    vec3 team = mix(mix(vec3(0.55, 0.78, 1.0), vec3(1.0, 0.55, 0.80), min(vB.z, 1.0)), vec3(0.50, 1.0, 0.30), pk);
+    vec3 deep = mix(mix(vec3(0.16, 0.45, 0.90), vec3(0.88, 0.28, 0.62), min(vB.z, 1.0)), vec3(0.14, 0.80, 0.12), pk);
     float dim = mix(0.6, 1.0, L);
     vec3 rgb;
     float a;
@@ -69,7 +71,7 @@ void main() {
         float edge = smoothstep(0.55, 1.0, rn);
         // Clear water: only a hint of the team's colour (pink for an enemy), a thin darker rim, a
         // pale caustic and a hard highlight.
-        vec3 water = mix(vec3(0.80, 0.93, 1.0), team, 0.14 + 0.12 * vB.z);
+        vec3 water = mix(vec3(0.80, 0.93, 1.0), team, 0.14 + 0.12 * min(vB.z, 1.0) + 0.30 * pk);
         rgb = water * (0.05 + 0.34 * caustic) + mix(vec3(0.20, 0.40, 0.60), deep, 0.25) * edge * edge * 0.30
             + vec3(1.0) * spot * 1.0;
         a = clamp(0.10 + 0.30 * edge * edge + 0.30 * caustic + spot, 0.0, 1.0);

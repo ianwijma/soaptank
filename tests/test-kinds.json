@@ -201,6 +201,7 @@
     "photoreal-guns.test.ts": "presentation",
     "photoreal-motion.test.ts": "presentation",
     "photoreal-pickup-trail.test.ts": "presentation",
+    "photoreal-pinata.test.ts": "presentation",
     "photoreal-pop.test.ts": "presentation",
     "photoreal-readout.test.ts": "presentation",
     "photoreal-shield.test.ts": "presentation",

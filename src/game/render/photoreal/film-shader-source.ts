@@ -101,9 +101,14 @@ float edgeR(vec2 e, float len, float R, vec4 sh) {
 // walls of its neighbours slide into their new shape instead of jumping when it is gone.
 float ownK(float t) { return 1.0 - 0.8 * t * t * (3.0 - 2.0 * t); }
 
-// Light blue for the player (decision 211), warm pink for enemies; the deeper tone is the rim's.
-vec3 teamLight(float t) { return mix(vec3(0.50, 0.74, 1.00), vec3(1.00, 0.46, 0.74), t); }
-vec3 teamDeep(float t) { return mix(vec3(0.16, 0.48, 0.95), vec3(0.90, 0.26, 0.60), t); }
+// Light blue for the player (decision 211), warm pink for enemies, bright green for the piñata
+// (tint 2, decisions 240 and 242); the deeper tone is the rim's.
+vec3 teamLight(float t) {
+    return mix(mix(vec3(0.50, 0.74, 1.00), vec3(1.00, 0.46, 0.74), min(t, 1.0)), vec3(0.45, 1.00, 0.28), step(1.5, t));
+}
+vec3 teamDeep(float t) {
+    return mix(mix(vec3(0.16, 0.48, 0.95), vec3(0.90, 0.26, 0.60), min(t, 1.0)), vec3(0.12, 0.80, 0.10), step(1.5, t));
+}
 vec3 interference(float thickness, float c) {
     // 2 pi * 1.33 over the red, green and blue wavelengths in nm, as one vector.
     vec3 s = sin(vec3(0.012857, 0.015709, 0.018571) * thickness * c);
@@ -188,14 +193,17 @@ void main() {
     // Deep water: cooler tones, dimmer rims and highlights, but a faint cold rim so the film reads.
     vec3 cold = vec3(0.45, 0.64, 0.95);
     // The team keeps its warmth at depth (pink stays pink): the player cools more than the enemy.
-    float coolK = deepK * mix(0.35, 0.0, vA.w);
+    // tn: 0 the player, 1 an enemy or the piñata (both keep their warmth); pk: 1 only for the piñata.
+    float tn = min(vA.w, 1.0);
+    float pk = step(1.5, vA.w);
+    float coolK = deepK * mix(0.35, 0.0, tn);
     vec3 tc = mix(teamLight(vA.w), cold, coolK);
     vec3 deep = mix(teamDeep(vA.w), cold * 0.55, coolK);
     float hlK = mix(0.45, 1.0, L);
     float rimK = mix(0.75, 1.0, L);
     // The own bubble (tint 0) stays easy to find in deep water: a colder, stronger rim and a
     // brighter lit edge that grow with the depth. Not the body tint, not the window highlights.
-    float lift = deepK * (1.0 - vA.w);
+    float lift = deepK * (1.0 - tn);
     deep *= 1.0 + 0.7 * lift;
     float edgeK = mix(hlK, 1.0, 0.85 * lift);
 
@@ -208,7 +216,8 @@ void main() {
     // The body veil: faint in the middle (about 3.5%), growing softly towards the rim.
     // Enemies (vA.w = 1) are warm pink at every depth (decision 211): a little more tint in the
     // middle and at the rim than the player's, whose middle stays as faint as before.
-    float va = (0.035 * (1.0 + 2.8 * vA.w) + 0.27 * fr * fr * (1.0 + 0.5 * vA.w)) * mix(1.2, 1.0, L);
+    // The piñata's green film is the strongest: a clearly green body, not only a tinted rim.
+    float va = (0.035 * (1.0 + 2.8 * tn + 3.0 * pk) + 0.27 * fr * fr * (1.0 + 0.5 * tn + 0.6 * pk)) * mix(1.2, 1.0, L);
     // The rim: a soft gradient over the outer part of the radius, the deeper team colour. Uneven:
     // wider and stronger on the lit side (top left), thin and darker on the far side, with a slow
     // wobble round the bubble that is its own per bubble.
@@ -218,15 +227,17 @@ void main() {
     float lit = smoothstep(-0.15, 0.75, litD);
     float wob = 1.0 + 0.22 * sin(atan(n.y, n.x) * 2.0 + vB.x * 6.28 + uLook.y * 0.2);
     float rimW = smoothstep(mix(0.90, 0.78, litH), 1.0, rn);
-    float ra = rimW * rimW * 0.24 * rimK * (1.0 + 1.4 * lift + 0.4 * vA.w) * mix(0.55, 1.25, litH) * wob * (1.0 + 1.6 * popS);
+    float ra = rimW * rimW * 0.24 * rimK * (1.0 + 1.4 * lift + 0.4 * tn + 0.5 * pk) * mix(0.55, 1.25, litH) * wob * (1.0 + 1.6 * popS);
     // A thin edge: bright only on the lit side, a faint dark one on the far side.
     float edge = exp(-pow((1.0 - rn) * Rp / 1.1, 2.0));
     float shade = edge * (1.0 - lit) * 0.26;
-    vec3 add = mix(vec3(0.93, 0.97, 1.0), tc, mix(0.25, 0.6, vA.w)) * edge * lit * 0.60 * edgeK * wob;
-    add += mix(vec3(0.30, 0.50, 0.90), vec3(0.95, 0.40, 0.70), vA.w) * rimW * rimW
-         * (0.20 * deepK * (1.0 + 1.2 * lift) + 0.07 * vA.w);
+    vec3 add = mix(vec3(0.93, 0.97, 1.0), tc, mix(0.25, 0.6, tn)) * edge * lit * 0.60 * edgeK * wob;
+    add += mix(vec3(0.30, 0.50, 0.90), mix(vec3(0.95, 0.40, 0.70), vec3(0.40, 1.00, 0.20), pk), tn) * rimW * rimW
+         * (0.20 * deepK * (1.0 + 1.2 * lift) + 0.07 * tn);
     // On dark water a pink veil alone reads purple: enemies get a light pink glow in their body.
-    add += vec3(1.0, 0.58, 0.80) * (0.04 + 0.12 * fr * fr) * vA.w * deepK;
+    add += vec3(1.0, 0.58, 0.80) * (0.04 + 0.12 * fr * fr) * (tn - pk) * deepK;
+    // The piñata glows green in its body at every depth (decisions 240 and 242).
+    add += vec3(0.50, 1.00, 0.25) * (0.07 + 0.16 * fr * fr) * pk;
     // A gun bubble (vB.z = 1) sits over today's gold ring: the film's glow lifts the ring, more so in
     // deep water where the baked ring is dim, so the gun reads at a glance at every depth. Where a
     // model is drawn instead (vB.w = 1) there is no ring and no glow; the gun lies over the film.
@@ -241,7 +252,7 @@ void main() {
     thickness *= 1.0 - 0.5 * popS;
     vec3 I = interference(thickness, nz);
     vec3 Ic = I - dot(I, vec3(0.333));
-    float sheenK = mix(0.6, 1.0, L) * mix(0.55, 1.0, vA.w) * (1.0 + 1.5 * popS);
+    float sheenK = mix(0.6, 1.0, L) * mix(0.55, 1.0, tn) * (1.0 + 1.5 * popS);
     add += Ic * sheenK * (0.045 * smoothstep(0.10, 0.9, rn) + 0.11 * rimW + 0.30 * edge * (0.4 + 0.6 * litH));
 
     // Two soft window glints that follow the sphere (L1): a curved band in the top left that bends

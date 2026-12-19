@@ -23,13 +23,12 @@ import {
   FILM_FLOATS,
   FILM_TEXELS,
   MAX_FILM_BUBBLES,
-  TINT_ENEMY,
-  TINT_PLAYER,
   appendGuns,
   buildNeighbours,
   neighbourCacheFits,
   newNeighbourCache,
   packTank,
+  tintOf,
   type NeighbourCache,
 } from './film-data';
 import { FILM_FRAGMENT, FILM_VERTEX } from './film-shader-source';
@@ -288,7 +287,7 @@ export class ShaderFilm implements TankFilmHook {
     );
     circles = shaped.circles;
     const shapes = shaped.shapes;
-    const tint = tank.side === 'enemy' ? TINT_ENEMY : TINT_PLAYER;
+    const tint = tintOf(tank);
     // A gun with a model (live or its sprite) stands in for its ring; its bubble keeps no veil inside.
     const covered = this.live.addTank(tank, matrix, circles, count, unshaped, this.anchors);
     // Body bubbles go straight into the texture; gun bubbles wait in `guns` and are appended after

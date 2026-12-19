@@ -31,7 +31,7 @@ import {
   type FilmTank,
   type GunRings,
 } from '../tank-film-hook';
-import { bubbleSeed } from './film-data';
+import { bubbleSeed, tintOf } from './film-data';
 import { fixedGunRadius } from './gun-rest';
 import { LOOSE_KICK, LOOSE_SPIN, PopFx, rng } from './pop-droplets';
 
@@ -538,7 +538,7 @@ export class PopSystem {
       vx: st.vx,
       vy: st.vy,
       angle: tear + rotation,
-      tint: tank.side === 'enemy' ? 1 : 0,
+      tint: tintOf(tank),
       seed,
       mode,
       startMs: STRETCH_MS,
