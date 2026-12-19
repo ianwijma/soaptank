@@ -17,6 +17,7 @@ import {
   FILM_Y,
   type FilmTank,
 } from '../tank-film-hook';
+import { THUMBNAIL_RENDERER_RESOLUTION } from '../sharpness';
 import { previewScale, tankBubbles } from '../tank-shapes';
 import { loadFilmAtlas, type FilmAtlas } from './film-atlas';
 import { FilmMotion, motionRules } from './film-motion';
@@ -107,7 +108,7 @@ export async function createThumbnailMaker(): Promise<ThumbnailMaker> {
     width: 64,
     height: 64,
     backgroundAlpha: 0,
-    resolution: 1,
+    resolution: THUMBNAIL_RENDERER_RESOLUTION,
     antialias: true,
     preference: 'webgl',
     powerPreference: 'low-power',

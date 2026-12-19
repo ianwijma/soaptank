@@ -95,6 +95,12 @@ export function canvasPixelRatio(): number {
   return Number.isFinite(ratio) && ratio > 0 ? Math.min(3, Math.max(1, ratio)) : 1;
 }
 
+/**
+ * The resolution of the hidden renderer that draws the photoreal chooser pictures (decision 237):
+ * 1, because the picture's own pixel scale is already in the canvas size it is drawn at.
+ */
+export const THUMBNAIL_RENDERER_RESOLUTION = 1;
+
 /** The most canvas pixels per shown pixel a tank card's picture is ever drawn with. */
 export const CARD_PICTURE_MAX_SCALE = 8;
 
