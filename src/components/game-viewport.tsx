@@ -18,6 +18,7 @@ import { drawnShake } from '@/game/render/drawn-shake';
 import { screenHoldsFlashes } from '@/game/render/held-picture';
 import { GameInput } from '@/game/services/game-input';
 import { GamepadDevice } from '@/game/services/gamepad-device';
+import { photorealSwitch } from '@/game/services/photoreal-store';
 import { coveredByDialog } from '@/game/services/keyboard-mouse-device';
 import { SlowMotion, type Pace } from '@/game/services/slow-motion';
 import type { World } from '@/game/simulation/world';
@@ -58,6 +59,7 @@ export function GameViewport({
   views,
   onChange,
   onReady,
+  onShown,
   isUpgradeOpen,
   closePause,
   layout = DEFAULT_HUD_LAYOUT,
@@ -82,6 +84,11 @@ export function GameViewport({
   views?: WindowViewSource;
   onChange: () => void;
   onReady?: () => void;
+  /**
+   * The first picture is on screen: the stage's first draw after `onReady`, in which (switch on) the
+   * held canvas and readout are shown, together with the start flash `onReady` began.
+   */
+  onShown?: () => void;
   isUpgradeOpen?: () => boolean;
   /** Closes the pause menu, for the gamepad's pause button. */
   closePause?: () => void;
@@ -113,6 +120,7 @@ export function GameViewport({
     layoutForRef = useRef(layoutFor),
     changeRef = useRef(onChange),
     readyRef = useRef(onReady),
+    shownRef = useRef(onShown),
     upgradeOpenRef = useRef(isUpgradeOpen),
     closePauseRef = useRef(closePause),
     insetsRef = useRef(insets),
@@ -144,6 +152,9 @@ export function GameViewport({
   useEffect(() => {
     readyRef.current = onReady;
   }, [onReady]);
+  useEffect(() => {
+    shownRef.current = onShown;
+  }, [onShown]);
   useLayoutEffect(() => {
     upgradeOpenRef.current = isUpgradeOpen;
   }, [isUpgradeOpen]);
@@ -199,6 +210,9 @@ export function GameViewport({
       if (cancelled || !host.current) return;
       renderer = new GameRenderer(pack, true);
       renderer.holdBehindScreens = true;
+      // The hidden photoreal test (docs/photoreal-test-spec.md): off, the renderer is as before.
+      renderer.photoreal = photorealSwitch().on;
+      renderer.photorealFilm = photorealSwitch().film;
       const drawing = renderer;
       renderer.menuOpen = () => upgradeOpenRef.current?.() ?? false;
       const fallbackView = viewGeometry(),
@@ -271,6 +285,13 @@ export function GameViewport({
               ),
           },
         );
+        renderer.setHudLayout(layoutRef.current);
+        // Photoreal switch on: the canvas, the readout and (in the shell) the HUD stay hidden, and the
+        // stage's background keeps what the menu had, while the world is drawn unseen (and not
+        // stepped) until the photoreal look can be the first frame. So the player sees the menu, then
+        // photoreal; never the normal look. Off: returns at once.
+        if (renderer.photoreal) await renderer.awaitPhotoreal(world, settingsRef.current);
+        if (cancelled) return;
         world.onCameraMove = (x, y) => stage.background.move(x, y);
         const still = stage.cameraLag;
         const slow = new SlowMotion();
@@ -283,7 +304,6 @@ export function GameViewport({
           stage.backgroundLight = stillLight;
         };
         host.current.focus({ preventScroll: true });
-        renderer.setHudLayout(layoutRef.current);
         renderer.draw(world, settingsRef.current);
         ready = true;
         const painted = stage.flashesHeld;
@@ -296,7 +316,8 @@ export function GameViewport({
           if (stage.presentPicture === present) stage.presentPicture = presented;
         };
         readyRef.current?.();
-        let lastRevision = -1;
+        let lastRevision = -1,
+          shown = false;
         unsubscribe = stage.subscribe({
           mainStep: () => {
             // While the picture is lost the world gets no frame, so nobody is played against
@@ -325,6 +346,13 @@ export function GameViewport({
             renderer!.captionsHidden = hideCaptionsRef.current;
             renderer!.avatarHidden = hideAvatarRef.current;
             renderer!.draw(world, settingsRef.current, slow.blend(alpha));
+            // The first draw after the start flash began: the held picture is shown in the very
+            // frame the flash first paints, so no sharp frame comes before the flash.
+            if (!shown) {
+              shown = true;
+              renderer!.showPhotoreal();
+              shownRef.current?.();
+            }
             // No touch controls while a screen is up over the run: nothing there is to be driven.
             const touching =
               upgradeOpenRef.current?.() || screenOverRun(world.mode) ? null : input!.sticks();

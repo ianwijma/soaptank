@@ -3,7 +3,15 @@ import { FieldVisit } from '../src/game/core/field-visit';
 import { FIELD_RADIUS } from '../src/game/core/constants';
 import { Random } from '../src/game/core/math';
 import rules from '../src/game/data/rules.json';
-import { BOSSES, ENEMIES, PINATA, PINATA_LIFE, PINATA_SPEED } from '../src/game/data/catalog';
+import { readFileSync } from 'node:fs';
+import {
+  BOSSES,
+  ENEMIES,
+  PINATA,
+  PINATA_LIFE,
+  PINATA_SPEED,
+  tankRadius,
+} from '../src/game/data/catalog';
 import { captureCheckpoint } from '../src/game/simulation/checkpoint';
 import { restoreCheckpoint } from '../src/game/simulation/checkpoint-restore';
 import { captureForSave } from '../src/game/simulation/save-moments';
@@ -52,6 +60,29 @@ describe('the piñata design and stats', () => {
       0,
     ]);
     expect(stats).toEqual(playStats(PINATA, false, true));
+  });
+
+  test('has the Chunky pony body: 12 bubbles laid out as in the chosen shape (decision 242)', () => {
+    const shape = JSON.parse(
+      readFileSync('design/photoreal-lab/pinata-shapes/b-chunky-pony.json', 'utf8'),
+    ) as { parts: { type: number; x: number; y: number; scale: number }[] };
+    expect(PINATA.parts).toHaveLength(12);
+    expect(PINATA.parts.every((part) => part.type === 1001 || part.type === 1002)).toBe(true);
+    expect(PINATA.parts.map((part) => [part.type, part.x, part.y])).toEqual(
+      shape.parts.map((part) => [part.type, part.x, part.y]),
+    );
+    expect(PINATA.parts.map((part) => Math.round(part.scale! * 1000) / 1000)).toEqual(
+      shape.parts.map((part) => part.scale),
+    );
+    // It is its own entry, not the Decoy Tank's body, and keeps its id, name and hand-set stats.
+    expect([PINATA.id, PINATA.name, PINATA.reward, PINATA.difficulty]).toEqual([
+      'P10000001',
+      'Piñata',
+      0,
+      0,
+    ]);
+    expect(PINATA.parts).not.toEqual(byName('Decoy Tank').parts);
+    expect(tankRadius(PINATA)).toBeCloseTo(37.48, 1);
   });
 
   test('normal designs keep calculated stats, also when they look like the piñata', () => {

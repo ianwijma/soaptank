@@ -5,6 +5,16 @@ import type { World } from './world';
 import { degradeTank } from './degradation';
 import { countTargetHit } from './arena';
 
+/** The shield's hit animation state: where the shot came from, restarted when not mid-animation. */
+export function markShieldHit(tank: Tank, bullet: Projectile) {
+  tank.shieldHitAngle = angleTo(tank, bullet) - tank.rotation;
+  if (tank.shieldHitAge >= 16) tank.shieldHitAge = 0;
+  if (tank.shieldHitClip) {
+    tank.shieldHitClip.angle = tank.shieldHitAngle;
+    if (tank.shieldHitClip.age >= 16) tank.shieldHitClip.age = 0;
+  }
+}
+
 /** Int argument, weaken, shield, recursive forcefield overflow, then life. */
 export function damageTank(world: World, tank: Tank, amount: number, bullet?: Projectile) {
   if (tank.dead) return;
@@ -16,14 +26,7 @@ export function damageTank(world: World, tank: Tank, amount: number, bullet?: Pr
   }
   if (tank === world.player && world.invulnerable) return;
   if (tank.shield > 0) {
-    if (bullet) {
-      tank.shieldHitAngle = angleTo(tank, bullet) - tank.rotation;
-      if (tank.shieldHitAge >= 16) tank.shieldHitAge = 0;
-      if (tank.shieldHitClip) {
-        tank.shieldHitClip.angle = tank.shieldHitAngle;
-        if (tank.shieldHitClip.age >= 16) tank.shieldHitClip.age = 0;
-      }
-    }
+    if (bullet) markShieldHit(tank, bullet);
     return;
   }
   if (tank.design.parts.some((part) => part.type === 5005) && tank.forcefieldReady) {

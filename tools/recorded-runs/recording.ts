@@ -19,6 +19,8 @@ export interface RunConfig {
   enemySources?: EnemySources;
   /** True for a run in the test arena; left out otherwise. */
   arena?: true;
+  /** True for a run of the photoreal test's planned transit (`World.journey`); left out otherwise. */
+  journey?: true;
 }
 
 export type RecordedFrame =
@@ -87,5 +89,6 @@ export function createWorld(config: RunConfig): World {
     config.secondaryHelpSeen,
     config.arena,
     structuredClone(config.enemySources),
+    config.journey ? { journey: true } : undefined,
   );
 }

@@ -27,7 +27,8 @@ function waiting(world: World) {
 /**
  * Whether a cleared field is still pulling bubbles in. They are in no checkpoint and the field
  * would not drop them again, so a save waits until they have landed (plan, workstream C). In a
- * field that is not cleared, bubbles on their way are lost with the others, as decided.
+ * field that is not cleared, bubbles on their way stay in the field while the run lasts
+ * (decision 233), but no checkpoint holds them: a Continue loses the bubbles lying in any field.
  */
 export function bubblesInFlight(world: World) {
   return flying(world).length > 0;

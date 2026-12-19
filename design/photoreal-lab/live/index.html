@@ -1,0 +1,528 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Photoreal bubble lab (live)</title>
+<style>
+  html,body{margin:0;background:#06080b;color:#cde;font:13px/1.4 system-ui,sans-serif}
+  body{padding:14px}
+  #stage{position:relative;width:550px;height:450px;border:1px solid #1d3040;background:#000}
+  canvas{display:block}
+  #cap{position:absolute;left:0;right:0;bottom:0;padding:5px 10px;background:rgba(0,0,0,.6);color:#fff;font:600 13px system-ui,sans-serif;display:none}
+  #bar{margin-top:10px;display:flex;flex-wrap:wrap;gap:6px;width:640px}
+  button{background:#12202c;color:#cfe6f5;border:1px solid #2b4a60;border-radius:4px;padding:5px 10px;font:inherit;cursor:pointer}
+  button:hover{background:#1a3144}
+  button.on{background:#21506d;border-color:#5fb3e0}
+  #read{margin-top:8px;font:12px ui-monospace,monospace;color:#8fc}
+  small{color:#6b8393}
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="c" width="550" height="450"></canvas><div id="cap"></div></div>
+<div id="bar">
+  <button id="bHit">Hit (H)</button>
+  <button id="bPopOne">Pop one (P)</button>
+  <button id="bPopAll">Pop all (A)</button>
+  <button id="bRebuild">Rebuild (R)</button>
+  <button id="bFire">Fire (Space)</button>
+  <button id="bEnemy" class="on">Enemy: on</button>
+  <button id="bMode">Mode: real (M)</button>
+  <button id="bStress">Stress (40 tanks) (S)</button>
+</div>
+<div id="read">starting...</div>
+<small>Mouse steers the player tank, click or Space fires. Shared film shader, mode physics and GL helpers live in bubble-lab.js.</small>
+
+<script src="bubble-lab.js"></script>
+<script>
+"use strict";
+/* =====================================================================
+   SECTIONS (shaders, mode physics, particles, GL helpers: bubble-lab.js)
+   1. util
+   2. SIM            (circles, per-frame units, fixed 60 steps/s, seeded)
+   3. RENDER-ONLY    (what reacts to the sim: modes, drag, ripples, rupture, guns, particles)
+   4. DRAW           (passes and uniform packing through bubble-lab.js)
+   5. UI / API / STATS
+   ===================================================================== */
+(function(){
+
+/* ---------------------------------------------------------------- 1. util */
+const {W,H,MAXB,TAU,mulberry32,clamp,wrapA,turnToward,LAYOUT,mkRS,zeroRS,kick,wN,stepRS,gunTilt}=BL;
+const qs=new URLSearchParams(location.search);
+let srand=mulberry32(7);   // sim stream: gameplay only
+let frand=mulberry32(107); // fx stream: render-only randomness
+
+/* ---------------------------------------------------------------- 2. SIM
+   Units: pixels, pixels/frame, frames. Never scaled by wall-clock time.   */
+const EV_HIT=1,EV_FIRE=2,EV_POP=3,EV_POPEND=4,EV_GUNLOST=5,EV_BURST=6,EV_MERGE=7;
+const EVN=2048,EV=[];for(let i=0;i<EVN;i++)EV.push({t:0,a:0,b:0,c:0,d:0,x:0,y:0});
+let evW=0,evR=0;
+function emit(t,a,b,c,d,x,y){const e=EV[evW&(EVN-1)];e.t=t;e.a=a;e.b=b;e.c=c;e.d=d;e.x=x;e.y=y;evW++;}
+
+function mkBubble(){return{lx:0,ly:0,lr:0,x:0,y:0,R:0,state:0,popAt:-1,popFrame:-1,popAngle:0,hitFrame:-999,hitAngle:0,hitKind:0,thr:0};}
+function mkTank(i){const b=[];for(let k=0;k<MAXB;k++)b.push(mkBubble());
+  return{id:i,ai:0,scale:1,x:0,y:0,vx:0,vy:0,ax:0,ay:0,heading:0,angVel:0,angAcc:0,hp:100,maxHp:100,nb:0,bubbles:b,
+    tx:0,ty:0,maxSpeed:2.2,accel:0.12,turn:0.06,fireCd:0,fireEvery:40,gunLost:false,host:0,nSched:0,lastHx:0,lastHy:0,
+    dead:false,deadFrame:0,wanderT:0,victim:-1,radius:60,fireReq:false,kind:'player'};}
+const TANKPOOL=[];for(let i=0;i<42;i++)TANKPOOL.push(mkTank(i));
+const BULLETS=[];for(let i=0;i<256;i++)BULLETS.push({on:false,x:0,y:0,vx:0,vy:0,r:4,owner:-1,state:0,age:0,ht:0,hb:0,nx:1,ny:0,fate:0,ign:-1,ignUntil:0});
+
+const S={frame:0,stiff:false,enemyOn:true,stress:false,tanks:[],px:150,py:225,seedN:7};
+
+function placeBubbles(t){
+  const c=Math.cos(t.heading),s=Math.sin(t.heading),sc=t.scale;
+  for(let i=0;i<t.nb;i++){const b=t.bubbles[i];b.x=t.x+(b.lx*c-b.ly*s)*sc;b.y=t.y+(b.lx*s+b.ly*c)*sc;b.R=b.lr*sc;}
+}
+function resetTank(t,kind,x,y,heading,scale,hp,ai){
+  const L=LAYOUT[kind];t.kind=kind;t.scale=scale;t.x=x;t.y=y;t.vx=t.vy=t.ax=t.ay=0;t.heading=heading;t.angVel=t.angAcc=0;
+  t.hp=t.maxHp=hp;t.nb=L.length;t.ai=ai;t.tx=x;t.ty=y;t.gunLost=false;t.host=0;t.nSched=0;t.dead=false;t.fireCd=40;t.fireReq=false;t.victim=-1;t.wanderT=0;
+  let rad=0;
+  for(let i=0;i<t.nb;i++){const b=t.bubbles[i];b.lx=L[i].x;b.ly=L[i].y;b.lr=L[i].r;b.state=0;b.popAt=-1;b.popFrame=-1;b.hitFrame=-999;b.thr=0;
+    rad=Math.max(rad,Math.hypot(b.lx,b.ly)+b.lr);}
+  t.radius=rad*scale;t.lastHx=x;t.lastHy=y;
+  if(ai===0){t.maxSpeed=2.2;t.accel=0.12;t.turn=0.06;}
+  else if(ai===1){t.maxSpeed=0.8;t.accel=0.04;t.turn=0.03;t.fireEvery=70;}
+  else{t.maxSpeed=1.2;t.accel=0.06;t.turn=0.05;t.fireEvery=40;}
+  placeBubbles(t);rerank(t,x,y);
+}
+function aliveCount(t){let n=0;for(let i=0;i<t.nb;i++)if(t.bubbles[i].state<2)n++;return n;}
+
+const _L=[];
+// Pop order: nearest to the last impact first, gun host never last. thr = health at which the bubble ruptures.
+function rerank(t,qx,qy){
+  _L.length=0;
+  for(let i=0;i<t.nb;i++){const b=t.bubbles[i];if(b.state===0&&b.popAt<0){b._k=Math.hypot(b.x-qx,b.y-qy)-b.R*0.3+(i===t.host?40*t.scale:0);_L.push(b);}}
+  _L.sort((a,b)=>a._k-b._k);
+  if(_L.length>1&&_L[_L.length-1]===t.bubbles[t.host]){const k=_L.length-1;const tmp=_L[k];_L[k]=_L[k-1];_L[k-1]=tmp;}
+  const N=t.nb;
+  for(let j=0;j<_L.length;j++)_L[j].thr=t.maxHp*(1-(t.nSched+j+1)/(N+1));
+}
+function schedulePop(t,bi,at,angle){const b=t.bubbles[bi];if(b.state!==0||b.popAt>=0)return;b.popAt=at;b.popAngle=angle;t.nSched++;}
+function popNow(t,bi){
+  const b=t.bubbles[bi];if(b.state!==0)return;
+  b.popFrame=S.frame;
+  emit(EV_POP,t.id,bi,b.popAngle,0,b.x,b.y);
+  if(bi===t.host&&!t.gunLost){t.gunLost=true;emit(EV_GUNLOST,t.id,bi,t.heading,0,b.x,b.y);}
+  if(S.stiff){b.state=2;emit(EV_POPEND,t.id,bi,b.R,1,b.x,b.y);checkDead(t);}
+  else b.state=1;
+}
+function checkDead(t){if(!t.dead&&aliveCount(t)===0){t.dead=true;t.deadFrame=S.frame;t.hp=0;}}
+function checkHealth(t){
+  if(t.hp<=0){ // chain-pop outward from last impact
+    for(let i=0;i<t.nb;i++){const b=t.bubbles[i];if(b.state!==0||b.popAt>=0)continue;
+      const d=Math.hypot(b.x-t.lastHx,b.y-t.lastHy);
+      schedulePop(t,i,S.stiff?S.frame:S.frame+2+Math.floor(d/3),Math.atan2(t.lastHy-b.y,t.lastHx-b.x));}
+    return;
+  }
+  if(S.stiff)return;
+  rerank(t,t.lastHx,t.lastHy);
+  let cnt=0;
+  for(let j=0;j<_L.length;j++){const b=_L[j];if(t.hp<=b.thr){
+    schedulePop(t,t.bubbles.indexOf(b),S.frame+6+5*cnt,Math.atan2(t.lastHy-b.y,t.lastHx-b.x));cnt++;}else break;}
+}
+function registerHit(t,bi,ang,kind,dmg,x,y,fate){
+  const b=t.bubbles[bi];b.hitFrame=S.frame;b.hitAngle=ang;b.hitKind=kind;
+  emit(EV_HIT,t.id,bi,ang,kind,x,y);
+  if(dmg>0){t.hp=Math.max(0,t.hp-dmg);t.lastHx=x;t.lastHy=y;checkHealth(t);}
+}
+
+function spawnBullet(x,y,vx,vy,r,owner){
+  for(let i=0;i<BULLETS.length;i++){const b=BULLETS[i];if(b.on)continue;
+    b.on=true;b.x=x;b.y=y;b.vx=vx;b.vy=vy;b.r=r;b.owner=owner;b.state=0;b.age=0;b.ign=-1;b.ignUntil=0;return b;}
+  return null;
+}
+function fireTank(t){
+  if(t.gunLost||t.dead)return false;
+  const h=t.bubbles[t.host];if(h.state!==0)return false;
+  const dx=Math.cos(t.heading),dy=Math.sin(t.heading),m=h.R*0.5+21*t.scale;
+  const b=spawnBullet(h.x+dx*m,h.y+dy*m,dx*5+t.vx*0.3,dy*5+t.vy*0.3,4,t.id);
+  t.vx-=dx*0.3;t.vy-=dy*0.3;t.ax-=dx*0.3;t.ay-=dy*0.3;
+  emit(EV_FIRE,t.id,t.host,t.heading,0,h.x+dx*m,h.y+dy*m);
+  return !!b;
+}
+
+function updateTank(t){
+  if(t.dead||aliveCount(t)===0){t.ax=t.ay=0;t.vx*=0.95;t.vy*=0.95;t.x+=t.vx;t.y+=t.vy;placeBubbles(t);return;}
+  const other=S.tanks;
+  let aimA=NaN;
+  if(t.ai===0){t.tx=S.px;t.ty=S.py;}
+  else if(t.ai===1){
+    if(--t.wanderT<=0){t.wanderT=150;t.tx=380+srand()*120;t.ty=100+srand()*250;}
+    const p=other[0];if(p&&!p.dead)aimA=Math.atan2(p.y-t.y,p.x-t.x);
+    if(!S.enemyOn){t.tx=t.x;t.ty=t.y;}
+  }else{
+    if(--t.wanderT<=0){t.wanderT=90+Math.floor(srand()*110);t.tx=40+srand()*(W-80);t.ty=40+srand()*(H-80);}
+    if(t.victim<0||other[t.victim].dead||t.wanderT%30===0){let bd=1e9,bi=-1;for(let j=0;j<other.length;j++){if(j===t.id||other[j].dead)continue;
+      const d=Math.hypot(other[j].x-t.x,other[j].y-t.y);if(d<bd){bd=d;bi=j;}}t.victim=bi;}
+    if(t.victim>=0)aimA=Math.atan2(other[t.victim].y-t.y,other[t.victim].x-t.x);
+  }
+  // steering: desired velocity toward target, accel-limited
+  let dx=t.tx-t.x,dy=t.ty-t.y;const d=Math.hypot(dx,dy);
+  const sp=Math.min(t.maxSpeed,d*0.05);
+  const dvx=d>0.5?dx/d*sp:0,dvy=d>0.5?dy/d*sp:0;
+  let ex=dvx-t.vx,ey=dvy-t.vy;const el=Math.hypot(ex,ey);
+  if(el>t.accel){ex*=t.accel/el;ey*=t.accel/el;}
+  t.ax=ex;t.ay=ey;t.vx+=ex;t.vy+=ey;t.x+=t.vx;t.y+=t.vy;
+  const m=t.radius*0.8;
+  if(t.x<m){t.x=m;if(t.vx<0)t.vx=0;}if(t.x>W-m){t.x=W-m;if(t.vx>0)t.vx=0;}
+  if(t.y<m){t.y=m;if(t.vy<0)t.vy=0;}if(t.y>H-m){t.y=H-m;if(t.vy>0)t.vy=0;}
+  // heading
+  let ta=t.heading;
+  if(!isNaN(aimA))ta=aimA;else if(Math.hypot(t.vx,t.vy)>0.15)ta=Math.atan2(t.vy,t.vx);
+  const nh=turnToward(t.heading,ta,t.turn);const av=wrapA(nh-t.heading);
+  t.angAcc=av-t.angVel;t.angVel=av;t.heading=wrapA(nh);
+  placeBubbles(t);
+  // firing
+  if(t.fireCd>0)t.fireCd--;
+  if(t.fireReq){if(t.fireCd<=0||t.ai===0){fireTank(t);t.fireCd=12;}t.fireReq=false;}
+  else if(t.ai===1&&S.enemyOn&&t.fireCd<=0){fireTank(t);t.fireCd=t.fireEvery;}
+  else if(t.ai===2&&t.fireCd<=0){fireTank(t);t.fireCd=t.fireEvery;}
+}
+
+function bulletsStep(){
+  for(let i=0;i<BULLETS.length;i++){
+    const b=BULLETS[i];if(!b.on)continue;b.age++;
+    if(b.state===0){
+      b.x+=b.vx;b.y+=b.vy;
+      if(b.x<-30||b.x>W+30||b.y<-30||b.y>H+30){b.on=false;continue;}
+      const sp=Math.hypot(b.vx,b.vy);let hit=false;
+      for(let ti=0;ti<S.tanks.length&&!hit;ti++){
+        const t=S.tanks[ti];if(ti===b.owner||t.dead)continue;
+        const rr=t.radius+b.r+4;if((b.x-t.x)*(b.x-t.x)+(b.y-t.y)*(b.y-t.y)>rr*rr)continue;
+        for(let bi=0;bi<t.nb;bi++){
+          const bb=t.bubbles[bi];if(bb.state!==0)continue;
+          if(b.ign===ti*32+bi&&S.frame<b.ignUntil)continue;
+          const dx=b.x-bb.x,dy=b.y-bb.y,R=bb.R+b.r;
+          if(dx*dx+dy*dy<R*R){
+            const dist=Math.hypot(dx,dy)||1e-3,nx=dx/dist,ny=dy/dist;
+            // incidence angle between bullet velocity and the surface normal
+            const cosA=clamp(-(b.vx*nx+b.vy*ny)/sp,-1,1),alpha=Math.acos(cosA)*180/Math.PI;
+            const ang=Math.atan2(ny,nx);const coin=srand();
+            hit=true;
+            if(S.stiff){registerHit(t,bi,ang,0,alpha<50?8:2,b.x,b.y,0);b.on=false;emit(EV_BURST,ti,bi,ang,0,b.x,b.y);break;}
+            if(alpha<50){
+              b.state=1;b.age=0;b.ht=ti;b.hb=bi;b.nx=nx;b.ny=ny;b.fate=coin<0.5?0:1;
+              registerHit(t,bi,ang,0,8,b.x,b.y,b.fate);
+            }else{
+              b.state=2;b.age=0;b.ht=ti;b.hb=bi;b.nx=nx;b.ny=ny;
+              const sg=(b.vx*-ny+b.vy*nx)>=0?1:-1,s2=sp*0.7;b.vx=-ny*sg*s2;b.vy=nx*sg*s2;
+              registerHit(t,bi,ang,1,2,b.x,b.y,0);
+            }
+            break;
+          }
+        }
+      }
+    }else{
+      const t=S.tanks[b.ht],bb=t.bubbles[b.hb];
+      if(bb.state!==0||t.dead){emit(EV_BURST,b.ht,b.hb,Math.atan2(b.ny,b.nx),0,b.x,b.y);b.on=false;continue;}
+      if(b.state===1){ // head-on contact: dent follows the bullet for 6 frames, then burst or merge
+        const dent=0.25*Math.sin(Math.PI*Math.min(b.age,6)/6);
+        b.x=bb.x+b.nx*(bb.R*(1-dent*0.9)+b.r*0.55);b.y=bb.y+b.ny*(bb.R*(1-dent*0.9)+b.r*0.55);
+        if(b.age>=6){
+          if(b.fate===0){emit(EV_BURST,b.ht,b.hb,Math.atan2(b.ny,b.nx),0,b.x,b.y);b.on=false;}
+          else{b.state=3;b.age=0;emit(EV_MERGE,b.ht,b.hb,Math.atan2(b.ny,b.nx),0,b.x,b.y);}
+        }
+      }else if(b.state===3){ // merging into the film
+        b.x=bb.x+b.nx*(bb.R*0.98);b.y=bb.y+b.ny*(bb.R*0.98);
+        if(b.age>=8)b.on=false;
+      }else if(b.state===2){ // glancing: slides along the film tangent, then leaves
+        const sp=Math.hypot(b.vx,b.vy);b.x+=b.vx;b.y+=b.vy;
+        let dx=b.x-bb.x,dy=b.y-bb.y;const dist=Math.hypot(dx,dy)||1e-3;dx/=dist;dy/=dist;
+        const td=bb.R+b.r*0.5;b.x=bb.x+dx*td;b.y=bb.y+dy*td;b.nx=dx;b.ny=dy;
+        const sg=(b.vx*-dy+b.vy*dx)>=0?1:-1;b.vx=-dy*sg*sp;b.vy=dx*sg*sp;
+        if(b.age>=10){b.vx=(-dy*sg*0.9+dx*0.35)*sp;b.vy=(dx*sg*0.9+dy*0.35)*sp;b.state=0;b.age=0;b.ign=b.ht*32+b.hb;b.ignUntil=S.frame+25;}
+      }
+    }
+  }
+}
+
+function simStep(){
+  S.frame++;
+  const T=S.tanks;
+  for(let i=0;i<T.length;i++)updateTank(T[i]);
+  bulletsStep();
+  for(let i=0;i<T.length;i++){
+    const t=T[i];
+    for(let k=0;k<t.nb;k++){const b=t.bubbles[k];
+      if(b.state===0&&b.popAt>=0&&S.frame>=b.popAt)popNow(t,k);
+      else if(b.state===1&&S.frame-b.popFrame>=12){b.state=2;emit(EV_POPEND,t.id,k,b.R,0,b.x,b.y);checkDead(t);}}
+    if(S.stress&&t.dead&&S.frame-t.deadFrame>180){
+      resetTank(t,'stress',40+srand()*(W-80),40+srand()*(H-80),srand()*TAU,0.45,100,2);}
+  }
+}
+
+/* sim-level actions used by buttons and lab API */
+function buildWorld(){
+  for(let i=0;i<BULLETS.length;i++)BULLETS[i].on=false;
+  evR=evW;
+  if(S.stress){
+    S.tanks=TANKPOOL.slice(0,40);
+    for(let i=0;i<40;i++){const t=S.tanks[i];t.id=i;
+      resetTank(t,'stress',50+srand()*(W-100),50+srand()*(H-100),srand()*TAU,0.45,100,2);t.fireCd=Math.floor(srand()*40);}
+  }else{
+    S.tanks=TANKPOOL.slice(0,2);
+    TANKPOOL[0].id=0;TANKPOOL[1].id=1;
+    resetTank(TANKPOOL[0],'player',150,225,0,1,100,0);
+    resetTank(TANKPOOL[1],'enemy',430,225,Math.PI,1,60,1);
+    S.px=150;S.py=225;
+  }
+  resetRender();
+}
+function simHit(){const t=S.tanks[0];if(!t||aliveCount(t)===0)return;
+  const alive=[];for(let i=0;i<t.nb;i++)if(t.bubbles[i].state===0)alive.push(i);if(!alive.length)return;
+  const bi=alive[Math.floor(srand()*alive.length)],ang=srand()*TAU,b=t.bubbles[bi];
+  registerHit(t,bi,ang,0,0,b.x+Math.cos(ang)*b.R,b.y+Math.sin(ang)*b.R,0);}
+function simPopOne(){const t=S.tanks[0];if(!t)return;
+  const alive=[];for(let i=0;i<t.nb;i++)if(t.bubbles[i].state===0&&t.bubbles[i].popAt<0)alive.push(i);if(!alive.length)return;
+  const bi=alive[Math.floor(srand()*alive.length)];schedulePop(t,bi,S.frame,srand()*TAU);}
+function simPopAll(){
+  for(let ti=0;ti<S.tanks.length;ti++){const t=S.tanks[ti];
+    for(let i=0;i<t.nb;i++){const b=t.bubbles[i];if(b.state===0&&b.popAt<0)schedulePop(t,i,S.stiff?S.frame:S.frame+Math.floor(srand()*7),srand()*TAU);}}}
+// spawn a bullet that reaches the given tank at the given incidence angle (0 head-on, 70 glancing)
+function shootAt(ti,deg){
+  const t=S.tanks[ti];if(!t)return;
+  const sh=S.tanks[ti===0?1:0]||{x:0,y:225};
+  const phi=Math.atan2(sh.y-t.y,sh.x-t.x);let best=-1,bv=-1e9;
+  for(let i=0;i<t.nb;i++){const b=t.bubbles[i];if(b.state!==0)continue;
+    const v=(b.x-t.x)*Math.cos(phi)+(b.y-t.y)*Math.sin(phi)+b.R+(i===t.host&&!t.gunLost?-1e4:0)+(b.R<10?-60:0);if(v>bv){bv=v;best=i;}}
+  if(best<0)return;
+  const bb=t.bubbles[best],nx=Math.cos(phi),ny=Math.sin(phi),R=bb.R+4;
+  const px=bb.x+nx*R,py=bb.y+ny*R,a=Math.atan2(-ny,-nx)+deg*Math.PI/180;
+  const vx=Math.cos(a),vy=Math.sin(a);
+  spawnBullet(px-vx*50,py-vy*50,vx*5,vy*5,4,-1);
+}
+function setHealth(ti,hp){const t=S.tanks[ti];if(!t)return;t.hp=clamp(hp,0,t.maxHp);checkHealth(t);}
+
+/* ---------------------------------------------------------------- 3. RENDER-ONLY BEHAVIOUR
+   Reads the sim; owns shape modes, water-drag offsets, ripples, rupture look, particles, gun physics.   */
+const RT=[];for(let i=0;i<42;i++){const b=[];for(let k=0;k<MAXB;k++)b.push(mkRS(i*16+k+1));
+  RT.push({b,grec:0,grecv:0,gun:{on:false,x:0,y:0,vx:0,vy:0,ang:0,spin:0,age:0,R:0,sc:1}});}
+const PT=BL.makeParticles(3200,1600);
+function resetRender(){
+  for(let i=0;i<42;i++){const rt=RT[i];rt.grec=rt.grecv=0;rt.gun.on=false;for(let k=0;k<MAXB;k++)zeroRS(rt.b[k]);}
+  PT.clear();
+}
+
+function handleEvents(){
+  if(evW-evR>EVN)evR=evW-EVN;
+  while(evR<evW){
+    const e=EV[evR&(EVN-1)];evR++;
+    const t=S.tanks[e.a],rt=RT[e.a];
+    if(!t)continue;
+    switch(e.t){
+      case EV_HIT:{ // ripple + film ring + mode kicks (all modes at the impact angle, strongest n=2)
+        if(S.stiff)break;
+        const rs=rt.b[e.b],bb=t.bubbles[e.b],head=e.d===0,k=head?1:0.25;
+        const sc=Math.min(1.6,Math.sqrt(22.5/Math.max(bb.R,4)));
+        rs.rAge=0;rs.rAmp=head?0.05:0.02;rs.rC=Math.cos(e.c);rs.rS=Math.sin(e.c);
+        kick(rs,0,-0.045*k*sc,e.c,2);kick(rs,2,-0.03*k*sc,e.c,3);kick(rs,4,-0.02*k*sc,e.c,4);
+        rs.ovx-=Math.cos(e.c)*0.5*k;rs.ovy-=Math.sin(e.c)*0.5*k;
+        for(let j=0;j<t.nb;j++){if(j===e.b)continue;const o=t.bubbles[j];if(o.state!==0)continue;
+          if(Math.hypot(o.x-bb.x,o.y-bb.y)<(o.R+bb.R)*1.15)kick(rt.b[j],0,-0.02*k,Math.atan2(e.y-o.y,e.x-o.x),2);}
+        break;}
+      case EV_FIRE:{ // recoil: n=2 and n=3 at the gun side, gun slides back
+        if(S.stiff)break;
+        const h=rt.b[e.b];kick(h,0,-0.035,e.c,2);kick(h,2,0.02,e.c,3);rt.grecv=1.4;
+        for(let j=0;j<t.nb;j++){if(j===e.b||t.bubbles[j].state!==0)continue;kick(rt.b[j],0,-0.012,e.c,2);}
+        break;}
+      case EV_MERGE:{if(!S.stiff){rt.b[e.b].swv+=0.014;kick(rt.b[e.b],0,0.01,e.c,2);}break;}
+      case EV_BURST:{
+        const n=S.stiff?5:8+Math.floor(frand()*5);
+        for(let i=0;i<n;i++){const a=e.c+(frand()-0.5)*1.9,s=0.8+frand()*2.2;
+          PT.spawnDrop(e.x,e.y,Math.cos(a)*s,Math.sin(a)*s,0.8+frand()*0.9,25+frand()*20);}
+        break;}
+      case EV_POP:{ // neighbours are pulled toward the gap and rung
+        if(S.stiff)break;
+        const bb=t.bubbles[e.b];
+        for(let j=0;j<t.nb;j++){if(j===e.b)continue;const o=t.bubbles[j];if(o.state!==0)continue;
+          const dx=bb.x-o.x,dy=bb.y-o.y,d=Math.hypot(dx,dy)||1;
+          if(d<(o.R+bb.R)*1.3){const rs=rt.b[j];rs.ovx+=dx/d*0.5;rs.ovy+=dy/d*0.5;kick(rs,0,0.04,Math.atan2(dy,dx),2);}}
+        break;}
+      case EV_POPEND:{ // droplets (+ tiny bubbles in real mode) left behind
+        const R=e.c,nd=e.d===1?6:6+Math.floor(frand()*7);
+        for(let i=0;i<nd;i++){const a=frand()*TAU,s=0.6+frand()*1.9;
+          PT.spawnDrop(e.x+Math.cos(a)*R*0.9,e.y+Math.sin(a)*R*0.9,Math.cos(a)*s+t.vx*0.5,Math.sin(a)*s+t.vy*0.5,0.8+frand()*0.9,30+frand()*20);}
+        if(e.d!==1){const nt=3+Math.floor(frand()*4);
+          for(let i=0;i<nt;i++){const a=frand()*TAU,d=frand()*R*0.7,s=0.25+frand()*0.5;
+            PT.spawnTiny(e.x+Math.cos(a)*d,e.y+Math.sin(a)*d,Math.cos(a)*s,Math.sin(a)*s-0.15,(1.5+frand()*1.5)*Math.max(0.6,t.scale*1.4),70+frand()*40,frand());}}
+        break;}
+      case EV_GUNLOST:{
+        const g=rt.gun,h=t.bubbles[e.b],rs=rt.b[e.b];
+        g.on=true;g.x=h.x+rs.ox;g.y=h.y+rs.oy;g.vx=t.vx+Math.cos(e.c)*0.4+(frand()-0.5)*0.8;g.vy=t.vy+Math.sin(e.c)*0.4+(frand()-0.5)*0.8;
+        g.ang=e.c;g.spin=(frand()-0.5)*0.22;g.age=0;g.R=h.R;g.sc=t.scale;
+        break;}
+    }
+  }
+}
+
+function updateBubblesReal(t,rt){
+  const am=Math.hypot(t.ax,t.ay),phi=Math.atan2(t.ay,t.ax),c2a=Math.cos(2*phi),s2a=Math.sin(2*phi);
+  for(let bi=0;bi<t.nb;bi++){
+    const bb=t.bubbles[bi];if(bb.state===2)continue;
+    const rs=rt.b[bi],R=bb.R;
+    // stress from health: film drains (silver, black patches), tremble, then rupture at the bubble's threshold
+    let st=0;
+    if(bb.state===0){const band=t.maxHp/(t.nb+1)*0.9;st=clamp(1-(t.hp-bb.thr)/band,0,1);if(t.hp>=t.maxHp)st=0;}
+    if(bb.popAt>=0)st=Math.max(st,0.8);
+    rs.stress+=(st-rs.stress)*0.08;
+    // forcing: cluster acceleration -> n=2 along the acceleration, angular acceleration -> n=3
+    const kf=0.2*(R/22.5),psi=Math.atan2(bb.y-t.y,bb.x-t.x);
+    stepRS(rs,R,kf*am*c2a,kf*am*s2a,6*t.angAcc*Math.cos(3*psi),6*t.angAcc*Math.sin(3*psi),rs.stress*0.006,t.ax,t.ay,frand);
+  }
+  // bullet-driven dents (head-on: deep and short, glancing: small and travelling)
+  for(let i=0;i<BULLETS.length;i++){const b=BULLETS[i];if(!b.on||b.state===0||b.state===3)continue;
+    if(S.tanks[b.ht]!==t)continue;const rs=rt.b[b.hb],bb=t.bubbles[b.hb];
+    rs.dentA=b.state===1?0.25*Math.sin(Math.PI*Math.min(b.age,6)/6):0.09*Math.sin(Math.PI*Math.min(b.age,10)/10);
+    const dx=b.x-bb.x,dy=b.y-bb.y,d=Math.hypot(dx,dy)||1;rs.dentC=dx/d;rs.dentS=dy/d;}
+  rt.grecv+=-0.15*rt.grec-0.25*rt.grecv;rt.grec+=rt.grecv;
+}
+function updateRenderStiff(t,rt){
+  for(let bi=0;bi<t.nb;bi++)zeroRS(rt.b[bi]);
+  rt.grec=rt.grecv=0;
+}
+function updateGunsAndParticles(){
+  for(let ti=0;ti<S.tanks.length;ti++){const g=RT[ti].gun;if(!g.on)continue;
+    g.age++;g.x+=g.vx;g.y+=g.vy;g.vx*=0.975;g.vy=g.vy*0.975+0.01;g.ang+=g.spin;g.spin*=0.985;if(g.age>=90)g.on=false;}
+  PT.update();
+  // micro-bubble trail behind flying bullets (not in stress, to save budget)
+  if(!S.stress)for(let i=0;i<BULLETS.length;i++){const b=BULLETS[i];if(b.on&&b.state===0&&b.age%3===0)
+    PT.spawnTiny(b.x-b.vx*0.6+(frand()-0.5)*2,b.y-b.vy*0.6+(frand()-0.5)*2,(frand()-0.5)*0.2,(frand()-0.5)*0.2,0.7+frand()*0.7,28,frand());}
+}
+function renderUpdate(){
+  handleEvents();
+  for(let ti=0;ti<S.tanks.length;ti++){
+    if(S.stiff)updateRenderStiff(S.tanks[ti],RT[ti]);else updateBubblesReal(S.tanks[ti],RT[ti]);}
+  updateGunsAndParticles();
+}
+function stiffScale(bb){const a=S.frame-bb.hitFrame;return a>=0&&a<8?1-0.15*Math.sin(Math.PI*a/8):1;}
+
+/* ---------------------------------------------------------------- 4. DRAW */
+const cv=document.getElementById('c');
+let R_;
+try{R_=BL.createRenderer(cv,{maxSprites:3200+1600+300});}
+catch(err){document.getElementById('read').textContent='WebGL2 not available: '+err.message;throw err;}
+const r=R_;
+
+function drawTanks(){
+  r.bubBegin(S.frame,S.stiff?0:1,S.stiff?1:0);
+  for(let ti=0;ti<S.tanks.length;ti++){
+    const t=S.tanks[ti],rt=RT[ti];
+    if(S.stiff){ // today's look: each bubble a plain overlapping circle, no walls
+      for(let bi=0;bi<t.nb;bi++){const bb=t.bubbles[bi];if(bb.state===2)continue;
+        const sq=stiffScale(bb);r.fillBubble(0,bb,rt.b[bi],sq,-1);const m=bb.R*sq*1.5+8;
+        r.bubDraw(1,bb.x-m,bb.y-m,bb.x+m,bb.y+m);}
+    }else{ // shared walls: one draw per tank
+      let n=0,x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+      for(let bi=0;bi<t.nb;bi++){const bb=t.bubbles[bi];if(bb.state===2)continue;
+        r.fillBubble(n++,bb,rt.b[bi],1,bb.state===1?S.frame-bb.popFrame:-1);const m=bb.R*1.5+8;
+        x0=Math.min(x0,bb.x-m);y0=Math.min(y0,bb.y-m);x1=Math.max(x1,bb.x+m);y1=Math.max(y1,bb.y+m);}
+      if(n)r.bubDraw(n,x0,y0,x1,y1);
+    }
+  }
+}
+function drawGuns(){
+  r.gunBegin();
+  for(let ti=0;ti<S.tanks.length;ti++){
+    const t=S.tanks[ti],rt=RT[ti];
+    if(t.dead||aliveCount(t)===0&&!rt.gun.on)continue;
+    if(!t.gunLost){
+      const h=t.bubbles[t.host];if(h.state===2)continue;const rs=rt.b[t.host];
+      gunTilt(rs,t.heading);
+      r.gunAssembly(h.x+rs.ox,h.y+rs.oy,t.heading+gunTilt.rot,h.R*(1+gunTilt.f),t.scale,-rt.grec*t.scale,1);
+    }
+    if(rt.gun.on){const g=rt.gun,al=clamp(1-g.age/90,0,1);r.gunAssembly(g.x,g.y,g.ang,g.R,g.sc*(1-0.15*g.age/90),0,al);}
+  }
+  r.gunFlush();
+}
+function drawSprites(){
+  r.sprBegin();
+  PT.fill(r,0,0);
+  for(let i=0;i<BULLETS.length;i++){const b=BULLETS[i];if(!b.on)continue;
+    const rad=b.state===3?b.r*(1-b.age/8):b.r;if(rad>0.3)r.sprPush(b.x,b.y,rad,(i*0.37)%1,1,1,0);}
+  PT.fillDrops(r,0,0);
+  r.sprFlush(S.frame);
+}
+function drawFrame(){r.beginScene(S.frame,0,0,null);drawTanks();drawGuns();drawSprites();}
+
+/* ---------------------------------------------------------------- 5. UI / API / STATS */
+const capEl=document.getElementById('cap'),readEl=document.getElementById('read');
+const NR=120,ftimes=new Float32Array(NR),jtimes=new Float32Array(NR),scratch=new Float32Array(NR);
+let fN=0,lastNow=0,jsMs=0,recBuf=null,recJs=null,recN=0,recTarget=0,recResolve=null;
+function stepOnce(){simStep();renderUpdate();}
+function bubbleCount(){let n=0;for(let i=0;i<S.tanks.length;i++)n+=aliveCount(S.tanks[i]);return n;}
+function stats(){
+  const n=Math.min(fN,NR);if(!n)return{fps:0,ms:0,p95:0,js:0,bubbles:bubbleCount()};
+  let s=0,sj=0;for(let i=0;i<n;i++){s+=ftimes[i];sj+=jtimes[i];scratch[i]=ftimes[i];}
+  const sub=scratch.subarray(0,n);sub.sort();const avg=s/n;
+  return{fps:1000/avg,ms:avg,p95:sub[Math.min(n-1,Math.floor(n*0.95))],js:sj/n,bubbles:bubbleCount()};
+}
+let paused=false,autoF=-1,lastRead=0;
+function demoTick(f){ // ?auto=1: scripted 13 s loop (780 frames)
+  const m=f%780;
+  const P_=(x,y)=>{S.px=x;S.py=y;};
+  if(m===0){lab.rebuild();P_(150,300);}
+  else if(m===60)P_(250,150);else if(m===130)P_(160,330);else if(m===190)P_(380,225);
+  else if(m===240||m===270||m===300)lab.fire();
+  else if(m===330)lab.shootAt(1,70);else if(m===360)lab.shootAt(1,0);
+  else if(m===420)lab.hit();else if(m===470)lab.popOne();else if(m===540)lab.popAll();
+  else if(m===680)lab.rebuild();else if(m===700)P_(220,200);
+  if(m>=100&&m<130&&m%12===0)lab.fire();
+}
+function frameLoop(now){
+  requestAnimationFrame(frameLoop);
+  if(lastNow){const ms=now-lastNow;ftimes[fN%NR]=ms;jtimes[fN%NR]=jsMs;fN++;
+    if(recBuf&&recN<recTarget){recBuf[recN]=ms;recJs[recN]=jsMs;recN++;if(recN===recTarget&&recResolve){const f=recResolve;recResolve=null;f();}}}
+  lastNow=now;
+  if(paused)return;
+  const t0=performance.now();
+  if(autoF>=0){demoTick(autoF);autoF++;}
+  stepOnce();drawFrame();
+  jsMs=performance.now()-t0;
+  if(now-lastRead>250){lastRead=now;const s=stats();
+    readEl.textContent=`FPS ${s.fps.toFixed(1)} / frame ${s.ms.toFixed(1)} ms (avg), ${s.p95.toFixed(1)} ms (p95) / js ${s.js.toFixed(1)} ms / bubbles ${s.bubbles} / ${S.stiff?'current stiff':'real'}${S.stress?' / stress':''}`;}
+}
+const bMode=document.getElementById('bMode'),bStress=document.getElementById('bStress'),bEnemy=document.getElementById('bEnemy');
+const lab=window.lab={
+  setMode(m){S.stiff=(m==='stiff'||m==='current stiff');
+    for(let ti=0;ti<42;ti++)for(let k=0;k<MAXB;k++)zeroRS(RT[ti].b[k]);
+    bMode.textContent='Mode: '+(S.stiff?'current stiff':'real')+' (M)';bMode.classList.toggle('on',!S.stiff);},
+  hit(){simHit();},popOne(){simPopOne();},popAll(){simPopAll();},
+  rebuild(){buildWorld();},
+  stress(on){S.stress=!!on;bStress.classList.toggle('on',S.stress);buildWorld();},
+  fire(){const t=S.tanks[0];if(t&&!S.stress)t.fireReq=true;},
+  enemyFire(){const t=S.tanks[1];if(t&&!S.stress)fireTank(t);},
+  enemy(on){S.enemyOn=!!on;bEnemy.textContent='Enemy: '+(S.enemyOn?'on':'off');bEnemy.classList.toggle('on',S.enemyOn);},
+  shootAt(ti,deg){shootAt(ti,deg);},setHealth(ti,hp){setHealth(ti,hp);},
+  setPointer(x,y){S.px=clamp(x,0,W);S.py=clamp(y,0,H);},
+  pause(p){paused=!!p;},
+  step(n){for(let i=0;i<(n|0);i++)stepOnce();drawFrame();},
+  stats,
+  seed(n){S.seedN=n;srand=mulberry32(n);frand=mulberry32(n+100);S.frame=0;buildWorld();},
+  caption(txt){if(txt){capEl.textContent=txt;capEl.style.display='block';}else capEl.style.display='none';},
+  state(){return{frame:S.frame,stiff:S.stiff,tanks:S.tanks.map(t=>({x:t.x,y:t.y,hp:t.hp,alive:aliveCount(t),gunLost:t.gunLost,heading:t.heading}))};},
+  // record n real (not stepped) rAF frames: avg/p95 frame ms, fps, JS ms
+  record(n){return new Promise(res=>{recBuf=new Float32Array(n);recJs=new Float32Array(n);recN=0;recTarget=n;
+    recResolve=()=>{const a=Array.from(recBuf).sort((x,y)=>x-y);let s=0,sj=0;for(let i=0;i<n;i++){s+=recBuf[i];sj+=recJs[i];}
+      res({avgMs:s/n,p95Ms:a[Math.floor(n*0.95)],fps:1000/(s/n),jsMs:sj/n,bubbles:bubbleCount(),n});};});}
+};
+
+/* input */
+cv.addEventListener('mousemove',e=>{lab.setPointer(e.offsetX,e.offsetY);});
+cv.addEventListener('mousedown',e=>{lab.setPointer(e.offsetX,e.offsetY);lab.fire();});
+const bind=(id,fn)=>document.getElementById(id).addEventListener('click',fn);
+bind('bHit',()=>lab.hit());bind('bPopOne',()=>lab.popOne());bind('bPopAll',()=>lab.popAll());bind('bRebuild',()=>lab.rebuild());
+bind('bFire',()=>lab.fire());bind('bEnemy',()=>lab.enemy(!S.enemyOn));
+bind('bMode',()=>lab.setMode(S.stiff?'real':'stiff'));bind('bStress',()=>lab.stress(!S.stress));
+addEventListener('keydown',e=>{if(e.repeat&&e.code!=='Space')return;
+  switch(e.code){case'KeyH':lab.hit();break;case'KeyP':lab.popOne();break;case'KeyA':lab.popAll();break;case'KeyR':lab.rebuild();break;
+    case'KeyM':lab.setMode(S.stiff?'real':'stiff');break;case'KeyS':lab.stress(!S.stress);break;case'Space':e.preventDefault();lab.fire();break;}});
+
+/* boot */
+if(qs.get('mode')==='stiff')lab.setMode('stiff');
+if(qs.get('stress')==='1')lab.stress(true);else buildWorld();
+if(qs.get('auto')==='1')autoF=0;
+bMode.classList.toggle('on',!S.stiff);
+requestAnimationFrame(frameLoop);
+})();
+</script>
+</body>
+</html>

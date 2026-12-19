@@ -101,18 +101,29 @@ export class KeyboardMouseDevice implements InputDevice {
       e.preventDefault();
       return true;
     };
-    // `GameShell` cancels every context menu, the picture around the 550x450 stage included. Here a
-    // right-click beside the stage, or one the game does not use, still lets go of what is held.
+    const inside = (rect: DOMRect, e: MouseEvent) =>
+      e.clientX >= rect.left &&
+      e.clientX < rect.left + rect.width &&
+      e.clientY >= rect.top &&
+      e.clientY < rect.top + rect.height;
+    // `GameShell` cancels every context menu on the document (the picture around the 550x450 stage
+    // included). A right-click over the game belongs to the game, whatever it is bound to, so it is
+    // always cancelled and never lets go of what is held (the game canvas covers the whole window,
+    // beyond the stage box).
     window.addEventListener(
       'contextmenu',
       (e) => {
-        const box = (host.closest('.stage-space') ?? host).getBoundingClientRect();
-        const x = e.clientX - box.left,
-          y = e.clientY - box.top;
-        const onStage = x >= 0 && y >= 0 && x < box.width && y < box.height;
-        // A menu that opens (Shift + right-click in Firefox) takes the releases of whatever is
-        // held: let go of it all now, or the fire (or a direction) would stay on.
-        if (!(onStage && suppress(2)(e))) this.release();
+        const target = e.target as HTMLElement;
+        const overGame =
+          !target.closest('input,textarea') &&
+          (host.contains(target) ||
+            inside(this.area().getBoundingClientRect(), e) ||
+            inside((host.closest('.stage-space') ?? host).getBoundingClientRect(), e));
+        if (overGame) return e.preventDefault();
+        // A menu that really opens (Shift + right-click in Firefox sends no event at all, so this
+        // is a menu the page did not cancel) takes the releases of whatever is held: let go of it
+        // all now, or the fire (or a direction) would stay on.
+        if (!e.defaultPrevented) this.release();
       },
       { signal },
     );

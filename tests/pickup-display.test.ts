@@ -175,7 +175,7 @@ test('completed outgoing Deactivate removes Run children before wrapper detachme
   expect(world.pickupDisplays.read(a)?.parent).toBeNull();
 });
 
-test('uncleared outgoing wrapper retains life children; revisit creates a fresh empty life layer', () => {
+test('uncleared outgoing wrapper hands its life children to the field cache; revisit puts them in the new life layer (decision 233)', () => {
   const world = born(1),
     old = world.field,
     a = world.pickups[0];
@@ -185,11 +185,11 @@ test('uncleared outgoing wrapper retains life children; revisit creates a fresh 
   world.player.y = world.transit!.target.y;
   setFieldFixtureLayout(world);
   world.step(emptyInput());
-  expect(children(world, old)).toEqual([a]);
+  expect(children(world, old)).toEqual([]);
   world.jump({ x: -1, y: 0 });
   expect(world.transit!.next).not.toBe(old);
-  expect(children(world, world.transit!.next)).toEqual([]);
-  expect(world.pickupDisplays.read(a)?.parent).toBe(old);
+  expect(children(world, world.transit!.next)).toEqual([a]);
+  expect(world.pickupDisplays.read(a)?.parent).toBe(world.transit!.next);
 });
 
 test('fixture bootstrap supplies omitted births once and never repairs an explicitly removed child', async () => {

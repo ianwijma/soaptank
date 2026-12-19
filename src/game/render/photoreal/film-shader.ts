@@ -1,0 +1,383 @@
+// Route B of the photoreal test (decision 250): the live soap film. All bubbles of all tanks are
+// drawn by ONE instanced draw call: a quad per bubble, its data in a float texture (`film-data.ts`),
+// its look in `film-shader-source.ts`. The tank views hand their bubbles over through the hook
+// (`tank-film-hook.ts`); each frame the data texture is filled from them and uploaded once.
+//
+// Instancing is real (Pixi 8 `Geometry.instanceCount`, drawn with `drawElementsInstanced`), not one
+// mesh per tank: the shader reads its bubble by `gl_InstanceID`, so the geometry is one quad.
+// The reef behind the film (for the lens) is the picture the reef layer already renders at half
+// resolution once per frame (`reef.ts`), so no second pass is made.
+
+import {
+  BufferImageSource,
+  Container,
+  Geometry,
+  GlProgram,
+  Mesh,
+  Shader,
+  Texture,
+  type TextureSource,
+} from 'pixi.js';
+import type { FilmMatrix, FilmTank, GunRings, TankFilmHook } from '../tank-film-hook';
+import {
+  FILM_FLOATS,
+  FILM_TEXELS,
+  MAX_FILM_BUBBLES,
+  appendGuns,
+  buildNeighbours,
+  neighbourCacheFits,
+  newNeighbourCache,
+  packTank,
+  tintOf,
+  type NeighbourCache,
+} from './film-data';
+import { FILM_FRAGMENT, FILM_VERTEX } from './film-shader-source';
+import { CollarLayer, GunAnchors, GunArtFilter, GunRingLayer } from './collars';
+import type { FilmAtlas } from './film-atlas';
+import { FilmMotion } from './film-motion';
+import { wallPress } from './press';
+import { GunLive } from './gun-live';
+import { PopShaderLayer } from './pop-layer';
+import { renderTimeMs } from '../render-clock';
+
+/** The first capacity of the data texture, in bubbles; it doubles when a frame needs more. */
+const START_CAPACITY = 128;
+
+/**
+ * Compiles and links the film shader once on `gl`, the way the driver will, and says whether it
+ * works. A phone whose driver refuses it then falls back to route A instead of drawing nothing.
+ */
+export function filmShaderWorks(gl: WebGL2RenderingContext): { ok: boolean; log: string } {
+  const compile = (type: number, source: string) => {
+    const shader = gl.createShader(type);
+    if (!shader) return null;
+    gl.shaderSource(shader, source);
+    gl.compileShader(shader);
+    return shader;
+  };
+  const vertex = compile(gl.VERTEX_SHADER, FILM_VERTEX),
+    fragment = compile(gl.FRAGMENT_SHADER, FILM_FRAGMENT);
+  const program = gl.createProgram();
+  let ok = false,
+    log = 'no shader or program could be made';
+  if (vertex && fragment && program) {
+    gl.attachShader(program, vertex);
+    gl.attachShader(program, fragment);
+    gl.linkProgram(program);
+    ok =
+      !!gl.getShaderParameter(vertex, gl.COMPILE_STATUS) &&
+      !!gl.getShaderParameter(fragment, gl.COMPILE_STATUS) &&
+      !!gl.getProgramParameter(program, gl.LINK_STATUS);
+    log = ok
+      ? ''
+      : [gl.getShaderInfoLog(vertex), gl.getShaderInfoLog(fragment), gl.getProgramInfoLog(program)]
+          .filter(Boolean)
+          .join(' | ');
+  }
+  if (program) gl.deleteProgram(program);
+  if (vertex) gl.deleteShader(vertex);
+  if (fragment) gl.deleteShader(fragment);
+  return { ok, log };
+}
+
+/** What the film needs once per draw, from the scene. */
+export interface FilmScene {
+  /** The reef picture (the visible area at half resolution), or a neutral 1x1 one with no lens. */
+  background: TextureSource;
+  /** False when `background` is the neutral picture: the lens is then off. */
+  lens: boolean;
+  /** The layer's origin in the visible area's pixels, and the visible area's size. */
+  rootX: number;
+  rootY: number;
+  width: number;
+  height: number;
+  /** The world light now, 1 in light water down to 0 in the abyss. */
+  light: number;
+}
+
+export class ShaderFilm implements TankFilmHook {
+  /** The film layer's contents: the instanced bubbles, then the gun collars. */
+  readonly root = new Container();
+  private readonly collars: CollarLayer;
+  private readonly rings: GunRingLayer;
+  /** The gun bubbles of this frame, kept apart until the end so they come after every body. */
+  private guns = new Float32Array(0);
+  private gunCount = 0;
+  private readonly geometry = new Geometry({
+    attributes: { aPosition: [-1, -1, 1, -1, 1, 1, -1, 1] },
+    indexBuffer: [0, 1, 2, 0, 2, 3],
+  });
+  private readonly shader: Shader;
+  private readonly mesh: Mesh<Geometry, Shader>;
+  private capacity = START_CAPACITY;
+  private data = new Float32Array(START_CAPACITY * FILM_FLOATS);
+  private source: BufferImageSource;
+  private count = 0;
+  private readonly caches = new WeakMap<FilmTank, NeighbourCache>();
+  private atlas: FilmAtlas | null = null;
+  private background: TextureSource | null = null;
+  private ready = false;
+  private destroyed = false;
+
+  /** The wobble and dents (`film-motion.ts`); shared with the arena film's wall contact. */
+  readonly motion: FilmMotion;
+
+  /** The guns drawn under the film (`gun-live.ts`); the renderer module owns and frees it. */
+  private readonly live: GunLive;
+
+  constructor(
+    private readonly resolution: () => number,
+    motion = new FilmMotion(),
+    live = new GunLive('ring'),
+  ) {
+    this.motion = motion;
+    this.live = live;
+    this.collars = new CollarLayer(resolution);
+    this.rings = new GunRingLayer(resolution);
+    this.source = this.newSource();
+    this.shader = new Shader({
+      glProgram: GlProgram.from({
+        vertex: FILM_VERTEX,
+        fragment: FILM_FRAGMENT,
+        name: 'photoreal-tank-film',
+        preferredVertexPrecision: 'highp',
+        preferredFragmentPrecision: 'highp',
+      }),
+      resources: {
+        uData: this.source as TextureSource,
+        uBg: Texture.EMPTY.source,
+        filmUniforms: {
+          uView: { value: new Float32Array([0, 0, 1, 1]), type: 'vec4<f32>' },
+          uLook: { value: new Float32Array([1, 0, 0, 0]), type: 'vec4<f32>' },
+        },
+      },
+    });
+    this.mesh = new Mesh({ geometry: this.geometry, shader: this.shader });
+    this.mesh.visible = false;
+    // The rings, the film, then the live guns over the film (a part with a gun model has no ring, and
+    // the body's veil and lens must not tint the steel), the collars on top.
+    this.root.addChild(
+      this.rings.root,
+      this.mesh,
+      this.live.root,
+      this.popLayer.root,
+      this.collars.root,
+    );
+  }
+
+  /** The bubble of each weapon part that carries its gun stays the same (decision 235). */
+  private readonly artAnchors = new GunAnchors();
+  private readonly anchors = new GunAnchors();
+  private readonly gunArt = new GunArtFilter(this.artAnchors);
+
+  /** The droplets, tiny bubbles and loose guns of the pops (package 6). */
+  private readonly popLayer: PopShaderLayer = new PopShaderLayer(() => this.resolution());
+  private popLight = 1;
+
+  /** The graphics memory of the film's data texture, in bytes (rgba32float). */
+  get dataBytes() {
+    return this.capacity * FILM_TEXELS * 16 + this.popLayer.dataBytes;
+  }
+
+  private newSource() {
+    return new BufferImageSource({
+      resource: this.data,
+      width: FILM_TEXELS,
+      height: this.capacity,
+      format: 'rgba32float',
+      // The numbers are data, not colours: the alpha channel (the tint) must not multiply the rest.
+      alphaMode: 'no-premultiply-alpha',
+      scaleMode: 'nearest',
+      autoGenerateMipmaps: false,
+      addressModeU: 'clamp-to-edge',
+      addressModeV: 'clamp-to-edge',
+    });
+  }
+
+  get active() {
+    return this.ready;
+  }
+
+  /** The gun collars come from the bubble atlas, when it is in. */
+  setAtlas(atlas: FilmAtlas | null) {
+    this.atlas = atlas;
+  }
+
+  /** Once per draw, before the tanks: the scene the film is drawn over. */
+  setScene(scene: FilmScene) {
+    // The scene is only set once the reef is in (`drawScene`): before that the tanks keep today's bubbles.
+    this.ready = true;
+    this.live.setLight(scene.light);
+    this.popLight = scene.light;
+    this.live.setView(scene.rootX, scene.rootY, scene.width, scene.height);
+    if (scene.background !== this.background) {
+      this.background = scene.background;
+      this.shader.resources.uBg = scene.background;
+    }
+    const uniforms = this.shader.resources.filmUniforms;
+    (uniforms.uniforms.uView as Float32Array).set([
+      scene.rootX,
+      scene.rootY,
+      scene.width,
+      scene.height,
+    ]);
+    (uniforms.uniforms.uLook as Float32Array).set([
+      scene.light,
+      performance.now() / 1000,
+      scene.lens ? 1 : 0,
+      0,
+    ]);
+    uniforms.update();
+  }
+
+  beginFrame() {
+    this.count = 0;
+    this.gunCount = 0;
+    this.motion.beginFrame();
+    this.collars.begin();
+    this.rings.begin();
+    this.live.begin();
+    this.popLayer.begin();
+  }
+
+  noteHit(tank: FilmTank, partIndex: number, angleRad: number, now: number) {
+    this.motion.noteHit(tank, partIndex, angleRad, now);
+  }
+
+  impulse(uid: number, partIndex: number, dx: number, dy: number, swell = 0) {
+    this.motion.impulse(uid, partIndex, dx, dy, swell);
+  }
+
+  drawTank(
+    tank: FilmTank,
+    matrix: FilmMatrix,
+    circles: Float64Array,
+    count: number,
+    gunRings?: GunRings,
+  ) {
+    // Where a gun model is drawn, the old gun art's small bubbles of its part are left out (drawing
+    // only); the part's biggest bubble and every other part's bubbles stay.
+    this.artAnchors.use(tank);
+    this.anchors.use(tank);
+    const art = this.gunArt.apply(circles, count, (type) => this.live.modelDrawn(type));
+    circles = art.circles;
+    count = art.count;
+    // Popping (package 6): the list with the popping and regrowing bubbles in it. `all` counts them
+    // and the ghosts of gun bubbles; the gun layers get the first `count` (the guns that are there).
+    const popped = this.motion.popTank(tank, matrix, circles, count, renderTimeMs(), gunRings);
+    circles = popped.circles;
+    const all = popped.count;
+    count = popped.shown;
+    if (all === 0 || this.count + this.gunCount >= MAX_FILM_BUBBLES) return;
+    let cache = this.caches.get(tank);
+    if (!cache) {
+      cache = newNeighbourCache();
+      this.caches.set(tank, cache);
+    }
+    // The neighbours come from the tank's own circles; the wobble moves them a few pixels.
+    if (!neighbourCacheFits(cache, circles, all)) buildNeighbours(cache, circles, all);
+    const unshaped = circles;
+    const shaped = this.motion.shape(tank, matrix, circles, all, renderTimeMs());
+    wallPress.noteBody(
+      matrix,
+      shaped.circles,
+      count,
+      tank.side === 'player',
+      this.motion.rules.dent,
+    );
+    circles = shaped.circles;
+    const shapes = shaped.shapes;
+    const tint = tintOf(tank);
+    // A gun with a model (live or its sprite) stands in for its ring; its bubble keeps no veil inside.
+    const covered = this.live.addTank(tank, matrix, circles, count, unshaped, this.anchors);
+    // Body bubbles go straight into the texture; gun bubbles wait in `guns` and are appended after
+    // the last body at the end of the frame, so a gun is drawn above every body (instance order).
+    this.reserve(this.count + cache.bodies);
+    this.count += packTank(
+      this.data,
+      this.count,
+      cache,
+      tank.uid,
+      tint,
+      matrix,
+      circles,
+      all,
+      false,
+      MAX_FILM_BUBBLES - this.gunCount,
+      shapes,
+      null,
+      popped.pop,
+    );
+    if (cache.guns > 0) {
+      const need = (this.gunCount + cache.guns) * FILM_FLOATS;
+      if (need > this.guns.length) {
+        const grown = new Float32Array(Math.max(need, this.guns.length * 2, 16 * FILM_FLOATS));
+        grown.set(this.guns);
+        this.guns = grown;
+      }
+      this.gunCount += packTank(
+        this.guns,
+        this.gunCount,
+        cache,
+        tank.uid,
+        tint,
+        matrix,
+        circles,
+        all,
+        true,
+        MAX_FILM_BUBBLES - this.count,
+        shapes,
+        covered,
+        popped.pop,
+      );
+    }
+    this.collars.addTank(this.atlas, matrix, circles, count, this.anchors);
+    this.rings.addTank(gunRings, matrix, circles, count, covered);
+  }
+
+  endFrame() {
+    this.collars.end();
+    this.rings.end();
+    // The pops' droplets and loose guns (a loose gun is a live gun drawn before the live layer ends).
+    this.popLayer.end(this.motion.pops.fx, this.popLight, this.live);
+    this.live.end();
+    this.appendGuns();
+    this.mesh.visible = this.count > 0;
+    if (this.count === 0) return;
+    this.geometry.instanceCount = this.count;
+    this.source.update(0, this.count * FILM_TEXELS);
+  }
+
+  /** Moves the staged gun bubbles behind the bodies, their neighbour indices made global. */
+  private appendGuns() {
+    if (this.gunCount === 0) return;
+    this.reserve(Math.min(this.count + this.gunCount, MAX_FILM_BUBBLES));
+    this.count = appendGuns(this.data, this.count, this.guns, this.gunCount);
+    this.gunCount = 0;
+  }
+
+  /** Makes the data texture hold `bubbles`, keeping what is in it. */
+  private reserve(bubbles: number) {
+    if (bubbles <= this.capacity) return;
+    let capacity = this.capacity;
+    while (capacity < bubbles) capacity *= 2;
+    capacity = Math.min(capacity, MAX_FILM_BUBBLES);
+    const grown = new Float32Array(capacity * FILM_FLOATS);
+    grown.set(this.data);
+    this.data = grown;
+    this.capacity = capacity;
+    const old = this.source;
+    this.source = this.newSource();
+    this.shader.resources.uData = this.source as TextureSource;
+    old.destroy();
+  }
+
+  destroy() {
+    if (this.destroyed) return;
+    this.destroyed = true;
+    this.root.destroy({ children: true });
+    this.shader.destroy();
+    this.geometry.destroy(true);
+    this.source.destroy();
+  }
+}

@@ -45,24 +45,21 @@ export const BOSSES: readonly TankDesign[] = tankData.bosses.map(builtInDesign);
 export const PINATA_LIFE = 1;
 /** The piñata's hand-set speed in pixels per frame: slower than a tier-1 player, quicker than most enemies. */
 export const PINATA_SPEED = 2.5;
-const PINATA_BODY = ENEMIES.find((tank) => tank.id === 'E10000027')!;
+const PINATA_BUILT_IN = builtInDesign(tankData.pinata);
 /**
- * The piñata tank: the body of the built-in Decoy Tank with its weapon removed. A separate export
- * like `BOSSES`: it is never in `ENEMIES`, so no wave rule or roster can pick it. Its stats are
- * hand-set (`playStats` with `pinata`); its reward is set per spawned tank (`pinataReward`).
+ * The piñata tank: its own "Chunky pony" body of 12 bubbles (decision 242), read from the `pinata`
+ * entry of `tanks.json`. A separate export like `BOSSES`: it is never in `ENEMIES`, so no wave rule
+ * or roster can pick it. Its stats are hand-set (`playStats` with `pinata`); its reward is set per
+ * spawned tank (`pinataReward`).
  */
 export const PINATA: TankDesign = {
-  id: 'P10000001',
-  name: 'Piñata',
-  author: PINATA_BODY.author,
-  avatar: false,
-  classId: 1,
+  ...PINATA_BUILT_IN,
   life: PINATA_LIFE,
   reward: 0,
   speed: PINATA_SPEED,
   difficulty: 0,
-  // Only the bubble bodies: weapons (4xxx) and behaviors (6xxx) are left out.
-  parts: PINATA_BODY.parts.filter((part) => part.type < 2000),
+  // Only the bubble bodies: weapons (4xxx) and behaviors (6xxx) stay out.
+  parts: PINATA_BUILT_IN.parts.filter((part) => part.type < 2000),
 };
 export const STARTER = AVATARS[0];
 export function costs(parts: readonly Pick<TankPart, 'type'>[]) {

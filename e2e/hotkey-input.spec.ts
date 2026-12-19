@@ -163,16 +163,17 @@ test('the right button fires once bound, with no context menu; a conflicting bin
   await expect.poll(() => shotsFired(page), { timeout: 15000 }).toBeGreaterThan(before);
   await page.mouse.up({ button: 'right' });
   await expect(page.locator('body')).toHaveAttribute('data-context-menu', 'true');
-  // Beside the stage the game cancels the menu too (`GameShell`), but still lets go of the fire,
-  // as the button's release could go astray, so the fire stops although the button is still down.
+  // Beside the stage, still over the game's picture, the game cancels the menu too (`GameShell`),
+  // and the right-click belongs to the game: it does not let go of the fire (decision 235), so the
+  // fire keeps going while the button is down.
   await page.mouse.move(outside.x, outside.y);
+  await page.evaluate(() => delete document.body.dataset.contextMenu);
   await page.mouse.down({ button: 'right' });
   await expect(page.locator('body')).toHaveAttribute('data-context-menu', 'true');
-  const stopped = await worldStats(page);
+  const held = await worldStats(page);
   await expect
-    .poll(async () => (await worldStats(page)).frames, { timeout: 15000 })
-    .toBeGreaterThan(stopped.frames + 100);
-  expect((await worldStats(page)).shots).toBe(stopped.shots);
+    .poll(async () => (await worldStats(page)).shots, { timeout: 15000 })
+    .toBeGreaterThan(held.shots);
   await page.mouse.up({ button: 'right' });
 
   // M opens the large map and closes it again.

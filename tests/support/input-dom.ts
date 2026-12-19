@@ -11,8 +11,14 @@ export class FakeTarget {
   }
   /** Calls every listener; returns whether one of them called preventDefault. */
   emit(type: string, fields: object = {}) {
-    let prevented = false;
-    const event = { preventDefault: () => (prevented = true), ...fields };
+    let prevented = (fields as { defaultPrevented?: boolean }).defaultPrevented ?? false;
+    const event = {
+      preventDefault: () => (prevented = true),
+      get defaultPrevented() {
+        return prevented;
+      },
+      ...fields,
+    };
     for (const listener of this.listeners.get(type) ?? []) listener(event as never);
     return prevented;
   }

@@ -134,10 +134,12 @@ import { account as accountApi } from '@/game/services/account-client';
 import { RunKeeper, runSaves, type RunSaves } from '@/game/services/run-saves';
 import { findSavedRun, savesForNewRun, type SavedRun } from '@/game/services/continue-run';
 import { restoreCheckpoint } from '@/game/simulation/checkpoint-restore';
+import { PHOTOREAL_DEPTH_EVENT, isPhotorealDepth } from '@/game/core/photoreal-switch';
+import { photorealSwitch } from '@/game/services/photoreal-store';
+import { gatedProfileUpdate, gatedUses, linkRunToProfile } from '@/game/services/test-run-gate';
+import { placeAtDepth } from '@/game/simulation/test-run';
 import {
   defaultProfile,
-  recordLevelReached,
-  recordProgression,
   setFavorite,
   typedProfileName,
   PROFILE_NAME_MAX,
@@ -503,6 +505,14 @@ export default function GameShell() {
   const [hudEnvironment] = useState(() => new HudEnvironmentSource());
   // Session-only: the page starts with a new allowance.
   const [profileClass] = useState(() => new ProfileClassAllowance());
+  // The hidden photoreal test switch, read once at boot (docs/photoreal-test-spec.md). Off, none of
+  // its code runs. On, every run is a test run: nothing of it is saved, and a depth in the address
+  // places the first run there.
+  const [photoreal] = useState(photorealSwitch);
+  const pendingDepth = useRef(photoreal.on ? photoreal.depth : null);
+  // The world whose first photoreal frame is up: its HUD shows from then on, not before (with the
+  // switch on the player sees the menu, then photoreal with its HUD; never the HUD over the old look).
+  const [framedWorld, setFramedWorld] = useState<World | null>(null);
   // Which Play the profile in state belongs to. Everything that changes the profile later (a tank
   // file read after a slow disk, a world's progression callback) remembers the session it started
   // in and is ignored once that session is over: it must not reach another one.
@@ -829,6 +839,14 @@ export default function GameShell() {
         ).filter((tank) => tank.avatar),
       });
   }, [world, keptTanks, keptSubscribed]);
+  /**
+   * The one gate of the photoreal test (docs/photoreal-test-spec.md): what a run itself would write
+   * to the profile, the device or the workshop is dropped while the switch is on. Settings and
+   * changes the player makes on purpose outside a run (tanks, account, subscriptions) are not runs.
+   */
+  const runProfileUpdate = gatedProfileUpdate(photoreal.on, (update) => updateProfile(update));
+  /** Workshop use counts of a run (G9): sent normally, nothing while the switch is on. */
+  const runUses = gatedUses(photoreal.on, usesReporter);
   /** Saves the profile and shows whether the browser took it. */
   function persist(next: Profile): boolean {
     const saved = saveProfile(next);
@@ -997,7 +1015,7 @@ export default function GameShell() {
     replaceSave.current = false;
     // The choice of the dialog becomes the profile's last-used one only when the run starts.
     const sources = sourcesDraft ?? profile.enemySources;
-    updateProfile((p) => ({ ...p, enemySources: sources }));
+    runProfileUpdate((p) => ({ ...p, enemySources: sources }));
     beginRun(sources, continueRun ? profile.progression : [], replace, true);
   }
   /**
@@ -1029,7 +1047,7 @@ export default function GameShell() {
     setRunUnsaved(false);
     const at = liveSession.current;
     const saves =
-      slot.current === null
+      slot.current === null || photoreal.on
         ? null
         : savesForNewRun(slot.current, profile.id, {
             replace,
@@ -1038,7 +1056,7 @@ export default function GameShell() {
               if (at === liveSession.current) setRunUnsaved(true);
             },
           });
-    enterRun(
+    const make = () =>
       new World(
         localTanks,
         history,
@@ -1054,15 +1072,25 @@ export default function GameShell() {
         profile.secondaryHelpSeen,
         false,
         sources,
-      ),
-      saves,
-    );
+        { journey: photoreal.on, testRun: photoreal.on },
+      );
+    let run = make();
+    // `?depth=` of the photoreal test: the first run starts at that depth, once. A jump that did
+    // not land leaves a half-moved world, so the run starts fresh at depth 0 instead.
+    if (pendingDepth.current !== null) {
+      const depth = pendingDepth.current;
+      pendingDepth.current = null;
+      if (placeAtDepth(run, depth)) stage.background.move(run.player.x, run.player.y);
+      else run = make();
+    }
+    enterRun(run, saves);
     // Told after the run has begun, and outside the game's rules: it changes nothing in the run.
     // A player with no subscribed tank can take none in the run: nothing is kept for them.
+    // A test run reports nothing.
     if (counts) {
       if (profile.subscriptions.length > 0)
-        usesReporter().startRun(profile.id, usesOfDesigns(localTanks, profile.subscriptions));
-      else usesReporter().endRun(profile.id);
+        runUses.startRun(profile.id, usesOfDesigns(localTanks, profile.subscriptions));
+      else runUses.endRun(profile.id);
     }
   }
   /**
@@ -1103,6 +1131,8 @@ export default function GameShell() {
             mainEffects: stage.effects,
             profileClass,
             secondaryHelpSeen: profile.secondaryHelpSeen,
+            journey: photoreal.on,
+            testRun: photoreal.on,
           })
         : null;
     if (restored?.ok) {
@@ -1115,8 +1145,9 @@ export default function GameShell() {
       // The restore moved the field before anything listened: the background follows now.
       stage.background.move(next.player.x, next.player.y);
       // Saving over the backup of a newer save would push that save out: nothing is written.
-      const saves = found.status === 'older-backup' ? null : runSaves;
-      setRunUnsaved(!saves);
+      // A test run of the photoreal switch writes nothing, so the saved run stays as it is.
+      const saves = found.status === 'older-backup' || photoreal.on ? null : runSaves;
+      setRunUnsaved(!saves && !photoreal.on);
       enterRun(next, saves);
     } else {
       // The save is gone, or cannot be continued any more: the menu shows what is there now.
@@ -1146,21 +1177,16 @@ export default function GameShell() {
     next.fxEnabled = true;
     startingWorld.current = next;
     keeper.current =
-      slot.current === null || !saves ? null : new RunKeeper(next, slot.current, profile.id, saves);
-    next.onSecondaryHelp = () => updateProfile((p) => ({ ...p, secondaryHelpSeen: true }));
+      slot.current === null || !saves || next.testRun
+        ? null
+        : new RunKeeper(next, slot.current, profile.id, saves);
     // The highest level only goes up: a fresh run replaces the history and never lowers it.
     // A run started from the editor is a try-out of a tank that is not saved: the levels it reaches
     // do not enter the profile, which would then name a tank the library does not have.
-    const triedOut = runReturn.current !== null;
-    next.onProgression = (history) => {
-      if (!triedOut) updateProfile((p) => recordProgression(p, history));
-    };
-    next.onAchievement = (name) =>
-      updateProfile((p) => ({ ...p, achievements: [...new Set([...p.achievements, name])] }));
+    // A test run of the photoreal switch connects nothing to the profile (`linkRunToProfile`).
+    const links = linkRunToProfile(next, updateProfile, runReturn.current !== null);
     next.onUpgradeMenuOpen = () => {
-      // A level counts once it is reached, not once its tank is chosen: a reload while the choices
-      // are open must still show it.
-      updateProfile((p) => recordLevelReached(p, next.progression.level));
+      links.levelReached();
       openUpgradeMenu(next, true);
     };
     next.onWinScreenOpen = () => {
@@ -1195,6 +1221,56 @@ export default function GameShell() {
     showScreen('game');
     setOverlay(null);
   }
+  /**
+   * The photoreal test's depth jump (docs/photoreal-test-spec.md, section 7): a new test run with
+   * the tank and enemy sources of the run shown, placed at field (depth, 0). It replaces the run
+   * shown and is never saved.
+   */
+  function startDepthRun(depth: number) {
+    if (!photoreal.on || !profile || !world || world.arena) return;
+    const next = new World(
+      world.localTanks,
+      world.progression.history.slice(0, world.progression.level + 1),
+      undefined,
+      stage.effects,
+      new ProfileClassAllowance(),
+      world.avatarLibrary,
+      undefined,
+      true,
+      false,
+      world.enemySources,
+      { journey: true, testRun: true },
+    );
+    // A jump that did not land leaves the run shown as it is.
+    if (!placeAtDepth(next, depth)) return;
+    // Everything that stood over the old run goes: its upgrade menu, its win screen, its pause
+    // and edit overlays, and its callbacks, so none of them acts on the new run.
+    upgradeRef.current?.menu.dispose();
+    upgradeRef.current = null;
+    setUpgrade(null);
+    setEditor(null);
+    winRef.current?.dispose();
+    winRef.current = null;
+    setWin(null);
+    world.onWinScreenOpen = () => {};
+    world.onUpgradeMenuOpen = () => {};
+    keeper.current?.leave();
+    keeper.current = null;
+    // The background follows the new place, as it does after Continue.
+    stage.background.move(next.player.x, next.player.y);
+    enterRun(next, null);
+  }
+  const depthRunner = useRef(startDepthRun);
+  depthRunner.current = startDepthRun;
+  useEffect(() => {
+    if (!photoreal.on) return;
+    const onDepth = (event: Event) => {
+      const depth = (event as CustomEvent<unknown>).detail;
+      if (isPhotorealDepth(depth)) depthRunner.current(depth);
+    };
+    window.addEventListener(PHOTOREAL_DEPTH_EVENT, onDepth);
+    return () => window.removeEventListener(PHOTOREAL_DEPTH_EVENT, onDepth);
+  }, [photoreal.on]);
   /**
    * A World with the arena option, driving the chosen, the last-used or the basic tank. It has no
    * callbacks and no run keeper: nothing that happens in it reaches the profile or a run save.
@@ -2398,7 +2474,10 @@ export default function GameShell() {
   // waits for it; with nothing waiting, no request is made.
   useEffect(() => {
     const reporter = usesReporter();
-    const send = () => void reporter.flush();
+    // With the photoreal switch on nothing goes to the workshop, not even an earlier visit's uses.
+    const send = () => {
+      if (!photoreal.on) void reporter.flush();
+    };
     const hidden = () => {
       if (document.visibilityState === 'hidden') send();
     };
@@ -2622,27 +2701,33 @@ export default function GameShell() {
                     startingWorld.current = null;
                     stage.effects.flash();
                   }}
-                />
-                <GameHud
-                  world={world}
-                  layout={hudPlacement}
-                  onMap={() => {
-                    world.command({ type: 'cycle-map' });
-                    refresh();
-                  }}
-                  onPause={() => {
-                    world.command({ type: 'pause' });
-                    refresh();
-                  }}
-                  onEdit={() => {
-                    if (!world.canEdit) return;
-                    world.command({ type: 'pause' });
-                    world.command({ type: 'open-edit-offers' });
-                    openUpgradeMenu(world, false);
-                    setOverlay('edit-choice');
-                    refresh();
+                  // The HUD comes with the first picture (the viewport shows it with the flash).
+                  onShown={() => {
+                    if (photoreal.on) setFramedWorld(world);
                   }}
                 />
+                {photoreal.on && framedWorld !== world ? null : (
+                  <GameHud
+                    world={world}
+                    layout={hudPlacement}
+                    onMap={() => {
+                      world.command({ type: 'cycle-map' });
+                      refresh();
+                    }}
+                    onPause={() => {
+                      world.command({ type: 'pause' });
+                      refresh();
+                    }}
+                    onEdit={() => {
+                      if (!world.canEdit) return;
+                      world.command({ type: 'pause' });
+                      world.command({ type: 'open-edit-offers' });
+                      openUpgradeMenu(world, false);
+                      setOverlay('edit-choice');
+                      refresh();
+                    }}
+                  />
+                )}
                 {upgrade ? <UpgradeBackdrop menu={upgrade.menu} /> : null}
                 {screen === 'arena' &&
                 world.arena &&
@@ -2745,7 +2830,7 @@ export default function GameShell() {
                     tanks={upgrade.tanks}
                     favorites={upgradeFavorites}
                     onFavorite={(tank) =>
-                      updateProfile((p) =>
+                      runProfileUpdate((p) =>
                         // Un-favouriting the shown tank removes the favourite from every copy.
                         upgradeFavorites.includes(tank.id)
                           ? {
@@ -2759,10 +2844,7 @@ export default function GameShell() {
                       const type = upgrade.automatic ? 'place-upgrade' : 'edit-player';
                       if (!world.command({ type, design: tank })) return;
                       // A subscribed workshop tank the player takes is one use of it (G9).
-                      usesReporter().addUses(
-                        profile.id,
-                        usesOfDesigns([tank], profile.subscriptions),
-                      );
+                      runUses.addUses(profile.id, usesOfDesigns([tank], profile.subscriptions));
                       upgrade.menu.beginClosing();
                       refresh();
                     }}
