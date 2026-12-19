@@ -24,7 +24,7 @@ import {
   type GunRings,
   type TankFilmHook,
 } from '../tank-film-hook';
-import { CollarLayer, GunArtFilter, GunRingLayer } from './collars';
+import { CollarLayer, GunAnchors, GunArtFilter, GunRingLayer } from './collars';
 import { GunLive } from './gun-live';
 import { PopSpriteLayer } from './pop-layer';
 import { filmClass, type FilmAtlas } from './film-atlas';
@@ -51,7 +51,10 @@ export class SpriteFilm implements TankFilmHook {
   private readonly rims = new Container();
   private readonly collars: CollarLayer;
   private readonly rings: GunRingLayer;
-  private readonly gunArt = new GunArtFilter();
+  /** The bubble of each weapon part that carries its gun stays the same (decision 235). */
+  private readonly artAnchors = new GunAnchors();
+  private readonly anchors = new GunAnchors();
+  private readonly gunArt = new GunArtFilter(this.artAnchors);
   private readonly bodyPool: Sprite[] = [];
   private readonly rimPool: Sprite[] = [];
   private used = 0;
@@ -132,6 +135,8 @@ export class SpriteFilm implements TankFilmHook {
     const atlas = this.atlas;
     if (!atlas) return;
     // Where a gun model is drawn, the old gun art's small bubbles of its part are left out.
+    this.artAnchors.use(tank);
+    this.anchors.use(tank);
     const art = this.gunArt.apply(circles, count, (type) => this.live.modelDrawn(type));
     circles = art.circles;
     count = art.count;
@@ -217,9 +222,9 @@ export class SpriteFilm implements TankFilmHook {
       rimSprite.alpha = rimAlpha * a;
       bodySprite.visible = rimSprite.visible = true;
     }
-    this.collars.addTank(atlas, matrix, circles, count);
+    this.collars.addTank(atlas, matrix, circles, count, this.anchors);
     // A gun with a model (live or its sprite) stands in for its ring.
-    const covered = this.live.addTank(tank, matrix, circles, count, unshaped);
+    const covered = this.live.addTank(tank, matrix, circles, count, unshaped, this.anchors);
     this.rings.addTank(gunRings, matrix, circles, count, covered);
   }
 

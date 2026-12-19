@@ -27,7 +27,7 @@ import {
 } from 'pixi.js';
 import type { FilmMatrix, FilmTank } from '../tank-film-hook';
 import { renderTimeMs } from '../render-clock';
-import { forEachCollar } from './collars';
+import { forEachCollar, type GunAnchors } from './collars';
 import { fixedGunRadius } from './gun-rest';
 import { readGltfMesh, type GltfImage } from './gltf-lite';
 import {
@@ -697,13 +697,14 @@ export class GunLive {
     circles: Float64Array,
     count: number,
     base: Float64Array = circles,
+    anchors?: GunAnchors,
   ): ReadonlySet<number> | null {
     const cache = this.cacheFor(this.mode);
     if (!cache) return null;
     const now = renderTimeMs(),
       side = tank.side === 'enemy' ? 1 : 0;
     this.covered.clear();
-    this.matchKicks(tank, matrix, circles, count);
+    this.matchKicks(tank, matrix, circles, count, anchors);
     const view = this.view;
     // The gun's size is its bubble's radius before the wobble (`base`): a steel gun does not
     // breathe; its place follows the wobbling bubble, and only the recoil slides it along its barrel.
@@ -749,6 +750,7 @@ export class GunLive {
         this.frameInstances++;
       },
       base,
+      anchors,
     );
     return this.covered.size > 0 ? this.covered : null;
   }
@@ -758,7 +760,13 @@ export class GunLive {
    * the one whose direction from the tank's centre is closest to the shot's (the shot is born at
    * the muzzle). Done once per shot; render only.
    */
-  private matchKicks(tank: FilmTank, matrix: FilmMatrix, circles: Float64Array, count: number) {
+  private matchKicks(
+    tank: FilmTank,
+    matrix: FilmMatrix,
+    circles: Float64Array,
+    count: number,
+    anchors?: GunAnchors,
+  ) {
     const pos = tank as { x?: number; y?: number };
     for (const kick of this.recent) {
       if (kick.owner !== tank.uid || kick.part !== undefined) continue;
@@ -767,17 +775,24 @@ export class GunLive {
         rl = Math.hypot(rx, ry);
       let best = -1,
         bestScore = -2;
-      forEachCollar(matrix, circles, count, (place) => {
-        if (place.type !== kick.type) return;
-        const gx = place.x - matrix.tx,
-          gy = place.y - matrix.ty,
-          gl = Math.hypot(gx, gy),
-          score = gl < 1e-3 || rl < 1e-3 ? 0 : (gx * rx + gy * ry) / (gl * rl);
-        if (score > bestScore) {
-          bestScore = score;
-          best = place.part;
-        }
-      });
+      forEachCollar(
+        matrix,
+        circles,
+        count,
+        (place) => {
+          if (place.type !== kick.type) return;
+          const gx = place.x - matrix.tx,
+            gy = place.y - matrix.ty,
+            gl = Math.hypot(gx, gy),
+            score = gl < 1e-3 || rl < 1e-3 ? 0 : (gx * rx + gy * ry) / (gl * rl);
+          if (score > bestScore) {
+            bestScore = score;
+            best = place.part;
+          }
+        },
+        circles,
+        anchors,
+      );
       if (best >= 0) kick.part = best;
     }
   }

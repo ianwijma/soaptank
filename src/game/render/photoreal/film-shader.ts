@@ -33,7 +33,7 @@ import {
   type NeighbourCache,
 } from './film-data';
 import { FILM_FRAGMENT, FILM_VERTEX } from './film-shader-source';
-import { CollarLayer, GunArtFilter, GunRingLayer } from './collars';
+import { CollarLayer, GunAnchors, GunArtFilter, GunRingLayer } from './collars';
 import type { FilmAtlas } from './film-atlas';
 import { FilmMotion } from './film-motion';
 import { wallPress } from './press';
@@ -166,7 +166,10 @@ export class ShaderFilm implements TankFilmHook {
     );
   }
 
-  private readonly gunArt = new GunArtFilter();
+  /** The bubble of each weapon part that carries its gun stays the same (decision 235). */
+  private readonly artAnchors = new GunAnchors();
+  private readonly anchors = new GunAnchors();
+  private readonly gunArt = new GunArtFilter(this.artAnchors);
 
   /** The droplets, tiny bubbles and loose guns of the pops (package 6). */
   private readonly popLayer: PopShaderLayer = new PopShaderLayer(() => this.resolution());
@@ -255,6 +258,8 @@ export class ShaderFilm implements TankFilmHook {
   ) {
     // Where a gun model is drawn, the old gun art's small bubbles of its part are left out (drawing
     // only); the part's biggest bubble and every other part's bubbles stay.
+    this.artAnchors.use(tank);
+    this.anchors.use(tank);
     const art = this.gunArt.apply(circles, count, (type) => this.live.modelDrawn(type));
     circles = art.circles;
     count = art.count;
@@ -285,7 +290,7 @@ export class ShaderFilm implements TankFilmHook {
     const shapes = shaped.shapes;
     const tint = tank.side === 'enemy' ? TINT_ENEMY : TINT_PLAYER;
     // A gun with a model (live or its sprite) stands in for its ring; its bubble keeps no veil inside.
-    const covered = this.live.addTank(tank, matrix, circles, count, unshaped);
+    const covered = this.live.addTank(tank, matrix, circles, count, unshaped, this.anchors);
     // Body bubbles go straight into the texture; gun bubbles wait in `guns` and are appended after
     // the last body at the end of the frame, so a gun is drawn above every body (instance order).
     this.reserve(this.count + cache.bodies);
@@ -327,7 +332,7 @@ export class ShaderFilm implements TankFilmHook {
         popped.pop,
       );
     }
-    this.collars.addTank(this.atlas, matrix, circles, count);
+    this.collars.addTank(this.atlas, matrix, circles, count, this.anchors);
     this.rings.addTank(gunRings, matrix, circles, count, covered);
   }
 
