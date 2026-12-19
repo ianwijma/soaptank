@@ -55,6 +55,26 @@ def main(before, after, out):
             if img:
                 sheet.paste(img, (x, y + 34))
         y += 34 + max((p.height for p in pair if p), default=40) + GAP
+    # A zoom row, after only: the pictures of two cards and of three list rows, 3x.
+    zooms = [
+        ("cards-desktop", (120, 220, 360, 350), "zoom 3x: card picture (72 px), after"),
+        ("cards-desktop", (430, 220, 570, 350), "zoom 3x: another card"),
+        ("list-desktop", (440, 228, 540, 300), "zoom 3x: list row (36 px), after"),
+    ]
+    crops = []
+    for name, box, title in zooms:
+        img = Image.open(os.path.join(after, name + ".png")).convert("RGB").crop(box)
+        crops.append((title, img.resize((img.width * 3, img.height * 3), Image.LANCZOS)))
+    zoom_h = 34 + max(c.height for _, c in crops) + 44
+    full = Image.new("RGB", (width, height + zoom_h), BG)
+    full.paste(sheet, (0, 0))
+    draw = ImageDraw.Draw(full)
+    x = PAD
+    for title, crop in crops:
+        draw.text((x, height), title, font=f_col, fill=(160, 210, 255))
+        full.paste(crop, (x, height + 34))
+        x += crop.width + GAP
+    sheet = full
     sheet.save(out)
     print(out, sheet.size)
 

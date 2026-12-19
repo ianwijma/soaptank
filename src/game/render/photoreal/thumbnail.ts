@@ -57,6 +57,48 @@ export function filmCircles(design: Pick<TankDesign, 'parts'>): {
   return { circles, count: bubbles.length, weapons: [...weapons] };
 }
 
+/**
+ * Premultiplied pixels (colour already times alpha) to straight ones. The film adds light on top of
+ * what is behind it, so its colour can be larger than its alpha: read as it is by `toDataURL`, that
+ * light clips to white at a low alpha and the rim turns into a pale ghost. The alpha is raised to
+ * the brightest channel instead, so the light and its colour stay.
+ */
+export function straightPixels(premultiplied: Uint8Array): Uint8ClampedArray {
+  const out = new Uint8ClampedArray(premultiplied.length);
+  for (let i = 0; i < premultiplied.length; i += 4) {
+    const r = premultiplied[i]!,
+      g = premultiplied[i + 1]!,
+      b = premultiplied[i + 2]!,
+      a = Math.max(premultiplied[i + 3]!, r, g, b);
+    if (a === 0) continue;
+    out[i] = Math.round((r * 255) / a);
+    out[i + 1] = Math.round((g * 255) / a);
+    out[i + 2] = Math.round((b * 255) / a);
+    out[i + 3] = a;
+  }
+  return out;
+}
+
+/** The picture the renderer just drew, as a PNG data URL with straight alpha. */
+function straightPicture(gl: WebGL2RenderingContext, width: number, height: number): string {
+  const raw = new Uint8Array(width * height * 4);
+  gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, raw);
+  // GL reads from the bottom row up: turn it over.
+  const rows = new Uint8Array(raw.length);
+  for (let y = 0; y < height; y++)
+    rows.set(raw.subarray((height - 1 - y) * width * 4, (height - y) * width * 4), y * width * 4);
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const image = new ImageData(
+    straightPixels(rows) as Uint8ClampedArray<ArrayBuffer>,
+    width,
+    height,
+  );
+  canvas.getContext('2d')!.putImageData(image, 0, 0);
+  return canvas.toDataURL('image/png');
+}
+
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /** Makes the renderer, or throws when this browser cannot draw the photoreal film. */
@@ -113,6 +155,7 @@ export async function createThumbnailMaker(): Promise<ThumbnailMaker> {
     release();
     throw error;
   }
+  const gl2 = renderer.gl as WebGL2RenderingContext;
   const filmNow = film!,
     gunsNow = guns!;
   let uid = 0;
@@ -171,7 +214,7 @@ export async function createThumbnailMaker(): Promise<ThumbnailMaker> {
       draw(tank, data, size, fit);
       if (released) throw new Error('released');
       // Read straight after the draw, in the same task, while the buffer holds it.
-      return renderer.canvas.toDataURL('image/png');
+      return straightPicture(gl2, renderer.canvas.width, renderer.canvas.height);
     },
     release,
   };
