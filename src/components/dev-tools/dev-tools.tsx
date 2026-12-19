@@ -1,9 +1,7 @@
 'use client';
 import { useEffect, useState, type MouseEvent } from 'react';
 import type { WorldCommand } from '@/game/core/commands';
-import { HUD } from '@/game/core/hud';
-import { MINIMAP } from '@/game/core/minimap';
-import type { Vec } from '@/game/core/types';
+import type { HudLayout } from '@/game/core/hud-layout';
 import { getPerfMonitor, pixiTextureBytes, type PerfSnapshot } from '@/game/services/perf-monitor';
 import { getRenderProbe } from '@/game/services/render-probe';
 import type { Pace } from '@/game/services/slow-motion';
@@ -13,25 +11,22 @@ import { DevMenu } from './dev-menu';
 import { PerfPanel } from './perf-panel';
 import './dev-tools.css';
 
-/** Gap between the edit control's bottom edge and the first button. */
-const GAP = 16;
-
 /**
- * The preview developer tools (docs/preview-dev-tools-spec.md, section 6): two buttons under the
- * minimap, Developer on top and FPS below. Loaded with `next/dynamic` behind `DEV_TOOLS_ENABLED`
+ * The preview developer tools (docs/preview-dev-tools-spec.md, section 6): two buttons in the top
+ * right corner, Developer on top and FPS below; the menu opens under them. Loaded with `next/dynamic` behind `DEV_TOOLS_ENABLED`
  * only. Performance panel sizes: 1 the button, 2 the panel, 3 the larger panel.
  */
 export default function DevTools({
   world,
-  offset,
+  place,
   onCommand,
   pace,
   onPace,
   onSendPerformance,
 }: {
   world: World;
-  /** The HUD layout's `devTools` offset. */
-  offset: Vec;
+  /** The HUD layout's `devToolsRect`: the buttons' place in the top right corner. */
+  place: HudLayout['devToolsRect'];
   onCommand: (command: WorldCommand) => boolean;
   pace: Pace;
   onPace: (pace: Pace) => void;
@@ -67,8 +62,10 @@ export default function DevTools({
     return () => window.removeEventListener('keydown', close);
   }, [menu]);
 
-  const left = MINIMAP.origin.x + offset.x,
-    top = offset.y + HUD.edit.modes[world.mapMode - 1].y + GAP;
+  if (!place) return null;
+  // The stack's right edge is the buttons' right edge (see `.dev-stack`).
+  const left = place.x + place.width,
+    top = place.y;
   // A click on a button never moves the keyboard focus off the game; a number field, a choice
   // list and a text box keep it.
   const keepFocus = (event: MouseEvent) => {

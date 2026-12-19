@@ -2469,7 +2469,13 @@ export default function GameShell() {
         last.height === weaponPanelHeight
       )
         return last.layout;
-      const layout = shownHudLayout(shown, device.kind, weaponPanelHeight, device.insets);
+      const layout = shownHudLayout(
+        shown,
+        device.kind,
+        weaponPanelHeight,
+        device.insets,
+        DEV_TOOLS_ENABLED,
+      );
       layouts.current = { view: shown, device, height: weaponPanelHeight, layout };
       return layout;
     },
@@ -2665,7 +2671,7 @@ export default function GameShell() {
                 {DevTools ? (
                   <DevTools
                     world={world}
-                    offset={hudPlacement.offsets.devTools}
+                    place={hudPlacement.devToolsRect}
                     onCommand={(command) => {
                       const done = world.command(command);
                       refresh();

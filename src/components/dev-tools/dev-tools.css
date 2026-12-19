@@ -23,8 +23,10 @@
   position: absolute;
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: flex-end;
   gap: 3px;
+  /* `left` is the stack's right edge: the buttons' right edge in the top right corner. */
+  transform: translateX(-100%);
 }
 .dev-stack > * {
   pointer-events: auto;
@@ -80,10 +82,8 @@
 .dev-panel-3 {
   width: var(--dev-max-width);
 }
+/* In the stack, under the buttons and the panel: the weapon panel is left of the buttons. */
 .dev-menu {
-  position: absolute;
-  left: calc(100% + 6px);
-  top: 0;
   width: 170px;
 }
 .dev-panel-header {

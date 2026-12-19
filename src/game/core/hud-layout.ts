@@ -80,6 +80,11 @@ export interface HudLayout {
   readonly offsets: Readonly<Record<HudGroup, Vec>>;
   /** Where the corner groups rest (the minimap in its compact mode). */
   readonly rects: Readonly<Record<'minimap' | 'bars' | 'weapons' | 'pause', Rect>>;
+  /**
+   * Where the preview developer tools' two buttons go, in the top right corner (the weapon panel's
+   * old place); null when the tools are off. The stack's height depends on what is open.
+   */
+  readonly devToolsRect: Pick<Rect, 'x' | 'y' | 'width'> | null;
   /** Which edge the bars slide in from, which is the edge they rest at. */
   readonly slide: 'bottom' | 'top';
   /** From the resting place to fully off the view, on the side the panel slides to. */
@@ -117,6 +122,8 @@ export function stageInsets(css: Partial<Insets>, drawSize: number): Insets {
 }
 
 export const BARS_PANEL_WIDTH: number = BARS_PANEL.width;
+/** The preview developer tools' buttons are this wide (the same as `.dev-main` in dev-tools.css). */
+export const DEV_TOOLS_WIDTH = 122;
 /**
  * The bars stop shrinking here. The panel holds the tank name (12.2 px in from the left) and the
  * "N Bubbles left" text (13.55 px in from the right) in 10 px Arial with 1 px letter spacing: about
@@ -176,6 +183,7 @@ export function hudLayout(
   kind: HudLayoutKind,
   weaponPanelHeight: number,
   insets: Partial<Insets> = NO_INSETS,
+  devTools = false,
 ): HudLayout {
   const inset = cleanInsets(insets);
   const { width, height } = view.visible;
@@ -185,8 +193,11 @@ export function hudLayout(
     top = inset.top,
     right = spareX - inset.right,
     bottom = spareY - inset.bottom;
+  // With the preview developer tools the weapon panel makes room: it moves left by the buttons'
+  // width plus a gap. Without them (every release build) nothing moves.
+  const weaponsShift = devTools ? DEV_TOOLS_WIDTH + MARGIN : 0;
   const weaponsRect = {
-    x: WEAPONS.left + right,
+    x: WEAPONS.left + right - weaponsShift,
     y: WEAPONS.top + top,
     width: WEAPONS.width,
     height: clean(weaponPanelHeight),
@@ -230,10 +241,9 @@ export function hudLayout(
     offsets: {
       minimap: { x: left, y: top },
       editSlider: { x: left, y: top },
-      // The preview developer tools' buttons sit under the edit control, in the minimap's corner.
-      devTools: { x: left, y: top },
+      devTools: { x: right, y: top },
       bars: barsOffset,
-      weapons: { x: right, y: top },
+      weapons: { x: right - weaponsShift, y: top },
       pause: pauseOffset,
       secondaryHelp: centred,
       tankInfo: centred,
@@ -249,6 +259,14 @@ export function hudLayout(
         height: pauseSize,
       },
     },
+    devToolsRect: devTools
+      ? {
+          // In the weapon panel's old place: its right edge and its top.
+          x: WEAPONS.left + WEAPONS.width + right - DEV_TOOLS_WIDTH,
+          y: WEAPONS.top + top,
+          width: DEV_TOOLS_WIDTH,
+        }
+      : null,
     slide,
     slideDistance: {
       bars: Math.max(0, slide === 'top' ? barsRect.y + barsRect.height : height - barsRect.y),

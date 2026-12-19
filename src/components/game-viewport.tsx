@@ -47,8 +47,9 @@ export function shownHudLayout(
   kind: HudLayoutKind,
   weaponPanelHeight: number,
   insetsCss: Partial<Insets> = {},
+  devTools = false,
 ): HudLayout {
-  return hudLayout(view, kind, weaponPanelHeight, stageInsets(insetsCss, view.drawSize));
+  return hudLayout(view, kind, weaponPanelHeight, stageInsets(insetsCss, view.drawSize), devTools);
 }
 export function GameViewport({
   world,
