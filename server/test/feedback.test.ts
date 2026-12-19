@@ -718,7 +718,7 @@ describe('the rate limit (decisions 86, 111 and 112)', () => {
     expect((await daily.send({}, PREVIEW, '192.0.2.2')).status).toBe(429);
     // The login's own flag wins over the separate one.
     const own = world({ behind: false });
-    await own.send({}, PREVIEW, '192.0.2.1');
+    expect((await own.send({}, PREVIEW, '192.0.2.1')).status).toBe(201);
     const [row] = own.connection.db.select().from(feedbackHits).all();
     expect(row!.addressHash).toBe(hashAddress(SECRETS.hashSecret, '192.0.2.1'));
   });

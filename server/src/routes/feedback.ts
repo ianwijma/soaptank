@@ -108,8 +108,8 @@ export const PREVIEW_FEEDBACK_PER_ADDRESS_PER_HOUR = 2 * FEEDBACK_PER_ADDRESS_PE
 export const PREVIEW_FEEDBACK_PER_DAY = 2 * FEEDBACK_PER_DAY;
 /**
  * Decision 112: without a trustworthy client address (the instance is not behind Cloudflare, the
- * `SOAPTANK_BEHIND_CLOUDFLARE` setting, as in a preview) every player shares one hourly counter,
- * kept under this fixed key. It is not an address, so no address can collide with it.
+ * `SOAPTANK_BEHIND_CLOUDFLARE` setting is not `true`; a preview sets it, decision 197) every player
+ * shares one hourly counter, kept under this fixed key. It is not an address, so no address can collide with it.
  */
 export const FEEDBACK_SHARED_KEY = 'shared-counter';
 

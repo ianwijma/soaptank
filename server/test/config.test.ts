@@ -155,6 +155,12 @@ describe('readConfig: the login', () => {
       expect(config.auth).toBeNull();
     });
 
+    test('the Cloudflare flag alone is no opt-out: it is refused without SOAPTANK_NO_LOGIN (decision 197)', () => {
+      expect(() => readConfig({ ...production, SOAPTANK_BEHIND_CLOUDFLARE: 'true' })).toThrow(
+        /production start needs the login/,
+      );
+    });
+
     test('SOAPTANK_NO_LOGIN=false is the same as leaving it out', () => {
       expect(() => readConfig({ ...production, SOAPTANK_NO_LOGIN: 'false' })).toThrow(
         /production start/,
