@@ -192,3 +192,12 @@ Append only. Feedback items refer to `docs/feedback-plan.md` section 12.
 | 187 | Play now stays on your own workshop tank. It starts your own copy and does not subscribe you (user, 2026-12-17). | docs/v2-plan.md |
 | 188 | Mines stay when the minion that laid them dies, for enemy minions as for the player's own (user, 2026-12-17). | docs/v2-plan.md |
 | 189 | The Infector (3013) aims its shots at the nearest target, for the player and for enemies; before, a shot without a target vanished right away (user, 2026-12-17). | docs/v2-plan.md |
+| 190 | Feedback in previews is built now; this replaces the "after the launch" timing of decision 116 (user, 2026-12-19). | docs/deployment.md, docs/feedback-plan.md |
+| 191 | The egress proxy of decision 115 is Squid (user, 2026-12-19). | docs/deployment.md |
+| 192 | The preview API reaches the proxy through the standard `HTTPS_PROXY` environment variable, set only on previews; no own setting and no code change, as long as Bun honours it (user, 2026-12-19). | docs/deployment.md |
+| 193 | The three feedback secrets reach the per-PR namespaces as one SealedSecret sealed cluster-wide, holding only those three keys; no secret replicator (user, 2026-12-19). | docs/deployment.md |
+| 194 | One shared egress proxy runs in its own namespace `egress-proxy`, not one per preview (user, 2026-12-19). | docs/deployment.md |
+| 195 | Production's API does not go through the egress proxy for now; previews only (user, 2026-12-19). | docs/deployment.md |
+| 196 | Feedback sent from a preview has rate limits ten times those of the release: 100 reports per hour and 500 per day, against 10 and 50. The server tells a preview by the request's preview origin; no setting (user, 2026-12-19). | docs/feedback-plan.md, docs/deployment.md |
+| 197 | In a preview each player has their own feedback rate limit, as in the release: the preview API takes the visitor address from `CF-Connecting-IP` when `SOAPTANK_BEHIND_CLOUDFLARE=true` is set, also without a login (user, 2026-12-19). | docs/feedback-plan.md, docs/deployment.md, docs/backend-security.md |
+| 198 | The preview feedback limits are double those of the release, per player: 20 reports per hour and 100 per day. This replaces the tenfold limits of decision 196 (user, 2026-12-19). | docs/feedback-plan.md, docs/deployment.md |
