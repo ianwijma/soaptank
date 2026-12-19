@@ -198,3 +198,4 @@ Append only. Feedback items refer to `docs/feedback-plan.md` section 12.
 | 193 | The three feedback secrets reach the per-PR namespaces as one SealedSecret sealed cluster-wide, holding only those three keys; no secret replicator (user, 2026-12-19). | docs/deployment.md |
 | 194 | One shared egress proxy runs in its own namespace `egress-proxy`, not one per preview (user, 2026-12-19). | docs/deployment.md |
 | 195 | Production's API does not go through the egress proxy for now; previews only (user, 2026-12-19). | docs/deployment.md |
+| 196 | Feedback sent from a preview has rate limits ten times those of the release: 100 reports per hour and 500 per day, against 10 and 50. The server tells a preview by the request's preview origin; no setting (user, 2026-12-19). | docs/feedback-plan.md, docs/deployment.md |

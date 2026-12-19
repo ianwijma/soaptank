@@ -19,6 +19,8 @@ import {
   FEEDBACK_PER_DAY,
   FEEDBACK_SHARED_KEY,
   GITHUB_BODY_LIMIT,
+  PREVIEW_FEEDBACK_PER_ADDRESS_PER_HOUR,
+  PREVIEW_FEEDBACK_PER_DAY,
   SERVER_VERSION,
   feedbackIssue,
   hashAddress,
@@ -632,15 +634,53 @@ describe('the rate limit (decisions 86, 111 and 112)', () => {
     expect((await w.send()).status).toBe(201);
   });
 
-  test('a preview (no login) shares one counter across all players, with the same numbers', async () => {
+  /** Rows already counted, as if sent: `hash` is the address key, `age` how long ago. */
+  const seed = (w: ReturnType<typeof world>, n: number, hash: string, age = 0) =>
+    w.connection.db
+      .insert(feedbackHits)
+      .values(Array.from({ length: n }, () => ({ addressHash: hash, createdAt: NOW - age })))
+      .run();
+
+  test('a preview (no login) shares one counter across all players, with ten times the numbers (decision 196)', async () => {
+    expect(PREVIEW_FEEDBACK_PER_ADDRESS_PER_HOUR).toBe(100);
+    expect(PREVIEW_FEEDBACK_PER_DAY).toBe(500);
     const w = world({ login: false });
     const preview = { Origin: 'https://soaptank-pr-12.wijma.cloud' };
-    for (let i = 0; i < FEEDBACK_PER_ADDRESS_PER_HOUR; i++)
-      expect((await w.send({}, preview, `192.0.2.${i + 1}`)).status).toBe(201);
-    // Player 11, from a new address: held back by the shared hourly counter.
+    // 99 reports already in the shared hourly counter: the 100th passes, the 101st is 429.
+    seed(w, 99, hashAddress(SECRETS.hashSecret, FEEDBACK_SHARED_KEY));
+    expect((await w.send({}, preview, '192.0.2.1')).status).toBe(201);
     expect((await w.send({}, preview, '198.51.100.77')).status).toBe(429);
     w.advance(HOUR + 1);
     expect((await w.send({}, preview, '198.51.100.77')).status).toBe(201);
+  });
+
+  test('a preview is held to 500 a day in total (decision 196)', async () => {
+    const w = world({ login: false });
+    const preview = { Origin: 'https://soaptank-pr-12.wijma.cloud' };
+    // 499 reports over the last day, none in the last hour: the 500th passes, the 501st is 429.
+    seed(w, 499, 'other-hours', HOUR + 1);
+    expect((await w.send({}, preview)).status).toBe(201);
+    expect((await w.send({}, preview)).status).toBe(429);
+    expect(w.github()).toHaveLength(1);
+  });
+
+  test('the release origin keeps 10 an hour and 50 a day, also without a login (decision 196)', async () => {
+    const hourly = world({ login: false });
+    seed(hourly, 10, hashAddress(SECRETS.hashSecret, FEEDBACK_SHARED_KEY));
+    expect((await hourly.send()).status).toBe(429);
+    const daily = world({ login: false });
+    seed(daily, 50, 'other-hours', HOUR + 1);
+    expect((await daily.send()).status).toBe(429);
+  });
+
+  test('a preview origin sent to an instance behind Cloudflare (the release) gets the release limits (decision 196)', async () => {
+    const preview = { Origin: 'https://soaptank-pr-12.wijma.cloud' };
+    const hourly = world();
+    seed(hourly, 10, hashAddress(SECRETS.hashSecret, '192.0.2.1'));
+    expect((await hourly.send({}, preview, '192.0.2.1')).status).toBe(429);
+    const daily = world();
+    seed(daily, 50, 'other-hours', HOUR + 1);
+    expect((await daily.send({}, preview, '192.0.2.2')).status).toBe(429);
   });
 
   test('the shared hourly counter does not lift the daily total of 50', async () => {

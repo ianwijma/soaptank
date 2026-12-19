@@ -38,8 +38,9 @@ import { feedbackHits } from '../schema';
  *      (`feedback-attachments.ts`), and the rendered issue is within GitHub's body limit (400,
  *      413): all before anything counts;
  *   4. Cloudflare Turnstile accepts the token, for the page's own host name (403);
- *   5. the rate limit (decisions 86, 111 and 112), 429: per address (an IPv6 address by its /64)
- *      behind Cloudflare, else one shared counter for all players;
+ *   5. the rate limit (decisions 86, 111, 112 and 196), 429: per address (an IPv6 address by its
+ *      /64) behind Cloudflare, else one shared counter for all players; a preview's own instance
+ *      (not behind Cloudflare, preview origin) gets ten times the numbers;
  *   6. the issue is created (201 with its number, else 502; only a clear refusal, a 4xx, gives
  *      its hit back, as nothing has been written yet; a 5xx or a lost answer keeps it, as the
  *      issue may exist), labelled `from-game`, `release` or `preview`, the version and the
@@ -100,6 +101,9 @@ const DAY_MS = 24 * HOUR_MS;
 /** Decision 111: 10 reports per hour per address, 50 per day in total. */
 export const FEEDBACK_PER_ADDRESS_PER_HOUR = 10;
 export const FEEDBACK_PER_DAY = 50;
+/** Decision 196: a preview's limits are ten times the release's. */
+export const PREVIEW_FEEDBACK_PER_ADDRESS_PER_HOUR = 10 * FEEDBACK_PER_ADDRESS_PER_HOUR;
+export const PREVIEW_FEEDBACK_PER_DAY = 10 * FEEDBACK_PER_DAY;
 /**
  * Decision 112: without a trustworthy client address (the instance is not behind Cloudflare, the
  * `SOAPTANK_BEHIND_CLOUDFLARE` setting, as in a preview) every player shares one hourly counter,
@@ -487,6 +491,14 @@ export function feedbackRoutes(connection: Connection, options: FeedbackRoutesOp
       feedback.hashSecret,
       trusted ? addressKey(address) : FEEDBACK_SHARED_KEY,
     );
+    // Decision 196: the higher limits are for a preview's own instance only. The preview origin
+    // alone is not enough: the release's API accepts preview origins too, and the `Origin` header
+    // is the client's word (a token solved on a public preview would pass the host name check). The
+    // release runs behind Cloudflare (`trusted`) and a preview never does (decision 112), so a
+    // trusted instance always applies the release limits, whatever origin the request names.
+    const preview = !trusted && previewPull(requestOrigin) !== null;
+    const perHour = preview ? PREVIEW_FEEDBACK_PER_ADDRESS_PER_HOUR : FEEDBACK_PER_ADDRESS_PER_HOUR;
+    const perDay = preview ? PREVIEW_FEEDBACK_PER_DAY : FEEDBACK_PER_DAY;
     const hit = writeTransaction(connection, (tx) => {
       const count = (where: SQL | undefined) =>
         tx
@@ -498,7 +510,7 @@ export function feedbackRoutes(connection: Connection, options: FeedbackRoutesOp
         and(eq(feedbackHits.addressHash, hash), gt(feedbackHits.createdAt, time - HOUR_MS)),
       );
       const today = count(gt(feedbackHits.createdAt, time - DAY_MS));
-      if (sameAddress >= FEEDBACK_PER_ADDRESS_PER_HOUR || today >= FEEDBACK_PER_DAY) return null;
+      if (sameAddress >= perHour || today >= perDay) return null;
       tx.delete(feedbackHits)
         .where(lt(feedbackHits.createdAt, time - DAY_MS))
         .run();
