@@ -21,6 +21,13 @@ export interface Config {
    */
   auth: AuthConfig | null;
   /**
+   * `SOAPTANK_BEHIND_CLOUDFLARE` as set, also without a login (decision 197): a preview has no
+   * login but sits behind the tunnel, so its feedback limit may count by `CF-Connecting-IP`. Left
+   * out when the variable is not set. With a login it equals `auth.behindCloudflare`, and the login
+   * routes keep reading their own copy.
+   */
+  behindCloudflare?: boolean;
+  /**
    * Where failures are posted to, when the maintainer has set up a receiver (`monitoring.ts`). Left
    * out (the default): nothing is posted; failures are only in the log. UNCONFIRMED: the variable
    * names `SOAPTANK_ERROR_REPORT_URL` and `SOAPTANK_ERROR_REPORT_TOKEN`.
@@ -211,6 +218,15 @@ function readOrigin(name: string, value: string): string {
   return value;
 }
 
+/** `SOAPTANK_BEHIND_CLOUDFLARE` on its own: undefined when unset, else `true` or `false`. */
+function readBehindCloudflare(env: Env): boolean | undefined {
+  const behind = read(env, AUTH_VARIABLES.behindCloudflare);
+  if (behind === undefined) return undefined;
+  if (behind !== 'true' && behind !== 'false')
+    throw new Error(`${AUTH_VARIABLES.behindCloudflare} must be true or false, got "${behind}".`);
+  return behind === 'true';
+}
+
 function readAuth(env: Env): AuthConfig | null {
   const values = Object.fromEntries(
     Object.entries(AUTH_VARIABLES).map(([key, name]) => [key, read(env, name)]),
@@ -218,7 +234,15 @@ function readAuth(env: Env): AuthConfig | null {
   const missing = Object.entries(AUTH_VARIABLES)
     .filter(([key]) => values[key as keyof typeof AUTH_VARIABLES] === undefined)
     .map(([, name]) => name);
-  if (missing.length === Object.keys(AUTH_VARIABLES).length) return null;
+  // None of the login's variables: no login. The flag alone is not a start of one (decision 197).
+  const others = Object.keys(AUTH_VARIABLES).length - 1;
+  if (
+    missing.length === Object.keys(AUTH_VARIABLES).length ||
+    (values.behindCloudflare !== undefined &&
+      missing.length === others &&
+      !missing.includes(AUTH_VARIABLES.behindCloudflare))
+  )
+    return null;
   if (missing.length > 0)
     throw new Error(
       `The login needs all of its variables or none: ${missing.join(', ')} ${missing.length === 1 ? 'is' : 'are'} missing.`,
@@ -268,6 +292,7 @@ export function readConfig(env: Env = process.env, options: { serving?: boolean 
       `${ERROR_REPORT_TOKEN_VARIABLE} must be visible ASCII characters with no spaces.`,
     );
   const auth = readAuth(env);
+  const behindCloudflare = readBehindCloudflare(env);
   const noLogin = read(env, NO_LOGIN_VARIABLE);
   if (noLogin !== undefined && noLogin !== 'true' && noLogin !== 'false')
     throw new Error(`${NO_LOGIN_VARIABLE} must be true or false, got "${noLogin}".`);
@@ -300,6 +325,7 @@ export function readConfig(env: Env = process.env, options: { serving?: boolean 
     host: read(env, 'HOST') ?? DEFAULT_HOST,
     databasePath: read(env, 'DATABASE_PATH') ?? DEFAULT_DATABASE_PATH,
     auth,
+    ...(behindCloudflare === undefined ? {} : { behindCloudflare }),
     ...(feedback === undefined ? {} : { feedback }),
     ...(zoneId === undefined ? {} : { cachePurge: { zoneId, token: purgeToken! } }),
     ...(reportUrl === undefined

@@ -38,9 +38,9 @@ import { feedbackHits } from '../schema';
  *      (`feedback-attachments.ts`), and the rendered issue is within GitHub's body limit (400,
  *      413): all before anything counts;
  *   4. Cloudflare Turnstile accepts the token, for the page's own host name (403);
- *   5. the rate limit (decisions 86, 111, 112 and 196), 429: per address (an IPv6 address by its
- *      /64) behind Cloudflare, else one shared counter for all players; a preview's own instance
- *      (not behind Cloudflare, preview origin) gets ten times the numbers;
+ *   5. the rate limit (decisions 86, 111, 112, 197 and 198), 429: per address (an IPv6 address by
+ *      its /64) behind Cloudflare, else one shared counter for all players; a preview's own
+ *      instance (no login, preview origin) gets double the numbers;
  *   6. the issue is created (201 with its number, else 502; only a clear refusal, a 4xx, gives
  *      its hit back, as nothing has been written yet; a 5xx or a lost answer keeps it, as the
  *      issue may exist), labelled `from-game`, `release` or `preview`, the version and the
@@ -57,6 +57,8 @@ export const FEEDBACK_PATH = '/api/feedback';
 export interface FeedbackRoutesOptions {
   now?: () => number;
   auth?: AuthConfig | null;
+  /** `SOAPTANK_BEHIND_CLOUDFLARE` read without a login (decision 197). The login's own wins. */
+  behindCloudflare?: boolean;
   feedback?: FeedbackConfig | null;
   /** The exact origins allowed besides the preview pattern. Left out: `GAME_ORIGINS`. */
   allowedOrigins?: readonly string[];
@@ -101,9 +103,9 @@ const DAY_MS = 24 * HOUR_MS;
 /** Decision 111: 10 reports per hour per address, 50 per day in total. */
 export const FEEDBACK_PER_ADDRESS_PER_HOUR = 10;
 export const FEEDBACK_PER_DAY = 50;
-/** Decision 196: a preview's limits are ten times the release's. */
-export const PREVIEW_FEEDBACK_PER_ADDRESS_PER_HOUR = 10 * FEEDBACK_PER_ADDRESS_PER_HOUR;
-export const PREVIEW_FEEDBACK_PER_DAY = 10 * FEEDBACK_PER_DAY;
+/** Decision 198: a preview's limits are double the release's, per player (decision 197). */
+export const PREVIEW_FEEDBACK_PER_ADDRESS_PER_HOUR = 2 * FEEDBACK_PER_ADDRESS_PER_HOUR;
+export const PREVIEW_FEEDBACK_PER_DAY = 2 * FEEDBACK_PER_DAY;
 /**
  * Decision 112: without a trustworthy client address (the instance is not behind Cloudflare, the
  * `SOAPTANK_BEHIND_CLOUDFLARE` setting, as in a preview) every player shares one hourly counter,
@@ -457,11 +459,12 @@ export function feedbackRoutes(connection: Connection, options: FeedbackRoutesOp
 
     const fetcher = options.feedbackFetch ?? fetch;
     // `CF-Connecting-IP` is Cloudflare's only when every request comes through the tunnel, which
-    // the login's `SOAPTANK_BEHIND_CLOUDFLARE` says (docs/backend-security.md, section 8), the one
-    // setting the whole backend uses. Without it (no login, as in a preview, or not behind the
-    // tunnel) there is no trustworthy client address: the header is ignored, the hourly limit is
-    // one counter for all players (decision 112), and no address goes on to Turnstile.
-    const trusted = auth?.behindCloudflare === true;
+    // `SOAPTANK_BEHIND_CLOUDFLARE` says (docs/backend-security.md, section 8), the one setting the
+    // whole backend uses. It is read with the login (`auth`) or, in a preview with no login, on its
+    // own (`options.behindCloudflare`, decision 197). Without it (not behind the tunnel) there is
+    // no trustworthy client address: the header is ignored, the hourly limit is one counter for
+    // all players (decision 112), and no address goes on to Turnstile.
+    const trusted = (auth?.behindCloudflare ?? options.behindCloudflare) === true;
     const address = trusted ? addressOf(c, true) : 'unknown';
 
     // Turnstile first of the remaining work: a bot costs no row and no GitHub call.
@@ -491,12 +494,13 @@ export function feedbackRoutes(connection: Connection, options: FeedbackRoutesOp
       feedback.hashSecret,
       trusted ? addressKey(address) : FEEDBACK_SHARED_KEY,
     );
-    // Decision 196: the higher limits are for a preview's own instance only. The preview origin
+    // Decision 198: the doubled limits are for a preview's own instance only. The preview origin
     // alone is not enough: the release's API accepts preview origins too, and the `Origin` header
     // is the client's word (a token solved on a public preview would pass the host name check). The
-    // release runs behind Cloudflare (`trusted`) and a preview never does (decision 112), so a
-    // trusted instance always applies the release limits, whatever origin the request names.
-    const preview = !trusted && previewPull(requestOrigin) !== null;
+    // release always has a login (a production start without one needs `SOAPTANK_NO_LOGIN=true`,
+    // and that is refused next to a login) and a preview never does, so the doubled limits need
+    // both: no login and a preview origin. The request's body is never asked.
+    const preview = auth === null && previewPull(requestOrigin) !== null;
     const perHour = preview ? PREVIEW_FEEDBACK_PER_ADDRESS_PER_HOUR : FEEDBACK_PER_ADDRESS_PER_HOUR;
     const perDay = preview ? PREVIEW_FEEDBACK_PER_DAY : FEEDBACK_PER_DAY;
     const hit = writeTransaction(connection, (tx) => {

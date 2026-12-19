@@ -123,6 +123,7 @@ const server = Bun.serve({
     : MAX_TANK_REQUEST_BYTES,
   fetch: createApp(connection, {
     auth: config.auth,
+    ...(config.behindCloudflare === undefined ? {} : { behindCloudflare: config.behindCloudflare }),
     feedback: config.feedback ?? null,
     // Without the two Cloudflare variables nothing is purged (the default). A purge that fails is
     // written to the data file for the `purge-retry` job (`jobs/purge-retry.ts`).

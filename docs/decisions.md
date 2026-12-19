@@ -199,3 +199,5 @@ Append only. Feedback items refer to `docs/feedback-plan.md` section 12.
 | 194 | One shared egress proxy runs in its own namespace `egress-proxy`, not one per preview (user, 2026-12-19). | docs/deployment.md |
 | 195 | Production's API does not go through the egress proxy for now; previews only (user, 2026-12-19). | docs/deployment.md |
 | 196 | Feedback sent from a preview has rate limits ten times those of the release: 100 reports per hour and 500 per day, against 10 and 50. The server tells a preview by the request's preview origin; no setting (user, 2026-12-19). | docs/feedback-plan.md, docs/deployment.md |
+| 197 | In a preview each player has their own feedback rate limit, as in the release: the preview API takes the visitor address from `CF-Connecting-IP` when `SOAPTANK_BEHIND_CLOUDFLARE=true` is set, also without a login (user, 2026-12-19). | docs/feedback-plan.md, docs/deployment.md, docs/backend-security.md |
+| 198 | The preview feedback limits are double those of the release, per player: 20 reports per hour and 100 per day. This replaces the tenfold limits of decision 196 (user, 2026-12-19). | docs/feedback-plan.md, docs/deployment.md |

@@ -9,7 +9,7 @@
 | Game (static files) | `https://soaptank.wijma.cloud`, also the release address |
 | API | `https://api-soaptank.wijma.cloud` |
 | PR previews of the game | `https://soaptank-pr-<n>.wijma.cloud` |
-| PR preview of the API | `https://api-soaptank-pr-<n>.wijma.cloud`: its own empty database, started with `SOAPTANK_NO_LOGIN=true` (no login, no production secrets; only the three feedback secrets, decisions 117 and 193), outbound traffic only to DNS and the egress proxy (section 8), and only Traefik may reach it (NetworkPolicy). Deleted with the preview ([deployment.md](deployment.md), "Preview deployments") |
+| PR preview of the API | `https://api-soaptank-pr-<n>.wijma.cloud`: its own empty database, started with `SOAPTANK_NO_LOGIN=true` and `SOAPTANK_BEHIND_CLOUDFLARE=true` (no login, no production secrets; only the three feedback secrets, decisions 117 and 193), outbound traffic only to DNS and the egress proxy (section 8), and only Traefik may reach it (NetworkPolicy). Deleted with the preview ([deployment.md](deployment.md), "Preview deployments") |
 | Path into the cluster | Cloudflare edge, then the Cloudflare Tunnel, then Traefik's `public` entrypoint, then an Ingress, then the API pod |
 | Data | One SQLite file on a persistent volume |
 | Login | Discord, scope `identify` only |
@@ -219,6 +219,7 @@ Two layers:
 - **Which limits.** The two the plan names: use counts ("request limits per device **and per address**", plan G, "Popularity") and login starts. The builder picks the starting numbers and lists them as UNCONFIRMED, like the table below (decided 2026-12-07).
 - **What abuse handling relies on:** the account (every logged-in request is logged with the account id), the per-account, per-device and per-address limits, bans and the owner's undo, the body size caps, and Cloudflare's rule at the edge. A flood or abuse from one address still cannot be traced back to it from the API's own data: the counters are gone after a restart and were never written.
 - **Implementation notes, not decided:** where the address is read from (Cloudflare sets `CF-Connecting-IP`; the API may trust it only for a request that came through the tunnel, see below); how old counters are dropped from memory (for example when their time bucket ends); and that the API runs as one pod, so one counter set is the whole count. With more pods, each would count alone.
+- **A preview's feedback limit (decisions 197 and 198).** A preview has no login but sets `SOAPTANK_BEHIND_CLOUDFLARE=true`, which is read without the login, so the feedback limit counts each player by `CF-Connecting-IP` (20 an hour and 100 a day). Known limit, accepted for a preview's rate limit: a pod in the cluster with open outbound traffic can reach Traefik, and so the preview API, and send a made-up `CF-Connecting-IP`, which would give it counters of its own. The release is not affected: it has a login and applies 10 and 50.
 
 The API must still be reachable only by the route Cloudflare edge, Cloudflare Tunnel, Traefik's `public` entrypoint, Ingress, API pod. No other entrypoint, port or node address may lead to it, and the network policy lets only Traefik in; otherwise Cloudflare's rate-limit rule, cache rule and HTTPS-only setting can be walked around.
 

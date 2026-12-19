@@ -88,6 +88,23 @@ describe('readConfig: the login', () => {
     expect(() => readConfig(rest)).toThrow(/SOAPTANK_BEHIND_CLOUDFLARE is missing/);
   });
 
+  test('the Cloudflare flag alone, without a login, is read and starts no login (decision 197)', () => {
+    const none = { SOAPTANK_NO_LOGIN: 'true' };
+    for (const value of ['true', 'false']) {
+      const config = readConfig({ ...none, SOAPTANK_BEHIND_CLOUDFLARE: value });
+      expect(config.auth).toBeNull();
+      expect(config.behindCloudflare).toBe(value === 'true');
+    }
+    expect(readConfig(none).behindCloudflare).toBeUndefined();
+    expect(() => readConfig({ ...none, SOAPTANK_BEHIND_CLOUDFLARE: 'yes' })).toThrow(
+      /SOAPTANK_BEHIND_CLOUDFLARE must be true or false/,
+    );
+    // With a login the same value is in both places, and the login keeps its own copy.
+    const full = readConfig({ ...login, SOAPTANK_BEHIND_CLOUDFLARE: 'true' });
+    expect(full.behindCloudflare).toBe(true);
+    expect(full.auth?.behindCloudflare).toBe(true);
+  });
+
   test('some of them without the others is refused and the missing ones are named', () => {
     const { SOAPTANK_OWNER_DISCORD_ID: _owner, SOAPTANK_DISCORD_CLIENT_ID: _id, ...rest } = login;
     // (Both are named, in the order of the variables.)
