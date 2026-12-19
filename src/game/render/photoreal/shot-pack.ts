@@ -27,6 +27,8 @@ export const SHOT_FLOATS = 8;
 export const WAKE_FLOATS = 4;
 /** Most wake instances in one frame. */
 export const MAX_WAKE = MAX_SHOTS * WAKE_POINTS;
+/** The frame counter of the beam's bubbles wraps here (a float counts 65536 exactly). */
+export const FRAME_WRAP = 65536;
 /** The look numbers the shader reads. */
 export const LOOK_SLUG = 0;
 export const LOOK_TORPEDO = 1;
@@ -98,7 +100,14 @@ export class ShotBatch {
   readonly special = new SpecialBatch();
   private readonly book = new WakeBook();
 
+  /**
+   * The drawn frames so far, counted once per `begin` (render only, never wall-clock time): the
+   * beam's bubbles of decision 241 animate by it. It wraps, so a float keeps its steps.
+   */
+  frame = 0;
+
   begin() {
+    this.frame = (this.frame + 1) % FRAME_WRAP;
     this.bodies = 0;
     this.wakes = 0;
     this.special.begin();

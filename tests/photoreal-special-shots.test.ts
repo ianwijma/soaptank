@@ -2,7 +2,12 @@ import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ProjectileKind } from '../src/game/core/types';
-import { ShotBatch, type ShotInput, type ShotPlace } from '../src/game/render/photoreal/shot-pack';
+import {
+  FRAME_WRAP,
+  ShotBatch,
+  type ShotInput,
+  type ShotPlace,
+} from '../src/game/render/photoreal/shot-pack';
 import {
   MAX_SPECIAL,
   MAX_WHIP_SAMPLES,
@@ -256,6 +261,72 @@ test('a specular term never takes the power of an unbounded dot (the black line 
   expect(SPECIAL_FRAGMENT).toMatch(
     /vec4 lens\([^)]*\) \{[^}]*pow\(clamp\(dot\(n, h\), 0\.0, 1\.0\), 60\.0\)/,
   );
+});
+
+test('the beam carries its side and heal kind to the shader (decision 241)', () => {
+  const batch = new SpecialBatch();
+  batch.begin();
+  batch.add(PLACE, shot('beam', { beamLength: 80 }), undefined);
+  batch.add(PLACE, shot('beam', { enemy: true, beamLength: 80 }), undefined);
+  batch.add(PLACE, shot('healBeam', { enemy: true, beamLength: 80 }), undefined);
+  // texel 1: side in [4], object number in [5]
+  expect([at(batch, 0)[4], at(batch, 0)[5]]).toEqual([0, SPECIAL_LOOK.beam.id]);
+  expect([at(batch, 1)[4], at(batch, 1)[5]]).toEqual([1, SPECIAL_LOOK.beam.id]);
+  expect(at(batch, 2)[5]).toBe(SPECIAL_LOOK.healBeam.id);
+  // The shader colours by side and makes the heal beam green for either side.
+  expect(SPECIAL_FRAGMENT).toContain('vec3 hc = gTr;');
+  expect(SPECIAL_FRAGMENT).toContain('if (int(vB.y + 0.5) == 6) gTr = vec3(0.25, 1.0, 0.5);');
+});
+
+test('the frame counter advances once per drawn frame and wraps (decision 241)', () => {
+  const batch = new ShotBatch();
+  expect(batch.frame).toBe(0);
+  for (let i = 1; i <= 5; i++) {
+    batch.begin();
+    expect(batch.frame).toBe(i);
+  }
+  // Drawing shots does not advance it.
+  batch.add(PLACE, shot('beam', { beamLength: 50 }), undefined, 1);
+  expect(batch.frame).toBe(5);
+  batch.frame = FRAME_WRAP - 1;
+  batch.begin();
+  expect(batch.frame).toBe(0);
+  expect(SPECIAL_FRAGMENT).toContain('uniform float uFrame;');
+  const layer = readFileSync(
+    join(import.meta.dir, '../src/game/render/photoreal/shot-layer.ts'),
+    'utf8',
+  );
+  expect(layer).toContain('this.batch.frame');
+});
+
+test('a beam quad grows only for its burst; the reach is unchanged (decision 241)', () => {
+  const batch = new SpecialBatch();
+  batch.begin();
+  batch.add(PLACE, shot('beam', { beamLength: 100 }), undefined);
+  const beam = at(batch, 0);
+  const unit = SPECIAL_LOOK.beam.radius;
+  expect(beam[11]).toBeCloseTo((100 * 2) / unit, 5);
+  // ahead = 0.6 + reach, as before; the burst room is added by the vertex shader (16 px).
+  expect(beam[9]).toBeCloseTo(0.6 + beam[11]!, 5);
+  expect(SPECIAL_VERTEX).toContain('ahead = max(halo, 16.0 / (pxu * unit))');
+  expect(SPECIAL_VERTEX).toContain('hy = max(hy, 16.0 / (pxu * unit))');
+  expect(SPECIAL_VERTEX).toContain('x1 = c.y + pad + ahead');
+});
+
+test('the beam shader has the coloured core, bubble stream and bounded burst (decision 241)', () => {
+  for (const name of ['beamLight', 'beamBubbles', 'beamBurst', 'bubbleDot'])
+    expect(SPECIAL_FRAGMENT).toContain(`vec4 ${name}(`);
+  // A thin white-hot centre of about one pixel, and a darker saturated edge.
+  expect(SPECIAL_FRAGMENT).toContain('exp(-sq(dpx / 0.5))');
+  expect(SPECIAL_FRAGMENT).toContain('pm(col * 0.5,');
+  // Loops are bounded: two bubble layers, at most 8 burst bubbles, one cell lookup per layer.
+  const loops = SPECIAL_FRAGMENT.match(/for \(int \w+ = 0; \w+ < (\d+); \w+\+\+\)/g) ?? [];
+  const bounds = loops.map((l) => Number(l.match(/< (\d+)/)![1]));
+  expect(bounds.sort()).toEqual([2, 8]);
+  expect(SPECIAL_FRAGMENT).not.toMatch(/while\s*\(/);
+  // The animation reads the frame counter, not a clock.
+  expect(SPECIAL_FRAGMENT).toMatch(/drift = uFrame \* speed;/);
+  expect(SPECIAL_FRAGMENT).not.toMatch(/uTime|Date\.now/);
 });
 
 test('the special files do not import the simulation', () => {

@@ -43,6 +43,8 @@ class InstancedPart {
     vertex: string,
     fragment: string,
     name: string,
+    /** Set when the fragment shader reads `uFrame` (the frames drawn so far). */
+    private readonly framed = false,
   ) {
     this.source = new BufferImageSource({
       resource: data,
@@ -65,7 +67,10 @@ class InstancedPart {
       }),
       resources: {
         uData: this.source as TextureSource,
-        shotUniforms: { uLook: { value: new Float32Array([1, 0, 0, 0]), type: 'vec4<f32>' } },
+        shotUniforms: {
+          uLook: { value: new Float32Array([1, 0, 0, 0]), type: 'vec4<f32>' },
+          ...(framed ? { uFrame: { value: 0, type: 'f32' as const } } : {}),
+        },
       },
     });
     this.mesh = new Mesh({ geometry: this.geometry, shader: this.shader });
@@ -73,11 +78,12 @@ class InstancedPart {
   }
 
   /** Shows `count` instances with this depth light; hides the mesh when there are none. */
-  show(count: number, light: number) {
+  show(count: number, light: number, frame = 0) {
     this.mesh.visible = count > 0;
     if (count <= 0) return;
     this.geometry.instanceCount = count;
     (this.shader.resources.shotUniforms.uniforms.uLook as Float32Array)[0] = light;
+    if (this.framed) this.shader.resources.shotUniforms.uniforms.uFrame = frame;
     this.shader.resources.shotUniforms.update();
     this.source.update();
   }
@@ -116,6 +122,7 @@ export class ShotLayer {
     SPECIAL_VERTEX,
     SPECIAL_FRAGMENT,
     'photoreal-specials',
+    true,
   );
   private destroyed = false;
 
@@ -152,7 +159,7 @@ export class ShotLayer {
     this.batch.end();
     this.wake.show(this.batch.wakes, this.batch.light);
     this.bodies.show(this.batch.bodies, this.batch.light);
-    this.specials.show(this.batch.special.count, this.batch.light);
+    this.specials.show(this.batch.special.count, this.batch.light, this.batch.frame);
   }
 
   destroy() {

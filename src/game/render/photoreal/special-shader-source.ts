@@ -36,9 +36,15 @@ void main() {
     // The side-colour halo (decision 226) reaches about one unit beyond the body; the tether has none.
     float halo = kind == 14 ? 0.0 : 1.0;
     float hy = c.z + pad + halo;
-    // The light beams and the tether have a halo some pixels wide, whatever their unit.
-    if (kind == 5 || kind == 6 || kind == 14) hy = max(hy, 5.0 / (pxu * unit));
-    float x0 = -c.x - pad - halo, x1 = c.y + pad + halo;
+    // The tether has a halo some pixels wide, whatever its unit. A beam grows only as much as its
+    // bubble burst at the end of the reach needs (16 px round the end), not in its drawn length.
+    float ahead = halo;
+    if (kind == 14) hy = max(hy, 5.0 / (pxu * unit));
+    if (kind == 5 || kind == 6) {
+        hy = max(hy, 16.0 / (pxu * unit));
+        ahead = max(halo, 16.0 / (pxu * unit));
+    }
+    float x0 = -c.x - pad - halo, x1 = c.y + pad + ahead;
     vec2 q = vec2(mix(x0, x1, aPosition.x * 0.5 + 0.5), aPosition.y * hy);
     float cs = cos(a.w), sn = sin(a.w);
     vec2 pos = a.xy + unit * vec2(cs * q.x - sn * q.y, sn * q.x + cs * q.y);
@@ -59,6 +65,9 @@ flat in vec4 vB;
 flat in vec4 vC;
 out vec4 finalColor;
 uniform vec4 uLook;
+// The drawn frames so far, counted by the photoreal layer once per draw (render only): it animates
+// the bubbles of the beam (decision 241), never the wall clock.
+uniform float uFrame;
 
 float gAa;
 float gDim;
@@ -211,22 +220,100 @@ vec4 kPush(vec2 p) {
     return o;
 }
 
+// A hash of a number and of two numbers, 0 to 1, without sin (steady on every GPU).
+float h11(float x) {
+    x = fract(x * 0.1031);
+    x *= x + 33.33;
+    x *= x + x;
+    return fract(x);
+}
+float h21(vec2 v) {
+    vec3 q = fract(vec3(v.xyx) * 0.1031);
+    q += dot(q, q.yzx + 33.33);
+    return fract((q.x + q.y) * q.z);
+}
+
+// One tiny bubble (decision 241), d pixels from its centre: a faint body in the colour, a light rim
+// and a glint. Premultiplied. r is its radius in pixels (1 to 3 at phone scale).
+vec4 bubbleDot(vec2 d, float r, vec3 col) {
+    float rr = length(d);
+    float body = 1.0 - smoothstep(r - 0.6, r + 0.6, rr);
+    float rim = 1.0 - smoothstep(0.0, 0.9, abs(rr - r + 0.3));
+    float glint = 1.0 - smoothstep(0.0, 0.3 * r + 0.4, length(d - vec2(-0.38, -0.38) * r));
+    vec4 o = pm(col * 0.9, body * 0.4);
+    o = over(pm(mix(col, vec3(1.0), 0.7), rim * 0.95), o);
+    return over(pm(vec3(1.0), glint * body), o);
+}
+
+// The beam itself, dpx pixels from its axis: a darker saturated edge, a body of the colour, a
+// brighter core, and a white-hot centre no wider than a pixel. The edge and body have real
+// coverage, so the colour reads on bright sand as well as in the dark (light alone would not).
+vec4 beamLight(float dpx, vec3 col) {
+    vec4 o = pm(col * 0.5, (1.0 - smoothstep(2.6, 4.4, dpx)) * 0.6);
+    o = over(pm(col, (1.0 - smoothstep(1.2, 2.8, dpx)) * 0.9), o);
+    o = over(pm(mix(col, vec3(1.0), 0.4), (1.0 - smoothstep(0.4, 1.3, dpx)) * 0.95), o);
+    return over(pm(vec3(1.0), exp(-sq(dpx / 0.5)) * 0.95), o);
+}
+
+// A tight stream of tiny bubbles along the beam, q in pixels (x along it from the emitter, y across).
+// Two layers of hashed cells that drift outward and boil, one cell lookup each; uFrame counts the
+// drawn frames. A bubble stays inside its cell along the beam, so one lookup finds it.
+vec4 beamBubbles(vec2 q, vec3 col) {
+    vec4 o = vec4(0.0);
+    for (int layer = 0; layer < 2; layer++) {
+        float cs = layer == 0 ? 9.0 : 6.0;
+        float speed = layer == 0 ? 0.85 : 1.35;
+        float seed = layer == 0 ? 1.0 : 53.0;
+        float drift = uFrame * speed;
+        float k = floor((q.x - drift) / cs);
+        float h1 = h21(vec2(k, seed)), h2 = h21(vec2(k, seed + 7.0)), h3 = h21(vec2(k, seed + 19.0));
+        if (h3 < 0.3) continue;
+        float r = layer == 0 ? 1.0 + 2.0 * h1 * h1 : 0.9 + 0.9 * h1;
+        float cx = k * cs + drift + r + h2 * (cs - 2.0 * r);
+        float cy = (h1 - 0.5) * 7.0 + sin(uFrame * 0.09 + h2 * 6.2832) * 1.2;
+        o = over(bubbleDot(q - vec2(cx, cy), r, col), o);
+    }
+    return o;
+}
+
+// The bubble burst where the beam ends, b pixels from the end: a soft flash in the colour and a
+// cluster of up to 8 small bubbles that fly out and fade, over about 24 frames each, then start again.
+vec4 beamBurst(vec2 b, vec3 col) {
+    float rr = length(b);
+    float pulse = 0.78 + 0.22 * sin(uFrame * 0.3);
+    vec4 o = pm(col * 0.65, (1.0 - smoothstep(4.0, 13.0, rr)) * 0.55 * pulse);
+    // A ring of the colour that spreads from the end and fades, once per cycle.
+    float wave = fract(uFrame / 24.0);
+    o = over(pm(col, (1.0 - smoothstep(0.0, 1.1, abs(rr - (3.0 + 9.0 * wave)))) * (1.0 - wave) * 0.8), o);
+    o = over(pm(mix(col, vec3(1.0), 0.5), exp(-sq(rr / 5.5)) * 0.9 * pulse), o);
+    for (int i = 0; i < 8; i++) {
+        float fi = float(i);
+        float t = uFrame / 24.0 + h11(fi * 1.3 + 9.1);
+        float ph = fract(t);
+        float ang = h11(fi * 3.1 + floor(t) * 7.7) * 6.2832;
+        float dist = 2.0 + ph * 10.0;
+        float r = (1.0 + 1.5 * h11(fi + 17.0)) * (1.0 - 0.4 * ph);
+        vec4 bb = bubbleDot(b - dist * vec2(cos(ang), sin(ang)), r, col);
+        o = over(bb * (1.0 - ph * ph), o);
+    }
+    return o;
+}
+
 vec4 kBeam(vec2 p, bool heal) {
-    vec3 hc = heal ? vec3(0.25, 1.0, 0.5) : vec3(0.3, 0.85, 1.0);
-    vec3 cc = heal ? vec3(0.85, 1.0, 0.9) : vec3(0.85, 1.0, 1.0);
+    // The side colour (gTr: blue player, pink enemy, green for the heal beam).
+    vec3 hc = gTr;
     vec4 o = vec4(0.0);
     float reach = vC.w;
+    vec2 q = p * vPx;
     if (p.x > 0.05) {
-        float dpx = abs(p.y) * vPx;
-        float core = exp(-sq(dpx / 0.9));
-        float halo = exp(-sq(dpx / 2.8));
         float t = clamp(p.x / max(reach, 0.5), 0.0, 1.0);
-        float inten = mix(1.0, 0.6, t) * smoothstep(0.05, 0.5, p.x) * (1.0 - smoothstep(reach - 0.4, reach + 0.5, p.x));
-        float tip = exp(-(sq((p.x - reach) * vPx / 3.0) + sq(dpx / 3.0))) * 0.6;
-        vec3 rgb = hc * halo * 0.8 + cc * core + cc * tip;
-        float a = clamp(halo * 0.5 + core * 0.7 + tip * 0.5, 0.0, 1.0);
-        o = vec4(rgb * inten, a * inten * 0.8);
+        float inten = mix(1.0, 0.75, t) * smoothstep(0.05, 0.5, p.x) * (1.0 - smoothstep(reach - 0.4, reach + 0.5, p.x));
+        vec4 stream = beamBubbles(q, hc) * smoothstep(3.0, 10.0, q.x) * (1.0 - smoothstep(reach * vPx - 8.0, reach * vPx - 1.0, q.x));
+        o = over(stream, beamLight(abs(q.y), hc) * inten);
     }
+    // The burst at the end of the reach (the quad is grown to hold it), where the beam stops.
+    vec2 bq = q - vec2(reach * vPx, 0.0);
+    if (reach > 0.05 && dot(bq, bq) < 256.0) o = over(beamBurst(bq, hc), o);
     // The emitter: a steel capsule, a glowing collar and a lens at the nose.
     float cx = clamp(p.x, -0.8, -0.4);
     float sd = length(vec2(p.x - cx, p.y)) - 0.6;
@@ -426,6 +513,8 @@ void main() {
     gAa = 1.0 / max(vPx, 1e-3);
     gDim = mix(0.8, 1.0, L);
     gTr = mix(vec3(0.24, 0.61, 1.0), vec3(1.0, 0.37, 0.69), vB.x);
+    // The heal beam is green for either side (decision 241), its emitter halo too.
+    if (int(vB.y + 0.5) == 6) gTr = vec3(0.25, 1.0, 0.5);
     vec2 ldw = normalize(vec2(-0.55, -0.70));
     float ca = cos(vAngle), sa = sin(vAngle);
     gLd = vec2(ca * ldw.x + sa * ldw.y, -sa * ldw.x + ca * ldw.y);
