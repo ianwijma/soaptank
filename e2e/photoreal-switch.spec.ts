@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { enterRunFromLanding } from './helpers/photoreal';
 import { waitForMainMenu } from './helpers/main-menu';
+import { withWorld } from './helpers/wide-window';
 
 const readout = (page: Page) => page.locator('[data-photoreal-readout]');
 const position = (page: Page) => page.locator('#map-description');
@@ -306,4 +307,42 @@ test('the journey layer with nothing bent draws the arena edge as the arena film
   );
   expect(difference.counted).toBeGreaterThan(5000);
   expect(difference.max).toBeLessThanOrEqual(2);
+});
+
+test('with the switch the upgrade cards show tank pictures of the same size, not empty (decision 237)', async ({
+  page,
+}) => {
+  test.setTimeout(120000);
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await enterRunFromLanding(page, '/?photoreal=1');
+  await withWorld(page, (world) => {
+    world.growth = world.growthLength;
+  });
+  const menu = page.getByRole('dialog', { name: 'Upgrade your tank', exact: true });
+  await expect(menu).toBeVisible({ timeout: 60000 });
+  const pictures = menu.locator('.upgrade-card img.tank-preview');
+  await expect.poll(() => pictures.count(), { timeout: 30000 }).toBeGreaterThanOrEqual(2);
+  // Photoreal pictures are drawn one after another; whichever picture a card shows (the photoreal
+  // one, or the old one where it cannot be drawn), it is loaded, has pixels and keeps the card's size.
+  await expect
+    .poll(
+      () =>
+        pictures.evaluateAll((images) =>
+          images.every((node) => {
+            const image = node as HTMLImageElement;
+            return (
+              image.complete &&
+              image.naturalWidth > 0 &&
+              image.naturalHeight > 0 &&
+              image.getBoundingClientRect().width > 0 &&
+              image.getAttribute('width') === '72' &&
+              image.getAttribute('height') === '72'
+            );
+          }),
+        ),
+      { timeout: 60000 },
+    )
+    .toBe(true);
+  expect(errors).toEqual([]);
 });

@@ -203,6 +203,77 @@ export class TankPose {
   }
 }
 
+/** One bubble of a tank as the photoreal film takes it: centre and radius in tank space. */
+export interface TankBubble {
+  x: number;
+  y: number;
+  r: number;
+  /** The index of the part in the design's `parts`. */
+  part: number;
+  /** The part's type id. */
+  type: number;
+  /** The part's own rotation in radians (a gun's barrel heading). */
+  angle: number;
+  alpha: number;
+}
+
+function clipBubbles(
+  clip: ArtClipView,
+  matrix: ShapeMatrix,
+  color: ColorTransform,
+  into: (circle: LeafCircle, matrix: ShapeMatrix, alpha: number) => void,
+) {
+  const leaf = LEAVES[clip.id];
+  if (leaf) {
+    const { mult, add } = color,
+      alpha = Math.max(0, Math.min(1, mult[3] + add[3] / 255));
+    if (!alpha) return;
+    for (const circle of leaf.circles) into(circle, matrix, alpha);
+    return;
+  }
+  for (const p of clip.placements) {
+    const child = clip.children.get(p.depth)?.clip;
+    if (!child) continue;
+    const m = p.matrix;
+    clipBubbles(
+      child,
+      multiply(matrix, [m.a, m.b, m.c, m.d, m.tx / 20, m.ty / 20]),
+      p.color ? composeColor(color, p.color) : color,
+      into,
+    );
+  }
+}
+
+/**
+ * The still pose of a tank as bubbles (centre, radius in tank space), part by part in design
+ * order: what a tank view hands the photoreal film. The radius is the one the view gives
+ * (`sqrt(|det| rx ry)` of the leaf's matrix). A part type the catalog does not know has none.
+ */
+export function tankBubbles(
+  design: Pick<TankDesign, 'parts'>,
+  art: ArtLibrary = catalogArt,
+): TankBubble[] {
+  const out: TankBubble[] = [];
+  design.parts.forEach((part, index) => {
+    const definition = partById(part.type);
+    if (!definition) return;
+    const clip = partSnapshot(definition, art, 'poster', part.y),
+      angle = (part.rotation * Math.PI) / 180;
+    clipBubbles(clip, partMatrix(part), IDENTITY_COLOR, (circle, m, alpha) => {
+      out.push({
+        x: m[0] * circle.x + m[2] * circle.y + m[4],
+        y: m[1] * circle.x + m[3] * circle.y + m[5],
+        r: Math.sqrt(Math.abs((m[0] * m[3] - m[1] * m[2]) * circle.rx * circle.ry)),
+        part: index,
+        type: part.type,
+        angle,
+        alpha,
+      });
+    });
+  });
+  return out;
+}
+
 /** The still pose of a tank: its first frame. */
 export function tankShapes(
   design: Pick<TankDesign, 'parts'>,

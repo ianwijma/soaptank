@@ -192,6 +192,7 @@
     "pause-motion.test.ts": "presentation",
     "phasing.test.ts": "engine",
     "photoreal-assets.test.ts": "presentation",
+    "photoreal-chooser-pictures.test.ts": "presentation",
     "photoreal-cleared-pulse.test.ts": "presentation",
     "photoreal-edge-bulge.test.ts": "presentation",
     "photoreal-film.test.ts": "presentation",

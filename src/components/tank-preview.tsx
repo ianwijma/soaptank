@@ -2,7 +2,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { TankDesign } from '@/game/core/types';
 import { cardPictureScale } from '@/game/render/sharpness';
+import { photorealSwitch } from '@/game/services/photoreal-store';
+import { askPhotorealPicture, type PhotorealPictures } from './photoreal-pictures';
 import { cardKey, cardRenderer } from './tank-card-renderer';
+
+const photorealOn = () => photorealSwitch().on;
+// The photoreal picture maker brings in the GL code: fetched only with the switch on, at the first ask.
+let loadedPictures: PhotorealPictures | null = null;
+const loadPictures = async () =>
+  (loadedPictures ??= (await import('./photoreal-pictures-live')).livePictures);
 /**
  * A card's picture of a tank, drawn by the shared renderer once the card scrolls into view. It
  * is a still picture. It plays while the pointer is over it, and on a touch screen a tap on it
@@ -70,7 +78,19 @@ export function TankPreview({
     return () => watch.disconnect();
   }, []);
   useEffect(() => {
-    if (near && scale) setShown({ key, src: cardRenderer.picture(tank, size, scale) });
+    if (!near || !scale) return;
+    // With the photoreal look on, a picture already made is shown at once; else the old picture
+    // stands in until the photoreal one is drawn, and stays if it cannot be (decision 237).
+    const made = photorealOn() ? loadedPictures?.peek(tank, size, scale) : undefined;
+    setShown({ key, src: made ?? cardRenderer.picture(tank, size, scale) });
+    if (made || !photorealOn()) return;
+    let current = true;
+    void askPhotorealPicture(true, loadPictures, tank, size, scale).then((src) => {
+      if (current && src) setShown({ key, src });
+    });
+    return () => {
+      current = false;
+    };
   }, [near, key, tank, size, scale]);
   // Another tank or size ends the play; so does leaving the screen.
   useEffect(() => () => stopPlay.current?.(), [key]);
