@@ -100,6 +100,14 @@ Changes:
 - **Render floors.** The neck, waist and merge minimums (12, 10, 12 steps) only shape the film; none of them holds the drawn tank, which is the avatar's own position every step. With `N = 70` every phase stays visible.
 - **Not decided.** Steering or firing during travel: no control is added (decision 225 leaves it open).
 
+## Round 4 (decision 236): the edge bulges around the tank's body
+
+- **Cause.** The arena film's bulge came only from the motion package's wall spring (`dent.ts` `wallTarget`, `wobble.ts` `easeWall`): per bubble, the share of its radius pressed in, capped at 0.24, so a bubble gave the wall at most about 0.26 of its radius, however far it was over the rim. A body half over the rim moved it a few pixels, and the journey (which continues the strongest press at its start) began from that small bulge. The journey's own trigger (rules, `journey-steps.ts`, `World.transit`) was never involved and is unchanged.
+- **Now.** `WallPress.noteBody` (`press.ts`), called after `motion.shape` in both film routes, takes the tank's bubbles as drawn (wobble in, layer units) and for each one whose outer edge is past the rim (`distance to the wall's centre + radius - wall radius > 0`) adds a contact at its direction from the wall's centre, as high as it is over (capped at `MAX_BULGE` 192 field units) and `PRESS_WIDTH` radii wide. It starts at the first touch and grows with the overlap, continuously. The six strongest contacts are kept (`MAX_PRESS`; the uniform count is the same); the arena shader takes the highest bump (`max`, no longer a sum) so neighbouring bubbles make one outline. `ArenaFilm` swaps in a quad that reaches further past the wall (steps of 48 units) while the bulge is high, and tells `wallPress` its walls each frame (`setWalls`).
+- **Hand-over.** `wallPressState()` (the strongest player contact) now carries this height, so the journey's `bump0`, angle and width at the jump frame are exactly the bulge last drawn, with the same shape as the arena shader (gaussian, same width form). Nothing in the journey shader changes; its neck, pinch and rim code are the same.
+- **Settings.** Reduced motion (dent rules off): no body press, as before. Efficiency Mode keeps the dent rule, so it keeps the press. A closed wave arena draws the same edge; the press is a rendering effect of the field's wall in both.
+- **Tests.** `tests/photoreal-edge-bulge.test.ts`.
+
 ## Done when
 
 Tests above green, images and video delivered, own paths committed by name, report (<= 150 words) with: commits, test results, per-pixel cost figure, anything that deviates from this brief. Open product choices: stop and report `QUESTION:`; technical blockers: `BLOCKED:` with one question.

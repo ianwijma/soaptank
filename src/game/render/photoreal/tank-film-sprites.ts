@@ -12,6 +12,7 @@ import { Container, Matrix, Sprite } from 'pixi.js';
 import { renderTimeMs } from '../render-clock';
 import { spriteLinear } from './dent';
 import { FilmMotion, SHAPE_FLOATS } from './film-motion';
+import { wallPress } from './press';
 import {
   FILM_ALPHA,
   FILM_R,
@@ -143,6 +144,13 @@ export class SpriteFilm implements TankFilmHook {
     count = popped.shown;
     const unshaped = circles;
     const shaped = this.motion.shape(tank, matrix, circles, all, renderTimeMs());
+    wallPress.noteBody(
+      matrix,
+      shaped.circles,
+      count,
+      tank.side === 'player',
+      this.motion.rules.dent,
+    );
     circles = shaped.circles;
     const shapes = shaped.shapes;
     const side = tank.side === 'enemy' ? 'pink' : 'blue',

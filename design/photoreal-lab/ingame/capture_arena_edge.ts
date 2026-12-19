@@ -79,11 +79,13 @@ const read = (page: Page, set?: { invulnerable: boolean }) =>
   }, set) as Promise<State>;
 
 async function shoot(browser: Awaited<ReturnType<typeof chromium.launch>>, depth: number) {
+  // EDGE_DESKTOP=1: a 1280x800 desktop window (pixel ratio 1) in place of the upright phone.
+  const desktop = process.env.EDGE_DESKTOP === '1';
   const context = await browser.newContext({
-    viewport: { width: 390, height: 844 },
-    deviceScaleFactor: 2,
-    isMobile: true,
-    hasTouch: true,
+    viewport: desktop ? { width: 1280, height: 800 } : { width: 390, height: 844 },
+    deviceScaleFactor: desktop ? 1 : 2,
+    isMobile: !desktop,
+    hasTouch: !desktop,
     serviceWorkers: 'block',
   });
   try {

@@ -66,14 +66,15 @@ uniform float uPressN;
 // The rim's animation: x time (render frames; 0 with reduced motion), y breathing, z shimmer progress.
 uniform vec4 uRim;
 ${ARENA_RIM_GLSL}
-// The wall's bulge at an angle: a smooth bump outward at each contact.
+// The wall's bulge at an angle: a smooth bump outward at each contact. The highest bump wins, so the
+// bubbles side by side of a body that is over the rim make one outline and do not add up (decision 236).
 float press(float ang) {
     float h = 0.0;
     for (int i = 0; i < ${MAX_PRESS}; i++) {
         if (float(i) >= uPressN) break;
         vec4 q = uPress[i];
         float da = abs(mod(ang - q.x + 3.14159265, 6.2831853) - 3.14159265) * uRadius / q.y;
-        h += q.z * exp(-da * da);
+        h = max(h, q.z * exp(-da * da));
     }
     return h;
 }
@@ -133,7 +134,7 @@ export class ArenaFilm {
   private nodes = new Map<Field, Mesh<Geometry, Shader>>();
   /** The key of the fallback bubble's node (`setBubble`); it is no field. */
   private readonly bubbleKey = { boss: false } as unknown as Field;
-  private geometries = new Map<number, Geometry>();
+  private geometries = new Map<string, Geometry>();
   private strip: LoadedPicture | null = null;
   private veil = new Float32Array([
     VEIL.colour[0] * VEIL.alpha,
@@ -174,15 +175,17 @@ export class ArenaFilm {
     return this.strip !== null;
   }
 
-  private geometry(radius: number) {
-    let geometry = this.geometries.get(radius);
+  /** The quad for a wall of `radius`; `extra` more field units past the wall for a high bulge. */
+  private geometry(radius: number, extra = 0) {
+    const key = `${radius}:${extra}`;
+    let geometry = this.geometries.get(key);
     if (!geometry) {
-      const h = radius + MARGIN;
+      const h = radius + MARGIN + extra;
       geometry = new Geometry({
         attributes: { aPosition: [-h, -h, h, -h, h, h, -h, h] },
         indexBuffer: [0, 1, 2, 0, 2, 3],
       });
-      this.geometries.set(radius, geometry);
+      this.geometries.set(key, geometry);
     }
     return geometry;
   }
@@ -248,7 +251,10 @@ export class ArenaFilm {
         node.destroy();
         this.nodes.delete(field);
       }
-    if (!this.strip) return;
+    if (!this.strip) {
+      wallPress.setWalls(this.walls);
+      return;
+    }
     let index = -1;
     for (const { field, transform } of fields) {
       index++;
@@ -262,11 +268,14 @@ export class ArenaFilm {
       uniforms.uniforms.uRippleN = set
         ? set.fill(now, uniforms.uniforms.uRipples as Float32Array)
         : 0;
-      uniforms.uniforms.uPressN = wallPress.fill(
-        index,
-        transform.scale,
-        uniforms.uniforms.uPress as Float32Array,
-      );
+      const pressed = uniforms.uniforms.uPress as Float32Array;
+      const pressN = (uniforms.uniforms.uPressN = wallPress.fill(index, transform.scale, pressed));
+      // A high bulge needs a bigger quad (steps of 48 units, so only a few are ever made).
+      let high = 0;
+      for (let k = 0; k < pressN; k++) high = Math.max(high, pressed[k * 4 + 2]!);
+      const extra = Math.max(0, Math.ceil((high - MARGIN + 12) / 48)) * 48;
+      const geometry = this.geometry(fieldBaseRadius(field), extra);
+      if (node.geometry !== geometry) node.geometry = geometry;
       // The rim's time and, for the current field only, the cleared pulse.
       const level = rim?.field === field ? rim.level : undefined;
       (uniforms.uniforms.uRim as Float32Array).set([
@@ -282,6 +291,8 @@ export class ArenaFilm {
         r: fieldBaseRadius(field) * transform.scale,
       });
     }
+    // The tanks drawn after this read the walls to press their bodies on (decision 236).
+    wallPress.setWalls(this.walls);
   }
 
   /**

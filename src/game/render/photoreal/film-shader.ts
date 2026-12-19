@@ -36,6 +36,7 @@ import { FILM_FRAGMENT, FILM_VERTEX } from './film-shader-source';
 import { CollarLayer, GunArtFilter, GunRingLayer } from './collars';
 import type { FilmAtlas } from './film-atlas';
 import { FilmMotion } from './film-motion';
+import { wallPress } from './press';
 import { GunLive } from './gun-live';
 import { PopShaderLayer } from './pop-layer';
 import { renderTimeMs } from '../render-clock';
@@ -273,6 +274,13 @@ export class ShaderFilm implements TankFilmHook {
     if (!neighbourCacheFits(cache, circles, all)) buildNeighbours(cache, circles, all);
     const unshaped = circles;
     const shaped = this.motion.shape(tank, matrix, circles, all, renderTimeMs());
+    wallPress.noteBody(
+      matrix,
+      shaped.circles,
+      count,
+      tank.side === 'player',
+      this.motion.rules.dent,
+    );
     circles = shaped.circles;
     const shapes = shaped.shapes;
     const tint = tank.side === 'enemy' ? TINT_ENEMY : TINT_PLAYER;
