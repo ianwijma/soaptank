@@ -9,7 +9,7 @@
 | Game (static files) | `https://soaptank.wijma.cloud`, also the release address |
 | API | `https://api-soaptank.wijma.cloud` |
 | PR previews of the game | `https://soaptank-pr-<n>.wijma.cloud` |
-| PR preview of the API | `https://api-soaptank-pr-<n>.wijma.cloud`: its own empty database, started with `SOAPTANK_NO_LOGIN=true` (no login, no secrets), no outbound traffic, and only Traefik may reach it (NetworkPolicy). Deleted with the preview ([deployment.md](deployment.md), "Preview deployments") |
+| PR preview of the API | `https://api-soaptank-pr-<n>.wijma.cloud`: its own empty database, started with `SOAPTANK_NO_LOGIN=true` and `SOAPTANK_BEHIND_CLOUDFLARE=true` (no login, no production secrets; only the three feedback secrets, decisions 117 and 193), outbound traffic only to DNS and the egress proxy (section 8), and only Traefik may reach it (NetworkPolicy). Deleted with the preview ([deployment.md](deployment.md), "Preview deployments") |
 | Path into the cluster | Cloudflare edge, then the Cloudflare Tunnel, then Traefik's `public` entrypoint, then an Ingress, then the API pod |
 | Data | One SQLite file on a persistent volume |
 | Login | Discord, scope `identify` only |
@@ -219,6 +219,7 @@ Two layers:
 - **Which limits.** The two the plan names: use counts ("request limits per device **and per address**", plan G, "Popularity") and login starts. The builder picks the starting numbers and lists them as UNCONFIRMED, like the table below (decided 2026-12-07).
 - **What abuse handling relies on:** the account (every logged-in request is logged with the account id), the per-account, per-device and per-address limits, bans and the owner's undo, the body size caps, and Cloudflare's rule at the edge. A flood or abuse from one address still cannot be traced back to it from the API's own data: the counters are gone after a restart and were never written.
 - **Implementation notes, not decided:** where the address is read from (Cloudflare sets `CF-Connecting-IP`; the API may trust it only for a request that came through the tunnel, see below); how old counters are dropped from memory (for example when their time bucket ends); and that the API runs as one pod, so one counter set is the whole count. With more pods, each would count alone.
+- **A preview's feedback limit (decisions 197 and 198).** A preview has no login but sets `SOAPTANK_BEHIND_CLOUDFLARE=true`, which is read without the login, so the feedback limit counts each player by `CF-Connecting-IP` (20 an hour and 100 a day). Known limit, accepted for a preview's rate limit: a pod in the cluster with open outbound traffic can reach Traefik, and so the preview API, and send a made-up `CF-Connecting-IP`, which would give it counters of its own. The release is not affected: it has a login and applies 10 and 50.
 
 The API must still be reachable only by the route Cloudflare edge, Cloudflare Tunnel, Traefik's `public` entrypoint, Ingress, API pod. No other entrypoint, port or node address may lead to it, and the network policy lets only Traefik in; otherwise Cloudflare's rate-limit rule, cache rule and HTTPS-only setting can be walked around.
 
@@ -282,7 +283,9 @@ Rules:
 - Previews never get production secrets.
 - A leaked secret is replaced in Discord or Cloudflare first, then in the Secret, then the pod is restarted.
 
-The pod is hardened like the game's (see [deployment.md](deployment.md)): non-root user, read-only root file system, writable only on `/tmp` and the database volume. A network policy lets in only Traefik (the uptime check comes through the public address). Going out, it allows DNS, the error tracker and HTTPS (port 443) to the internet for Discord and the Cloudflare API; a plain network policy cannot name hosts, so a tighter limit needs an egress proxy or IP ranges (left to BE9).
+The pod is hardened like the game's (see [deployment.md](deployment.md)): non-root user, read-only root file system, writable only on `/tmp` and the database volume. A network policy lets in only Traefik (the uptime check comes through the public address). Going out, it allows DNS, the error tracker and HTTPS (port 443) to the internet for Discord and the Cloudflare API; a plain network policy cannot name hosts, so a tighter limit needs an egress proxy or IP ranges (left to BE9 for production, decision 195).
+
+A preview's API goes out differently (decisions 114, 115 and 190 to 194; built in the homelab repository, pending the merge of its two pull requests): DNS and TCP 3128 to a shared Squid proxy in the namespace `egress-proxy`, set through `HTTPS_PROXY`. The proxy allows only `CONNECT` on port 443 to `api.github.com` and `challenges.cloudflare.com`. **Residual risk:** a preview holds the feedback token (decision 117), so a pull request's code that runs there can use it, but it can reach only those two hosts. Production does not use the proxy.
 
 ## 9. Logs and personal data
 
@@ -403,7 +406,7 @@ The 13 choices and N1 to N4 are answered, but these are not closed. None of them
 - What Cloudflare, the tunnel and the cluster's ingress see and keep of visitor addresses, and for how long (BE9; the privacy page must say it truthfully).
 - ~~Whether Discord accepts PKCE for this login~~ (BE5: it does, `S256`, used).
 - ~~How the Discord display name gets from the login to the import without being stored or logged~~ (BE5: in the fragment of the return address, see section 1; **UNCONFIRMED**).
-- A tighter outgoing network limit for the pod, needing an egress proxy or IP ranges (BE9).
+- A tighter outgoing network limit for the pod, needing an egress proxy or IP ranges (BE9). The preview part is done through the egress proxy (decisions 190 to 194); production stays open (decision 195).
 
 **Open after step 9:**
 

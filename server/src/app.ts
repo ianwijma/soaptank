@@ -37,6 +37,8 @@ export interface AppOptions extends TankRoutesOptions {
   discordFetch?: DiscordRoutesOptions['discordFetch'];
   /** How cached addresses are forgotten after a removal. Left out: nothing is purged. */
   purge?: CachePurge;
+  /** `SOAPTANK_BEHIND_CLOUDFLARE` also without a login, for the feedback limit (decision 197). */
+  behindCloudflare?: boolean;
   /** The feedback route's secrets; left out or `null`: `POST /api/feedback` answers 503. */
   feedback?: FeedbackConfig | null;
   /** How the feedback route calls Turnstile and GitHub: a test hands in a fake. */

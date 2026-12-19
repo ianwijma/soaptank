@@ -1807,7 +1807,7 @@ Players report problems and ideas from inside the game, as issues in the private
 
 ### Preview developer tools
 
-Decided on 2026-12-19 (decisions 190 to 196 of `docs/decisions.md`; spec in `docs/preview-dev-tools-spec.md`): a Developer menu (cheats) and a Performance panel, shown in preview builds and `next dev` only.
+Decided on 2026-12-19 (decisions 199 to 205 of `docs/decisions.md`; spec in `docs/preview-dev-tools-spec.md`): a Developer menu (cheats) and a Performance panel, shown in preview builds and `next dev` only.
 
 - Teleport goes to another field (bubble), by distance and direction or to a visited field.
 - `performance` is a normal feedback category (Bug, Idea, Other, Performance; changes decisions 107 and 113). The panel's Send opens the Feedback dialog with Performance, the generated summary and the recording (gzipped JSON, 250 KB zipped, 2.5 MB unzipped) attached; Download stays.
