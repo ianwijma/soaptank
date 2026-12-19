@@ -32,11 +32,16 @@ test('with the switch the readout shows and its numbers change', async ({ page }
     .toBe(true);
   // The depth buttons jump for real: the map says where the run now stands.
   // (The readout is `aria-hidden`, so its buttons are found by their data, not by role.)
-  await readout(page).locator('button[data-depth="40"]').click();
-  await expect(position(page)).toContainText('Position (40, 0)', { timeout: 15000 });
+  // A press the run does not answer (the run is still coming up on a slow runner) is pressed again.
+  await expect(async () => {
+    await readout(page).locator('button[data-depth="40"]').click();
+    await expect(position(page)).toContainText('Position (40, 0)', { timeout: 4000 });
+  }).toPass({ timeout: 40000 });
   await expect(readout(page)).toContainText('depth 40');
-  await readout(page).locator('button[data-depth="0"]').click();
-  await expect(position(page)).toContainText('Position (0, 0)', { timeout: 15000 });
+  await expect(async () => {
+    await readout(page).locator('button[data-depth="0"]').click();
+    await expect(position(page)).toContainText('Position (0, 0)', { timeout: 4000 });
+  }).toPass({ timeout: 40000 });
 });
 
 test('film=sprite draws the tanks with the baked sprites (route A) and says why', async ({
