@@ -3,6 +3,22 @@
 Status: proposed (branch `t3/preview-debug-performance-tools`). Open choices are marked **QUESTION** and built
 behind the proposed answer only where that is cheap to change.
 
+## 0. Decisions (user, 2026-12-19)
+
+1. Teleport jumps to another bubble = another **field** (a field's edge is its "bubble wall",
+   `core/field-radius.ts:9`). `dev-teleport {col,row}` puts the player in that field by the game's own
+   crossing; the menu picks a distance (in fields) and a direction (N/E/S/W), or a visited field.
+2. `performance` is a normal feedback category for players too: Bug / Idea / Other / Performance
+   (changes decisions 107 and 113). The panel's Send opens the Feedback dialog prefilled with
+   Performance and the recording attached.
+3. Attachment as in section 5: gzipped JSON, 250 KB zipped / 2.5 MB unzipped, short generated summary.
+4. Preview runs save normally but never count: preview builds send no use reports. Preview saves
+   (run saves and profile, which live in the browser per origin) expire after 7 days without a
+   write; the preview's server database already goes with the preview. No infra change.
+5. Tools show in preview builds and `next dev` only.
+6. Send behaves normally (existing error answer if the preview cannot reach GitHub); Download stays.
+7. The Developer menu does not pause the game.
+
 ## 1. Goal
 
 Two tools that exist only in preview builds (and `next dev`), shown as two buttons stacked under the
