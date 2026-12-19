@@ -45,9 +45,23 @@
 .dev-button[aria-expanded='true'] {
   border-color: var(--cyan, #a6f3ff);
 }
+/*
+ * The two stack buttons match the Edit control above them (`EditSliderView`, map mode 1): 122 x 24
+ * stage pixels, a 6px corner, 12px Arial text. The width is fixed, so "FPS 60" and "FPS 144" do
+ * not move the button.
+ */
 .dev-main {
-  width: 78px;
+  box-sizing: border-box;
+  width: 122px;
+  height: 24px;
+  padding: 0;
+  border-radius: 6px;
+  font-family: Arial, sans-serif;
+  font-size: 12px;
+  line-height: 22px;
   text-align: center;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 .dev-panel,
 .dev-menu {
