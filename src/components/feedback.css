@@ -330,6 +330,11 @@
   .feedback-item {
     font-size: 14px;
   }
+  /* Four categories on a phone: an even 2 x 2 grid (decision 206). */
+  .feedback-chips {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
   /* Decision 128: the picture is a small thumbnail beside the "Screenshot" title, not under it. */
   .feedback-item[data-feedback-item='screenshot'] .feedback-item-body {
     display: flex;

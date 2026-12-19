@@ -4,6 +4,8 @@ import { createApp } from '../src/app';
 import { readConfig, type FeedbackConfig } from '../src/config';
 import {
   MAX_REF_ATTEMPTS,
+  MAX_PERFORMANCE_BYTES,
+  MAX_PERFORMANCE_UNZIPPED_BYTES,
   MAX_SAVE_BYTES,
   MAX_SAVE_UNZIPPED_BYTES,
   MAX_SCREENSHOT_BYTES,
@@ -13,6 +15,7 @@ import {
   MAX_FEEDBACK_DETAILS_BYTES,
   MAX_FEEDBACK_DETAILS_DEPTH,
   MAX_FEEDBACK_PARTS,
+  MAX_FEEDBACK_REQUEST_BYTES,
 } from '../src/limits';
 import {
   FEEDBACK_PER_ADDRESS_PER_HOUR,
@@ -1081,8 +1084,8 @@ describe('the issue', () => {
     expect(w.issue().labels).toEqual(['from-game', 'preview', 'pr-5']);
   });
 
-  test('the category label is bug, idea or other, after the version', async () => {
-    for (const category of ['bug', 'idea', 'other']) {
+  test('the category label is bug, idea, other or performance, after the version', async () => {
+    for (const category of ['bug', 'idea', 'other', 'performance']) {
       const w = world();
       expect((await w.send({ category })).status).toBe(201);
       expect(w.issue().labels).toEqual(['from-game', 'release', 'v1.2.3', category]);
@@ -1098,7 +1101,7 @@ describe('the issue', () => {
     expect(w.issue().labels).toEqual(['from-game', 'release', 'v1.2.3']);
   });
 
-  test('a category that is not bug, idea or other is 400, counts nothing and calls nothing', async () => {
+  test('a category that is not bug, idea, other or performance is 400, counts nothing and calls nothing', async () => {
     const w = world();
     for (const category of ['Bug', 'BUG', 'bug ', 'feature', '', 'bug,idea', 'security', '{}']) {
       const response = await w.send({ category });
@@ -1441,11 +1444,12 @@ describe('attachments (level 2, decisions 4, 6 and 22)', () => {
 
   test('a body with more parts than the route knows is refused before it is parsed or counted', async () => {
     const w = world();
-    // message, details, turnstileToken + category + three files = 7: accepted.
+    // message, details, turnstileToken + category + four files = 8: accepted.
     const all: [string, Blob][] = [
       ['screenshot', webp()],
       ['profile', PROFILE()],
       ['run', RUN()],
+      ['performance', PROFILE()],
     ];
     expect((await w.sendFiles(all, { category: 'bug' })).status).toBe(201);
     const extra = world();
@@ -1572,6 +1576,70 @@ describe('attachments (level 2, decisions 4, 6 and 22)', () => {
     const w = world();
     const json = `"${'a'.repeat(MAX_SAVE_UNZIPPED_BYTES - 2)}"`;
     expect((await w.sendFiles([['profile', gzipped(json)]])).status).toBe(201);
+  });
+
+  test('a performance report: category label, performance.json.gz on the branch, and the screenshot and saves it lacks are listed as not sent', async () => {
+    const w = world();
+    const response = await w.sendFiles([['performance', PROFILE()]], { category: 'performance' });
+    expect(response.status).toBe(201);
+    expect(w.issue().labels).toEqual(['from-game', 'release', 'v1.2.3', 'performance']);
+    const tree = JSON.parse(String(w.calls.find((c) => c.url.endsWith('/git/trees'))!.init.body));
+    expect(tree.tree).toHaveLength(1);
+    expect(tree.tree[0].path).toBe(`${FOLDER}performance.json.gz`);
+    const { body } = w.edit()!;
+    expect(body).toContain('/performance.json.gz)');
+    expect(body).toContain('Not sent: screenshot, profile, run.');
+  });
+
+  test('a performance report sent from a run (screenshot, save, run and recording, with a category) is accepted and none is listed as not sent', async () => {
+    const w = world();
+    const response = await w.sendFiles(
+      [
+        ['screenshot', webp()],
+        ['profile', PROFILE()],
+        ['run', RUN()],
+        ['performance', PROFILE()],
+      ],
+      { category: 'performance' },
+    );
+    expect(response.status).toBe(201);
+    const tree = JSON.parse(String(w.calls.find((c) => c.url.endsWith('/git/trees'))!.init.body));
+    expect(tree.tree).toHaveLength(4);
+    expect(w.edit()!.body).not.toContain('Not sent');
+  });
+
+  test('the whole-request cap has room for the screenshot, two saves and the recording at their caps', () => {
+    expect(MAX_FEEDBACK_REQUEST_BYTES).toBeGreaterThanOrEqual(
+      MAX_SCREENSHOT_BYTES + 2 * MAX_SAVE_BYTES + MAX_PERFORMANCE_BYTES + 2000 + 64 * 1024,
+    );
+  });
+
+  test('a performance file is optional, and an ordinary report never lists it as not sent', async () => {
+    const w = world();
+    expect((await w.sendFiles([['run', RUN()]])).status).toBe(201);
+    expect(w.edit()!.body).toContain('Not sent: screenshot, profile.');
+  });
+
+  test('a performance file is capped at 250 KB zipped and 2.5 MB unzipped, by its bytes', async () => {
+    for (const blob of [
+      new Blob([new Uint8Array(MAX_PERFORMANCE_BYTES + 1)]),
+      gzipped(new Uint8Array(MAX_PERFORMANCE_UNZIPPED_BYTES + 1)),
+    ]) {
+      const w = world();
+      const response = await w.sendFiles([['performance', blob]]);
+      expect(response.status).toBe(413);
+      expect(await response.json()).toEqual({
+        error: 'attachment_too_large',
+        field: 'performance',
+      });
+      expect(w.calls).toEqual([]);
+    }
+    const w = world();
+    const json = `"${'a'.repeat(MAX_PERFORMANCE_UNZIPPED_BYTES - 2)}"`;
+    expect((await w.sendFiles([['performance', gzipped(json)]])).status).toBe(201);
+    const bad = world();
+    expect((await bad.sendFiles([['performance', gzipped('not json')]])).status).toBe(400);
+    expect(bad.calls).toEqual([]);
   });
 
   test('a missing branch is created with the report as its first commit', async () => {

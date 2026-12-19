@@ -111,6 +111,12 @@ export interface FeedbackClient {
     token: string;
     /** The picture, the save and the run (level 2); none sends a text report (level 1). */
     files?: FeedbackFiles;
+    /**
+     * A performance recording of the preview developer tools (docs/preview-dev-tools-spec.md,
+     * section 5), gzipped JSON under the `performance` field. Never left out and resent: a
+     * performance report without its recording is no report.
+     */
+    performance?: Blob;
   }): Promise<FeedbackOutcome>;
   copy(text: string): Promise<boolean>;
 }
@@ -319,7 +325,7 @@ export function browserFeedbackClient({
       // Offline, or Turnstile cannot be loaded: the service cannot be reached (decision 108).
       return createCheck(turnstile, siteKey, container, onInteraction);
     },
-    async send({ message, category, details, token, files = {} }) {
+    async send({ message, category, details, token, files = {}, performance }) {
       const base = workshopBaseUrl();
       if (!base) return { kind: 'unavailable' };
       // The files the backend refuses are left out and the same report goes again, at most once
@@ -339,8 +345,12 @@ export function browserFeedbackClient({
           form.set(field, file, FEEDBACK_FILE_NAMES[field](file));
         }
         // Each send waits as long as what it carries needs: a resend without files is text only.
+        if (performance) form.set('performance', performance, 'performance.json.gz');
         const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), sendTimeoutMs(sent.length));
+        const timer = setTimeout(
+          () => controller.abort(),
+          sendTimeoutMs(sent.length + (performance ? 1 : 0)),
+        );
         let status: number;
         let body: unknown = null;
         try {

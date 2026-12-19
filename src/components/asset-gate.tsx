@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { AssetPack } from '@/game/assets/asset-pack';
 import { BubbleText } from './ui';
+import { expirePreviewStorage } from '@/game/services/preview-expiry';
 import { PROFILE_CHANGED, startOneProfile, type PlayChoice } from '@/game/services/profile-slots';
 /**
  * The start screen: Play. For now a browser has one profile (decision 170), so there is nothing to
@@ -21,6 +22,8 @@ export function AssetGate({
   async function load() {
     if (progress !== null) return;
     setError('');
+    // Preview builds: saves older than 7 days are cleared before the profile or a run is read.
+    expirePreviewStorage();
     const started = startOneProfile();
     if (!started.ok) {
       setError(

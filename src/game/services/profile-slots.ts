@@ -29,6 +29,7 @@ import { profileFromFile, profileToFile, readProfileValue } from '../core/profil
 import type { Profile, TankDesign } from '../core/types';
 import { removeEditorDrafts } from './editor-drafts';
 import { runSaves } from './run-saves';
+import { stampPreviewWrite } from './preview-stamp';
 
 export const SLOT_COUNT = 6;
 const BASE_KEY = 'soaptank.profile.v1';
@@ -145,6 +146,7 @@ function serialize(profile: Profile): string | null {
 function store(slot: number, text: string): boolean {
   try {
     localStorage.setItem(slotKey(slot), text);
+    stampPreviewWrite();
     return true;
   } catch {
     return false;

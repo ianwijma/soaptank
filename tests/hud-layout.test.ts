@@ -288,3 +288,33 @@ test('degenerate views and weapon panel heights give finite offsets', () => {
     expect(allNumbers(l).every(Number.isFinite)).toBe(true);
   }
 });
+
+test('with the developer tools off the weapon panel and the bars are exactly where they were', () => {
+  for (const [, v] of sizes)
+    for (const kind of ['desktop', 'phone'] as const) {
+      const off = hudLayout(v, kind, ONE_ROW, { left: 3, right: 5 }, false);
+      const plain = hudLayout(v, kind, ONE_ROW, { left: 3, right: 5 });
+      expect(off).toEqual(plain);
+      expect(off.devToolsRect).toBeNull();
+      expect(off.offsets.weapons).toEqual({ x: v.visible.width - SIMULATION_BOX.width - 5, y: 0 });
+    }
+  const desktop = hudLayout(viewGeometry(), 'desktop', ONE_ROW);
+  expect(desktop.offsets.weapons).toEqual({ x: 0, y: 0 });
+  expect(desktop.offsets.bars).toEqual({ x: 0, y: 0 });
+});
+
+test('with the developer tools on they take the weapon panel place and it moves left', () => {
+  for (const [, v] of sizes)
+    for (const kind of ['desktop', 'phone'] as const) {
+      const off = hudLayout(v, kind, ONE_ROW);
+      const on = hudLayout(v, kind, ONE_ROW, {}, true);
+      const tools = on.devToolsRect!;
+      // Same right edge and top as the weapon panel had; the panel ends before the buttons start.
+      expect(tools.x + tools.width).toBeCloseTo(off.rects.weapons.x + off.rects.weapons.width);
+      expect(tools.y).toBeCloseTo(off.rects.weapons.y);
+      expect(on.rects.weapons.x + on.rects.weapons.width).toBeLessThan(tools.x);
+      expect(on.rects.weapons.y).toBe(off.rects.weapons.y);
+      expect(on.rects.weapons.width).toBe(off.rects.weapons.width);
+      expect(inside({ ...tools, height: 1 }, v.visible.width, v.visible.height)).toBe(true);
+    }
+});

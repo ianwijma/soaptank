@@ -24,6 +24,8 @@ import type { World } from '@/game/simulation/world';
 import type { AudioManager } from '@/game/services/audio';
 import type { StageRuntime } from '@/game/services/stage-runtime';
 import type { RenderScaleSource } from '@/game/services/render-scale';
+import type { TextureHost } from '@/game/services/perf-monitor';
+import { getRenderProbe, setRenderProbe } from '@/game/services/render-probe';
 import type { WindowViewSource } from '@/game/services/window-view';
 import { paintTouchSticks, TouchSticksLayer } from './touch-sticks';
 
@@ -45,8 +47,9 @@ export function shownHudLayout(
   kind: HudLayoutKind,
   weaponPanelHeight: number,
   insetsCss: Partial<Insets> = {},
+  devTools = false,
 ): HudLayout {
-  return hudLayout(view, kind, weaponPanelHeight, stageInsets(insetsCss, view.drawSize));
+  return hudLayout(view, kind, weaponPanelHeight, stageInsets(insetsCss, view.drawSize), devTools);
 }
 export function GameViewport({
   world,
@@ -228,6 +231,14 @@ export function GameViewport({
           renderer.destroy();
           return;
         }
+        // What the preview developer tools may read of this renderer (closures only).
+        setRenderProbe({
+          canvas: drawing.app.canvas,
+          renderer: drawing.app.renderer as unknown as TextureHost,
+          gl: (drawing.app.renderer as unknown as { gl?: WebGLRenderingContext }).gl ?? null,
+          resolution: () => drawing.app.renderer.resolution ?? null,
+          efficient: () => settingsRef.current.efficient,
+        });
         // What the map action closes the large map to.
         let mapBefore: MapMode = 1;
         const surface = host.current;
@@ -357,7 +368,10 @@ export function GameViewport({
       input?.dispose();
       reportStick(false);
       world.onCameraMove = () => {};
-      if (renderer?.app.renderer) renderer.destroy();
+      if (renderer?.app.renderer) {
+        if (getRenderProbe()?.canvas === renderer.app.canvas) setRenderProbe(null);
+        renderer.destroy();
+      }
     };
   }, [world, pack, audio, stage, renderScale, views]);
   return (
