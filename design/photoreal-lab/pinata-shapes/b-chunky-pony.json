@@ -1,0 +1,17 @@
+{
+  "name": "Pinata B Chunky pony",
+  "parts": [
+    { "type": 1002, "x": -6, "y": 1, "scale": 0.833, "key": "rump" },
+    { "type": 1002, "x": 7, "y": 0, "scale": 0.754, "key": "chest" },
+    { "type": 1001, "x": -12, "y": 11, "scale": 0.643, "key": "hind1" },
+    { "type": 1001, "x": -4, "y": 12, "scale": 0.643, "key": "hind2" },
+    { "type": 1001, "x": 5, "y": 11.5, "scale": 0.643, "key": "fore1" },
+    { "type": 1001, "x": 12, "y": 10.5, "scale": 0.643, "key": "fore2" },
+    { "type": 1001, "x": 14, "y": -7, "scale": 0.929, "key": "neck" },
+    { "type": 1001, "x": 20, "y": -12, "scale": 1.0, "key": "head" },
+    { "type": 1001, "x": 26, "y": -9, "scale": 0.571, "key": "muzzle" },
+    { "type": 1001, "x": 17, "y": -19, "scale": 0.457, "key": "ear1" },
+    { "type": 1001, "x": 23, "y": -20, "scale": 0.457, "key": "ear2" },
+    { "type": 1001, "x": -17, "y": -3, "scale": 0.5, "key": "tail" }
+  ]
+}
