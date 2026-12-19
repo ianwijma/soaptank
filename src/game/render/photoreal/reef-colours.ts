@@ -25,7 +25,7 @@ export interface ReefSandColours {
 
 export const REEF_SAND_COLOURS: readonly ReefSandColours[] = [
   {
-    // set by hand (decision 195): warm pale cream in the light, a little darker and cooler in the
+    // set by hand (decision 251): warm pale cream in the light, a little darker and cooler in the
     // darker patches (the bake's averages come out grey-green); the blue-green is the reef's
     // shade (SHADE_TINT in reef.ts)
     dark: [0.47, 0.565, 0.54],

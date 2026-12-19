@@ -1,4 +1,4 @@
-"""Photoreal test: bake one gun model per weapon part (decisions 196, 197) seen from above.
+"""Photoreal test: bake one gun model per weapon part (decisions 252, 253) seen from above.
 
 Run (from the repo root):
   blender -b -noaudio --python design/photoreal-lab/ingame/bake_guns.py -- public/photoreal [work_dir] [samples] [ids]

@@ -160,7 +160,7 @@ void main() {
     float cov = clamp(0.5 - (len - R) * pxu, 0.0, 1.0);
     if (cov <= 0.0) discard;
 
-    // The pop (package 6, decision 199). vQ.x: the film swells and thins (its rim brightens and its
+    // The pop (package 6, decision 255). vQ.x: the film swells and thins (its rim brightens and its
     // colours shift). vQ.y: a hole opened on the rim at angle vQ.z and grows until it has crossed the
     // whole bubble; the film that is left is cut by the hole's edge, which curls up bright.
     float popS = vQ.x;

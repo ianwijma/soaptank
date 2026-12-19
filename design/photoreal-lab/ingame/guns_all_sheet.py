@@ -1,4 +1,4 @@
-"""Photoreal test: all 75 gun models on one sheet (decision 197), grouped per family, with names,
+"""Photoreal test: all 75 gun models on one sheet (decision 253), grouped per family, with names,
 plus a strip at real phone size.
 
 Run: python3 guns_all_sheet.py <work_dir> <sand.png> <water.png> <out.webp>
@@ -56,7 +56,7 @@ H_GRID = rows * CH + len(FAMILIES) * 36
 H_PHONE = 300
 sheet = Image.new("RGBA", (W, H_TOP + H_GRID + H_PHONE), (14, 20, 28, 255))
 d = ImageDraw.Draw(sheet)
-d.text((20, 14), "Photoreal test: all 75 gun models, one per weapon (decision 197)", font=big, fill=(240, 240, 240))
+d.text((20, 14), "Photoreal test: all 75 gun models, one per weapon (decision 253)", font=big, fill=(240, 240, 240))
 d.text((20, 52), "close-ups at 90 px per unit of part radius on sand; at the bottom every gun at phone size", font=small, fill=(170, 180, 190))
 y = H_TOP
 for f in FAMILIES:

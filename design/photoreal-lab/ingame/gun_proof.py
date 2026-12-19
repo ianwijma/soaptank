@@ -1,4 +1,4 @@
-"""Photoreal test, guns as live 3D models (decisions 197, 201): the proof for 2001, 2011 and 2024.
+"""Photoreal test, guns as live 3D models (decisions 253, 201): the proof for 2001, 2011 and 2024.
 
 Run (from the repo root):
   blender -b -noaudio --python design/photoreal-lab/ingame/gun_proof.py -- <out_dir> [ids] [tex] [samples]

@@ -1,4 +1,4 @@
-"""Photoreal test: the gun sheet (decision 196), drawn from the packed atlas, so it shows what the
+"""Photoreal test: the gun sheet (decision 252), drawn from the packed atlas, so it shows what the
 game gets.
 
 Run: python3 guns_sheet.py <guns_dir> <sand.png> <water.png> <out.webp>
@@ -89,7 +89,7 @@ W = name_w + 2 * close_cell + 2 * phone_cell + 60
 H = 110 + len(FAMILIES) * (cell_h + 8)
 sheet = Image.new("RGBA", (W, H), (14, 20, 28, 255))
 d = ImageDraw.Draw(sheet)
-d.text((20, 14), "Photoreal test: the 10 shared gun models (decision 196)", font=big, fill=(240, 240, 240))
+d.text((20, 14), "Photoreal test: the 10 shared gun models (decision 252)", font=big, fill=(240, 240, 240))
 d.text((20, 54), "accent tinted: player blue on sand, enemy pink in dark water  -  phone size: 1 unit = the family's typical part radius in device px", font=small, fill=(170, 180, 190))
 heads = ["close-up on sand", "close-up in dark water", "phone, sand", "phone, water"]
 xs = [name_w, name_w + close_cell + 20, name_w + 2 * close_cell + 40, name_w + 2 * close_cell + 40 + phone_cell + 10]

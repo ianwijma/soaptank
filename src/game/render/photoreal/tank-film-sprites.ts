@@ -1,4 +1,4 @@
-// Route A of the photoreal test (decision 194): the baked film. Per bubble two sprites from the
+// Route A of the photoreal test (decision 250): the baked film. Per bubble two sprites from the
 // bubble atlas, `film-{blue|pink}-<class>` (the faint body tint) and `rim-{blue|pink}-<class>` (rim
 // and highlights), scaled from the smallest class that is at least the bubble's radius in device
 // pixels. It is the fallback: no WebGL2, a shader that does not compile, or `film=sprite`. It

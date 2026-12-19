@@ -1,4 +1,4 @@
-"""Photoreal test, the live guns (decisions 197, 201, 203): the final model files.
+"""Photoreal test, the live guns (decisions 253, 201, 203): the final model files.
 
 Run: python3 design/photoreal-lab/ingame/pack_models.py <work_dir> [out_dir]
   work_dir: export_guns.py's output (<id>.glb with PNG maps, <id>.json)

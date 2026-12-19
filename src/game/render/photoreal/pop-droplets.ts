@@ -1,4 +1,4 @@
-// The things a popped film bubble throws (docs/photoreal-test-spec.md, package 6, decision 199):
+// The things a popped film bubble throws (docs/photoreal-test-spec.md, package 6, decision 255):
 // droplets from the tear edge, a few tiny bubbles that drift up and out, and the loose gun of a
 // seeker carrier. Pure numbers in the film layer's pixels and 60 Hz frame units (like `wobble.ts`),
 // no Pixi and no DOM; `pop-layer.ts` draws them. Render only: nothing here reads or writes the rules.
@@ -44,7 +44,7 @@ const smooth01 = (x: number) => {
   return t * t * (3 - 2 * t);
 };
 
-/** How many droplets a bubble of radius `r` px throws: 30 to 64 by size (decision 199: it must read in play). */
+/** How many droplets a bubble of radius `r` px throws: 30 to 64 by size (decision 255: it must read in play). */
 export function dropletCount(r: number): number {
   return Math.round(30 + 34 * smooth01((r - 8) / 42));
 }

@@ -1,4 +1,4 @@
-// Popping (docs/photoreal-test-spec.md section 5, package 6; decisions 212 and 199). Render only:
+// Popping (docs/photoreal-test-spec.md section 5, package 6; decisions 212 and 255). Render only:
 // the rules decide what is hidden, this shows it. Per tank (by uid) it compares the bubbles of this
 // draw with those of the last:
 //   a bubble that is gone pops at its last place (a "ghost" kept in the list for a moment);
@@ -7,7 +7,7 @@
 // carrier 4013: its bubble pops and the gun falls loose. The player's tank has all its bubbles in
 // the rules; here a bubble is taken out of its list by the life (`playerPopped`, spec section 5).
 //
-// A pop has weight (decision 199): the film stretches and thins for `STRETCH_MS`, a hole opens at
+// A pop has weight (decision 255): the film stretches and thins for `STRETCH_MS`, a hole opens at
 // one point (the hit side when a dent says it, else seeded) and the film tears back across the
 // bubble in `TEAR_MS` with a bright curled edge, then droplets and a few tiny bubbles fly
 // (`pop-droplets.ts`) and the neighbours are pushed. The film shader gets the state as four numbers

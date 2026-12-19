@@ -19,6 +19,8 @@ import {
   FEEDBACK_PER_DAY,
   FEEDBACK_SHARED_KEY,
   GITHUB_BODY_LIMIT,
+  PREVIEW_FEEDBACK_PER_ADDRESS_PER_HOUR,
+  PREVIEW_FEEDBACK_PER_DAY,
   SERVER_VERSION,
   feedbackIssue,
   hashAddress,
@@ -55,6 +57,8 @@ function world(
     feedback?: FeedbackConfig | null;
     /** False: no login is configured, as in a preview. */
     login?: boolean;
+    /** `SOAPTANK_BEHIND_CLOUDFLARE` read without a login (decision 197). */
+    behind?: boolean;
     turnstile?: boolean;
     /** The host name Turnstile reports. Left out: the host of the request's `Origin`. */
     hostname?: string | null;
@@ -139,6 +143,7 @@ function world(
   const app = createApp(connection, {
     now: () => now,
     auth: options.login === false ? null : AUTH,
+    ...(options.behind === undefined ? {} : { behindCloudflare: options.behind }),
     feedback: options.feedback === undefined ? SECRETS : options.feedback,
     feedbackFetch,
     feedbackVersion: options.version ?? '1.2.3',
@@ -632,15 +637,90 @@ describe('the rate limit (decisions 86, 111 and 112)', () => {
     expect((await w.send()).status).toBe(201);
   });
 
-  test('a preview (no login) shares one counter across all players, with the same numbers', async () => {
+  /** Rows already counted, as if sent: `hash` is the address key, `age` how long ago. */
+  const seed = (w: ReturnType<typeof world>, n: number, hash: string, age = 0) =>
+    w.connection.db
+      .insert(feedbackHits)
+      .values(Array.from({ length: n }, () => ({ addressHash: hash, createdAt: NOW - age })))
+      .run();
+
+  const PREVIEW = { Origin: 'https://soaptank-pr-12.wijma.cloud' };
+
+  test('a preview (no login, no flag) shares one counter, with double the numbers: 20 an hour (decisions 112 and 198)', async () => {
+    expect(PREVIEW_FEEDBACK_PER_ADDRESS_PER_HOUR).toBe(20);
+    expect(PREVIEW_FEEDBACK_PER_DAY).toBe(100);
     const w = world({ login: false });
-    const preview = { Origin: 'https://soaptank-pr-12.wijma.cloud' };
-    for (let i = 0; i < FEEDBACK_PER_ADDRESS_PER_HOUR; i++)
-      expect((await w.send({}, preview, `192.0.2.${i + 1}`)).status).toBe(201);
-    // Player 11, from a new address: held back by the shared hourly counter.
-    expect((await w.send({}, preview, '198.51.100.77')).status).toBe(429);
+    // 19 reports already in the shared hourly counter: the 20th passes, the 21st is 429.
+    seed(w, 19, hashAddress(SECRETS.hashSecret, FEEDBACK_SHARED_KEY));
+    expect((await w.send({}, PREVIEW, '192.0.2.1')).status).toBe(201);
+    expect((await w.send({}, PREVIEW, '198.51.100.77')).status).toBe(429);
     w.advance(HOUR + 1);
-    expect((await w.send({}, preview, '198.51.100.77')).status).toBe(201);
+    expect((await w.send({}, PREVIEW, '198.51.100.77')).status).toBe(201);
+  });
+
+  test('a preview with the flag counts each address on its own, from CF-Connecting-IP (decision 197)', async () => {
+    const w = world({ login: false, behind: true });
+    seed(w, 19, hashAddress(SECRETS.hashSecret, '192.0.2.1'));
+    expect((await w.send({}, PREVIEW, '192.0.2.1')).status).toBe(201);
+    expect((await w.send({}, PREVIEW, '192.0.2.1')).status).toBe(429);
+    // Another player is not held back by it, and has the same 20 of their own.
+    expect((await w.send({}, PREVIEW, '198.51.100.77')).status).toBe(201);
+    const keys = w.connection.db.select().from(feedbackHits).all();
+    expect(
+      keys.some((row) => row.addressHash === hashAddress(SECRETS.hashSecret, FEEDBACK_SHARED_KEY)),
+    ).toBe(false);
+    // The address goes on to Turnstile, as in the release.
+    expect((w.turnstile()[0]!.init.body as URLSearchParams).get('remoteip')).toBe('192.0.2.1');
+  });
+
+  test('a preview with the flag and no header falls back to the connection, then to one key', async () => {
+    const w = world({ login: false, behind: true, hostname: 'soaptank-pr-12.wijma.cloud' });
+    const response = await w.app.request('/api/feedback', {
+      method: 'POST',
+      body: (() => {
+        const form = new FormData();
+        form.set('message', 'Hello');
+        form.set('details', '{}');
+        form.set('turnstileToken', 'token-ok');
+        return form;
+      })(),
+      headers: { Origin: PREVIEW.Origin },
+    });
+    expect(response.status).toBe(201);
+    const [row] = w.connection.db.select().from(feedbackHits).all();
+    expect(row!.addressHash).toBe(hashAddress(SECRETS.hashSecret, 'unknown'));
+  });
+
+  test('a preview is held to 100 a day in total (decision 198)', async () => {
+    const w = world({ login: false, behind: true });
+    // 99 reports over the last day, none in the last hour: the 100th passes, the 101st is 429.
+    seed(w, 99, 'other-hours', HOUR + 1);
+    expect((await w.send({}, PREVIEW)).status).toBe(201);
+    expect((await w.send({}, PREVIEW)).status).toBe(429);
+    expect(w.github()).toHaveLength(1);
+  });
+
+  test('the release origin keeps 10 an hour and 50 a day, also without a login (decision 198)', async () => {
+    const hourly = world({ login: false });
+    seed(hourly, 10, hashAddress(SECRETS.hashSecret, FEEDBACK_SHARED_KEY));
+    expect((await hourly.send()).status).toBe(429);
+    const daily = world({ login: false, behind: true });
+    seed(daily, 50, 'other-hours', HOUR + 1);
+    expect((await daily.send()).status).toBe(429);
+  });
+
+  test('a preview origin sent to a server with a login (the release) gets 10 and 50, also when the flag is set (decision 198)', async () => {
+    const hourly = world({ behind: true });
+    seed(hourly, 10, hashAddress(SECRETS.hashSecret, '192.0.2.1'));
+    expect((await hourly.send({}, PREVIEW, '192.0.2.1')).status).toBe(429);
+    const daily = world();
+    seed(daily, 50, 'other-hours', HOUR + 1);
+    expect((await daily.send({}, PREVIEW, '192.0.2.2')).status).toBe(429);
+    // The login's own flag wins over the separate one.
+    const own = world({ behind: false });
+    expect((await own.send({}, PREVIEW, '192.0.2.1')).status).toBe(201);
+    const [row] = own.connection.db.select().from(feedbackHits).all();
+    expect(row!.addressHash).toBe(hashAddress(SECRETS.hashSecret, '192.0.2.1'));
   });
 
   test('the shared hourly counter does not lift the daily total of 50', async () => {

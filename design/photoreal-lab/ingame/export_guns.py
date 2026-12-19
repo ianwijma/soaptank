@@ -1,4 +1,4 @@
-"""Photoreal test, the live guns (decisions 197, 201, 203): bake every weapon's low-poly model.
+"""Photoreal test, the live guns (decisions 253, 201, 203): bake every weapon's low-poly model.
 
 Run (from the repo root), then pack_models.py:
   blender -b -noaudio --python design/photoreal-lab/ingame/export_guns.py -- <work_dir> [ids]

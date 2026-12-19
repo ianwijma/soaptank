@@ -1129,7 +1129,7 @@ export class World {
     this.inField(this.currentField, () => this.tickField(input, this.fieldVisit));
     const transit = this.transit;
     // A planned journey wakes the next field's enemies only in its last steps, so arriving is as
-    // safe as in an ordinary crossing (docs/photoreal-test-spec.md, 4.2 step 4, decision 192).
+    // safe as in an ordinary crossing (docs/photoreal-test-spec.md, 4.2 step 4, decision 248).
     const asleep =
       transit?.plannedSteps !== undefined &&
       transit.plannedSteps - transit.age > NEXT_FIELD_WAKE_STEPS;

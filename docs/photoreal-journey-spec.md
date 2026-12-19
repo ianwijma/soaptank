@@ -1,6 +1,6 @@
 # Package 7b: pinch-off journey view (photoreal test)
 
-Status: brief for a coder (2026-12-17). Parent: `docs/photoreal-test-spec.md` section 8, package 7b. Decisions 190-195 and 210-223 apply (`docs/decisions.md`).
+Status: brief for a coder (2026-12-17). Parent: `docs/photoreal-test-spec.md` section 8, package 7b. Decisions 246-251 and 210-223 apply (`docs/decisions.md`).
 Rules are in (7a: `src/game/simulation/journey-steps.ts`, `Transit.plannedSteps` / `Transit.start` in `simulation/world.ts:138-152`, eased tick `:2103-2134`). This package is render-only.
 
 ## Goal
@@ -46,7 +46,7 @@ Port `makeVariation` (`journeys.js:612-641`) and mulberry32 (`:489`) to `journey
 - Tiny bubbles and droplets: one `Mesh` of up to 64 small quads (per-vertex centre, radius, alpha), same film fragment in circle mode, rebuilt on the CPU each frame. They live in world coordinates and rise/sway as the lab (`journeys.js:375-402` for motion), lifetime 40-90 steps, may outlive the transit.
 - Uniforms per frame from a pure function `journeyShapes(input) -> shapes` in `journey-state.ts` (no Pixi, unit-testable): input = A/B placement and radius, tank position, `rb`, `age`, `plannedSteps`, steps since arrival, variation, efficient flag.
 - Time: step counters plus the renderer's `alpha` for smoothness; never wall-clock time.
-- Efficiency Mode: journey on, tiny bubbles capped at 12, no lens. Reduced motion: full journey, unchanged (decision 191).
+- Efficiency Mode: journey on, tiny bubbles capped at 12, no lens. Reduced motion: full journey, unchanged (decision 247).
 - Fallback: compile/link the journey shader once (same way as `filmShaderWorks`, `film-shader.ts:46-77`); if it fails, or the pictures are not loaded, the journey layer stays off and the crossing is today's slide with the new arena edge.
 - Hooks: `index.ts` creates `JourneyFilm` in the photoreal handle and drives it from `drawScene` (pass the interpolated avatar position and `alpha` in; keep the signature change small); `pixi-renderer.ts` only passes those values.
 
@@ -69,9 +69,9 @@ Per covered pixel: 3 shape evaluations (A, B, own bubble, each 4 cos terms) + 2 
 - Script: extend `design/photoreal-lab/ingame/capture_ingame.ts` (or a sibling `capture_journey.ts`); drive the crossing with the depth jump and steering input, step-accurate via the game's own frame counter. Start your own dev server on a free port (`bun run dev -- --port <N>`), stop it after.
 - Look at both critically before handing back: continuity at start and end, seam between neck and edge, readability at depth 60.
 
-## Round 2 (decisions 198-204; review of round 1)
+## Round 2 (decisions 254, 255 and 200-204; review of round 1)
 
-Phone result: the lab journey with live film runs at 60 fps on the user's iPhone (iOS 18.7, 60 Hz, canvas 1375x2213; worst 5% 17 ms, 0% missed). The lab's cost per pixel (pass 2: 3x `field()` = 42 `blobD`, 2 `fbm`, 2 `wallAt`, 3-4 scene reads, a tiny-bubble loop of up to 64 with 2 `texelFetch`) is the reference. Going above it is allowed where it clearly improves the picture (decision 199); report by how much. Graphics memory up to 512 MB, download below 20 MB; full-resolution render targets are fine where they show (film, neck, reef seen through the film). Free them after the journey and report the MB used during a journey. Everything live by shader (decision 201): film, neck, snap, droplets, tiny bubbles, water light. No prerendered frames or sprite sheets. Name any part that cannot be done live, with the reason.
+Phone result: the lab journey with live film runs at 60 fps on the user's iPhone (iOS 18.7, 60 Hz, canvas 1375x2213; worst 5% 17 ms, 0% missed). The lab's cost per pixel (pass 2: 3x `field()` = 42 `blobD`, 2 `fbm`, 2 `wallAt`, 3-4 scene reads, a tiny-bubble loop of up to 64 with 2 `texelFetch`) is the reference. Going above it is allowed where it clearly improves the picture (decision 255); report by how much. Graphics memory up to 512 MB, download below 20 MB; full-resolution render targets are fine where they show (film, neck, reef seen through the film). Free them after the journey and report the MB used during a journey. Everything live by shader (decision 201): film, neck, snap, droplets, tiny bubbles, water light. No prerendered frames or sprite sheets. Name any part that cannot be done live, with the reason.
 
 Round 1 review (`out/ingame/journey.webp`):
 
@@ -83,7 +83,7 @@ Changes:
 
 1. **Start from the motion package's press, not before it.** Before the rules start the jump, the journey layer is off. The arena film shows the motion package's squash and bulge (`photoreal/press.ts`, `dent.ts`, arena-film hooks; owned by the motion architect). At transit start the journey takes over from the press state exactly: it reads the same bulge and squash through a read-only getter of `press.ts` and continues it into the neck, with no jump. If the player turns back before the jump, press and dent spring back on their own (not your code). Wall contact alone never shows a travel bubble.
 2. **The pale disc goes.** With the switch on, `field-under-avatar-view.ts` (the circle of radius 50, `0xbbd9f2`, placed near `pixi-renderer.ts:741`) is not drawn. The own film bubble replaces it. With the switch off it is unchanged. Shader fallback: a film-like bubble, i.e. an `ArenaFilm` circle node of radius `rb` around the avatar during transit, instead of the flat disc.
-3. **Weight** (decision 199; Pinch off, straight path and lengths unchanged):
+3. **Weight** (decision 255; Pinch off, straight path and lengths unchanged):
    - Film stretches and shimmers as the tank pushes in: film thickness thins along the stretch, so the thin-film colour bands slide and brighten, plus a moving shimmer.
    - The neck visibly thins before it snaps: its waist narrows over at least 10 steps, then the snap.
    - After the snap, both the arena wall and the own bubble rebound: overshoot plus a damped spring of at least 2 visible swings.

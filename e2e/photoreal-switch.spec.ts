@@ -24,7 +24,7 @@ test('with the switch the readout shows and its numbers change', async ({ page }
   await expect(readout(page)).toHaveAttribute('data-photoreal-readout', '');
   await expect(readout(page)).toHaveAttribute('aria-hidden', 'true');
   const first = await readout(page).innerText();
-  // The live film shader is the default route (decision 194).
+  // The live film shader is the default route (decision 250).
   expect(first).toContain('route B');
   expect(first).toContain('depth 0');
   await expect

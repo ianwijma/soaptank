@@ -10,7 +10,7 @@ export const PHOTOREAL_DEPTHS = [0, 20, 40, 60] as const;
 export type PhotorealDepth = (typeof PHOTOREAL_DEPTHS)[number];
 
 /**
- * `shader`: the live film shader (route B, the default, decision 194); `sprite`: baked sprites
+ * `shader`: the live film shader (route B, the default, decision 250); `sprite`: baked sprites
  * (route A), which is also the fallback when WebGL2 or the shader is not there.
  */
 export type PhotorealFilm = 'sprite' | 'shader';

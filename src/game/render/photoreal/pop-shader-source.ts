@@ -1,4 +1,4 @@
-// The GLSL of the droplets and tiny bubbles a pop throws (package 6, decision 199, decision 201:
+// The GLSL of the droplets and tiny bubbles a pop throws (package 6, decision 255, decision 201:
 // live by shader). One instanced quad each, all in one draw call; the numbers are in a float
 // texture of two texels per item (row = item):
 //   texel 0: centre x, centre y, radius (layer px), alpha

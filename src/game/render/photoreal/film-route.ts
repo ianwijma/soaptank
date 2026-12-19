@@ -1,4 +1,4 @@
-// Which way the photoreal test draws the tanks' film (decision 194): the live film shader (route B)
+// Which way the photoreal test draws the tanks' film (decision 250): the live film shader (route B)
 // when it can, else baked sprites (route A). Pure, so a test can run the table.
 
 import type { PhotorealFilm } from '../../core/photoreal-switch';

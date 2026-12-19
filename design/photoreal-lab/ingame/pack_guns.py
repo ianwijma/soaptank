@@ -1,5 +1,5 @@
 """Photoreal test: pack the gun renders of bake_guns.py into guns.webp + guns.json, the sprite
-fallback of the live guns: one frame per weapon part (decisions 197, 201).
+fallback of the live guns: one frame per weapon part (decisions 253, 201).
 
 Run: python3 pack_guns.py <work_dir> [out_dir] [cap]
   work_dir: bake_guns.py's renders (<id>.png, <id>-accent.png at meta.json's rs px per unit)

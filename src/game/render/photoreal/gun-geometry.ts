@@ -216,7 +216,7 @@ export function buildGunGeometry(mesh: GltfMeshData): GunGeometry {
 }
 
 /**
- * The one enlargement every gun gets (about 25%, decisions 196 and 227). It is the same factor for
+ * The one enlargement every gun gets (about 25%, decisions 252 and 227). It is the same factor for
  * all, so the guns keep the New look's size ratios; a big gun's housing may reach past its one
  * drawn bubble, as the New-look art of such a weapon does too.
  */
