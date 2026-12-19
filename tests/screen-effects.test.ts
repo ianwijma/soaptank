@@ -46,24 +46,20 @@ function hit(w: World, target = w.player) {
   w.hitTest = () => false;
 }
 
-test('ink callback queues impact then an independent screen clip before shielded damage', () => {
+test('a shield destroys an ink shot before any callback, status or damage (decision 232)', () => {
   const w = setup();
   w.player.shield = 25;
-  let observed = false;
   const damage = w.damage.bind(w);
+  let damaged = false;
   w.damage = (tank, amount, bullet) => {
-    expect(queued(w).map((e) => [e.symbol, e.layer])).toEqual([
-      [1723, 'top'],
-      [11, 'screen'],
-    ]);
-    expect(tank.status.ink).toBe(121);
-    observed = true;
+    damaged = true;
     damage(tank, amount, bullet);
   };
   hit(w);
-  expect(observed).toBe(true);
+  expect(damaged).toBe(false);
   expect(w.player.life).toBe(40);
-  expect(queued(w)[1]).toMatchObject({ x: 0, y: 0, age: 0, duration: 100, randomRotation: true });
+  expect(w.player.status.ink).toBe(0);
+  expect(queued(w)).toEqual([]);
   expect(w.effects).toEqual([]);
 });
 

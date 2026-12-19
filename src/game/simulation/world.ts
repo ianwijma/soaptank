@@ -708,8 +708,10 @@ export class World {
     part: string | null = null,
     angle = 0,
     size = 0,
+    frame?: number,
   ): void {
     this.emitFx(() => ({
+      ...(frame === undefined ? {} : { frame }),
       kind,
       x: at.x,
       y: at.y,

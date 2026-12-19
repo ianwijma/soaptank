@@ -205,7 +205,7 @@ test('Buster changes only the first nearby enemy shot to inert state2; state2 wa
   expect(first.dead).toBe(true);
 });
 
-test('Leech creates an attracted avatar pickup before shield-blocked damage; it never heals the firing ally directly', () => {
+test('A Leech shot is destroyed by the enemy shield (decision 232): no pickup, no heal, no damage', () => {
   const { world, target } = setup(),
     owner = createTank(
       world.nextId(),
@@ -223,16 +223,15 @@ test('Leech creates an attracted avatar pickup before shield-blocked damage; it 
   const b = bullet(world, { kind: 'leech', symbol: 1813, owner: owner.uid, x: 100, speed: 0 });
   world.hitTest = (t) => t === target;
   tick(world, b);
+  expect(b.dead).toBe(true);
+  expect(b.endCause).toBe('neutralised');
   expect(target.life).toBe(100);
   expect(owner.life).toBe(10);
   expect(world.player.life).toBe(1);
-  expect(world.pickups.map((p) => [p.value, p.forced, p.x])).toEqual([[1, true, 100]]);
-  world.hitTest = () => false;
-  for (let i = 0; i < 12; i++) tickPickups(world);
-  expect(world.player.life).toBe(2);
-  expect(world.growth).toBe(0);
-  expect(world.stats.collected).toBe(1);
   expect(world.pickups).toEqual([]);
+  for (let i = 0; i < 12; i++) tickPickups(world);
+  expect(world.player.life).toBe(1);
+  expect(world.stats.collected).toBe(0);
 });
 
 test("the Leech's forced bubble is a bubble: with full health it fills the growth bar", () => {

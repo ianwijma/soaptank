@@ -266,6 +266,7 @@
     "sharpness.test.ts": "presentation",
     "shape-contact.test.ts": "engine",
     "share-link.test.ts": "engine",
+    "shield-block.test.ts": "engine",
     "shield-ownership.test.ts": "engine",
     "shield-turret-reachability.test.ts": "engine",
     "spawner-setup.test.ts": "engine",

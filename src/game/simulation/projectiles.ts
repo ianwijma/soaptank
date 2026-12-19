@@ -27,6 +27,7 @@ import { tickCluster } from './cluster';
 import { tickSingularity } from './singularity';
 import { deflectFirstEnemy, tickDeflected } from './bubble-buster';
 import { createProjectile } from './create-projectile';
+import { shieldBlocksShot } from './shield-block';
 export { starSplit } from './starburst';
 
 export function tickBullet(world: World, b: Projectile, _input: InputFrame) {
@@ -47,6 +48,7 @@ export function tickBullet(world: World, b: Projectile, _input: InputFrame) {
     killShot(b, 'leave');
     return;
   }
+  if (shieldBlocksShot(world, b)) return;
   refreshHomingAvatar(world, b);
   if (b.deflected) {
     tickDeflected(world, b);
