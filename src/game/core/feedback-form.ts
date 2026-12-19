@@ -16,8 +16,8 @@ export const FEEDBACK_MAX_CHARACTERS = 2000;
 export const FEEDBACK_CATEGORIES = [
   { value: 'bug', label: 'Bug' },
   { value: 'idea', label: 'Idea' },
-  { value: 'other', label: 'Other' },
   { value: 'performance', label: 'Performance' },
+  { value: 'other', label: 'Other' },
 ] as const;
 export type FeedbackCategory = (typeof FEEDBACK_CATEGORIES)[number]['value'];
 

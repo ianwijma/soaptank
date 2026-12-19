@@ -62,12 +62,12 @@ describe('message cap (decision 22)', () => {
   });
 });
 
-test('the categories are Bug, Idea, Other and Performance, with the backend values (decision 107, changed)', () => {
+test('the categories are Bug, Idea, Performance and Other (Other last), with the backend values (decision 107, changed)', () => {
   expect(FEEDBACK_CATEGORIES.map((c) => [c.value, c.label])).toEqual([
     ['bug', 'Bug'],
     ['idea', 'Idea'],
-    ['other', 'Other'],
     ['performance', 'Performance'],
+    ['other', 'Other'],
   ]);
 });
 
