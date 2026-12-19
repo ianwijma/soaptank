@@ -79,7 +79,7 @@ function apply(world: World, command: DevCommand): boolean {
       else if (world.progression.level === 0) world.escapeAtLevelZero();
       return true;
     case 'dev-teleport':
-      return teleport(world, command.depth);
+      return teleport(world, command.col, command.row);
     case 'dev-pull-bubbles':
       for (const pickup of world.runtimeFor(world.currentWrapper).pickups) {
         pickup.forced = true;
@@ -106,19 +106,28 @@ function forgetPlayer(world: World) {
 }
 
 /**
- * Moves the run to field (`depth`, 0) by the game's own crossing, as `placeAtDepth` does in a test
- * run: the map position is set one field short, then the normal jump east crosses into the
- * target. The crossing plays out in the following steps. Refused in the arena (no crossing) and
- * outside play. The connection the borrowed position would draw on the map is taken away again.
+ * Moves the run to another field (`col`, `row`) by the game's own crossing: the map position is
+ * set on the target's neighbour nearest the current field, then the normal jump crosses into the
+ * target. Rows grow southward, columns eastward. The crossing plays out in the following steps.
+ * Refused in the arena (no crossing), outside play, and for the current field. The connection the
+ * borrowed position would draw on the map is taken away again.
  */
-function teleport(world: World, depth: number) {
-  if (!Number.isInteger(depth) || depth < 0 || world.arena) return false;
+function teleport(world: World, col: number, row: number) {
+  if (!Number.isInteger(col) || !Number.isInteger(row) || world.arena) return false;
   if (world.mode !== 'playing' && world.mode !== 'transit') return false;
-  world.mapPosition = { col: depth - 1, row: 0 };
-  const key = fieldConnectionKey({ col: depth - 1, row: 0 }, { col: depth, row: 0 });
+  const here = world.mapPosition;
+  const dCol = col - here.col;
+  const dRow = row - here.row;
+  if (dCol === 0 && dRow === 0) return false;
+  const dir =
+    Math.abs(dCol) >= Math.abs(dRow) ? { x: Math.sign(dCol), y: 0 } : { x: 0, y: Math.sign(dRow) };
+  const from = { col: col - dir.x, row: row - dir.y };
+  const borrowed = from.col !== here.col || from.row !== here.row;
+  const key = fieldConnectionKey(from, { col, row });
   const had = world.connections.has(key);
-  world.jump({ x: 1, y: 0 });
-  if (!had) world.connections.delete(key);
+  world.mapPosition = from;
+  world.jump(dir);
+  if (borrowed && !had) world.connections.delete(key);
   return true;
 }
 

@@ -47,8 +47,8 @@ export type WorldCommand =
   | { type: 'dev-unlock-all'; on: boolean }
   /** The player's health to 0 through the normal death path. */
   | { type: 'dev-kill-self' }
-  /** Moves the run to field (`depth`, 0) by the game's own crossing; `depth` is a whole number >= 0. */
-  | { type: 'dev-teleport'; depth: number }
+  /** Moves the run to another field (`col`, `row`, whole numbers, not the current field) by the game's own crossing. */
+  | { type: 'dev-teleport'; col: number; row: number }
   /** Pulls every bubble of the current field to the player. */
   | { type: 'dev-pull-bubbles' }
   /** Kills every enemy of the current field through the normal kill path. */

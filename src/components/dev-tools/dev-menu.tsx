@@ -6,6 +6,14 @@ import type { World } from '@/game/simulation/world';
 
 const PACE_NAMES: Record<Pace, string> = { 1: 'Off', 2: '1/2', 4: '1/4', 10: '1/10' };
 
+/** Label, column step and row step; columns grow eastward, rows southward. */
+const DIRECTIONS = [
+  ['N', 0, -1],
+  ['E', 1, 0],
+  ['S', 0, 1],
+  ['W', -1, 0],
+] as const;
+
 /** The developer menu: cheats as `dev-*` commands. Non-modal; the game keeps running. */
 export function DevMenu({
   world,
@@ -21,6 +29,7 @@ export function DevMenu({
 }) {
   const [, redraw] = useState(0);
   const [depth, setDepth] = useState('1');
+  const [visited, setVisited] = useState('');
   const [count, setCount] = useState('5');
   const [copied, setCopied] = useState(false);
   const run = (command: WorldCommand) => {
@@ -78,23 +87,59 @@ export function DevMenu({
       </section>
       <section>
         <h4>World</h4>
-        <div className="dev-row">
+        <div className="dev-row" role="group" aria-label="Teleport to bubble">
           <label>
-            Depth{' '}
+            Teleport{' '}
             <input
               className="dev-input"
               type="number"
-              min={0}
+              min={1}
               max={99}
               value={depth}
               onChange={(event) => setDepth(event.target.value)}
             />
           </label>
+          {DIRECTIONS.map(([label, dCol, dRow]) => (
+            <button
+              key={label}
+              type="button"
+              className="dev-button"
+              aria-label={`Teleport ${label}`}
+              onClick={(event) => {
+                const distance = Math.min(99, Math.max(1, Math.trunc(Number(depth)) || 1));
+                run({
+                  type: 'dev-teleport',
+                  col: world.mapPosition.col + dCol * distance,
+                  row: world.mapPosition.row + dRow * distance,
+                });
+                event.currentTarget.blur();
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <div className="dev-row">
+          <select
+            className="dev-input"
+            aria-label="Visited field"
+            value={visited}
+            onChange={(event) => setVisited(event.target.value)}
+          >
+            <option value="">Visited field</option>
+            {[...world.fields.keys()].map((key) => (
+              <option key={key} value={key}>
+                {key}
+              </option>
+            ))}
+          </select>
           <button
             type="button"
             className="dev-button"
+            disabled={!visited}
             onClick={(event) => {
-              run({ type: 'dev-teleport', depth: Number(depth) });
+              const [col, row] = visited.split(',').map(Number);
+              run({ type: 'dev-teleport', col, row });
               event.currentTarget.blur();
             }}
           >

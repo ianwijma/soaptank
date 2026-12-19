@@ -27,7 +27,7 @@ const everyCommand: readonly WorldCommand[] = [
   { type: 'dev-rank-up' },
   { type: 'dev-unlock-all', on: true },
   { type: 'dev-kill-self' },
-  { type: 'dev-teleport', depth: 3 },
+  { type: 'dev-teleport', col: 3, row: 2 },
   { type: 'dev-pull-bubbles' },
   { type: 'dev-clear-field' },
   { type: 'dev-spawn-enemy', count: 2 },
@@ -180,17 +180,47 @@ describe('with devTools', () => {
     }
   });
 
-  test('teleport crosses into field (depth, 0) by the normal crossing, leaving no stray link', () => {
-    const world = start();
-    const links = world.connections.size;
-    expect(world.command({ type: 'dev-teleport', depth: 4 })).toBe(true);
-    expect(world.transit).not.toBeNull();
+  const settle = (world: World) => {
     for (let i = 0; i < 400 && world.transit; i++) world.step(emptyInput());
     expect(world.transit).toBeNull();
-    expect(world.mapPosition).toEqual({ col: 4, row: 0 });
-    expect(world.connections.size).toBe(links + 0);
-    expect(world.command({ type: 'dev-teleport', depth: -1 })).toBe(false);
-    expect(world.command({ type: 'dev-teleport', depth: 1.5 })).toBe(false);
+  };
+
+  test('teleport crosses into another field in each direction, leaving no stray link', () => {
+    // North is row -1, east col +1, south row +1, west col -1; distances 1 and 4.
+    for (const [dCol, dRow] of [
+      [0, -1],
+      [1, 0],
+      [0, 1],
+      [-1, 0],
+    ])
+      for (const distance of [1, 4]) {
+        const world = start();
+        const { col, row } = world.mapPosition;
+        const links = world.connections.size;
+        const target = { col: col + dCol * distance, row: row + dRow * distance };
+        expect(world.command({ type: 'dev-teleport', ...target })).toBe(true);
+        expect(world.transit).not.toBeNull();
+        settle(world);
+        expect(world.mapPosition).toEqual(target);
+        // A one-field hop is a real crossing and may link; a longer one borrows a position and leaves none.
+        if (distance > 1) expect(world.connections.size).toBe(links);
+      }
+  });
+
+  test('teleport reaches a non-adjacent, diagonal field', () => {
+    const world = start();
+    expect(world.command({ type: 'dev-teleport', col: -3, row: 5 })).toBe(true);
+    settle(world);
+    expect(world.mapPosition).toEqual({ col: -3, row: 5 });
+  });
+
+  test('teleport refuses the current field and non-integer targets', () => {
+    const world = start();
+    const { col, row } = world.mapPosition;
+    expect(world.command({ type: 'dev-teleport', col, row })).toBe(false);
+    expect(world.command({ type: 'dev-teleport', col: 1.5, row })).toBe(false);
+    expect(world.command({ type: 'dev-teleport', col, row: Number.NaN })).toBe(false);
+    expect(world.cheatsUsed.size).toBe(0);
   });
 
   test('invisible: no enemy weapon or behavior targets the player', () => {
@@ -227,7 +257,7 @@ describe('a recorded cheat replays', () => {
       10: [{ type: 'dev-spawn-enemy', count: 4 }],
       20: [{ type: 'dev-growth', amount: 7 }, { type: 'dev-heal' }],
       40: [{ type: 'dev-clear-field' }],
-      60: [{ type: 'dev-teleport', depth: 2 }],
+      60: [{ type: 'dev-teleport', col: 2, row: -3 }],
     };
     const live = start();
     const record: { commands: readonly WorldCommand[] }[] = [];
