@@ -302,6 +302,7 @@
     "upgrade-frame.test.ts": "engine",
     "upgrade-list.test.ts": "presentation",
     "upgrade-menu.test.ts": "presentation",
+    "preview-expiry.test.ts": "engine",
     "upgrade-motion.test.ts": "presentation",
     "upgrade-offers.test.ts": "engine",
     "upgrade-screen.test.ts": "presentation",

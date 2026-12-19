@@ -8,6 +8,8 @@
  * failed open the next call tries again. Calls take effect in the order they were made, so a
  * `remove` after an unfinished `write` leaves nothing.
  */
+import { stampPreviewWrite } from './preview-stamp';
+
 const DATABASE = 'soaptank.runs';
 const STORE = 'runs';
 const currentKey = (slot: number) => `${slot}.current`;
@@ -150,7 +152,7 @@ export function createRunStore(
         return false;
       }
       if (text === undefined) return false;
-      return succeeded(
+      const written = await succeeded(
         transact('readwrite', (store) => {
           const request = store.get(currentKey(slot));
           const rotate = (previous: unknown) => {
@@ -171,6 +173,8 @@ export function createRunStore(
           return () => undefined;
         }),
       );
+      if (written) stampPreviewWrite();
+      return written;
     },
 
     async read(slot, from) {
