@@ -1,8 +1,9 @@
 import { expect, test } from 'bun:test';
 import { STARTER } from '../src/game/data/catalog';
-import type { Projectile, Tank } from '../src/game/core/types';
+import type { Projectile, ProjectileKind, Tank } from '../src/game/core/types';
 import { createProjectile } from '../src/game/simulation/create-projectile';
 import { tickBullet } from '../src/game/simulation/projectiles';
+import { SHIELD_BLOCKS, shieldBlocksShot } from '../src/game/simulation/shield-block';
 import { createTank } from '../src/game/simulation/tank';
 import { World, emptyInput } from '../src/game/simulation/world';
 
@@ -114,4 +115,85 @@ test('a blocked shot records a shield-hit fx on the circle with the frame', () =
   expect(r.tankId).toBe(tank.uid);
   expect(r.frame).toBe(7);
   expect(r.angle).toBe(180);
+});
+
+// Decision 243: every kind with the audit result of the code before the circle existed.
+// true: the old shield cancelled every effect of the kind on the tank, so the circle destroys it.
+const EXPECTED: Record<ProjectileKind, boolean> = {
+  shell: true,
+  seeker: true,
+  pierce: true,
+  ricochet: true,
+  leech: true,
+  grow: true,
+  push: false,
+  rocket: true,
+  mine: true,
+  seekerMine: true,
+  spin: true,
+  infect: true,
+  star: true,
+  cluster: true,
+  singularity: false,
+  apocalypse: false,
+  beam: false,
+  healBeam: false,
+  whip: false,
+  buster: false,
+  flak: true,
+  sapper: true,
+  orbital: true,
+  turret: false,
+  builder: false,
+};
+
+test('the kind table lists every kind with the audited result', () => {
+  expect(SHIELD_BLOCKS).toEqual(EXPECTED);
+});
+
+for (const [kind, blocked] of Object.entries(EXPECTED) as [ProjectileKind, boolean][]) {
+  test(`${kind}: an enemy shot in the player's shield is ${blocked ? 'destroyed' : 'left alone'}`, () => {
+    const { world } = setup();
+    const b = shot({ kind, x: 10, y: 0, angle: 0 });
+    expect(shieldBlocksShot(world, b)).toBe(blocked);
+    expect(b.dead).toBe(blocked);
+    expect(world.drainFx().filter((r) => r.kind === 'shield-hit')).toHaveLength(blocked ? 1 : 0);
+  });
+}
+
+test('an ink shot passes: its screen effect and status come before the shield check', () => {
+  const { world } = setup();
+  const b = shot({ x: 10, y: 0, status: 'ink' });
+  expect(shieldBlocksShot(world, b)).toBe(false);
+});
+
+test("the player's leech passes a shielded enemy (its bubble is made on contact)", () => {
+  const { world } = setup();
+  const enemy = createTank(world.nextId(), STARTER, 'enemy', 0, 0, 300, 0) as Tank;
+  enemy.x = 300;
+  enemy.shield = 25;
+  enemy.shieldDiameter = 100;
+  world.field.enemies = [enemy];
+  const b = shot({ kind: 'leech', enemy: false, x: 290, y: 0, angle: 0 });
+  expect(shieldBlocksShot(world, b)).toBe(false);
+  const plain = shot({ kind: 'shell', enemy: false, x: 290, y: 0, angle: 0 });
+  expect(shieldBlocksShot(world, plain)).toBe(true);
+  // A shielded enemy that carries a carrier part is still hit there: the shot passes.
+  enemy.guns = [{ part: { type: 4013 } } as never];
+  const second = shot({ kind: 'shell', enemy: false, x: 290, y: 0, angle: 0 });
+  expect(shieldBlocksShot(world, second)).toBe(false);
+});
+
+test('shots that only ever harmed the avatar are not blocked by an ally shield', () => {
+  const { world } = setup();
+  const ally = createTank(world.nextId(), STARTER, 'ally', 0, 0, 300, 0) as Tank;
+  ally.x = 300;
+  ally.shield = 25;
+  ally.shieldDiameter = 100;
+  world.allies = [ally];
+  for (const kind of ['sapper', 'seekerMine', 'seeker'] as const) {
+    const b = shot({ kind, x: 290, y: 0, angle: 0 });
+    expect(shieldBlocksShot(world, b)).toBe(false);
+  }
+  expect(shieldBlocksShot(world, shot({ kind: 'shell', x: 290, y: 0, angle: 0 }))).toBe(true);
 });
