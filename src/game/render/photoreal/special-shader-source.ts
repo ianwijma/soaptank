@@ -389,7 +389,7 @@ vec4 kFlak(vec2 p) {
 
 vec4 kApocalypse(vec2 p) {
     float rr = length(p);
-    vec4 o = lightPm(vec3(1.0, 0.4, 0.1), exp(-sq((rr - 0.9) / 0.34)) * 0.5 * step(0.85, rr));
+    vec4 o = lightPm(vec3(1.0, 0.4, 0.1), exp(-sq((rr - 0.9) / 0.4)) * 0.6 * step(0.85, rr));
     vec3 n = sphereN(p / 0.9);
     vec3 st = steel(n, vec3(0.19, 0.20, 0.24));
     // A band round the middle and rivets of light on a ring round the window.
@@ -515,6 +515,8 @@ void main() {
     gTr = mix(vec3(0.24, 0.61, 1.0), vec3(1.0, 0.37, 0.69), vB.x);
     // The heal beam is green for either side (decision 241), its emitter halo too.
     if (int(vB.y + 0.5) == 6) gTr = vec3(0.25, 1.0, 0.5);
+    // The apocalypse's own halo is orange, whatever the side (polish 4).
+    if (int(vB.y + 0.5) == 10) gTr = vec3(1.0, 0.5, 0.12);
     vec2 ldw = normalize(vec2(-0.55, -0.70));
     float ca = cos(vAngle), sa = sin(vAngle);
     gLd = vec2(ca * ldw.x + sa * ldw.y, -sa * ldw.x + ca * ldw.y);
@@ -543,6 +545,11 @@ void main() {
     float outD = max(haloSd(k, p), 0.0);
     float halo = exp(-(outD * outD) / 0.16) * (1.0 - smoothstep(0.7, 1.0, outD));
     o = o + vec4(gTr * halo * 0.85, halo * 0.4) * (1.0 - o.a);
+    // Polish 4: the apocalypse shell glows orange as in the old look, wide and strong, for either side.
+    if (k == 10) {
+        float fire = exp(-(outD * outD) / 0.3) * (1.0 - smoothstep(0.9, 1.3, outD));
+        o = o + vec4(vec3(1.0, 0.42, 0.08) * fire * 0.9, fire * 0.5) * (1.0 - o.a);
+    }
     if (o.a <= 0.002 && max(o.r, max(o.g, o.b)) <= 0.002) discard;
     finalColor = o * vB.z;
 }`;

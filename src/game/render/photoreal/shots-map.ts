@@ -76,7 +76,7 @@ export const SPECIAL_LOOK: Record<SpecialKind, { id: number; radius: number }> =
   whip: { id: 7, radius: 4.4 },
   buster: { id: 8, radius: 10.5 },
   flak: { id: 9, radius: 8.5 },
-  apocalypse: { id: 10, radius: 17 },
+  apocalypse: { id: 10, radius: 26 },
   singularity: { id: 11, radius: 11.5 },
   turret: { id: 12, radius: 10 },
   builder: { id: 13, radius: 9 },
