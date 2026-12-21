@@ -21,6 +21,8 @@ function setup() {
   return { world, tank };
 }
 
+const PLAYER_LIFE = setup().tank.life;
+
 function shot(over: Partial<Projectile>): Projectile {
   return createProjectile(1000, {
     owner: -1,
@@ -152,6 +154,8 @@ test('the kind table lists every kind with the audited result', () => {
 });
 
 for (const [kind, blocked] of Object.entries(EXPECTED) as [ProjectileKind, boolean][]) {
+  // Decision 256: a pierce shot is not destroyed; it passes through the circle (tested below).
+  if (kind === 'pierce') continue;
   test(`${kind}: an enemy shot in the player's shield is ${blocked ? 'destroyed' : 'left alone'}`, () => {
     const { world } = setup();
     const b = shot({ kind, x: 10, y: 0, angle: 0 });
@@ -196,6 +200,79 @@ test('shots that only ever harmed the avatar are not blocked by an ally shield',
     expect(shieldBlocksShot(world, b)).toBe(false);
   }
   expect(shieldBlocksShot(world, shot({ kind: 'shell', x: 290, y: 0, angle: 0 }))).toBe(true);
+});
+
+/** The player's shield plus an ally beside it and a dummy enemy (contact needs one in the field). */
+function setupWithAlly(allyX: number) {
+  const { world, tank } = setup();
+  const ally = createTank(world.nextId(), STARTER, 'ally', 0, 0, allyX, 0) as Tank;
+  ally.x = allyX;
+  ally.y = 0;
+  ally.maxLife = 500;
+  ally.life = 500;
+  world.allies = [ally];
+  world.field.enemies = [createTank(world.nextId(), STARTER, 'enemy', 0, 0, 900, 0) as Tank];
+  return { world, tank, ally };
+}
+
+test('decision 256: splash of a shell goes off at the circle and spares the shielded tank', () => {
+  const { world, tank, ally } = setupWithAlly(120);
+  const life = tank.life;
+  const allyLife = ally.life;
+  const b = shot({ explode: 125, splashDamage: 30 });
+  run(world, b, 40);
+  expect(b.endCause).toBe('neutralised');
+  expect(ally.life).toBeLessThan(allyLife);
+  expect(tank.life).toBe(life);
+  expect(tank.shield).toBe(25);
+});
+
+test('decision 256: a pierce shot splashes at the circle, once, and flies on through it', () => {
+  const { world, tank, ally } = setupWithAlly(110);
+  const allyLife = ally.life;
+  const b = shot({ kind: 'pierce', explode: 75, splashDamage: 30, speed: 10 });
+  run(world, b, 20);
+  expect(b.dead).toBe(false);
+  expect(b.x).toBeLessThan(50);
+  expect(ally.life).toBe(allyLife - 30);
+  expect(tank.life).toBe(PLAYER_LIFE);
+  expect(tank.shield).toBe(25);
+  run(world, b, 10);
+  expect(ally.life).toBe(allyLife - 30);
+  expect(world.drainFx().filter((r) => r.kind === 'shield-hit')).toHaveLength(1);
+});
+
+test('decision 256: a pierce shot carries on through the circle to a tank behind', () => {
+  const { world, tank, ally } = setupWithAlly(-150);
+  world.hitTest = (t, x, y) => t === ally && Math.abs(x - ally.x) < 15 && Math.abs(y) < 15;
+  const allyLife = ally.life;
+  const b = shot({ kind: 'pierce', speed: 10, damage: 5 });
+  run(world, b, 60);
+  expect(ally.life).toBeLessThan(allyLife);
+  expect(tank.life).toBe(PLAYER_LIFE);
+  expect(tank.shield).toBe(25);
+});
+
+test('decision 256: a cluster shell bursts into seekers at the circle', () => {
+  const { world, tank } = setup();
+  const b = shot({ kind: 'cluster', partType: 3018 });
+  const before = world.bullets.length;
+  run(world, b, 40);
+  expect(b.endCause).toBe('neutralised');
+  expect(world.bullets.filter((s) => s.kind === 'seeker').length).toBeGreaterThan(0);
+  expect(world.bullets.length).toBeGreaterThan(before);
+  expect(tank.life).toBe(PLAYER_LIFE);
+});
+
+test('decision 256: a flak shot air-bursts at the circle and spares the shielded tank', () => {
+  const { world, tank, ally } = setupWithAlly(90);
+  const allyLife = ally.life;
+  const b = shot({ kind: 'flak', symbol: 1723 });
+  run(world, b, 40);
+  expect(b.endCause).toBe('neutralised');
+  expect(ally.life).toBeLessThan(allyLife);
+  expect(tank.life).toBe(PLAYER_LIFE);
+  expect(tank.shield).toBe(25);
 });
 
 test('decision 256: an infection shot still infects a shielded tank', () => {

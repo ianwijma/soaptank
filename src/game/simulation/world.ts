@@ -1377,8 +1377,14 @@ export class World {
   releaseCarrier(t: Tank, gun: GunState) {
     releaseCarrier(this, t, gun);
   }
-  explode(b: Projectile, radius: number, damage: number, directTarget?: Tank | Projectile) {
-    explode(this, b, radius, damage, directTarget);
+  explode(
+    b: Projectile,
+    radius: number,
+    damage: number,
+    directTarget?: Tank | Projectile,
+    except?: Tank,
+  ) {
+    explode(this, b, radius, damage, directTarget, except);
   }
   scheduleShield(owner: Tank, gun: GunState) {
     owner.shieldManaged = true;

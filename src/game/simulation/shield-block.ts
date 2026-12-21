@@ -2,6 +2,8 @@ import * as exactMath from '../core/exact-math';
 import { direction } from '../core/math';
 import type { Projectile, ProjectileKind, Tank } from '../core/types';
 import { markShieldHit } from './damage';
+import { clusterBurst } from './cluster';
+import { flakBurst } from './flak';
 import { killShot } from './kill-shot';
 import type { World } from './world';
 
@@ -82,7 +84,7 @@ export function shieldBlocksShot(world: World, b: Projectile): boolean {
   const from = { x: b.x - step.x, y: b.y - step.y };
   for (const tank of targets) {
     const radius = shieldRadius(tank);
-    if (radius <= 0 || effectsGetThrough(world, b, tank)) continue;
+    if (radius <= 0 || b.hit.has(tank.uid) || effectsGetThrough(world, b, tank)) continue;
     const near = closestPoint(from, b, tank);
     const gap = exactMath.hypot(near.x - tank.x, near.y - tank.y);
     if (gap > radius + shotRadius) continue;
@@ -98,10 +100,28 @@ export function shieldBlocksShot(world: World, b: Projectile): boolean {
       radius,
       world.stats.frames,
     );
+    shotEffectsAtCircle(world, b, tank);
+    if (b.kind === 'pierce') {
+      // Decision 256: a pierce shot passes through the circle and carries on to tanks behind.
+      b.hit.add(tank.uid);
+      if (!b.enemy) b.missExempt = true;
+      continue;
+    }
     killShot(b, 'neutralised');
     return true;
   }
   return false;
+}
+
+/**
+ * Decision 256: everything the shot did to other tanks before the circle existed still happens, at
+ * the circle. Splash (never on the shielded tank), the cluster's seekers and the flak's air burst.
+ */
+function shotEffectsAtCircle(world: World, b: Projectile, tank: Tank) {
+  if (b.kind === 'cluster') clusterBurst(world, b);
+  else if (b.kind === 'flak') flakBurst(world, b, tank);
+  else if (b.explode && b.kind !== 'apocalypse')
+    world.explode(b, b.explode, b.splashDamage ?? b.damage, tank, tank);
 }
 
 /** The point of the segment a-b nearest to the centre. */
