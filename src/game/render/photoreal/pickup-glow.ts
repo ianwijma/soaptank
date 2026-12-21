@@ -11,17 +11,28 @@ import { GLOW_MIN, PickupHistory, trailOf } from './pickup-trail';
 /** The glow's radius: this many times the pickup's drawn radius, but at least this many screen px. */
 const GLOW_REACH = 3.5;
 const GLOW_MIN_RADIUS = 9;
-/** The green body under the glow (normal blend), the bright core of the orb and the trail's body. */
+/** The green body under the glow (normal blend) and the trail's body. */
 const HALO_TINT = 0x12b45a;
-const CORE_TINT = 0xc8ff7a;
-const HALO_REACH = 4.5;
+// The pickups lie under the tanks and shots, but the tank film is see-through, so a big opaque
+// halo shows through a pink enemy and hides it. The halo and the trail's body are therefore half
+// see-through and tight; the crisp rimmed disc (small) carries the visibility.
+const HALO_REACH = 4.6;
 const HALO_MIN_RADIUS = 16;
-const HALO_ALPHA = 0.9;
-const CORE_REACH = 2.2;
-const CORE_MIN_RADIUS = 8;
-const UNDER_ALPHA = 0.8;
-/** The trail is as wide as the drop (at least this many screen px) and tapers to the tail. */
-const TRAIL_MIN_WIDTH = 3;
+const HALO_ALPHA = 0.5;
+/**
+ * The orb itself: a solid disc with a dark green rim and a bright centre, so it reads as an object
+ * on light sand (the rim) and in dark water (the bright fill), not as a thin dot. Its radius is
+ * this many times the drop's drawn radius, at least this many screen px.
+ */
+const CORE_REACH = 2.4;
+const CORE_MIN_RADIUS = 8.5;
+const UNDER_ALPHA = 0.5;
+/** The trail is this wide at the head (a multiple of the drop's radius, at least in screen px). */
+const TRAIL_MIN_WIDTH = 6;
+const TRAIL_WIDTH = 3;
+const UNDER_WIDTH = 4.4;
+/** The drawn trail is this much longer than the flight over the last draws (field units to px). */
+const TRAIL_STRETCH = 1.25;
 /** With reduced motion the trail is this much shorter (the glow stays). */
 const REDUCED_TRAIL = 0.4;
 
@@ -44,6 +55,7 @@ export class PickupGlow {
   readonly layer = new Container();
   private glowTexture: Texture | null = null;
   private streakTexture: Texture | null = null;
+  private orbTexture: Texture | null = null;
   private readonly glows: Sprite[] = [];
   private readonly streaks: Sprite[] = [];
   private readonly halos: Sprite[] = [];
@@ -87,7 +99,25 @@ export class PickupGlow {
       g.closePath();
       g.fill();
     });
-    return { glow: this.glowTexture, streak: this.streakTexture };
+    this.orbTexture ??= gradientTexture(64, 64, (g) => {
+      // A dark green rim, a green body and a bright centre, with a small white glint.
+      const fill = g.createRadialGradient(28, 28, 2, 32, 32, 27);
+      fill.addColorStop(0, '#f6ffd6');
+      fill.addColorStop(0.45, '#aef56e');
+      fill.addColorStop(1, '#2cc05c');
+      g.beginPath();
+      g.arc(32, 32, 27, 0, Math.PI * 2);
+      g.fillStyle = fill;
+      g.fill();
+      g.lineWidth = 5;
+      g.strokeStyle = 'rgba(5,84,38,0.95)';
+      g.stroke();
+      g.beginPath();
+      g.arc(24, 23, 5, 0, Math.PI * 2);
+      g.fillStyle = 'rgba(255,255,255,0.9)';
+      g.fill();
+    });
+    return { glow: this.glowTexture, streak: this.streakTexture, orb: this.orbTexture };
   }
 
   begin() {
@@ -112,7 +142,7 @@ export class PickupGlow {
     if (!history) this.histories.set(pickup, (history = new PickupHistory()));
     history.push(fx, fy);
     if (history.step <= GLOW_MIN) return;
-    const { glow, streak } = this.textures();
+    const { glow, streak, orb } = this.textures();
     const index = this.used++;
     let g = this.glows[index];
     let s = this.streaks[index];
@@ -137,9 +167,8 @@ export class PickupGlow {
       s.anchor.set(1, 0.5);
       s.blendMode = 'add';
       s.tint = 0xfff1c9;
-      c = new Sprite(glow);
+      c = new Sprite(orb);
       c.anchor.set(0.5);
-      c.tint = CORE_TINT;
       this.glows[index] = g;
       this.streaks[index] = s;
       this.halos[index] = h;
@@ -162,13 +191,13 @@ export class PickupGlow {
     if (trail) {
       s.position.set(x, y);
       s.rotation = trail.angle;
-      s.width = trail.length * scale;
-      s.height = Math.max(radius * 2, TRAIL_MIN_WIDTH);
+      s.width = trail.length * scale * TRAIL_STRETCH;
+      s.height = Math.max(radius * TRAIL_WIDTH, TRAIL_MIN_WIDTH);
       s.alpha = 0.9 * alpha;
       u.position.set(x, y);
       u.rotation = trail.angle;
-      u.width = trail.length * scale;
-      u.height = Math.max(radius * 4, TRAIL_MIN_WIDTH * 3.2);
+      u.width = trail.length * scale * TRAIL_STRETCH;
+      u.height = Math.max(radius * UNDER_WIDTH, TRAIL_MIN_WIDTH * 2);
       u.alpha = UNDER_ALPHA * alpha;
     }
   }
@@ -187,6 +216,7 @@ export class PickupGlow {
     this.layer.destroy({ children: true });
     this.glowTexture?.destroy(true);
     this.streakTexture?.destroy(true);
-    this.glowTexture = this.streakTexture = null;
+    this.orbTexture?.destroy(true);
+    this.glowTexture = this.streakTexture = this.orbTexture = null;
   }
 }
