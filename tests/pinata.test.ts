@@ -63,9 +63,9 @@ describe('the piñata design and stats', () => {
   });
 
   test('has the Chunky pony body: 12 bubbles laid out as in the chosen shape (decision 242)', () => {
-    const shape = JSON.parse(
-      readFileSync('design/photoreal-lab/pinata-shapes/b-chunky-pony.json', 'utf8'),
-    ) as { parts: { type: number; x: number; y: number; scale: number }[] };
+    const shape = JSON.parse(readFileSync('tests/fixtures/pinata-b-chunky-pony.json', 'utf8')) as {
+      parts: { type: number; x: number; y: number; scale: number }[];
+    };
     expect(PINATA.parts).toHaveLength(12);
     expect(PINATA.parts.every((part) => part.type === 1001 || part.type === 1002)).toBe(true);
     expect(PINATA.parts.map((part) => [part.type, part.x, part.y])).toEqual(

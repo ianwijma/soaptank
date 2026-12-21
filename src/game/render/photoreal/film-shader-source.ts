@@ -7,7 +7,7 @@
 // vectors are a dozen in the vertex shader (three mat3, the resolution) and two in the fragment
 // shader, far under the 224 of WebGL2's minimum (iPhone).
 //
-// Target look: `design/photoreal-lab/out/round2/bubbles/L1.png`, the "Soap film" (decision 214),
+// Target look: the lab's L1 picture (removed from the repo), the "Soap film" (decision 214),
 // composed as the lab's "layer" mode: what is under the film (the gun, the reef) stays visible and
 // the film only adds a faint tint, an uneven soft rim, two soft curved window glints, a slow
 // thin-film sheen over the body and a lens.
