@@ -226,3 +226,13 @@ test('the bubbles of a tank are those of its drawn leaves, part by part', () => 
     expect(order).toEqual([...order].sort((a, b) => a - b));
   }
 });
+
+test('polish 1: thickenPixels lifts a faint film and leaves empty and solid pixels alone', async () => {
+  const { thickenPixels } = await import('../src/game/render/photoreal/thumbnail');
+  const out = thickenPixels(
+    new Uint8ClampedArray([100, 150, 255, 40, 9, 9, 9, 0, 20, 30, 40, 255]),
+  );
+  expect(out[3]!).toBeGreaterThan(40 * 1.5);
+  expect([out[4], out[7]]).toEqual([9, 0]);
+  expect([out[8], out[9], out[10], out[11]]).toEqual([20, 30, 40, 255]);
+});

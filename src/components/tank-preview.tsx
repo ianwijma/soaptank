@@ -35,6 +35,8 @@ export function TankPreview({
     resume = useRef<() => void>(() => {}),
     touched = useRef(false),
     wanted = useRef(false),
+    // True while the picture shown is the photoreal one.
+    photo = useRef(false),
     [near, setNear] = useState(false),
     // The picture is kept with the key it was drawn for, so a card that is given another tank
     // shows nothing, not the old tank, until the new picture is drawn.
@@ -82,11 +84,17 @@ export function TankPreview({
     // With the photoreal look on, a picture already made is shown at once; else the old picture
     // stands in until the photoreal one is drawn, and stays if it cannot be (decision 237).
     const made = photorealOn() ? loadedPictures?.peek(tank, size, scale) : undefined;
+    photo.current = !!made;
     setShown({ key, src: made ?? cardRenderer.picture(tank, size, scale) });
     if (made || !photorealOn()) return;
     let current = true;
     void askPhotorealPicture(true, loadPictures, tank, size, scale).then((src) => {
-      if (current && src) setShown({ key, src });
+      if (current && src) {
+        photo.current = true;
+        // An old-look play that began while this was drawn ends: the photoreal picture stays.
+        stopPlay.current?.();
+        setShown({ key, src });
+      }
     });
     return () => {
       current = false;
@@ -98,7 +106,9 @@ export function TankPreview({
   // picture is not drawn yet, it starts to play as soon as it is.
   const play = () => {
     wanted.current = true;
-    if (!ready || stopPlay.current) return;
+    // The old look would replace the photoreal picture while it plays: a photoreal picture stays
+    // as it is on hover and tap (polish 1).
+    if (!ready || stopPlay.current || photo.current) return;
     stopPlay.current = cardRenderer.play(
       tank,
       size,

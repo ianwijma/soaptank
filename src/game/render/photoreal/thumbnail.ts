@@ -24,8 +24,15 @@ import { FilmMotion, motionRules } from './film-motion';
 import { filmShaderWorks, ShaderFilm } from './film-shader';
 import { GunLive, gunModeFromSearch } from './gun-live';
 
-/** A neutral light, as in shallow water. */
-const LIGHT = 1;
+/**
+ * A slightly deeper light than shallow water: the film's rim gets its stronger, colder tone, which
+ * reads better at chooser size than the faint shallow one (polish 1).
+ */
+const LIGHT = 0.55;
+/** The alpha curve of `thickenPixels`: below 1 lifts the faint film. */
+const THICKEN_CURVE = 0.6;
+const THICKEN_GAIN = 1.25;
+const THICKEN_DEEPEN = 0.9;
 /** How often the gun models are looked for while they load. */
 const POLL_MS = 16;
 
@@ -80,6 +87,27 @@ export function straightPixels(premultiplied: Uint8Array): Uint8ClampedArray {
   return out;
 }
 
+/**
+ * Makes the film solid at chooser size (polish 1): the alpha follows a curve that lifts the faint
+ * body and rim, and the colour is deepened a little where the film is thin, so a 24 to 72 px tank
+ * reads as a rich soap-film tank on a light card and not as a pale ghost. Works in place.
+ */
+export function thickenPixels(pixels: Uint8ClampedArray): Uint8ClampedArray {
+  for (let i = 0; i < pixels.length; i += 4) {
+    const a = pixels[i + 3]!;
+    if (a === 0) continue;
+    const k = a / 255,
+      lifted = Math.min(1, Math.pow(k, THICKEN_CURVE) * THICKEN_GAIN),
+      // Thin film: the colour darkens towards the team's deep tone as the alpha is lifted.
+      deepen = 1 - THICKEN_DEEPEN * (lifted - k);
+    pixels[i] = Math.round(pixels[i]! * deepen);
+    pixels[i + 1] = Math.round(pixels[i + 1]! * deepen);
+    pixels[i + 2] = Math.round(pixels[i + 2]! * deepen);
+    pixels[i + 3] = Math.round(lifted * 255);
+  }
+  return pixels;
+}
+
 /** The picture the renderer just drew, as a PNG data URL with straight alpha. */
 function straightPicture(gl: WebGL2RenderingContext, width: number, height: number): string {
   const raw = new Uint8Array(width * height * 4);
@@ -92,7 +120,7 @@ function straightPicture(gl: WebGL2RenderingContext, width: number, height: numb
   canvas.width = width;
   canvas.height = height;
   const image = new ImageData(
-    straightPixels(rows) as Uint8ClampedArray<ArrayBuffer>,
+    thickenPixels(straightPixels(rows)) as Uint8ClampedArray<ArrayBuffer>,
     width,
     height,
   );
