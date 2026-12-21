@@ -1,10 +1,14 @@
 import { expect, test } from 'bun:test';
 import type { Profile } from '../src/game/core/types';
+import { saveCreatedTankInRun } from '../src/game/services/profile';
+import { defaultProfile } from '../src/game/core/profile-validation';
 import {
+  adoptInRunSave,
   gatedProfileUpdate,
   gatedUses,
   linkRunToProfile,
 } from '../src/game/services/test-run-gate';
+import { AVATARS } from '../src/game/data/catalog';
 import { placeAtDepth } from '../src/game/simulation/test-run';
 import { World, emptyInput } from '../src/game/simulation/world';
 
@@ -80,6 +84,35 @@ test('a normal run connects every one of them', () => {
   linkRunToProfile(other, tried.update, true);
   other.onProgression([]);
   expect(tried.writes).toEqual([]);
+});
+
+test('an in-run Save in a test run stays local: no write, no library entry, no counter', () => {
+  const sturdy = AVATARS.find((t) => t.classId === 2)!;
+  const design = { ...sturdy, author: 'a', name: 'n' };
+  for (const testing of [true, false]) {
+    const profile = defaultProfile();
+    const world = run(testing);
+    const calls = { persist: 0, latest: 0, apply: 0 };
+    const saved = saveCreatedTankInRun(profile, design, {
+      accepts: () => true,
+      adopt: (next) =>
+        adoptInRunSave(testing, next, false, {
+          persist: () => (calls.persist++, true),
+          setLatest: () => calls.latest++,
+          apply: () => calls.apply++,
+        }),
+      install: (tank) => world.command({ type: 'edit-player', design: tank }) !== undefined,
+    });
+    expect(saved.status).not.toBe('refused');
+    expect(calls).toEqual(
+      testing ? { persist: 0, latest: 0, apply: 0 } : { persist: 1, latest: 1, apply: 1 },
+    );
+  }
+  // A refused write stops a normal save, never a test run's.
+  const refuse = { persist: () => false, setLatest: () => {}, apply: () => {} };
+  expect(adoptInRunSave(false, defaultProfile(), false, refuse)).toBe(true);
+  expect(adoptInRunSave(false, defaultProfile(), true, refuse)).toBe(false);
+  expect(adoptInRunSave(true, defaultProfile(), false, refuse)).toBe(false);
 });
 
 test('a depth jump writes nothing, and one that does not land says so', () => {

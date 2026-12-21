@@ -18,6 +18,34 @@ export function gatedProfileUpdate(testing: boolean, update: ProfileUpdate): Pro
   };
 }
 
+/** What the shell does with the profile when an in-run Save adopts its library entry. */
+export interface AdoptSinks {
+  /** Writes the whole profile to the device; false when the browser refused. */
+  persist: (next: Profile) => boolean;
+  /** Puts the profile in memory for the sync step that runs before the next render. */
+  setLatest: (next: Profile) => void;
+  /** The change of the save onto the live profile (no write). */
+  apply: (next: Profile) => void;
+}
+
+/**
+ * The adopt step of an in-run Save (library entry and id counter into the profile). A test run
+ * keeps its edits local: nothing is written, nothing reaches the real library or counter. Returns
+ * true when the device refused the write, so the save must stop.
+ */
+export function adoptInRunSave(
+  testing: boolean,
+  next: Profile,
+  memoryOnly: boolean,
+  sinks: AdoptSinks,
+): boolean {
+  if (testing) return false;
+  if (!sinks.persist(next) && !memoryOnly) return true;
+  sinks.setLatest(next);
+  sinks.apply(next);
+  return false;
+}
+
 type Reports = Pick<UseReporter, 'startRun' | 'endRun' | 'addUses'>;
 
 /** The workshop use reports of a run, which go nowhere while the test is on. */

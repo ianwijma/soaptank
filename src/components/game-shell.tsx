@@ -138,7 +138,12 @@ import { findSavedRun, savesForNewRun, type SavedRun } from '@/game/services/con
 import { restoreCheckpoint } from '@/game/simulation/checkpoint-restore';
 import { PHOTOREAL_DEPTH_EVENT, isPhotorealDepth } from '@/game/core/photoreal-switch';
 import { photorealSwitch } from '@/game/services/photoreal-store';
-import { gatedProfileUpdate, gatedUses, linkRunToProfile } from '@/game/services/test-run-gate';
+import {
+  adoptInRunSave,
+  gatedProfileUpdate,
+  gatedUses,
+  linkRunToProfile,
+} from '@/game/services/test-run-gate';
 import { placeAtDepth } from '@/game/simulation/test-run';
 import {
   defaultProfile,
@@ -569,6 +574,10 @@ export default function GameShell() {
   const slot = useRef<number | null>(null),
     keeper = useRef<RunKeeper | null>(null);
   useEffect(() => (world ? keeper.current?.watch(stage) : undefined), [world, stage]);
+  // A run that has ended is not kept: the framed world would hold its whole arena cache.
+  useEffect(() => {
+    if (!world) setFramedWorld(null);
+  }, [world]);
   // Whether the menu has a run to continue; `lookup` is the answer on its way.
   const [savedRun, setSavedRun] = useState<SavedRun['status'] | 'unknown'>('unknown');
   const lookup = useRef<Promise<SavedRun> | null>(null);
@@ -1780,14 +1789,16 @@ export default function GameShell() {
         adopt: (next) => {
           if (!inRun) return;
           // The library with the tank is written before the World installs it (decision 230): a
-          // refused write leaves the run as it was and the editor open on unsaved work.
-          if (!persist(next) && !memoryOnly) {
-            writeRefused = true;
-            return;
-          }
-          // Only what the save itself changes is put onto the profile as it is by then.
-          latestProfile.current = next;
-          updateProfile((live) => applySave(live, base, next), false);
+          // refused write leaves the run as it was and the editor open on unsaved work. A test run
+          // keeps its edits local: nothing reaches the real library, counter or device.
+          writeRefused = adoptInRunSave(inRun.testRun, next, memoryOnly, {
+            persist,
+            // Only what the save itself changes is put onto the profile as it is by then.
+            setLatest: (saved) => {
+              latestProfile.current = saved;
+            },
+            apply: (saved) => updateProfile((live) => applySave(live, base, saved), false),
+          });
         },
         install: (tank) => {
           if (!inRun) return true;
@@ -1847,7 +1858,9 @@ export default function GameShell() {
       if (tank && editor.draftKey) endDraft(editor.draftKey);
       // An in-run save was adopted and written above; an empty one (nothing to install) here.
       // (`install` always records the progression, which writes the profile.)
-      if (!tank) updateProfile((live) => applySave(live, base, saved.profile));
+      // (Not in a test run, which never writes the real profile.)
+      if (!tank && !(inRun && inRun.testRun))
+        updateProfile((live) => applySave(live, base, saved.profile));
     }
     if (!tank) return;
     // The draft is gone, so a test in the arena and back must find the saved build, not the one the
