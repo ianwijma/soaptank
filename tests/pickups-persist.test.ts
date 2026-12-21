@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import { importPickupFixtures } from './fixtures/pickup-attachments';
 import type { Pickup } from '../src/game/core/types';
+import { BULLET_RADIUS } from '../src/game/core/constants';
 import { collectPickups } from '../src/game/simulation/pickups';
 import { WaveArena } from '../src/game/simulation/wave-arena';
 import { World, emptyInput } from '../src/game/simulation/world';
@@ -91,6 +92,51 @@ test('a collected bubble is not stored, and a second trip does not duplicate XP'
   cross(world, -1);
   cross(world, 1);
   expect(world.pickups).toEqual([a]);
+});
+
+test('a second jump before the first field unloads keeps the XP with the field it lay in', () => {
+  const world = setup();
+  const a = lie(world, 120, -80);
+  world.jump({ x: 1, y: 0 });
+  for (let frame = 0; frame < 3; frame++) world.step(emptyInput());
+  expect(world.transit).not.toBeNull();
+  world.jump({ x: 1, y: 0 });
+  for (let frame = 0; frame < 600 && world.transit; frame++) world.step(emptyInput());
+  expect(world.transit).toBeNull();
+  expect(world.mapPosition).toEqual({ col: 3, row: 0 });
+  expect(world.cache.get(1, 0)?.pickups).toEqual([a]);
+  expect(world.cache.get(2, 0)).toBeUndefined();
+});
+
+test('XP taken out of the cache by a crossing that is interrupted goes back to its field', () => {
+  const world = setup();
+  const a = lie(world, 120, -80);
+  cross(world, -1);
+  expect(world.cache.get(1, 0)?.pickups).toEqual([a]);
+  world.jump({ x: 1, y: 0 });
+  expect(world.cache.get(1, 0)?.pickups).toEqual([]);
+  for (let frame = 0; frame < 3; frame++) world.step(emptyInput());
+  world.jump({ x: 1, y: 0 });
+  expect(world.cache.get(1, 0)?.pickups).toEqual([a]);
+  for (let frame = 0; frame < 600 && world.transit; frame++) world.step(emptyInput());
+  expect(world.cache.get(1, 0)?.pickups).toEqual([a]);
+  // The way back meets the XP again, where it lay.
+  cross(world, -1);
+  expect(world.mapPosition).toEqual({ col: 1, row: 0 });
+  expect(world.pickups).toEqual([a]);
+});
+
+test('a resting bubble in a restored field does not move while the crossing runs', () => {
+  const world = setup();
+  // Field 1 is twice as wide as field 0, the one the player leaves it for.
+  world.currentWrapper.scale = 2;
+  const x = BULLET_RADIUS * 1.5;
+  const a = lie(world, x, 0);
+  cross(world, -1);
+  world.jump({ x: 1, y: 0 });
+  expect(world.runtimeFor(world.transit!.next).pickups).toEqual([a]);
+  for (let frame = 0; frame < 5 && world.transit; frame++) world.step(emptyInput());
+  expect([a.x, a.y]).toEqual([x, 0]);
 });
 
 test('a wave arena that is left unfinished starts over and loses its XP', () => {

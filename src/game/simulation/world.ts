@@ -2154,6 +2154,7 @@ export class World {
     const entry = 317 * next.scale; // BF_over_detail_mc markers: ±6340 twips.
     if (this.transit) {
       const player = this.avatarPosition();
+      this.returnPickups(this.transit.next);
       this.fieldDisplays.orphan(this.transit.next);
       this.orphaned.push({
         field: this.transit.next,
@@ -2209,6 +2210,19 @@ export class World {
     }
     this.emit('jump');
     this.revision++;
+  }
+  /**
+   * A crossing that is interrupted leaves its destination unvisited: the XP it took out of the
+   * cache goes back to that field's entry (decision 233); an unvisited new field has none.
+   */
+  private returnPickups(field: Field) {
+    const runtime = this.runtimeFor(field);
+    const stored = this.cache.get(field.col, field.row);
+    for (const pickup of runtime.pickups) {
+      this.pickupDisplays.remove(pickup, field);
+      if (stored && !pickup.dead) stored.pickups.push(pickup);
+    }
+    runtime.pickups = [];
   }
   private tickTransit() {
     const tr = this.transit;
@@ -2283,15 +2297,12 @@ export class World {
       this.worldDisplays.detachLayers(this.currentField);
       this.fieldDisplays.detach(this.currentField);
       if (resetArena) {
-        this.cache.forget(this.previousMapPosition.col, this.previousMapPosition.row);
-        this.arenaSites.add(`${this.previousMapPosition.col},${this.previousMapPosition.row}`);
+        this.cache.forget(outgoingField.col, outgoingField.row);
+        this.arenaSites.add(`${outgoingField.col},${outgoingField.row}`);
       } else
-        this.cache.store(
-          this.currentField,
-          this.previousMapPosition.col,
-          this.previousMapPosition.row,
-          keptPickups,
-        );
+        // The field's own place, not the last jump's start: a second jump made before this field
+        // unloads moves `previousMapPosition` on, but the XP and enemies belong to this field.
+        this.cache.store(this.currentField, outgoingField.col, outgoingField.row, keptPickups);
       if (leftArena) this.waveArena = null;
       this.cameFrom = { col: outgoingField.col, row: outgoingField.row };
       this.field = tr.next;
