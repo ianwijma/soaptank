@@ -133,7 +133,7 @@ import {
   FieldChildRemovalError,
 } from './world-flow';
 import { BAY_PARTS } from './ally-bays';
-import { FieldCache } from './field-cache';
+import { FieldCache, type StoredField } from './field-cache';
 import { FieldDisplays, type UnderAvatarSizeResolver } from './field-display';
 import { resolveUnderAvatarSize } from './under-avatar-size';
 import { WorldDisplays } from './world-display';
@@ -2026,6 +2026,21 @@ export class World {
       enemies: [],
     };
     this.fieldDisplays.create(next);
+    // A jump back into the field that is still live (a level-zero throw during a crossing, before
+    // it unloads) meets that field as it is now: its enemies and XP go to the arriving field, and
+    // the older cache entry (if any) is not used (decision 233).
+    const live = this.currentField;
+    if (live.col === col && live.row === row && !live.destroyed && this.waveArena?.field !== live) {
+      const lying = this.runtimeFor(live);
+      const kept: Pickup[] = [];
+      for (const pickup of lying.pickups) {
+        this.pickupDisplays.remove(pickup, live);
+        if (!pickup.dead) kept.push(pickup);
+      }
+      lying.pickups = [];
+      this.cache.store(live, col, row, kept);
+      stored = this.cache.get(col, row);
+    }
     if (!stored) {
       const distance = deadhead ? -1 : exactMath.hypot(col, row);
       const firstBoss =
@@ -2118,23 +2133,7 @@ export class World {
       next.cleared = this.fields.get(`${col},${row}`)?.cleared ?? false;
       // A boss field stays one when it is left and met again.
       next.boss = this.fields.get(`${col},${row}`)?.boss ?? false;
-      next.enemies = this.cache.restore(stored);
-      for (const tank of next.enemies) this.attachActor(tank, next);
-      // The XP that lay here comes back at the same places; the cache gives it up (decision 233).
-      this.runtimeFor(next).pickups = stored.pickups;
-      for (const pickup of stored.pickups) {
-        this.pickupDisplays.attach(pickup, next);
-        this.pickupDisplays.setup(pickup, pickup.value, next, this.player);
-      }
-      stored.pickups = [];
-      // Cached attachment resets only the offensive primary target.
-      for (const enemy of next.enemies)
-        if (enemy.dataActive)
-          for (const gun of enemy.guns)
-            if (Math.floor(gun.part.type / 1000) !== 3 && gun.targeting) {
-              gun.targeting.target = this.devInvisible ? null : this.player;
-              if (gun.part.type === 4032) gun.turretTarget = this.devInvisible ? null : this.player;
-            }
+      this.reviveField(next, stored);
     }
     this.mapPosition = { col, row };
     this.fields.set(`${col},${row}`, next);
@@ -2210,6 +2209,26 @@ export class World {
     }
     this.emit('jump');
     this.revision++;
+  }
+  /** Puts a cached field's enemies and XP into the field `next` that is met again. */
+  private reviveField(next: Field, stored: StoredField) {
+    next.enemies = this.cache.restore(stored);
+    for (const tank of next.enemies) this.attachActor(tank, next);
+    // The XP that lay here comes back at the same places; the cache gives it up (decision 233).
+    this.runtimeFor(next).pickups = stored.pickups;
+    for (const pickup of stored.pickups) {
+      this.pickupDisplays.attach(pickup, next);
+      this.pickupDisplays.setup(pickup, pickup.value, next, this.player);
+    }
+    stored.pickups = [];
+    // Cached attachment resets only the offensive primary target.
+    for (const enemy of next.enemies)
+      if (enemy.dataActive)
+        for (const gun of enemy.guns)
+          if (Math.floor(gun.part.type / 1000) !== 3 && gun.targeting) {
+            gun.targeting.target = this.devInvisible ? null : this.player;
+            if (gun.part.type === 4032) gun.turretTarget = this.devInvisible ? null : this.player;
+          }
   }
   /**
    * A crossing that is interrupted leaves its destination unvisited: the XP it took out of the

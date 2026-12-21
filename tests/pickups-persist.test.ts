@@ -126,6 +126,32 @@ test('XP taken out of the cache by a crossing that is interrupted goes back to i
   expect(world.pickups).toEqual([a]);
 });
 
+test('a level-zero throw back into the still-live outgoing field keeps its XP and wave', () => {
+  const world = setup();
+  const a = lie(world, 120, -80);
+  const wave = [...world.field.enemies];
+  expect(wave.length).toBeGreaterThan(0);
+  // The jump toward field 2 is under way when the player dies at level zero and is thrown back.
+  world.jump({ x: 1, y: 0 });
+  for (let frame = 0; frame < 3; frame++) world.step(emptyInput());
+  world.jump({ x: -1, y: 0 }, true);
+  for (let frame = 0; frame < 600 && world.transit; frame++) world.step(emptyInput());
+  expect(world.transit).toBeNull();
+  expect(world.mapPosition).toEqual({ col: 1, row: 0 });
+  // Arrival meets field 1 as it was: the same XP at the same place, the same wave.
+  expect(world.pickups).toEqual([a]);
+  expect([a.x, a.y, a.value]).toEqual([120, -80, 5]);
+  expect(world.field.enemies).toEqual(wave);
+  // The next round trip keeps it too.
+  cross(world, 1);
+  expect(world.cache.get(1, 0)?.pickups).toEqual([a]);
+  world.jump({ x: -1, y: 0 });
+  expect(world.runtimeFor(world.transit!.next).pickups).toEqual([a]);
+  for (let frame = 0; frame < 400 && world.transit; frame++) world.step(emptyInput());
+  expect(world.mapPosition).toEqual({ col: 1, row: 0 });
+  expect(world.field.enemies).toEqual(wave);
+});
+
 test('a resting bubble in a restored field does not move while the crossing runs', () => {
   const world = setup();
   // Field 1 is twice as wide as field 0, the one the player leaves it for.
