@@ -200,3 +200,54 @@ Files:
 - two identical runs with the option give the same fingerprints; header round-trips `journey`;
 - without the option: all existing tests and `bun run test:recorded` unchanged; encoded header of an existing recording is byte-identical.
   Done when: the tests above, `bun run check`, `bun run test:recorded` and `bun run test:e2e` are green; `bun run format` is run; no file under `src/game/render` changed.
+
+## 12. Shipping as the New look (decisions 267, 268)
+
+Status: spec (2026-12-22). Carries out 222, 267 and 268; 147, 171, 172 (`Look: Classic / New`) and 203 hold. Where sections 1, 2, 7 and 9 say "switch only" or "no settings entry", this section replaces them.
+
+### 12.1 Who sees what
+
+| Case                                                      | Game, journey, choosers                                                                                 |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Look = Classic                                            | Classic, unchanged. No `photoreal` chunk, no `/photoreal/` request, no GL context for pictures          |
+| Look = New, photoreal starts                              | Photoreal look, no readout, no depth buttons; runs save, count and report as any run                    |
+| Look = New, photoreal cannot start (12.3)                 | Today's drop-style New look, quietly (no message), for the rest of the tab session                      |
+| `?photoreal=0` (developer override, any build)            | Drop-style New look for the tab (kept in `sessionStorage`), whatever the look; Classic stays Classic    |
+| `?photoreal=1` (developer test mode, any build, as today) | Photoreal on whatever the look, plus readout, depth buttons, `depth=`, `film=`, `journey`, test run (nothing saved) |
+
+- `?photoreal=` is not shown anywhere to players. With no parameter and nothing stored, the mode is `auto`: photoreal exactly when the look is New.
+- The readout and depth buttons exist only in test mode (`?photoreal=1`). `window.__soaptankPhotoreal` stays set whenever the photoreal module is attached (tests).
+- Planned journey (section 4, rule option `journey`): stays tied to test mode until the user decides (open, see 12.6). In `auto` mode the run has `journey: false`, so the rules are exactly today's; the photoreal look then shows today's 55-step crossing without the pinch-off journey.
+
+### 12.2 Code
+
+- `core/photoreal-switch.ts`: `parsePhotoreal` returns `mode: 'auto' | 'off' | 'test'` instead of `on` (`photoreal=1` -> `test`, `photoreal=0` -> `off`, else stored `'1'`/`'0'`, else `auto`); `store` is `'1'`, `'0'` or null. `depth`/`film` only in `test`. New pure `photorealWanted(mode, look, failed): boolean` = `test` or (`auto` and look `new` and not failed).
+- `services/photoreal-store.ts`: also keeps the tab's "photoreal failed" mark (`sessionStorage['soaptank.photoreal.failed']`, `markPhotorealFailed()`, `photorealFailed()`; module variable as backup when storage throws).
+- `components/game-viewport.tsx`: `renderer.photoreal = photorealWanted(mode, look, photorealFailed())` from the current look; readout only in `test`.
+- `render/pixi-renderer.ts` and `render/photoreal/index.ts`: every failure path ends in `disablePhotoreal` (layers off, drop-style New draws) and calls a `onPhotorealFailed` hook the viewport wires to `markPhotorealFailed()`, except in `test` mode where today's behaviour (route A on no WebGL2) stays:
+  - no WebGL2: do not attach (drop-style), mark failed;
+  - import or attach throws, or the 8 s first-frame wait times out or reports `failed`: detach, show the canvas in the normal look, mark failed (today a timeout keeps the handle and late pictures still replace it; that ends);
+  - 3 draws in a row throw (`DrawFailures`): as today, plus mark failed.
+  - A failed film shader still falls back to route A inside the photoreal look (unchanged).
+- Look changes mid-run: New -> Classic detaches the photoreal layers at once (not marked failed); Classic -> New shows the drop-style New look until the next game start (renderer `init`), which attaches photoreal.
+- `components/game-shell.tsx`: every `photoreal.on` that gates saving, profile writes, uses reports, `testRun`, `journey`, `depth` and the depth jump becomes `mode === 'test'`. The "HUD waits for the first photoreal frame" gate follows the renderer actually attaching photoreal (any mode), and is released on fallback.
+- Choosers (`tank-preview.tsx`, `photoreal-pictures*.ts`): `photorealOn` = `photorealWanted(mode, current look, failed)`; the look comes from the profile settings (`document.documentElement.dataset.look` is set by `game-shell.tsx:714`). A picture that fails keeps the old picture as today (5 s); no WebGL2 or a lost context marks failed.
+- Service worker (`src/app/sw.js/worker.js`, `precache.ts`): the install precache still leaves out `photoreal` chunks and `/photoreal/` assets (Classic never downloads them). New: the worker stores a `photoreal` chunk or a `/photoreal/` file in the current version's cache when the page fetches it (cache on fetch, same cache name, same cleanup on a new version), so a New-look player gets them offline after the first load. Nothing else is cached on fetch.
+
+### 12.3 Fallback (decision 268)
+
+Fails = no WebGL2, the module or its files fail to load, not ready within 8 s, or the draw keeps throwing. Then: drop-style New look, no message, no console error beyond today's `console.warn`, and the tab's failed mark keeps later runs and the choosers on drop-style until the tab closes. The drop-style New look code stays only as this fallback (and for `?photoreal=0`).
+
+### 12.4 Tests
+
+- Unit: `tests/photoreal-switch.test.ts` (modes, store values, `photorealWanted` table incl. failed), failed mark store, renderer fallback paths (each failure marks failed and detaches; timeout no longer keeps the handle), chooser gate by look, precache list unchanged and worker cache-on-fetch rule (pure helper `cacheOnFetch(path)`), `tests/photoreal-guns.test.ts:511` adapted.
+- e2e `e2e/photoreal-switch.spec.ts` (renamed `e2e/photoreal-look.spec.ts` if simpler): Look New, no parameter -> photoreal attached, no readout, run saves a checkpoint; Look Classic -> no `photoreal` chunk or `/photoreal/` request; `/photoreal/` requests aborted -> drop-style look, HUD shows, no readout, a second run in the tab does not request `/photoreal/` again; `?photoreal=0` -> no photoreal; `?photoreal=1` -> readout and depth jump as today.
+- Other e2e specs that depend on the drop-style picture (screenshots, colour probes) open with `?photoreal=0` (or set `sessionStorage['soaptank.photoreal']='0'` by `addInitScript` through a helper in `e2e/helpers/photoreal.ts`); baselines are not regenerated for them.
+
+### 12.5 Done when
+
+Tests above green, `bun run check`, affected `bun run test:e2e`, `bun run format`; before/after phone pictures (Look New, game and chooser).
+
+### 12.6 Open
+
+- QUESTION (user): does the planned journey (longer transit, rule option `journey`) come with the New look? Options: (a) every New-look run gets it (the look then changes the rules; recorded in the replay header, a restored run takes it from the look at restore); (b) it stays in test mode only and the photoreal look shows today's crossing; (c) every run gets it, Classic too. Suggested: (a). Built as (b) until answered.
