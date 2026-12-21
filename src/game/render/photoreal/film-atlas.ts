@@ -58,7 +58,7 @@ export class FilmAtlas {
 
 /** Fetches the atlas picture and its frame map (the sprites are mipmapped: they are scaled down). */
 export async function loadFilmAtlas(): Promise<FilmAtlas> {
-  const [picture, map] = await Promise.all([
+  const [picture, map] = await Promise.allSettled([
     loadPicture(BUBBLE_ATLAS_FILE, {
       addressModeU: 'clamp-to-edge',
       addressModeV: 'clamp-to-edge',
@@ -66,5 +66,9 @@ export async function loadFilmAtlas(): Promise<FilmAtlas> {
     }),
     loadBubbleFrames(),
   ]);
-  return new FilmAtlas(picture, map);
+  if (picture.status === 'fulfilled' && map.status === 'fulfilled')
+    return new FilmAtlas(picture.value, map.value);
+  // One of the two failing frees the one that loaded.
+  if (picture.status === 'fulfilled') picture.value.source.destroy();
+  throw picture.status === 'rejected' ? picture.reason : (map as PromiseRejectedResult).reason;
 }

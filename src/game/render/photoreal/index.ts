@@ -278,30 +278,36 @@ export function attachPhotoreal(
    */
   const reefBackdrop = () => pickBackdrop<Texture>(reef, Texture.WHITE);
   if (webgl2)
-    void Promise.all([
+    void Promise.allSettled([
       loadReefSteps(),
       loadPicture(ARENA_FILM_FILE, {
         addressModeU: 'repeat',
         addressModeV: 'clamp-to-edge',
         autoGenerateMipmaps: false,
       }),
-    ]).then(
-      ([keys, strip]) => {
-        if (destroyed) {
-          destroyReefPictures(keys);
-          strip.source.destroy();
-          return;
-        }
-        reef.setKeys(keys);
-        film.setStrip(strip);
-        journey?.setStrip(strip);
-        pictures = 'loaded';
-      },
-      (error: unknown) => {
+    ]).then(([keysResult, stripResult]) => {
+      const keys = keysResult.status === 'fulfilled' ? keysResult.value : null,
+        strip = stripResult.status === 'fulfilled' ? stripResult.value : null;
+      if (!keys || !strip || destroyed) {
+        // One load failing (or the handle gone) frees the one that did load.
+        if (keys) destroyReefPictures(keys);
+        if (strip) strip.source.destroy();
+        if (destroyed) return;
         pictures = 'failed';
-        console.warn('photoreal: pictures not loaded, today’s look stays', error);
-      },
-    );
+        const failure =
+          keysResult.status === 'rejected'
+            ? keysResult.reason
+            : stripResult.status === 'rejected'
+              ? stripResult.reason
+              : null;
+        console.warn('photoreal: pictures not loaded, today’s look stays', failure);
+        return;
+      }
+      reef.setKeys(keys);
+      film.setStrip(strip);
+      journey?.setStrip(strip);
+      pictures = 'loaded';
+    });
   let last = performance.now(),
     textAt = 0,
     frames = 0,
