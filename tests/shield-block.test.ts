@@ -275,6 +275,62 @@ test('decision 256: a flak shot air-bursts at the circle and spares the shielded
   expect(tank.shield).toBe(25);
 });
 
+test('review 2, finding 2: a NaN shield diameter falls back to 65 px and never blocks far away', () => {
+  const { world, tank } = setup();
+  tank.shieldDiameter = Number.NaN;
+  const far = shot({ x: 300, y: 0, angle: 0 });
+  expect(shieldBlocksShot(world, far)).toBe(false);
+  expect(far.dead).toBe(false);
+  expect(world.drainFx().filter((r) => r.kind === 'shield-hit')).toHaveLength(0);
+  const near = shot({ x: 60, y: 0, angle: 0 });
+  expect(shieldBlocksShot(world, near)).toBe(true);
+  const records = world.drainFx().filter((r) => r.kind === 'shield-hit');
+  expect(records).toHaveLength(1);
+  expect(Number.isFinite(records[0]!.x) && Number.isFinite(records[0]!.y)).toBe(true);
+  tank.shieldDiameter = Number.POSITIVE_INFINITY;
+  expect(shieldBlocksShot(world, shot({ x: 300, y: 0, angle: 0 }))).toBe(false);
+});
+
+test('review 2, finding 3: a flak round bursts only once', () => {
+  const { world, tank, ally } = setupWithAlly(90);
+  tank.shieldDiameter = 100;
+  const allyLife = ally.life;
+  const b = shot({ kind: 'flak', symbol: 1723, x: 120, speed: 4 });
+  run(world, b, 80);
+  expect(b.dead).toBe(true);
+  expect(allyLife - ally.life).toBe(2);
+});
+
+test('review 2, finding 3: a flak round whose timed burst fired does not burst again at the circle', () => {
+  const { world, ally } = setupWithAlly(90);
+  const allyLife = ally.life;
+  const b = shot({ kind: 'flak', symbol: 1723, x: 140, speed: 1 });
+  // The timed burst has already gone off; the round is still live.
+  (b as { burstFired?: boolean }).burstFired = true;
+  run(world, b, 120);
+  expect(ally.life).toBe(allyLife);
+});
+
+test('review 2, finding 4: a stationary mine outside the circle is not moved into it', () => {
+  const { world, tank } = setup();
+  const b = shot({ kind: 'mine', x: 60, y: 0, speed: 10, angle: 0 });
+  b.movementEnabled = false;
+  for (let i = 0; i < 4; i++) tickBullet(world, b, emptyInput());
+  expect(b.dead).toBe(false);
+  expect(tank.life).toBe(PLAYER_LIFE);
+});
+
+test('review 2, finding 4: splash goes off at the first contact point on the circle', () => {
+  const { world, ally } = setupWithAlly(90);
+  const allyLife = ally.life;
+  // Steps 53 -> 43: it crosses the rim (x=50) mid-frame and ends the frame inside the circle.
+  // Splash reach is 40 * 1.15 = 46: from the rim the ally at 90 is hit (40), from 43 it is not (47).
+  const b = shot({ explode: 40, splashDamage: 30, x: 203, speed: 10, radius: 0 });
+  run(world, b, 40);
+  expect(b.endCause).toBe('neutralised');
+  expect(ally.life).toBe(allyLife - 30);
+});
+
 test('decision 256: an infection shot still infects a shielded tank', () => {
   const { world, tank } = setup();
   world.field.enemies = [createTank(world.nextId(), STARTER, 'enemy', 0, 0, 900, 0) as Tank];

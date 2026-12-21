@@ -67,7 +67,31 @@ function effectsGetThrough(world: World, b: Projectile, tank: Tank): boolean {
 /** The shield circle's radius, or 0 when the tank has no active shield. */
 function shieldRadius(tank: Tank): number {
   if (tank.dead || !(tank.shield > 0)) return 0;
-  return (tank.shieldDiameter ?? tank.radius * 2) / 2;
+  const diameter = tank.shieldDiameter ?? tank.radius * 2;
+  // A cached NaN (or infinite) diameter takes the art's 130 px fallback; it never blocks far away.
+  return (Number.isFinite(diameter) ? diameter : 130) / 2;
+}
+
+/** Where the segment from -> to first comes within `reach` of the centre, or null when it never does. */
+function firstContact(
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  centre: { x: number; y: number },
+  reach: number,
+) {
+  const ox = from.x - centre.x,
+    oy = from.y - centre.y;
+  if (ox * ox + oy * oy <= reach * reach) return { x: from.x, y: from.y };
+  const dx = to.x - from.x,
+    dy = to.y - from.y,
+    a = dx * dx + dy * dy;
+  if (a === 0) return null;
+  const half = ox * dx + oy * dy,
+    discriminant = half * half - a * (ox * ox + oy * oy - reach * reach);
+  if (discriminant < 0) return null;
+  const t = (-half - Math.sqrt(discriminant)) / a;
+  if (t < 0 || t > 1) return null;
+  return { x: from.x + dx * t, y: from.y + dy * t };
 }
 
 /**
@@ -79,18 +103,21 @@ export function shieldBlocksShot(world: World, b: Projectile): boolean {
   if (b.deflected || b.wipe || !SHIELD_BLOCKS[b.kind]) return false;
   const targets = b.enemy ? [world.player, ...world.allies] : world.field.enemies;
   const shotRadius = b.symbol === 1794 ? world.projectileWidth(b) / 2 : b.radius;
-  // A shot's first tick has no earlier position inside this field: its muzzle is the segment.
-  const step = b.age <= 1 ? { x: 0, y: 0 } : direction(b.angle, b.speed);
-  const from = { x: b.x - step.x, y: b.y - step.y };
+  // The segment is the shot's real movement since its last check; a shot with no earlier check
+  // (first tick, muzzle) or one that did not move is a point.
+  const from = b.shieldFrom ?? { x: b.x, y: b.y };
+  b.shieldFrom = { x: b.x, y: b.y };
   for (const tank of targets) {
     const radius = shieldRadius(tank);
     if (radius <= 0 || b.hit.has(tank.uid) || effectsGetThrough(world, b, tank)) continue;
-    const near = closestPoint(from, b, tank);
-    const gap = exactMath.hypot(near.x - tank.x, near.y - tank.y);
-    if (gap > radius + shotRadius) continue;
+    const contact = firstContact(from, b, tank, radius + shotRadius);
+    if (!contact) continue;
+    const gap = exactMath.hypot(contact.x - tank.x, contact.y - tank.y);
     markShieldHit(tank, b);
     const toward =
-      gap > 0 ? { x: (near.x - tank.x) / gap, y: (near.y - tank.y) / gap } : direction(b.angle, -1);
+      gap > 0
+        ? { x: (contact.x - tank.x) / gap, y: (contact.y - tank.y) / gap }
+        : direction(b.angle, -1);
     world.fxAt(
       'shield-hit',
       tank,
@@ -100,9 +127,16 @@ export function shieldBlocksShot(world: World, b: Projectile): boolean {
       radius,
       world.stats.frames,
     );
+    // Decision 256: the shot's effects on other tanks go off at the first contact, not where the
+    // shot would have ended its frame. A pierce shot keeps its own travel.
+    const end = { x: b.x, y: b.y };
+    b.x = contact.x;
+    b.y = contact.y;
     shotEffectsAtCircle(world, b, tank);
     if (b.kind === 'pierce') {
       // Decision 256: a pierce shot passes through the circle and carries on to tanks behind.
+      b.x = end.x;
+      b.y = end.y;
       b.hit.add(tank.uid);
       if (!b.enemy) b.missExempt = true;
       continue;
@@ -122,21 +156,4 @@ function shotEffectsAtCircle(world: World, b: Projectile, tank: Tank) {
   else if (b.kind === 'flak') flakBurst(world, b, tank);
   else if (b.explode && b.kind !== 'apocalypse')
     world.explode(b, b.explode, b.splashDamage ?? b.damage, tank, tank);
-}
-
-/** The point of the segment a-b nearest to the centre. */
-function closestPoint(
-  a: { x: number; y: number },
-  b: { x: number; y: number },
-  centre: { x: number; y: number },
-) {
-  const dx = b.x - a.x,
-    dy = b.y - a.y,
-    lengthSquared = dx * dx + dy * dy;
-  if (lengthSquared === 0) return { x: a.x, y: a.y };
-  const t = Math.max(
-    0,
-    Math.min(1, ((centre.x - a.x) * dx + (centre.y - a.y) * dy) / lengthSquared),
-  );
-  return { x: a.x + dx * t, y: a.y + dy * t };
 }

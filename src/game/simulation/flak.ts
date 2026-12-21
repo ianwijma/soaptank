@@ -7,6 +7,8 @@ import type { World } from './world';
 
 /** The flak's air burst; the shield circle (decision 256) sets it off too, excluding the shielded tank. */
 export function flakBurst(world: World, bullet: Projectile, except?: Tank) {
+  if (bullet.burstFired) return;
+  bullet.burstFired = true;
   world.explode(bullet, 60, 2, undefined, except);
 }
 

@@ -306,6 +306,10 @@ export interface Projectile extends Vec {
   hit: Set<number>;
   /** Wall-miss exemption, independent of remembered contact IDs. */
   missExempt?: boolean;
+  /** The flak's air burst has gone off (timed or at a shield circle); it bursts once. */
+  burstFired?: boolean;
+  /** Where the shot stood at its last shield check: the real start of the frame's movement. */
+  shieldFrom?: Vec;
   dead: boolean;
   anchor?: GunState;
   symbol: number;
