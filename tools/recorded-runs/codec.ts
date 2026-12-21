@@ -62,6 +62,18 @@ const COMMAND_TYPES: Record<WorldCommand['type'], true> = {
   'arena-damage-target': true,
   'arena-invulnerable': true,
   'arena-enemy-fire': true,
+  'dev-invisible': true,
+  'dev-invulnerable': true,
+  'dev-enemy-fire': true,
+  'dev-heal': true,
+  'dev-growth': true,
+  'dev-rank-up': true,
+  'dev-unlock-all': true,
+  'dev-kill-self': true,
+  'dev-teleport': true,
+  'dev-pull-bubbles': true,
+  'dev-clear-field': true,
+  'dev-spawn-enemy': true,
 };
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -153,6 +165,8 @@ function textOf(recording: Recording, version: Version): string {
         ...(config.enemySources ? { enemySources: config.enemySources } : {}),
         // Only an arena run has the key, so every other recording keeps its text.
         ...(config.arena ? { arena: true } : {}),
+        // Only a run made with the developer tools on has the key.
+        ...(config.devTools ? { devTools: true } : {}),
       },
       'the config',
     )}`,
@@ -280,6 +294,8 @@ function checkConfig(config: unknown, line: number): RunConfig {
     fail(line, 'the config.secondaryHelpSeen must be a boolean');
   if (config.arena !== undefined && config.arena !== true)
     fail(line, 'the config.arena must be true when present');
+  if (config.devTools !== undefined && config.devTools !== true)
+    fail(line, 'the config.devTools must be true when present');
   if (config.enemySources !== undefined) {
     const { enemySources } = config;
     const fine =

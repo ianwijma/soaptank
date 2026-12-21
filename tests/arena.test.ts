@@ -122,6 +122,7 @@ describe('the arena has one field and no waves, upgrades or game over', () => {
       write: async () => calls.push('write') > 0,
       read: async () => ({ status: 'none' }),
       remove: async () => calls.push('remove') > 0,
+      expire: async () => false,
     };
     const world = arena();
     const keeper = new RunKeeper(world, 2, 'profile-a', createRunSaves(store));

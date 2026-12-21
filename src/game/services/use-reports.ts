@@ -9,6 +9,7 @@ import {
   type KeptRun,
   type ReportedUse,
 } from '../core/use-reports';
+import { isPreviewBuild } from './preview-stamp';
 import { workshopBaseUrl, workshopOrigin } from './workshop-client';
 
 /**
@@ -51,6 +52,8 @@ interface State {
 export interface UseReporterOptions {
   /** The API's address, or null for no workshop: then nothing is kept or sent. */
   baseUrl: string | null;
+  /** True in a preview build: the reporter queues and sends nothing. */
+  disabled?: boolean;
   storage?: Pick<Storage, 'getItem' | 'setItem'> | null;
   fetch?: typeof fetch;
   now?: () => number;
@@ -101,7 +104,8 @@ export class UseReporter {
   private notBefore = 0;
 
   constructor(options: UseReporterOptions) {
-    this.origin = workshopOrigin(options.baseUrl);
+    // Preview builds never count (spec decision 4): no origin, so nothing is kept or sent.
+    this.origin = options.disabled ? null : workshopOrigin(options.baseUrl);
     this.storage = options.storage === undefined ? browserStorage() : options.storage;
     this.doFetch =
       options.fetch ?? (typeof fetch === 'function' ? fetch.bind(globalThis) : undefined);
@@ -346,5 +350,5 @@ export class UseReporter {
 let shared: UseReporter | undefined;
 /** The reporter of this build, made on first use so reading this module does nothing. */
 export function usesReporter(): UseReporter {
-  return (shared ??= new UseReporter({ baseUrl: workshopBaseUrl() }));
+  return (shared ??= new UseReporter({ baseUrl: workshopBaseUrl(), disabled: isPreviewBuild() }));
 }

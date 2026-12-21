@@ -46,7 +46,9 @@ import { WindowViewSource } from '@/game/services/window-view';
 import { HudEnvironmentSource, type HudEnvironment } from '@/game/services/hud-environment';
 import type { HudLayout } from '@/game/core/hud-layout';
 import type { WindowView } from '@/game/core/view-geometry';
+import dynamic from 'next/dynamic';
 import { usePathname } from 'next/navigation';
+import { DEV_TOOLS_ENABLED } from './dev-tools/enabled';
 import {
   arenaKey,
   builtinIdOfKey,
@@ -228,6 +230,17 @@ import { mayReloadForUpdate, showsUpdateDialog, showsUpdateNotice } from '@/game
 import { readDismissedUpdate, rememberDismissedUpdate } from '@/game/services/update-dialog-memory';
 import { AppUpdate } from '@/game/services/service-worker';
 
+/**
+ * The preview developer tools, loaded only where `DEV_TOOLS_ENABLED` holds: in a production build
+ * the condition folds to false and no chunk of the tools is made.
+ */
+const DevTools =
+  // The same test as `DEV_TOOLS_ENABLED`, written out here: webpack drops the `import()` of a
+  // condition it can evaluate in this very module, but not one behind another module's constant.
+  process.env.NEXT_PUBLIC_BUILD_PREVIEW_PR !== '' || process.env.NODE_ENV === 'development'
+    ? dynamic(() => import('./dev-tools/dev-tools'), { ssr: false })
+    : null;
+
 /** How long the menu waits for the run save before it stops holding up Play and Continue. */
 const SLOW_SAVE_MS = 1000;
 
@@ -377,6 +390,8 @@ export default function GameShell() {
   const [feedback, setFeedback] = useState<{
     details: FeedbackDetailsInput;
     files: Promise<FeedbackFileSet>;
+    /** From the performance panel's Send (preview developer tools). */
+    performance?: { message: string; file: Blob };
   } | null>(null);
   // The errors a report carries are caught from the start, once per page (plan, section 5).
   useEffect(() => {
@@ -431,7 +446,7 @@ export default function GameShell() {
   // A run and the test arena are both a world on the stage, at the draw size.
   const inPlay = screen === 'game' || screen === 'arena';
   /** Opens the Feedback dialog from the menu or the pause panel; a run stays paused under it. */
-  const openFeedback = () => {
+  const openFeedback = (performance?: { message: string; file: Blob }) => {
     if (!profile) return;
     // The picture first, in this very task (docs/feedback-plan.md, section 7): the game's picture
     // as it stands, behind pause the one held at the moment of pausing, never the dialog over it.
@@ -478,7 +493,7 @@ export default function GameShell() {
       // The last console errors and unhandled errors, as they are now (plan, section 5).
       errors: capturedErrors(),
     };
-    setFeedback({ details, files });
+    setFeedback({ details, files, performance });
   };
   const [upgrade, setUpgrade] = useState<UpgradeContext | null>(null);
   const upgradeRef = useRef<UpgradeContext | null>(null);
@@ -590,6 +605,10 @@ export default function GameShell() {
     };
   }, [menuFor, session]);
   const refresh = useCallback(() => setRevision((r) => r + 1), []);
+  // The developer cheats are refused unless the shell allows them, and only a preview or dev build does.
+  useEffect(() => {
+    if (world) world.devTools = DEV_TOOLS_ENABLED;
+  }, [world]);
   // The offline worker, and whether a newer version of the game is ready.
   const [appUpdate] = useState(() => new AppUpdate());
   useEffect(() => appUpdate.start(), [appUpdate]);
@@ -2450,7 +2469,13 @@ export default function GameShell() {
         last.height === weaponPanelHeight
       )
         return last.layout;
-      const layout = shownHudLayout(shown, device.kind, weaponPanelHeight, device.insets);
+      const layout = shownHudLayout(
+        shown,
+        device.kind,
+        weaponPanelHeight,
+        device.insets,
+        DEV_TOOLS_ENABLED,
+      );
       layouts.current = { view: shown, device, height: weaponPanelHeight, layout };
       return layout;
     },
@@ -2612,7 +2637,7 @@ export default function GameShell() {
                   hideCaptions={overlay === 'settings' || pauseHint || world.arena}
                   // On an upright phone the tank goes too, behind settings and tank information.
                   hideAvatar={overlay === 'settings' || pauseInfo}
-                  pace={world.arena ? pace : 1}
+                  pace={world.arena || DEV_TOOLS_ENABLED ? pace : 1}
                   onStickHeld={world.arena ? setStickHeld : undefined}
                   isUpgradeOpen={() => upgradeRef.current !== null}
                   closePause={() => pauseControls.current?.closeByPad()}
@@ -2643,6 +2668,24 @@ export default function GameShell() {
                     refresh();
                   }}
                 />
+                {DevTools ? (
+                  <DevTools
+                    world={world}
+                    place={hudPlacement.devToolsRect}
+                    onCommand={(command) => {
+                      const done = world.command(command);
+                      refresh();
+                      return done;
+                    }}
+                    pace={pace}
+                    onPace={setPace}
+                    onSendPerformance={(report) => {
+                      // Typing the note must not steer the tank: the run pauses under the dialog.
+                      if (world.mode === 'playing') world.command({ type: 'pause' });
+                      openFeedback(report);
+                    }}
+                  />
+                ) : null}
                 {upgrade ? <UpgradeBackdrop menu={upgrade.menu} /> : null}
                 {screen === 'arena' &&
                 world.arena &&
@@ -2732,7 +2775,7 @@ export default function GameShell() {
                     onSettingsClose={closeOverlay}
                     onMenu={menu}
                     renderScale={renderScale}
-                    onFeedback={openFeedback}
+                    onFeedback={() => openFeedback()}
                     away={feedback !== null}
                   />
                 ) : null}
@@ -2865,12 +2908,13 @@ export default function GameShell() {
       ) : null}
       {/* The menu's Feedback button (decision 3): never over the game. */}
       {pack && profile && screen === 'menu' && overlay === null ? (
-        <FeedbackPill onOpen={openFeedback} covered={feedback !== null || accountOpen} />
+        <FeedbackPill onOpen={() => openFeedback()} covered={feedback !== null || accountOpen} />
       ) : null}
       {pack && profile && feedback ? (
         <FeedbackDialog
           details={feedback.details}
           files={feedback.files}
+          performance={feedback.performance}
           onClose={() => setFeedback(null)}
         />
       ) : null}
@@ -2954,15 +2998,13 @@ export default function GameShell() {
                     ? 'Workshop'
                     : 'Menu'
           }
-          level={editor.returnTo === 'game' ? (world?.progression.level ?? 1) : PLAYER_MAX_LEVEL}
+          level={editor.returnTo === 'game' ? (world?.editorLimits.level ?? 1) : PLAYER_MAX_LEVEL}
           run={
             editor.returnTo === 'game'
               ? {
-                  maxTier: classLimitForLevel(
-                    world?.progression.level ?? 0,
-                    world?.firstBossBeaten ?? false,
-                  ),
-                  unlockedParts: world?.unlockedParts,
+                  // With unlock-all on, the editor gets the unlocked limits, not the level's.
+                  maxTier: world ? world.editorLimits.maxTier : classLimitForLevel(0, false),
+                  unlockedParts: world?.editorLimits.unlockedParts,
                 }
               : undefined
           }

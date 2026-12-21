@@ -39,6 +39,29 @@ const found = (level: number, source: 'current' | 'backup'): RunRead => ({
 const current = (level: number) => found(level, 'current');
 const backup = (level: number) => found(level, 'backup');
 
+test('expire removes an old save but keeps one written after the cutoff', async () => {
+  const { store } = setup();
+  await store.write(1, { level: 1 });
+  await store.write(2, { level: 2 });
+  // Slot 1 expires with a cutoff after its write; slot 2 is "written after the decision".
+  const before = Date.now() + 1000;
+  expect(await store.expire(1, before)).toBe(true);
+  expect(await store.read(1)).toEqual({ status: 'none' });
+  expect(await store.expire(2, Date.now() - 60_000)).toBe(true);
+  expect(await store.read(2)).toEqual(current(2));
+});
+
+test('expire queued before a fresh write does not remove that write', async () => {
+  const { store } = setup();
+  await store.write(1, { level: 1 });
+  const cutoff = Date.now() - 1;
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  const fresh = store.write(1, { level: 9 });
+  const expired = store.expire(1, cutoff);
+  await Promise.all([fresh, expired]);
+  expect(await store.read(1)).toEqual(current(9));
+});
+
 test('a slot without a save reads as none', async () => {
   expect(await setup().store.read(1)).toEqual({ status: 'none' });
 });

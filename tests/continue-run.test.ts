@@ -206,6 +206,9 @@ describe('savesForNewRun', () => {
       async read() {
         return { status: 'none' };
       },
+      async expire() {
+        return false;
+      },
       async remove(index) {
         calls.push(`remove ${index}`);
         return true;

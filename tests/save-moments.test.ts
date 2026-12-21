@@ -19,6 +19,7 @@ function fakeStore(answer = true) {
       return answer;
     },
     read: async () => ({ status: 'none' }),
+    expire: async () => false,
     remove: async (slot) => {
       removed.push(slot);
       return answer;

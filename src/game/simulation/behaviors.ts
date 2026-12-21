@@ -27,6 +27,7 @@ export function tickBehavior(world: World, tank: Tank, gun: GunState) {
     tank.side,
     {
       avatar: world.player,
+      avatarHidden: world.devInvisible,
       enemies: world.currentWrapper.enemies,
       allies: world.runtimeFor(world.currentWrapper).allies,
     },
