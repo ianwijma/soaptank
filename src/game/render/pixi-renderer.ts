@@ -1,6 +1,8 @@
 import { Application, Container, Graphics, Sprite, Texture, type WebGLRenderer } from 'pixi.js';
 import type { AssetPack, Raster } from '../assets/asset-pack';
 import { ArtBuckets } from '../assets/art-buckets';
+import { FIRST_FRAME_TIMEOUT_MS, waitForFirstFrame } from './photoreal/first-frame';
+import { DrawFailures, TIMED_OUT, withDeadline } from './photoreal/startup-guard';
 import type { LoadPacer } from '../assets/load-steps';
 import { DEFAULT_HUD_LAYOUT, type HudLayout } from '../core/hud-layout';
 import type { PoseReader } from '../core/art/pose-store';
@@ -248,9 +250,17 @@ export class GameRenderer {
     // Switch on: nothing of the game shows until `awaitPhotoreal` says the photoreal look is ready.
     if (this.photoreal) this.app.canvas.style.visibility = 'hidden';
     if (this.photoreal) {
+      // The whole startup, the module fetches included, is bounded by `FIRST_FRAME_TIMEOUT_MS`
+      // from here (`awaitPhotoreal` counts from the same moment).
+      this.photorealStartedAt = performance.now();
       // A failure here (the module will not load, the effect will not start) leaves the normal look.
       try {
-        const { attachPhotoreal } = await import('./photoreal/index');
+        const loaded = await withDeadline(
+          import(/* webpackChunkName: "photoreal" */ './photoreal/index'),
+          FIRST_FRAME_TIMEOUT_MS,
+        );
+        if (loaded === TIMED_OUT) throw new Error('the photoreal module did not load in time');
+        const { attachPhotoreal } = loaded;
         // Destroyed while the module was loading: nothing to attach to.
         if (!this.destroyed)
           this.photorealHandle = attachPhotoreal(
@@ -392,8 +402,8 @@ export class GameRenderer {
     try {
       // The canvas and the readout are held since `init`; `showPhotoreal` lets them go.
       if (!handle) return;
-      const { waitForFirstFrame } = await import('./photoreal/first-frame');
       await waitForFirstFrame({
+        startedAt: this.photorealStartedAt,
         check: () => handle.readiness(world),
         draw: () => this.draw(world, settings),
         // A hidden tab gets no animation frames: the timer keeps the wait (and its timeout) going.
@@ -424,6 +434,36 @@ export class GameRenderer {
   /** Which route the photoreal test draws the tank film with (the switch's `film`). */
   photorealFilm: 'sprite' | 'shader' = 'shader';
   private photorealHandle?: import('./photoreal/index').PhotorealHandle;
+  /** When `init` began the photoreal startup (`performance.now()`): the clock of the 8 s bound. */
+  private photorealStartedAt?: number;
+  private photorealDrawFailures = new DrawFailures();
+  /**
+   * Switches the photoreal layer off for good: its layers leave the stage and the normal look draws
+   * from the next frame. For a layer whose draw keeps throwing.
+   */
+  private disablePhotoreal(error: unknown) {
+    const handle = this.photorealHandle;
+    if (!handle) return;
+    console.warn('photoreal: the draw keeps failing, the normal look takes over.', error);
+    this.photorealHandle = undefined;
+    this.drawnWorld = undefined;
+    for (const layer of [
+      handle.background,
+      handle.walls,
+      handle.filmLayer,
+      handle.shotLayer,
+      handle.pickupGlow.layer,
+    ])
+      layer.removeFromParent();
+    try {
+      handle.destroy();
+    } catch {
+      // Nothing more to do for a layer that is gone.
+    }
+    this.gates.root.visible = true;
+    for (const node of this.fieldNodes.values()) node.visible = true;
+    this.showPhotoreal();
+  }
   private drawnWorld?: World;
   /**
    * Renders the picture as last drawn once more, so the canvas can be read in this same task:
@@ -687,6 +727,22 @@ export class GameRenderer {
    * draws the latest state.
    */
   draw(world: World, settings: Settings, alpha = 1) {
+    if (!this.photorealHandle) return this.drawFrame(world, settings, alpha);
+    // A photoreal draw that throws repeatedly switches the photoreal layer off, then the normal
+    // look is drawn: the same failing handle is never tried again.
+    try {
+      this.drawFrame(world, settings, alpha);
+      this.photorealDrawFailures.succeeded();
+    } catch (error) {
+      if (!this.photorealDrawFailures.failed()) {
+        console.warn('photoreal: a draw failed', error);
+        return;
+      }
+      this.disablePhotoreal(error);
+      this.drawFrame(world, settings, alpha);
+    }
+  }
+  private drawFrame(world: World, settings: Settings, alpha: number) {
     if (this.contextLost) return;
     if (this.photorealHandle) this.drawnWorld = world;
     const motion = this.motion(world, alpha);

@@ -40,6 +40,8 @@ export interface FirstFrameWait {
   nextFrame: () => Promise<void>;
   now: () => number;
   timeoutMs?: number;
+  /** When the whole startup began (`now`'s clock), so the time spent loading modules counts. Default: now. */
+  startedAt?: number;
   /** True once the renderer is gone: the wait ends at once. */
   cancelled?: () => boolean;
 }
@@ -49,7 +51,7 @@ export interface FirstFrameWait {
  * it failed, the time ran out or the renderer was destroyed (the normal look then shows).
  */
 export async function waitForFirstFrame(wait: FirstFrameWait): Promise<boolean> {
-  const started = wait.now(),
+  const started = wait.startedAt ?? wait.now(),
     limit = wait.timeoutMs ?? FIRST_FRAME_TIMEOUT_MS;
   for (;;) {
     if (wait.cancelled?.()) return false;
