@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
+import { precacheList } from './precache';
 
 // Written once, when the game is built: by then the build's files are in `.next/static`.
 export const dynamic = 'force-static';
@@ -48,7 +49,7 @@ async function builtFiles() {
 
 async function script() {
   if (process.env.NODE_ENV !== 'production') return REMOVE_WORKER;
-  const precache = [...PAGES_AND_ICONS, ...(await builtFiles())];
+  const precache = precacheList(PAGES_AND_ICONS, await builtFiles());
   const worker = await readFile(join(process.cwd(), 'src/app/sw.js/worker.js'), 'utf8');
   // The files carry the build's own ID in their paths, so every build gets its own version.
   const version = createHash('sha256')

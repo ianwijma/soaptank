@@ -1,9 +1,16 @@
 import { projectileOutside } from './projectile-boundary';
 import { direction } from '../core/math';
 import { displayPixel } from '../core/display-values';
-import type { Projectile } from '../core/types';
+import type { Projectile, Tank } from '../core/types';
 import { killShot } from './kill-shot';
 import type { World } from './world';
+
+/** The flak's air burst; the shield circle (decision 256) sets it off too, excluding the shielded tank. */
+export function flakBurst(world: World, bullet: Projectile, except?: Tank) {
+  if (bullet.burstFired) return;
+  bullet.burstFired = true;
+  world.explode(bullet, 60, 2, undefined, except);
+}
 
 /** The flak polls the independent authored clip; paused frame15 can be missed entirely. */
 export function tickFlak(world: World, bullet: Projectile) {
@@ -13,7 +20,7 @@ export function tickFlak(world: World, bullet: Projectile) {
     return;
   }
   const total = world.projectileTimelines.totalFrames(bullet);
-  if (bullet.artFrame === total - 8) world.explode(bullet, 60, 2);
+  if (bullet.artFrame === total - 8) flakBurst(world, bullet);
   if (bullet.artFrame === total) {
     killShot(bullet, 'leave');
     return;

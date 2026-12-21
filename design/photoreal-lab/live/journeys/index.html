@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Soap Tank: arena journeys</title>
+<style>
+  html,body{margin:0;background:#070b10;color:#cfe3ea;font:14px/1.35 system-ui,sans-serif}
+  #wrap{display:flex;flex-direction:column;align-items:flex-start;gap:10px;padding:12px}
+  #stage{position:relative;width:825px;height:675px;overflow:hidden;background:#000}
+  #cv{display:block;width:825px;height:675px}
+  #cap{position:absolute;left:14px;top:12px;pointer-events:none;text-shadow:0 1px 3px #000,0 0 8px #000}
+  #cap b{display:block;font-size:22px;color:#e8f6ff;letter-spacing:.2px}
+  #cap span{display:block;font-size:16px;color:#9fd7e6;margin-top:2px}
+  #clock{position:absolute;right:12px;bottom:10px;font-size:13px;color:#8fb3c0;text-shadow:0 1px 3px #000}
+  #stage.big #cap{left:28px;top:24px} #stage.big #cap b{font-size:40px} #stage.big #cap span{font-size:28px} #stage.big #clock{font-size:24px;right:24px;bottom:20px}
+  #ui,#ui2{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  button{background:#14202b;color:#cfe3ea;border:1px solid #2c4252;border-radius:6px;padding:6px 12px;font:inherit;cursor:pointer}
+  button.on{background:#235066;border-color:#4b8aa6}
+  #note{max-width:825px;color:#7d97a3;font-size:12px}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="stage">
+    <canvas id="cv" width="825" height="675"></canvas>
+    <div id="cap"><b id="capName"></b><span id="capPhase"></span></div>
+    <div id="clock"></div>
+  </div>
+  <div id="ui">
+    <button data-j="1">J1 Pinch off</button>
+    <button data-j="2">J2 Slip through</button>
+    <button data-j="3">J3 Budding</button>
+    <button data-j="4">J4 Open window</button>
+    <button id="replay">Replay</button>
+    <button id="slow">Slow motion</button>
+  </div>
+  <div id="ui2">
+    <button id="again">Play again (new variation)</button>
+    <label>Seed <input id="seed" type="number" min="1" step="1" style="width:90px"></label>
+    <button id="vary">Variation: on</button>
+    <label>Distance <input id="dist" type="range" min="0" max="60" step="1" value="0" style="width:220px"></label>
+    <span id="distOut"></span>
+  </div>
+  <div id="note">Rendering-only prototype. Framing as in the game (3 screen px per stage px, arena radius 423.75 stage px). Backgrounds and the tank sprite are loaded from ../../out/; Chromium blocks WebGL textures from file:// unless started with --allow-file-access-from-files, so serve the photoreal-lab folder (python3 -m http.server) or use that flag.</div>
+</div>
+<script src="journeys.js"></script>
+</body>
+</html>

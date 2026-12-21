@@ -1,5 +1,6 @@
 import type { WorldCommand } from '../core/commands';
 import * as exactMath from '../core/exact-math';
+import { NEXT_FIELD_WAKE_STEPS, entrySlope, journeyProgress, journeySteps } from './journey-steps';
 import { enemySourcesOf, validEnemySources, type EnemySources } from '../core/enemy-sources';
 import { shownFavorites, tankIdentity } from '../core/tank-identity';
 import { BOSS_TRIGGER_GROWTH, GROWTH_LENGTH, SIMULATION_BOX } from '../core/constants';
@@ -132,7 +133,7 @@ import {
   FieldChildRemovalError,
 } from './world-flow';
 import { BAY_PARTS } from './ally-bays';
-import { FieldCache } from './field-cache';
+import { FieldCache, type StoredField } from './field-cache';
 import { FieldDisplays, type UnderAvatarSizeResolver } from './field-display';
 import { resolveUnderAvatarSize } from './under-avatar-size';
 import { WorldDisplays } from './world-display';
@@ -145,6 +146,16 @@ export interface Transit {
   direction: Vec;
   age: number;
   stopShoot: boolean;
+  /**
+   * Only with the `journey` option (docs/photoreal-test-spec.md, section 4): the transit's planned
+   * length in steps, and where the avatar was when it began. The avatar then goes in a straight
+   * line from `start` to `target` over `plannedSteps` steps along `journeyProgress(age / plannedSteps,
+   * entrySlope)`. The renderer reads the same three values.
+   */
+  plannedSteps?: number;
+  start?: Vec;
+  /** The tank's speed on the jump frame, as the curve's start slope (decision 225). */
+  entrySlope?: number;
 }
 export interface FieldConnection {
   from: Pick<Field, 'col' | 'row'>;
@@ -580,6 +591,16 @@ export class World {
   roster: UnitRoster;
   /** The run's enemy sources: chosen when it starts, never changed, kept in its save. */
   readonly enemySources: EnemySources;
+  /**
+   * The photoreal test's planned transit (docs/photoreal-test-spec.md, section 4): set only by the
+   * hidden switch. Without it every branch of it is skipped and the rules are as they were.
+   */
+  readonly journey: boolean;
+  /**
+   * A run of the photoreal test: nothing of it is saved (no checkpoint, profile write or record).
+   * The browser services read it; the rules do not.
+   */
+  readonly testRun: boolean;
   /*
    * The tank shapes, from the numbers in `src/game/data` and this world's animation poses
    * (`core/art/tank-shapes.ts`). They are the same in a browser, in a test and on a server.
@@ -634,7 +655,11 @@ export class World {
      * run had before sources existed: the player's tanks in `localTanks`, if any, mixed in.
      */
     enemySources: EnemySources = enemySourcesOf(localTanks.length > 0),
+    /** The photoreal test's options (`journey`, `testRun`); none is set in a normal run. */
+    options: { journey?: boolean; testRun?: boolean } = {},
   ) {
+    this.journey = options.journey === true;
+    this.testRun = options.testRun === true;
     this.enemySources = validEnemySources(enemySources);
     this.fieldDisplays = new FieldDisplays(underAvatarSizeResolver);
     this.worldDisplays = new WorldDisplays(this.fieldDisplays, this.effectEngine);
@@ -710,8 +735,10 @@ export class World {
     part: string | null = null,
     angle = 0,
     size = 0,
+    frame?: number,
   ): void {
     this.emitFx(() => ({
+      ...(frame === undefined ? {} : { frame }),
       kind,
       x: at.x,
       y: at.y,
@@ -1054,7 +1081,12 @@ export class World {
     // Interface direction/input is independent of the avatar's stunned Run branch.
     controlPlayerDirection(tank, input);
     if (!this.transit) this.movePlayer(input);
-    if (this.secondaryCounter > 0) this.secondaryCounter--;
+    // A planned journey freezes the player's cooldowns like its other timers: it gives no free
+    // charge or wear-off (docs/photoreal-test-spec.md, section 4.3, effect 4).
+    const frozen = this.journey && this.transit !== null;
+    if (frozen) {
+      // Nothing counts down.
+    } else if (this.secondaryCounter > 0) this.secondaryCounter--;
     else if (this.secondaryCounter === 0) this.secondaryCounter = -1;
     if (!this.transit?.stopShoot) {
       if (input.fire) {
@@ -1084,7 +1116,7 @@ export class World {
       firePanelHeight(tank),
     );
     this.hud.capture(tank, this.secondaryCounter, this.growth, this.growthLength);
-    if (tank.status.sticky > 0) tank.status.sticky--;
+    if (tank.status.sticky > 0 && !frozen) tank.status.sticky--;
     this.checkProgression();
     this.editSlider.advance();
   }
@@ -1136,7 +1168,12 @@ export class World {
     this.tacticalHud.updateAllies(this.allies, this.player, this.hudViewNow());
     this.inField(this.currentField, () => this.tickField(input, this.fieldVisit));
     const transit = this.transit;
-    if (transit) this.inField(transit.next, () => this.tickField(input, transit.visit));
+    // A planned journey wakes the next field's enemies only in its last steps, so arriving is as
+    // safe as in an ordinary crossing (docs/photoreal-test-spec.md, 4.2 step 4, decision 248).
+    const asleep =
+      transit?.plannedSteps !== undefined &&
+      transit.plannedSteps - transit.age > NEXT_FIELD_WAKE_STEPS;
+    if (transit && !asleep) this.inField(transit.next, () => this.tickField(input, transit.visit));
   }
   private tickField(input: InputFrame, visit: FieldVisit) {
     this.flushEnemyRemovals();
@@ -1380,8 +1417,14 @@ export class World {
   releaseCarrier(t: Tank, gun: GunState) {
     releaseCarrier(this, t, gun);
   }
-  explode(b: Projectile, radius: number, damage: number, directTarget?: Tank | Projectile) {
-    explode(this, b, radius, damage, directTarget);
+  explode(
+    b: Projectile,
+    radius: number,
+    damage: number,
+    directTarget?: Tank | Projectile,
+    except?: Tank,
+  ) {
+    explode(this, b, radius, damage, directTarget, except);
   }
   scheduleShield(owner: Tank, gun: GunState) {
     owner.shieldManaged = true;
@@ -1983,6 +2026,21 @@ export class World {
       enemies: [],
     };
     this.fieldDisplays.create(next);
+    // A jump back into the field that is still live (a level-zero throw during a crossing, before
+    // it unloads) meets that field as it is now: its enemies and XP go to the arriving field, and
+    // the older cache entry (if any) is not used (decision 233).
+    const live = this.currentField;
+    if (live.col === col && live.row === row && !live.destroyed && this.waveArena?.field !== live) {
+      const lying = this.runtimeFor(live);
+      const kept: Pickup[] = [];
+      for (const pickup of lying.pickups) {
+        this.pickupDisplays.remove(pickup, live);
+        if (!pickup.dead) kept.push(pickup);
+      }
+      lying.pickups = [];
+      this.cache.store(live, col, row, kept);
+      stored = this.cache.get(col, row);
+    }
     if (!stored) {
       const distance = deadhead ? -1 : exactMath.hypot(col, row);
       const firstBoss =
@@ -2075,16 +2133,7 @@ export class World {
       next.cleared = this.fields.get(`${col},${row}`)?.cleared ?? false;
       // A boss field stays one when it is left and met again.
       next.boss = this.fields.get(`${col},${row}`)?.boss ?? false;
-      next.enemies = this.cache.restore(stored);
-      for (const tank of next.enemies) this.attachActor(tank, next);
-      // Cached attachment resets only the offensive primary target.
-      for (const enemy of next.enemies)
-        if (enemy.dataActive)
-          for (const gun of enemy.guns)
-            if (Math.floor(gun.part.type / 1000) !== 3 && gun.targeting) {
-              gun.targeting.target = this.devInvisible ? null : this.player;
-              if (gun.part.type === 4032) gun.turretTarget = this.devInvisible ? null : this.player;
-            }
+      this.reviveField(next, stored);
     }
     this.mapPosition = { col, row };
     this.fields.set(`${col},${row}`, next);
@@ -2104,6 +2153,7 @@ export class World {
     const entry = 317 * next.scale; // BF_over_detail_mc markers: ±6340 twips.
     if (this.transit) {
       const player = this.avatarPosition();
+      this.returnPickups(this.transit.next);
       this.fieldDisplays.orphan(this.transit.next);
       this.orphaned.push({
         field: this.transit.next,
@@ -2122,6 +2172,23 @@ export class World {
       age: 0,
       stopShoot,
     };
+    if (this.journey) {
+      // The field being left is the one the player was in: its distance sets the planned length.
+      this.transit.plannedSteps = journeySteps(
+        exactMath.hypot(this.previousMapPosition.col, this.previousMapPosition.row),
+      );
+      const start = this.avatarPosition();
+      this.transit.start = start;
+      // The tank keeps the speed it had along the way (`velocity` already holds the push), so the
+      // journey is one movement with the push through the edge, not a stop and a restart.
+      const wayX = this.transit.target.x - start.x,
+        wayY = this.transit.target.y - start.y,
+        wayLength = exactMath.hypot(wayX, wayY);
+      const speed = wayLength
+        ? (this.player.velocity.x * wayX + this.player.velocity.y * wayY) / wayLength
+        : 0;
+      this.transit.entrySlope = entrySlope(speed, this.transit.plannedSteps, wayLength);
+    }
     const currentRoot = this.fieldDisplays.read(this.currentField).root.pose;
     this.fieldDisplays.attach(next, { x: currentRoot.x + offset.x, y: currentRoot.y + offset.y });
     this.fieldDisplays.attachBottom(next);
@@ -2143,6 +2210,39 @@ export class World {
     this.emit('jump');
     this.revision++;
   }
+  /** Puts a cached field's enemies and XP into the field `next` that is met again. */
+  private reviveField(next: Field, stored: StoredField) {
+    next.enemies = this.cache.restore(stored);
+    for (const tank of next.enemies) this.attachActor(tank, next);
+    // The XP that lay here comes back at the same places; the cache gives it up (decision 233).
+    this.runtimeFor(next).pickups = stored.pickups;
+    for (const pickup of stored.pickups) {
+      this.pickupDisplays.attach(pickup, next);
+      this.pickupDisplays.setup(pickup, pickup.value, next, this.player);
+    }
+    stored.pickups = [];
+    // Cached attachment resets only the offensive primary target.
+    for (const enemy of next.enemies)
+      if (enemy.dataActive)
+        for (const gun of enemy.guns)
+          if (Math.floor(gun.part.type / 1000) !== 3 && gun.targeting) {
+            gun.targeting.target = this.devInvisible ? null : this.player;
+            if (gun.part.type === 4032) gun.turretTarget = this.devInvisible ? null : this.player;
+          }
+  }
+  /**
+   * A crossing that is interrupted leaves its destination unvisited: the XP it took out of the
+   * cache goes back to that field's entry (decision 233); an unvisited new field has none.
+   */
+  private returnPickups(field: Field) {
+    const runtime = this.runtimeFor(field);
+    const stored = this.cache.get(field.col, field.row);
+    for (const pickup of runtime.pickups) {
+      this.pickupDisplays.remove(pickup, field);
+      if (stored && !pickup.dead) stored.pickups.push(pickup);
+    }
+    runtime.pickups = [];
+  }
   private tickTransit() {
     const tr = this.transit;
     if (!tr) throw new CrossingTargetReadError();
@@ -2158,7 +2258,18 @@ export class World {
     const avatar = this.fieldDisplays.readAvatar().pose;
     const dx = target.x / 20 - avatar.x,
       dy = target.y / 20 - avatar.y;
-    if (dx * dx + dy * dy < 25) {
+    // A planned journey (`journey` option): each step covers the share of the remaining way that
+    // the path curve asks for, in a straight line to the marker, so it ends on the marker at
+    // exactly `plannedSteps`. An ordinary crossing ends when the marker is near.
+    const planned = tr.plannedSteps;
+    if (planned !== undefined) {
+      const slope = tr.entrySlope ?? 0;
+      const done = tr.age >= planned;
+      const before = journeyProgress((tr.age - 1) / planned, slope);
+      const share = done ? 1 : (journeyProgress(tr.age / planned, slope) - before) / (1 - before);
+      this.moveTransit(tr, dx * share, dy * share);
+    }
+    if (planned !== undefined ? tr.age >= planned : dx * dx + dy * dy < 25) {
       const outgoingField = this.currentField;
       this.actorParents.sync(this);
       // The engine is cleared before deactivation/cache writes and layer promotion.
@@ -2177,11 +2288,22 @@ export class World {
           this.actorParents.detach(enemy);
           this.actorArtwork.release(enemy);
         }
+      // Decision 233: the XP bubbles lying in a field stay there, also in a completed one. Only a
+      // wave arena that starts over loses them.
+      const keptPickups: Pickup[] = [];
+      if (!resetArena) {
+        const lying = this.runtimeFor(this.currentField);
+        for (const pickup of lying.pickups) {
+          this.pickupDisplays.remove(pickup, this.currentField);
+          if (!pickup.dead) keptPickups.push(pickup);
+        }
+        lying.pickups = [];
+      }
       if (this.fieldVisit.completed || resetArena) {
         const outgoing = this.runtimeFor(this.currentField);
         for (const bullet of outgoing.bullets) killShot(bullet, 'leave');
         this.replaceBullets(outgoing, []);
-        clearPickups(this, this.currentField);
+        if (resetArena) clearPickups(this, this.currentField);
         outgoing.enemyRemovals = [];
         outgoing.allyRemovals = [];
         // Deactivation clears the effect queue only for a completed wrapper. Engine
@@ -2194,14 +2316,12 @@ export class World {
       this.worldDisplays.detachLayers(this.currentField);
       this.fieldDisplays.detach(this.currentField);
       if (resetArena) {
-        this.cache.forget(this.previousMapPosition.col, this.previousMapPosition.row);
-        this.arenaSites.add(`${this.previousMapPosition.col},${this.previousMapPosition.row}`);
+        this.cache.forget(outgoingField.col, outgoingField.row);
+        this.arenaSites.add(`${outgoingField.col},${outgoingField.row}`);
       } else
-        this.cache.store(
-          this.currentField,
-          this.previousMapPosition.col,
-          this.previousMapPosition.row,
-        );
+        // The field's own place, not the last jump's start: a second jump made before this field
+        // unloads moves `previousMapPosition` on, but the XP and enemies belong to this field.
+        this.cache.store(this.currentField, outgoingField.col, outgoingField.row, keptPickups);
       if (leftArena) this.waveArena = null;
       this.cameFrom = { col: outgoingField.col, row: outgoingField.row };
       this.field = tr.next;
@@ -2222,18 +2342,22 @@ export class World {
       this.saveDue = true;
       this.stopUnloadedArtwork(outgoingField);
       this.revision++;
-    } else {
+    } else if (planned === undefined) {
       const angle = (360 * exactMath.atan2(dy, dx)) / (2 * Math.PI),
         speed = (Math.sqrt(dx * dx + dy * dy) / 10) * 0.9,
         moveX = exactMath.cos((Math.PI * angle) / 180) * speed,
         moveY = exactMath.sin((Math.PI * angle) / 180) * speed;
-      this.fieldDisplays.moveCurrent(this.currentField, { x: moveX, y: moveY });
-      this.projectAvatar(this.currentField);
-      this.onCameraMove(moveX, moveY);
-      this.fieldDisplays.moveNext(this.currentField, tr.next, tr.offset, this.stats.frames);
-      this.worldDisplays.follow(this.currentField, tr.next);
-      this.fieldDisplays.updateMasks(this.currentField, tr.next);
+      this.moveTransit(tr, moveX, moveY);
     }
+  }
+  /** One step of the avatar towards the next field: the field moves under it by (moveX, moveY). */
+  private moveTransit(tr: Transit, moveX: number, moveY: number) {
+    this.fieldDisplays.moveCurrent(this.currentField, { x: moveX, y: moveY });
+    this.projectAvatar(this.currentField);
+    this.onCameraMove(moveX, moveY);
+    this.fieldDisplays.moveNext(this.currentField, tr.next, tr.offset, this.stats.frames);
+    this.worldDisplays.follow(this.currentField, tr.next);
+    this.fieldDisplays.updateMasks(this.currentField, tr.next);
   }
   /** Field unload, on arrival. The outgoing wrapper is gone and superseded wrappers stay
    * painted but never run: playback that nothing can advance into view again stops here.

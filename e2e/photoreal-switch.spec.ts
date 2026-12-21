@@ -1,0 +1,384 @@
+import { expect, test, type Page } from '@playwright/test';
+import { enterRunFromLanding } from './helpers/photoreal';
+import { waitForMainMenu } from './helpers/main-menu';
+import { withWorld } from './helpers/wide-window';
+
+const readout = (page: Page) => page.locator('[data-photoreal-readout]');
+const position = (page: Page) => page.locator('#map-description');
+
+/**
+ * Shrinks the window for the specs that wait on the run itself (a depth jump, a crossing). CI draws
+ * with software GL, so a frame costs time in proportion to its pixels, and the rules count frames,
+ * not seconds: at 1200x1000 a 4-core runner drew 1 to 2 frames a second, and every wait on the run
+ * (and every click, which waits for stable frames) took ten times as long. At 600x400 (one of the
+ * window shapes the game supports) the same 4 cores give 13 to 31 frames a second. Issue 454.
+ */
+const smallWindow = (page: Page) => page.setViewportSize({ width: 600, height: 400 });
+
+test('without the switch there is no photoreal module, request or readout', async ({ page }) => {
+  const requests: string[] = [];
+  page.on('request', (request) => requests.push(request.url()));
+  await enterRunFromLanding(page, '/');
+  await page.waitForTimeout(1500);
+  expect(await page.evaluate(() => window.__soaptankPhotoreal)).toBeUndefined();
+  await expect(readout(page)).toHaveCount(0);
+  expect(requests.filter((url) => /photoreal/i.test(url))).toEqual([]);
+  expect(await page.evaluate(() => sessionStorage.getItem('soaptank.photoreal'))).toBeNull();
+});
+
+test('with the switch the readout shows and its numbers change', async ({ page }) => {
+  await smallWindow(page);
+  await enterRunFromLanding(page, '/?photoreal=1');
+  await expect(readout(page)).toBeVisible({ timeout: 30000 });
+  expect(await page.evaluate(() => window.__soaptankPhotoreal)).toBe(true);
+  await expect(readout(page)).toHaveAttribute('data-photoreal-readout', '');
+  await expect(readout(page)).toHaveAttribute('aria-hidden', 'true');
+  const first = await readout(page).innerText();
+  // The live film shader is the default route (decision 250).
+  expect(first).toContain('route B');
+  expect(first).toContain('depth 0');
+  await expect
+    .poll(async () => (await readout(page).innerText()) !== first, { timeout: 4000 })
+    .toBe(true);
+  // The depth buttons jump for real: the map says where the run now stands.
+  // (The readout is `aria-hidden`, so its buttons are found by their data, not by role.)
+  // A press the run does not answer (the run is still coming up on a slow runner) is pressed again.
+  await expect(async () => {
+    await readout(page).locator('button[data-depth="40"]').click();
+    await expect(position(page)).toContainText('Position (40, 0)', { timeout: 4000 });
+  }).toPass({ timeout: 40000 });
+  await expect(readout(page)).toContainText('depth 40');
+  await expect(async () => {
+    await readout(page).locator('button[data-depth="0"]').click();
+    await expect(position(page)).toContainText('Position (0, 0)', { timeout: 4000 });
+  }).toPass({ timeout: 40000 });
+});
+
+test('film=sprite draws the tanks with the baked sprites (route A) and says why', async ({
+  page,
+}) => {
+  await enterRunFromLanding(page, '/?photoreal=1&film=sprite');
+  await expect(readout(page)).toBeVisible({ timeout: 30000 });
+  await expect(readout(page)).toContainText('route A (film=sprite)');
+});
+
+test('film=shader draws the tanks with the live film shader (route B), not the sprites', async ({
+  page,
+}) => {
+  await enterRunFromLanding(page, '/?photoreal=1&film=shader');
+  await expect(readout(page)).toBeVisible({ timeout: 30000 });
+  await expect(readout(page)).toContainText('route B');
+  await expect(readout(page)).not.toContainText('route A');
+});
+
+test('with the switch the reef and arena pictures load, within the 2 MB budget', async ({
+  page,
+}) => {
+  const pictures = new Map<string, number>();
+  page.on('response', async (response) => {
+    const path = new URL(response.url()).pathname;
+    if (!path.startsWith('/photoreal/')) return;
+    expect(response.status()).toBe(200);
+    pictures.set(path, (await response.body()).length);
+  });
+  await enterRunFromLanding(page, '/?photoreal=1');
+  await expect(readout(page)).toBeVisible({ timeout: 30000 });
+  // The reef is loaded when its list and every piece the list names have come.
+  await expect
+    .poll(() => pictures.has('/photoreal/reef-pieces.json'), { timeout: 15000 })
+    .toBe(true);
+  const list = (await (await page.request.get('/photoreal/reef-pieces.json')).json()) as {
+    pieces: { file: string }[];
+  };
+  const wanted = list.pieces.map((piece) => `/photoreal/${piece.file}`);
+  expect(wanted.length).toBeGreaterThan(20);
+  wanted.push('/photoreal/arena-film.webp');
+  await expect
+    .poll(() => wanted.filter((path) => pictures.has(path)).length, { timeout: 15000 })
+    .toBe(wanted.length);
+  const bytes = [...pictures.values()].reduce((sum, n) => sum + n, 0);
+  expect(bytes).toBeLessThanOrEqual(2 * 1024 * 1024);
+});
+
+test('?depth=40 starts the run at field (40, 0)', async ({ page }) => {
+  await enterRunFromLanding(page, '/?photoreal=1&depth=40');
+  await expect(readout(page)).toContainText('depth 40', { timeout: 30000 });
+  await expect(position(page)).toContainText('Position (40, 0)');
+});
+
+test('a reload without the parameter keeps the switch and ?photoreal=0 removes it', async ({
+  page,
+}) => {
+  await enterRunFromLanding(page, '/?photoreal=1');
+  await expect(readout(page)).toBeVisible({ timeout: 30000 });
+  expect(await page.evaluate(() => sessionStorage.getItem('soaptank.photoreal'))).toBe('1');
+  await enterRunFromLanding(page, '/');
+  await expect(readout(page)).toBeVisible({ timeout: 30000 });
+  await enterRunFromLanding(page, '/?photoreal=0');
+  await page.waitForTimeout(1500);
+  await expect(readout(page)).toHaveCount(0);
+  expect(await page.evaluate(() => sessionStorage.getItem('soaptank.photoreal'))).toBeNull();
+});
+
+test('a test run writes no storage and sends no request but reads', async ({ page }) => {
+  await smallWindow(page);
+  const writes: string[] = [];
+  page.on('request', (request) => {
+    if (request.method() !== 'GET' && request.method() !== 'HEAD')
+      writes.push(`${request.method()} ${request.url()}`);
+  });
+  await page.goto('/?photoreal=1');
+  await page.getByRole('button', { name: 'Play' }).click();
+  await waitForMainMenu(page);
+  const storage = () => page.evaluate(() => JSON.stringify(Object.entries(localStorage).sort()));
+  const before = await storage();
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await expect(readout(page)).toBeVisible({ timeout: 30000 });
+  await readout(page).locator('button[data-depth="20"]').click();
+  await expect(position(page)).toContainText('Position (20, 0)', { timeout: 15000 });
+  await page.waitForTimeout(1500);
+  expect(await storage()).toBe(before);
+  expect(writes).toEqual([]);
+});
+
+test('the readout collapses to the fps on a tap and opens again', async ({ page }) => {
+  await enterRunFromLanding(page, '/?photoreal=1');
+  await expect(readout(page)).toBeVisible({ timeout: 30000 });
+  const full = (await readout(page).boundingBox())!;
+  await readout(page).locator('[data-photoreal-toggle]').click();
+  await expect(readout(page)).toContainText('fps');
+  await expect(readout(page).locator('pre')).toBeHidden();
+  expect((await readout(page).boundingBox())!.height).toBeLessThan(full.height / 2);
+  await readout(page).locator('[data-photoreal-toggle]').click();
+  await expect(readout(page).locator('pre')).toBeVisible();
+});
+
+test('a test run saves nothing', async ({ page }) => {
+  await enterRunFromLanding(page, '/?photoreal=1&depth=20');
+  await expect(readout(page)).toContainText('depth 20', { timeout: 30000 });
+  await page.waitForTimeout(1500);
+  const databases = await page.evaluate(async () => {
+    const all = (await indexedDB.databases?.()) ?? [];
+    return all.map((database) => database.name);
+  });
+  if (databases.includes('soaptank.runs')) {
+    const slots = await page.evaluate(
+      () =>
+        new Promise<number>((resolve) => {
+          const open = indexedDB.open('soaptank.runs');
+          open.onsuccess = () => {
+            const database = open.result;
+            const count = database.transaction('runs').objectStore('runs').count();
+            count.onsuccess = () => {
+              database.close();
+              resolve(count.result);
+            };
+          };
+          open.onerror = () => resolve(-1);
+        }),
+    );
+    expect(slots).toBe(0);
+  }
+});
+
+/** The journey's probe (set before the run): its phase and step counters, or null. */
+const journeyProbe = (page: Page) => page.evaluate(() => window.__soaptankJourney ?? null);
+
+/**
+ * Makes the page note, on every frame, each phase the journey is drawn in. The test cannot do it
+ * by polling: the neck lasts 12 steps and the ring 60, which a fast run plays in a fraction of a
+ * second, less than the gaps between the checks of an `expect`.
+ */
+const SEEN_PHASES = '__seenJourneyPhases';
+const notePhases = () => {
+  const seen = new Set<string>();
+  Reflect.set(window, '__seenJourneyPhases', seen);
+  const note = () => {
+    const phase = window.__soaptankJourney?.phase;
+    if (phase) seen.add(phase);
+    requestAnimationFrame(note);
+  };
+  requestAnimationFrame(note);
+};
+const seenPhases = (page: Page) =>
+  page.evaluate((key) => [...(Reflect.get(window, key) as Set<string>)], SEEN_PHASES);
+
+/** Holds D (right) until the journey has arrived and rung on, noting the phases it went through. */
+async function crossRight(page: Page, nextPosition: string) {
+  await page.evaluate((key) => (Reflect.get(window, key) as Set<string>).clear(), SEEN_PHASES);
+  await page.keyboard.down('KeyD');
+  try {
+    await expect(position(page)).toContainText(`Position (${nextPosition}, 0)`, { timeout: 90000 });
+    await expect
+      .poll(() => seenPhases(page), { timeout: 120000, intervals: [100] })
+      .toContain('ring');
+  } finally {
+    await page.keyboard.up('KeyD');
+  }
+  return new Set(await seenPhases(page));
+}
+
+test('with the switch a crossing plays the pinch-off journey and arrives, at depth 0 and 60', async ({
+  page,
+}) => {
+  test.setTimeout(300000);
+  await smallWindow(page);
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  page.on('console', (message) => {
+    if (message.type() === 'error') errors.push(message.text());
+  });
+  await page.addInitScript(() => {
+    window.__soaptankJourneyProbe = true;
+  });
+  await page.addInitScript(notePhases);
+  for (const depth of [0, 60]) {
+    await enterRunFromLanding(page, `/?photoreal=1&depth=${depth}`);
+    await expect(readout(page)).toBeVisible({ timeout: 30000 });
+    await expect(position(page)).toContainText(`Position (${depth}, 0)`, { timeout: 30000 });
+    // The spec is about the journey, not about combat: at depth 60 a seeker kills the idle tank
+    // during the crossing and the run sends it back (60, 59, 60, 59; issue 454). The test's own tank
+    // is made safe in this page's world only; no rule changes for players.
+    await withWorld(page, (world) => {
+      world.invulnerable = true;
+    });
+    // The pictures are in once the arena's wall is drawn by the photoreal module.
+    await page.waitForTimeout(4000);
+    const seen = await crossRight(page, `${depth + 1}`);
+    for (const phase of ['neck', 'travel', 'join', 'ring']) expect(seen).toContain(phase);
+    // It arrived in the right field, and the film settles: nothing is left of the journey after it.
+    await expect(position(page)).toContainText(`Position (${depth + 1}, 0)`);
+    await expect.poll(() => journeyProbe(page), { timeout: 60000, intervals: [100] }).toBeNull();
+  }
+  expect(errors).toEqual([]);
+});
+
+test('without the switch a crossing is today’s slide and no journey code runs', async ({
+  page,
+}) => {
+  const requests: string[] = [];
+  page.on('request', (request) => requests.push(request.url()));
+  await page.addInitScript(() => {
+    window.__soaptankJourneyProbe = true;
+  });
+  await enterRunFromLanding(page, '/');
+  await page.waitForTimeout(1500);
+  await page.keyboard.down('KeyD');
+  try {
+    await expect(position(page)).toContainText('Position (1, 0)', { timeout: 90000 });
+    await page.waitForTimeout(1500);
+  } finally {
+    await page.keyboard.up('KeyD');
+  }
+  expect(await page.evaluate(() => window.__soaptankPhotoreal)).toBeUndefined();
+  expect(await page.evaluate(() => window.__soaptankJourney)).toBeUndefined();
+  expect(requests.filter((url) => /photoreal|journey/i.test(url))).toEqual([]);
+});
+
+test('the journey layer with nothing bent draws the arena edge as the arena film does', async ({
+  page,
+}) => {
+  test.setTimeout(120000);
+  await page.setViewportSize({ width: 1200, height: 1000 });
+  // The reef's caustics and snow run on the page's clock: once the picture has settled the clock
+  // is frozen, so the two screenshots differ only by what the journey layer draws.
+  await page.addInitScript(() => {
+    const real = performance.now.bind(performance);
+    performance.now = () => (window as unknown as { __frozenNow?: number }).__frozenNow ?? real();
+  });
+  await enterRunFromLanding(page, '/?photoreal=1');
+  await expect(readout(page)).toBeVisible({ timeout: 30000 });
+  await page.addStyleTag({ content: '[data-photoreal-readout]{display:none !important}' });
+  // The pictures load and the arrival settles: the film is drawn and the picture is still.
+  await page.waitForTimeout(12000);
+  const canvas = page.locator('.game-canvas canvas');
+  const box = (await canvas.boundingBox())!;
+  const shoot = async () => page.screenshot({ animations: 'disabled' });
+  await page.evaluate(() => {
+    (window as unknown as { __frozenNow?: number }).__frozenNow = performance.now();
+  });
+  await page.waitForTimeout(300);
+  const plain = await shoot();
+  await page.evaluate(() => {
+    window.__soaptankJourneyForce = true;
+  });
+  await page.waitForTimeout(1500);
+  const forced = await shoot();
+  // The ring of the wall (the arena is 423.75 px of radius round the tank at the start), without
+  // the HUD at the top and the bottom.
+  const difference = await page.evaluate(
+    async ({ plain, forced, box }) => {
+      const load = async (bytes: number[]) => {
+        const image = await createImageBitmap(
+          new Blob([new Uint8Array(bytes)], { type: 'image/png' }),
+        );
+        const canvas = document.createElement('canvas');
+        canvas.width = image.width;
+        canvas.height = image.height;
+        const context = canvas.getContext('2d')!;
+        context.drawImage(image, 0, 0);
+        return context.getImageData(0, 0, image.width, image.height);
+      };
+      const [a, b] = [await load(plain), await load(forced)];
+      const scale = a.width / window.innerWidth;
+      const cx = (box.x + box.width / 2) * scale,
+        cy = (box.y + box.height / 2) * scale,
+        radius = 423.75 * scale;
+      let max = 0,
+        counted = 0;
+      for (let y = Math.round(cy - radius - 20 * scale); y < cy + radius + 20 * scale; y++)
+        for (let x = Math.round(cx - radius - 20 * scale); x < cx + radius + 20 * scale; x++) {
+          if (x < 0 || y < 0 || x >= a.width || y >= a.height) continue;
+          if (y < 130 * scale || y > a.height - 110 * scale) continue;
+          const d = Math.hypot(x - cx, y - cy);
+          if (d < radius - 90 * scale || d > radius + 20 * scale) continue;
+          counted++;
+          const i = (y * a.width + x) * 4;
+          for (let c = 0; c < 3; c++)
+            max = Math.max(max, Math.abs(a.data[i + c]! - b.data[i + c]!));
+        }
+      return { max, counted };
+    },
+    { plain: [...plain], forced: [...forced], box },
+  );
+  expect(difference.counted).toBeGreaterThan(5000);
+  expect(difference.max).toBeLessThanOrEqual(2);
+});
+
+test('with the switch the upgrade cards show tank pictures of the same size, not empty (decision 237)', async ({
+  page,
+}) => {
+  test.setTimeout(120000);
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await enterRunFromLanding(page, '/?photoreal=1');
+  await withWorld(page, (world) => {
+    world.growth = world.growthLength;
+  });
+  const menu = page.getByRole('dialog', { name: 'Upgrade your tank', exact: true });
+  await expect(menu).toBeVisible({ timeout: 60000 });
+  const pictures = menu.locator('.upgrade-card img.tank-preview');
+  await expect.poll(() => pictures.count(), { timeout: 30000 }).toBeGreaterThanOrEqual(2);
+  // Photoreal pictures are drawn one after another; whichever picture a card shows (the photoreal
+  // one, or the old one where it cannot be drawn), it is loaded, has pixels and keeps the card's size.
+  await expect
+    .poll(
+      () =>
+        pictures.evaluateAll((images) =>
+          images.every((node) => {
+            const image = node as HTMLImageElement;
+            return (
+              image.complete &&
+              image.naturalWidth > 0 &&
+              image.naturalHeight > 0 &&
+              image.getBoundingClientRect().width > 0 &&
+              image.getAttribute('width') === '72' &&
+              image.getAttribute('height') === '72'
+            );
+          }),
+        ),
+      { timeout: 60000 },
+    )
+    .toBe(true);
+  expect(errors).toEqual([]);
+});

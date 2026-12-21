@@ -165,6 +165,8 @@ function textOf(recording: Recording, version: Version): string {
         ...(config.enemySources ? { enemySources: config.enemySources } : {}),
         // Only an arena run has the key, so every other recording keeps its text.
         ...(config.arena ? { arena: true } : {}),
+        // Only a run of the photoreal test's planned transit has the key.
+        ...(config.journey ? { journey: true } : {}),
         // Only a run made with the developer tools on has the key.
         ...(config.devTools ? { devTools: true } : {}),
       },
@@ -294,6 +296,8 @@ function checkConfig(config: unknown, line: number): RunConfig {
     fail(line, 'the config.secondaryHelpSeen must be a boolean');
   if (config.arena !== undefined && config.arena !== true)
     fail(line, 'the config.arena must be true when present');
+  if (config.journey !== undefined && config.journey !== true)
+    fail(line, 'the config.journey must be true when present');
   if (config.devTools !== undefined && config.devTools !== true)
     fail(line, 'the config.devTools must be true when present');
   if (config.enemySources !== undefined) {

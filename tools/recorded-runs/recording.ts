@@ -19,6 +19,8 @@ export interface RunConfig {
   enemySources?: EnemySources;
   /** True for a run in the test arena; left out otherwise. */
   arena?: true;
+  /** True for a run of the photoreal test's planned transit (`World.journey`); left out otherwise. */
+  journey?: true;
   /**
    * True for a run made with the preview developer tools on, which accept `dev-*` commands; left
    * out otherwise, so every older recording keeps its text and replays with the tools off.
@@ -92,6 +94,7 @@ export function createWorld(config: RunConfig): World {
     config.secondaryHelpSeen,
     config.arena,
     structuredClone(config.enemySources),
+    config.journey ? { journey: true } : undefined,
   );
   // Recording and replay both come through here, so both honour what the config says.
   if (config.devTools) world.devTools = true;

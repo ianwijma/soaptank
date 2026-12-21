@@ -330,7 +330,7 @@
   .feedback-item {
     font-size: 14px;
   }
-  /* Four categories on a phone: an even 2 x 2 grid (decision 207). */
+  /* Four categories on a phone: an even 2 x 2 grid (decision 264). */
   .feedback-chips {
     display: grid;
     grid-template-columns: 1fr 1fr;

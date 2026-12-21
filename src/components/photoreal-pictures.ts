@@ -1,0 +1,207 @@
+import type { TankDesign } from '@/game/core/types';
+import { cardKey, PictureCache } from './tank-card-renderer';
+
+/*
+ * The photoreal tank pictures of the tank choosers (decision 237): a queue and a cache in front of
+ * one hidden GL renderer (`game/render/photoreal/thumbnail.ts`). No WebGL and no DOM here, so the
+ * rules (one picture at a time, one draw for equal asks, fall back on failure, let go of the
+ * renderer when idle) are tested without a GPU.
+ */
+
+/** What draws a picture: the browser's GL renderer, or a test's stand-in. */
+export interface PictureMaker {
+  /** A PNG data URL of the design in a square of `size` card pixels at `scale` pixels per pixel. */
+  render(design: TankDesign, size: number, scale: number): Promise<string>;
+  /** Frees the GL context and everything made on it. */
+  release(): void;
+}
+
+export interface PictureTimers {
+  set(run: () => void, ms: number): unknown;
+  clear(handle: unknown): void;
+}
+
+const browserTimers: PictureTimers = {
+  set: (run, ms) => setTimeout(run, ms),
+  clear: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+};
+
+/** A picture that takes longer than this (the atlas, the gun models, the shader) is given up. */
+export const PICTURE_TIMEOUT_MS = 5000;
+/** The renderer is let go this long after the last request. */
+export const PICTURE_IDLE_MS = 10000;
+
+/** The cache key of a picture: what it shows, its size and the pixels per card pixel. */
+export const pictureKey = (design: Pick<TankDesign, 'parts'>, size: number, scale: number) =>
+  `${cardKey(design, size)}x${scale}`;
+
+interface Job {
+  key: string;
+  design: TankDesign;
+  size: number;
+  scale: number;
+  settle: (src: string | null) => void;
+}
+
+export class PhotorealPictures {
+  /** The finished pictures. */
+  readonly pictures = new PictureCache<string>(400);
+  /** How many pictures the maker was asked for (not found in the cache or already asked). */
+  made = 0;
+  private maker: PictureMaker | null = null;
+  /** Set when the maker could not be made at all (no WebGL2, shader, atlas): nothing is retried. */
+  private broken = false;
+  private readonly failed = new Set<string>();
+  private readonly asked = new Map<string, Promise<string | null>>();
+  private readonly queue: Job[] = [];
+  private running = false;
+  private idle: unknown = null;
+
+  constructor(
+    private readonly load: () => Promise<PictureMaker>,
+    private readonly timeoutMs = PICTURE_TIMEOUT_MS,
+    private readonly idleMs = PICTURE_IDLE_MS,
+    private readonly timers: PictureTimers = browserTimers,
+  ) {}
+
+  /** The picture if it is already made, else undefined. Never starts anything. */
+  peek(design: TankDesign, size: number, scale: number): string | undefined {
+    return this.pictures.get(pictureKey(design, size, scale));
+  }
+
+  /** True while a maker (a GL context) is held. */
+  get holding() {
+    return this.maker !== null;
+  }
+
+  /**
+   * The photoreal picture, or null when it cannot be made (the caller keeps the old one). Pictures
+   * are drawn one at a time in the order asked; asking twice for the same one draws it once.
+   */
+  request(design: TankDesign, size: number, scale: number): Promise<string | null> {
+    const key = pictureKey(design, size, scale),
+      known = this.pictures.get(key);
+    if (known !== undefined) return Promise.resolve(known);
+    if (this.broken || this.failed.has(key)) return Promise.resolve(null);
+    const pending = this.asked.get(key);
+    if (pending) return pending;
+    const promise = new Promise<string | null>((settle) => {
+      this.queue.push({ key, design, size, scale, settle });
+    });
+    this.asked.set(key, promise);
+    this.cancelIdle();
+    void this.run();
+    return promise;
+  }
+
+  /** Lets go of the GL context now (page hidden, or idle). A queued picture still comes: it remakes it. */
+  release() {
+    this.cancelIdle();
+    const maker = this.maker;
+    this.maker = null;
+    if (maker) {
+      try {
+        maker.release();
+      } catch {
+        // Already gone.
+      }
+    }
+  }
+
+  private cancelIdle() {
+    if (this.idle !== null) this.timers.clear(this.idle);
+    this.idle = null;
+  }
+
+  private async run() {
+    if (this.running) return;
+    this.running = true;
+    try {
+      for (let job = this.queue.shift(); job; job = this.queue.shift()) {
+        const src = await this.draw(job);
+        if (src !== null) this.pictures.set(job.key, src);
+        else this.failed.add(job.key);
+        this.asked.delete(job.key);
+        job.settle(src);
+      }
+    } finally {
+      this.running = false;
+    }
+    // Idle: nothing queued. The maker is let go after a while with no ask.
+    if (this.maker && this.idle === null)
+      this.idle = this.timers.set(() => {
+        this.idle = null;
+        if (!this.running && this.queue.length === 0) this.release();
+      }, this.idleMs);
+  }
+
+  private async draw(job: Job): Promise<string | null> {
+    let maker: PictureMaker;
+    try {
+      maker = this.maker ??= await this.timed(this.load(), (late) => late.release());
+    } catch {
+      // The renderer cannot start here: every later ask is answered at once with the old picture.
+      this.broken = true;
+      this.maker = null;
+      this.drain();
+      return null;
+    }
+    this.made++;
+    try {
+      return await this.timed(maker.render(job.design, job.size, job.scale));
+    } catch {
+      // A lost context or a timeout: this renderer is dropped, the next ask makes a new one.
+      this.release();
+      return null;
+    }
+  }
+
+  /** Answers everything still queued with null (the renderer is broken). */
+  private drain() {
+    for (let job = this.queue.shift(); job; job = this.queue.shift()) {
+      this.asked.delete(job.key);
+      job.settle(null);
+    }
+  }
+
+  private timed<T>(work: Promise<T>, late?: (value: T) => void): Promise<T> {
+    return new Promise<T>((resolve, reject) => {
+      let over = false;
+      const handle = this.timers.set(() => {
+        over = true;
+        reject(new Error('photoreal picture timed out'));
+      }, this.timeoutMs);
+      work.then(
+        (value) => {
+          this.timers.clear(handle);
+          // Came after the give-up: nobody wants it.
+          if (over) late?.(value);
+          else resolve(value);
+        },
+        (error: unknown) => {
+          this.timers.clear(handle);
+          reject(error);
+        },
+      );
+    });
+  }
+}
+
+/**
+ * The photoreal picture when the look is on, else null without touching anything: `load` (which
+ * brings in the GL code) is not called with the switch off.
+ */
+export async function askPhotorealPicture(
+  on: boolean,
+  load: () => Promise<PhotorealPictures>,
+  design: TankDesign,
+  size: number,
+  scale: number,
+): Promise<string | null> {
+  if (!on) return null;
+  try {
+    return await (await load()).request(design, size, scale);
+  } catch {
+    return null;
+  }
+}

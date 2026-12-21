@@ -36,6 +36,8 @@ const INVENTORY: Record<string, Kind> = {
   avatarLibrary: 'plain',
   secondaryHelpSeen: 'plain',
   arena: 'plain',
+  journey: 'plain',
+  testRun: 'plain',
   arenaSites: 'plain',
   waveArena: 'instance',
   invulnerable: 'plain',

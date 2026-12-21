@@ -306,6 +306,10 @@ export interface Projectile extends Vec {
   hit: Set<number>;
   /** Wall-miss exemption, independent of remembered contact IDs. */
   missExempt?: boolean;
+  /** The flak's air burst has gone off (timed or at a shield circle); it bursts once. */
+  burstFired?: boolean;
+  /** Where the shot stood at its last shield check: the real start of the frame's movement. */
+  shieldFrom?: Vec;
   dead: boolean;
   anchor?: GunState;
   symbol: number;
@@ -543,7 +547,7 @@ export interface WorldEvent {
   value?: string;
 }
 /** What an FX record says happened: render-only, never read by a rule (decision 149). */
-export type FxKind = 'hit' | 'degrade' | 'remove' | 'pop' | 'burst' | 'beam';
+export type FxKind = 'hit' | 'degrade' | 'remove' | 'pop' | 'burst' | 'beam' | 'shield-hit';
 /** Why a heavy shot ended (decision 167): render-only, picks the burst that is drawn. */
 export type FxEndCause = 'hit' | 'neutralised' | 'leave';
 /**
@@ -562,5 +566,7 @@ export interface FxRecord {
   size: number;
   /** Set only on `burst` records: why the heavy shot ended. */
   cause?: FxEndCause;
+  /** Set only on `shield-hit` records: the sim frame (`stats.frames`) the shot touched the shield. */
+  frame?: number;
 }
 export type CollisionTest = (tank: Tank, x: number, y: number) => boolean;

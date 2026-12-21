@@ -1,0 +1,238 @@
+import { expect, test } from 'bun:test';
+import {
+  askPhotorealPicture,
+  PhotorealPictures,
+  pictureKey,
+  type PictureMaker,
+  type PictureTimers,
+} from '../src/components/photoreal-pictures';
+import type { TankDesign } from '../src/game/core/types';
+import { AVATARS } from '../src/game/data/catalog';
+import { tankBubbles, tankShapes } from '../src/game/render/tank-shapes';
+
+// Decision 237: the photoreal pictures of the tank choosers. The queue and the cache are tested
+// here with a stand-in maker (no WebGL).
+
+const [one, two, three] = AVATARS.filter((t) => t.parts.some((p) => p.type >= 2000)) as [
+  TankDesign,
+  TankDesign,
+  TankDesign,
+];
+
+/** Timers the test fires by hand. */
+function timers() {
+  let next = 1;
+  const pending = new Map<number, { run: () => void; ms: number }>();
+  const api: PictureTimers = {
+    set: (run, ms) => {
+      pending.set(next, { run, ms });
+      return next++;
+    },
+    clear: (handle) => void pending.delete(handle as number),
+  };
+  return {
+    api,
+    /** Fires the timers that wait `ms` milliseconds. */
+    fire(ms: number) {
+      for (const [id, t] of [...pending]) {
+        if (t.ms !== ms) continue;
+        pending.delete(id);
+        t.run();
+      }
+    },
+    count: () => pending.size,
+  };
+}
+
+const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+function fixture(options: { fail?: (design: TankDesign) => boolean; hang?: boolean } = {}) {
+  const log: string[] = [];
+  let running = 0,
+    mostRunning = 0,
+    made = 0,
+    released = 0,
+    loads = 0;
+  const maker: PictureMaker = {
+    async render(design, size, scale) {
+      running++;
+      mostRunning = Math.max(mostRunning, running);
+      log.push(design.id);
+      await tick();
+      running--;
+      if (options.hang) return new Promise<string>(() => {});
+      if (options.fail?.(design)) throw new Error('context lost');
+      return `data:${design.id}@${size}x${scale}#${++made}`;
+    },
+    release() {
+      released++;
+    },
+  };
+  const t = timers();
+  const pictures = new PhotorealPictures(
+    async () => {
+      loads++;
+      return maker;
+    },
+    5000,
+    10000,
+    t.api,
+  );
+  return {
+    pictures,
+    t,
+    log,
+    stats: () => ({ mostRunning, made, released, loads }),
+  };
+}
+
+test('the key reads the look, the size and the pixels per card pixel', () => {
+  const renamed: TankDesign = { ...one, name: 'Other', id: 'X' };
+  expect(pictureKey(one, 72, 2)).toBe(pictureKey(renamed, 72, 2));
+  expect(pictureKey(one, 72, 2)).not.toBe(pictureKey(one, 36, 2));
+  expect(pictureKey(one, 72, 2)).not.toBe(pictureKey(one, 72, 1));
+  expect(pictureKey(one, 72, 2)).not.toBe(pictureKey(two, 72, 2));
+});
+
+test('equal asks at the same time draw once; the picture is then kept', async () => {
+  const f = fixture();
+  const [a, b] = await Promise.all([
+    f.pictures.request(one, 72, 2),
+    f.pictures.request(one, 72, 2),
+  ]);
+  expect(a).toBe(b);
+  expect(f.log).toEqual([one.id]);
+  expect(f.pictures.peek(one, 72, 2)).toBe(a!);
+  await f.pictures.request(one, 72, 2);
+  expect(f.log).toEqual([one.id]);
+  expect(f.stats().loads).toBe(1);
+});
+
+test('pictures are drawn one at a time, in the order asked', async () => {
+  const f = fixture();
+  const out = await Promise.all([
+    f.pictures.request(two, 72, 2),
+    f.pictures.request(one, 72, 2),
+    f.pictures.request(three, 36, 2),
+  ]);
+  expect(f.log).toEqual([two.id, one.id, three.id]);
+  expect(f.stats().mostRunning).toBe(1);
+  expect(out.every((src) => typeof src === 'string')).toBe(true);
+});
+
+test('a picture that fails gives null and is not tried again; the next one still comes', async () => {
+  const f = fixture({ fail: (d) => d.id === one.id });
+  expect(await f.pictures.request(one, 72, 2)).toBeNull();
+  expect(await f.pictures.request(one, 72, 2)).toBeNull();
+  expect(f.log).toEqual([one.id]);
+  // The renderer that failed was let go; the next ask makes a new one.
+  expect(f.stats().released).toBe(1);
+  expect(await f.pictures.request(two, 72, 2)).toContain(two.id);
+  expect(f.stats().loads).toBe(2);
+});
+
+test('a renderer that cannot start gives null for every ask without trying again', async () => {
+  let loads = 0;
+  const pictures = new PhotorealPictures(async () => {
+    loads++;
+    throw new Error('no WebGL2');
+  });
+  const out = await Promise.all([
+    pictures.request(one, 72, 2),
+    pictures.request(two, 72, 2),
+    pictures.request(three, 72, 2),
+  ]);
+  expect(out).toEqual([null, null, null]);
+  expect(await pictures.request(one, 24, 2)).toBeNull();
+  expect(loads).toBe(1);
+  expect(pictures.holding).toBe(false);
+});
+
+test('a picture that takes too long gives null and drops the renderer', async () => {
+  const f = fixture({ hang: true });
+  const asked = f.pictures.request(one, 72, 2);
+  await tick();
+  await tick();
+  f.t.fire(5000);
+  expect(await asked).toBeNull();
+  expect(f.stats().released).toBe(1);
+  expect(f.pictures.holding).toBe(false);
+});
+
+test('the renderer is let go when idle, and made again on the next ask', async () => {
+  const f = fixture();
+  await f.pictures.request(one, 72, 2);
+  expect(f.pictures.holding).toBe(true);
+  f.t.fire(10000);
+  expect(f.pictures.holding).toBe(false);
+  expect(f.stats().released).toBe(1);
+  // The kept picture needs no renderer.
+  expect(await f.pictures.request(one, 72, 2)).toContain(one.id);
+  expect(f.stats().loads).toBe(1);
+  expect(await f.pictures.request(two, 72, 2)).toContain(two.id);
+  expect(f.stats().loads).toBe(2);
+});
+
+test('a new ask cancels the idle release; hiding the page releases at once', async () => {
+  const f = fixture();
+  await f.pictures.request(one, 72, 2);
+  const asked = f.pictures.request(two, 72, 2);
+  f.t.fire(10000);
+  await asked;
+  expect(f.stats().released).toBe(0);
+  f.pictures.release();
+  expect(f.stats().released).toBe(1);
+  expect(f.pictures.holding).toBe(false);
+});
+
+test('with the switch off the photoreal code is never loaded or asked', async () => {
+  let loaded = 0;
+  const load = async () => {
+    loaded++;
+    return fixture().pictures;
+  };
+  expect(await askPhotorealPicture(false, load, one, 72, 2)).toBeNull();
+  expect(loaded).toBe(0);
+  expect(await askPhotorealPicture(true, load, one, 72, 2)).toContain(one.id);
+  expect(loaded).toBe(1);
+  // A load that throws is the old picture, not an error.
+  expect(
+    await askPhotorealPicture(
+      true,
+      async () => {
+        throw new Error('chunk failed');
+      },
+      one,
+      72,
+      2,
+    ),
+  ).toBeNull();
+});
+
+test('the bubbles of a tank are those of its drawn leaves, part by part', () => {
+  for (const design of [one, two, three]) {
+    const bubbles = tankBubbles(design);
+    expect(bubbles.length).toBeGreaterThan(0);
+    const partsDrawn = new Set(tankShapes(design).map((shape) => shape.part));
+    for (const key of partsDrawn)
+      expect(bubbles.some((b) => design.parts[b.part]!.key === key)).toBe(true);
+    for (const b of bubbles) {
+      expect(b.r).toBeGreaterThan(0);
+      expect(b.type).toBe(design.parts[b.part]!.type);
+      expect(b.alpha).toBeGreaterThan(0);
+    }
+    // The order is the design's.
+    const order = bubbles.map((b) => b.part);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+  }
+});
+
+test('polish 1: thickenPixels lifts a faint film and leaves empty and solid pixels alone', async () => {
+  const { thickenPixels } = await import('../src/game/render/photoreal/thumbnail');
+  const out = thickenPixels(
+    new Uint8ClampedArray([100, 150, 255, 40, 9, 9, 9, 0, 20, 30, 40, 255]),
+  );
+  expect(out[3]!).toBeGreaterThan(40 * 1.5);
+  expect([out[4], out[7]]).toEqual([9, 0]);
+  expect([out[8], out[9], out[10], out[11]]).toEqual([20, 30, 40, 255]);
+});

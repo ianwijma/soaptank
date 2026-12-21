@@ -27,6 +27,7 @@ import { tickCluster } from './cluster';
 import { tickSingularity } from './singularity';
 import { deflectFirstEnemy, tickDeflected } from './bubble-buster';
 import { createProjectile } from './create-projectile';
+import { shieldBlocksShot } from './shield-block';
 export { starSplit } from './starburst';
 
 export function tickBullet(world: World, b: Projectile, _input: InputFrame) {
@@ -47,6 +48,7 @@ export function tickBullet(world: World, b: Projectile, _input: InputFrame) {
     killShot(b, 'leave');
     return;
   }
+  if (shieldBlocksShot(world, b)) return;
   refreshHomingAvatar(world, b);
   if (b.deflected) {
     tickDeflected(world, b);
@@ -215,17 +217,21 @@ export function explode(
   radius: number,
   damage: number,
   directTarget?: Tank | Projectile,
+  /** A shielded tank whose circle set the burst off (decision 256): it takes no splash at all. */
+  except?: Tank,
 ) {
   const inRange = (pos: { x: number; y: number }, center: { x: number; y: number }) =>
     distance(pos, center) < radius * 1.15;
   if (b.enemy) {
-    if (distance(world.player, b) - world.player.radius <= radius)
+    if (world.player !== except && distance(world.player, b) - world.player.radius <= radius)
       world.damage(world.player, damage);
     for (const tank of world.allies)
-      if (tank !== directTarget && !tank.dead && inRange(tank, b)) world.damage(tank, damage);
+      if (tank !== directTarget && tank !== except && !tank.dead && inRange(tank, b))
+        world.damage(tank, damage);
   } else {
     for (const tank of world.field.enemies)
-      if (tank !== directTarget && !tank.dead && inRange(tank, b)) world.damage(tank, damage);
+      if (tank !== directTarget && tank !== except && !tank.dead && inRange(tank, b))
+        world.damage(tank, damage);
   }
   // Enemy area cleanup centers on the direct target (the contact), unlike tank damage centered on the
   // shot. The flak bursts in the air and clears around itself, whoever fired it.

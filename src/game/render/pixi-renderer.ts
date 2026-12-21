@@ -1,6 +1,8 @@
 import { Application, Container, Graphics, Sprite, Texture, type WebGLRenderer } from 'pixi.js';
 import type { AssetPack, Raster } from '../assets/asset-pack';
 import { ArtBuckets } from '../assets/art-buckets';
+import { FIRST_FRAME_TIMEOUT_MS, waitForFirstFrame } from './photoreal/first-frame';
+import { DrawFailures, TIMED_OUT, withDeadline } from './photoreal/startup-guard';
 import type { LoadPacer } from '../assets/load-steps';
 import { DEFAULT_HUD_LAYOUT, type HudLayout } from '../core/hud-layout';
 import type { PoseReader } from '../core/art/pose-store';
@@ -245,6 +247,32 @@ export class GameRenderer {
     // Added after Pixi's own listener, so Pixi has rebuilt its GPU state when this one runs.
     this.app.canvas.addEventListener('webglcontextrestored', this.contextRestored);
     host.appendChild(this.app.canvas);
+    // Switch on: nothing of the game shows until `awaitPhotoreal` says the photoreal look is ready.
+    if (this.photoreal) this.app.canvas.style.visibility = 'hidden';
+    if (this.photoreal) {
+      // The whole startup, the module fetches included, is bounded by `FIRST_FRAME_TIMEOUT_MS`
+      // from here (`awaitPhotoreal` counts from the same moment).
+      this.photorealStartedAt = performance.now();
+      // A failure here (the module will not load, the effect will not start) leaves the normal look.
+      try {
+        const loaded = await withDeadline(
+          import(/* webpackChunkName: "photoreal" */ './photoreal/index'),
+          FIRST_FRAME_TIMEOUT_MS,
+        );
+        if (loaded === TIMED_OUT) throw new Error('the photoreal module did not load in time');
+        const { attachPhotoreal } = loaded;
+        // Destroyed while the module was loading: nothing to attach to.
+        if (!this.destroyed)
+          this.photorealHandle = attachPhotoreal(
+            this.app.renderer as WebGLRenderer,
+            host,
+            this.photorealFilm,
+          );
+      } catch (error) {
+        this.photorealHandle = undefined;
+        console.warn('Photoreal look could not start; using the normal look.', error);
+      }
+    }
     this.appliedResolution = resolution;
     this.keepViewSize();
     this.appliedEfficient = settings.efficient;
@@ -290,6 +318,23 @@ export class GameRenderer {
       this.fxSystem.container,
     );
     this.fieldDisc = new FieldDisc();
+    if (this.photorealHandle) {
+      // The photoreal test's reef under everything, its arena walls where the gates are.
+      this.app.stage.addChildAt(this.photorealHandle.background, 0);
+      this.root.addChildAt(
+        this.photorealHandle.walls,
+        this.root.getChildIndex(this.gates.root) + 1,
+      );
+      // The tanks' soap film: above every tank, below the shots and effects.
+      this.root.addChildAt(
+        this.photorealHandle.filmLayer,
+        this.root.getChildIndex(this.projectiles),
+      );
+      // The steel tracers lie in the shot layer, kept on top of its other children each draw.
+      this.projectiles.addChild(this.photorealHandle.shotLayer);
+      // The glow and trail of the XP bubbles flying in (decision 231), under the pickup drops.
+      this.pickupArt.addChildAt(this.photorealHandle.pickupGlow.layer, 0);
+    }
     const gl = (this.app.renderer as WebGLRenderer).gl;
     // The first resolution was chosen before the GPU could be asked; the next draw applies this.
     const textureLimit = gl?.getParameter(gl.MAX_TEXTURE_SIZE) as number | undefined,
@@ -337,7 +382,89 @@ export class GameRenderer {
   private render() {
     this.app.render();
     this.renderedRestores = this.contextRestores;
+    if (this.photorealHandle && this.drawnWorld) this.photorealHandle.frame(this.drawnWorld);
   }
+  /**
+   * The hidden photoreal test switch, set by whoever shows the game before `init`. Only then is the
+   * `photoreal/` module fetched; left off, nothing of it is loaded or run.
+   */
+  photoreal = false;
+  /**
+   * With the photoreal switch on: keeps the canvas hidden, drawing the world unseen, until the
+   * photoreal look can be the first frame (its reef, film, atlas and the field's guns are in), has
+   * failed, or `FIRST_FRAME_TIMEOUT_MS` has passed; then it returns and `showPhotoreal` shows the canvas.
+   * So the player never sees the normal look first. The world is not stepped here. A failure or a timeout leaves the normal
+   * look (a late arrival of the pictures still replaces it), also when the wait itself throws.
+   * Switch off: nothing happens at all.
+   */
+  async awaitPhotoreal(world: World, settings: Settings): Promise<void> {
+    const handle = this.photorealHandle;
+    try {
+      // The canvas and the readout are held since `init`; `showPhotoreal` lets them go.
+      if (!handle) return;
+      await waitForFirstFrame({
+        startedAt: this.photorealStartedAt,
+        check: () => handle.readiness(world),
+        draw: () => this.draw(world, settings),
+        // A hidden tab gets no animation frames: the timer keeps the wait (and its timeout) going.
+        nextFrame: () =>
+          new Promise<void>((resolve) => {
+            const done = () => resolve();
+            requestAnimationFrame(done);
+            setTimeout(done, 100);
+          }),
+        now: () => performance.now(),
+        cancelled: () => this.destroyed || this.photorealHandle !== handle,
+      });
+    } catch (error) {
+      // Never leave the game hidden: a wait that broke shows what there is (the normal look),
+      // not "Graphics could not start". The switch is a test, so a warning is enough.
+      console.warn('photoreal: the wait for the first frame broke, the normal look stays', error);
+      this.showPhotoreal();
+    }
+  }
+  /**
+   * Shows the canvas and the readout that `init` held. Called with the start flash's first paint
+   * (`GameViewport`), so the picture does not come before the flash. A no-op when nothing is held.
+   */
+  showPhotoreal() {
+    this.app.canvas.style.visibility = '';
+    this.photorealHandle?.reveal();
+  }
+  /** Which route the photoreal test draws the tank film with (the switch's `film`). */
+  photorealFilm: 'sprite' | 'shader' = 'shader';
+  private photorealHandle?: import('./photoreal/index').PhotorealHandle;
+  /** When `init` began the photoreal startup (`performance.now()`): the clock of the 8 s bound. */
+  private photorealStartedAt?: number;
+  private photorealDrawFailures = new DrawFailures();
+  /**
+   * Switches the photoreal layer off for good: its layers leave the stage and the normal look draws
+   * from the next frame. For a layer whose draw keeps throwing.
+   */
+  private disablePhotoreal(error: unknown) {
+    const handle = this.photorealHandle;
+    if (!handle) return;
+    console.warn('photoreal: the draw keeps failing, the normal look takes over.', error);
+    this.photorealHandle = undefined;
+    this.drawnWorld = undefined;
+    for (const layer of [
+      handle.background,
+      handle.walls,
+      handle.filmLayer,
+      handle.shotLayer,
+      handle.pickupGlow.layer,
+    ])
+      layer.removeFromParent();
+    try {
+      handle.destroy();
+    } catch {
+      // Nothing more to do for a layer that is gone.
+    }
+    this.gates.root.visible = true;
+    for (const node of this.fieldNodes.values()) node.visible = true;
+    this.showPhotoreal();
+  }
+  private drawnWorld?: World;
   /**
    * Renders the picture as last drawn once more, so the canvas can be read in this same task:
    * `preserveDrawingBuffer` is off, so a shown WebGL canvas reads empty. Behind a screen that holds
@@ -555,6 +682,8 @@ export class GameRenderer {
     blended?: Placement,
     /** The avatar sits at its transform's origin: only its angles are blended. */
     avatar = false,
+    /** False when the tank is not shown this draw: its bubbles are then not given to the film. */
+    shown = true,
   ) {
     let node = this.tankNodes.get(t);
     if (node && (node.design !== t.design || node.look !== this.appliedLook)) {
@@ -574,11 +703,23 @@ export class GameRenderer {
       this.tankNodes.set(t, node);
     }
     if (node.container.parent !== parent) parent.addChild(node.container);
+    // The photoreal film draws this tank's bubbles instead of its sprites (`tank-film-hook.ts`).
+    node.film = this.photorealHandle?.film;
+    node.shieldHook = this.photorealHandle?.shields;
     node.update(t, blended?.angles);
     const point = fieldPoint(blended && !avatar ? { x: blended.x, y: blended.y } : t, transform);
     node.container.position.set(point.x, point.y);
     node.container.scale.set(transform.scale);
+    if (shown) {
+      node.drawFilm(t);
+      node.drawShield(t);
+    }
     return node;
+  }
+  /** Where the player's tank is drawn and the draw's alpha, for the photoreal pinch-off journey. */
+  private journeyAvatar(world: World, transform: FieldTransform, alpha: number) {
+    const point = fieldPoint(world.player, transform);
+    return { avatar: { x: point.x, y: point.y, scale: transform.scale }, alpha };
   }
   /**
    * `alpha` in [0, 1) is the fraction of a step that has passed since the latest rule step: the
@@ -586,7 +727,24 @@ export class GameRenderer {
    * draws the latest state.
    */
   draw(world: World, settings: Settings, alpha = 1) {
+    if (!this.photorealHandle) return this.drawFrame(world, settings, alpha);
+    // A photoreal draw that throws repeatedly switches the photoreal layer off, then the normal
+    // look is drawn: the same failing handle is never tried again.
+    try {
+      this.drawFrame(world, settings, alpha);
+      this.photorealDrawFailures.succeeded();
+    } catch (error) {
+      if (!this.photorealDrawFailures.failed()) {
+        console.warn('photoreal: a draw failed', error);
+        return;
+      }
+      this.disablePhotoreal(error);
+      this.drawFrame(world, settings, alpha);
+    }
+  }
+  private drawFrame(world: World, settings: Settings, alpha: number) {
     if (this.contextLost) return;
+    if (this.photorealHandle) this.drawnWorld = world;
     const motion = this.motion(world, alpha);
     const resolution = this.stageResolution(settings),
       { width, height } = this.view.visible;
@@ -619,6 +777,8 @@ export class GameRenderer {
     this.fxSystem.ingest(records, this.appliedLook, now, hitEnv);
     if (this.appliedLook === 'new') this.noteHits(records, now);
     this.beamView.noteContacts(records);
+    // Photoreal only: the shield dome reacts where a shot was stopped (decision 232).
+    this.photorealHandle?.noteFx(records, (id) => this.hitTankOf(id));
     this.fxSystem.update(now);
     if (settings.efficient !== this.appliedEfficient) {
       this.appliedEfficient = settings.efficient;
@@ -725,6 +885,29 @@ export class GameRenderer {
       if (node.visible) walls.push({ field, transform });
     }
     this.gates.update(world, walls);
+    if (this.photorealHandle) {
+      // The photoreal test: once its pictures are in, its walls stand in for discs and gates.
+      const replaced = this.photorealHandle.drawScene(
+        world,
+        walls,
+        {
+          rootX: origin.x + this.view.box.cx,
+          rootY: origin.y + this.view.box.cy,
+          width,
+          height,
+        },
+        settings.efficient,
+        this.appliedReduced ?? false,
+        // The pinch-off journey follows the tank where it is drawn.
+        this.journeyAvatar(world, motion.avatar(), alpha),
+      );
+      // The journey's own bubble stands in for the rules' bubble under the avatar.
+      if (this.photorealHandle.journeyBubble)
+        for (const view of this.underAvatarNodes.values()) view.root.visible = false;
+      this.photorealHandle.background.position.set(-origin.x, -origin.y);
+      this.gates.root.visible = !replaced;
+      if (replaced) for (const node of this.fieldNodes.values()) node.visible = false;
+    }
     // Setup places HUD last; attaching a new field raises the screen layer at first crossing.
     const screenInFront = world.transit !== null || world.connections.size > 0;
     if (
@@ -735,6 +918,8 @@ export class GameRenderer {
       this.app.stage.swapChildren(this.screenEffects, this.mapArt);
     // Actual enemyLayer children, including empty/deactivated and display-only clips.
     // Field transforms remain the separate presentation adapter above.
+    this.photorealHandle?.film?.beginFrame();
+    this.photorealHandle?.shields.beginFrame();
     const tanks = states.flatMap(({ field, transform }, index) => {
       let layer = this.actorLayers.get(field);
       if (!layer) {
@@ -745,7 +930,15 @@ export class GameRenderer {
       this.entities.setChildIndex(layer, index);
       layer.visible = (transform.alpha ?? 1) !== 0;
       return [...world.actorParents.owned(field)].map((tank, childIndex) => {
-        const view = this.tank(tank, transform, layer, world.poses, motion.tank(tank, field));
+        const view = this.tank(
+          tank,
+          transform,
+          layer,
+          world.poses,
+          motion.tank(tank, field),
+          false,
+          layer.visible,
+        );
         layer.setChildIndex(view.container, childIndex);
         return { tank, transform, field: field as Field | undefined };
       });
@@ -758,7 +951,10 @@ export class GameRenderer {
       world.poses,
       motion.tank(world.player),
       true,
+      avatar,
     );
+    this.photorealHandle?.film?.endFrame();
+    this.photorealHandle?.shields.endFrame();
     playerNode.container.visible = avatar;
     tanks.push({ tank: world.player, transform: playerTransform, field: undefined });
     const retained = new Set(tanks.map(({ tank }) => tank));
@@ -790,6 +986,7 @@ export class GameRenderer {
     let film: DewdropFrames<Texture> | undefined;
     if (shots) shots.begin(light, this.appliedResolution);
     else this.shotBubbles?.clear();
+    this.photorealHandle?.beginShots();
     for (const { runtime, field } of states) {
       const transform = motion.layer(field, 'bullet');
       let drawing = this.shotLayers.get(field);
@@ -807,11 +1004,26 @@ export class GameRenderer {
         this.fieldKeys.set(field, fieldKey);
       }
       this.fxSystem.placeField(fieldKey, transform.x, transform.y, transform.scale);
+      this.photorealHandle?.noteShots(field, runtime.bullets);
       for (const b of runtime.bullets) {
         if (b.dead) continue;
         const owner =
           b.kind === 'turret' ? tanks.find(({ tank }) => tank.uid === b.owner) : undefined;
         const moved = motion.bullet(b, field);
+        // The photoreal test's steel tracers take the slug and torpedo kinds (decision 205), and
+        // "Steel and glass" the special kinds (decision 206): a turret needs its tether target, a
+        // whip its samples.
+        if (this.photorealHandle) {
+          // The tether ends at the owner's smoothed place, in field pixels like the shot.
+          const home = owner && (motion.tank(owner.tank, owner.field) ?? owner.tank),
+            extras =
+              b.kind === 'turret'
+                ? { tether: home && { x: home.x, y: home.y } }
+                : b.kind === 'whip'
+                  ? { whip: whipSamples(b) }
+                  : undefined;
+          if (this.photorealHandle.drawShot(transform, b, moved, light, extras)) continue;
+        }
         if (newLook && (b.kind === 'beam' || b.kind === 'healBeam')) {
           // The Dewdrop beam replaces both the art and the plain line; it follows the same
           // smoothed origin and heading as the classic line (`blendProjectile`).
@@ -881,6 +1093,12 @@ export class GameRenderer {
         }
       }
     }
+    if (this.photorealHandle) {
+      this.photorealHandle.endShots();
+      const tracers = this.photorealHandle.shotLayer;
+      if (this.projectiles.getChildIndex(tracers) !== this.projectiles.children.length - 1)
+        this.projectiles.setChildIndex(tracers, this.projectiles.children.length - 1);
+    }
     if (shots) {
       shots.end();
       // The drops lie over the per-field shot Graphics whatever order the session made them in:
@@ -899,6 +1117,10 @@ export class GameRenderer {
     let pickupDrops: DropFrames<Texture> | undefined;
     if (pickups) pickups.begin();
     else this.pickupBubbles?.clear();
+    // Photoreal only: a glow and a short trail on the pickups that move (decision 231).
+    const pickupGlow = this.photorealHandle?.pickupGlow;
+    pickupGlow?.setReduced(this.appliedReduced ?? false);
+    pickupGlow?.begin();
     let pickupIndex = 0;
     for (const { field } of states) {
       const transform = motion.field(field, 'life');
@@ -928,6 +1150,16 @@ export class GameRenderer {
             transform.alpha ?? 1,
             this.appliedResolution,
           );
+          pickupGlow?.add(
+            b,
+            moved ? moved.x : b.x,
+            moved ? moved.y : b.y,
+            point.x,
+            point.y,
+            transform.scale,
+            size,
+            transform.alpha ?? 1,
+          );
           continue;
         }
         let drawing = this.pickupNodes.get(b);
@@ -950,6 +1182,7 @@ export class GameRenderer {
       }
     }
     pickups?.end();
+    pickupGlow?.end();
     for (const [pickup, drawing] of this.pickupNodes)
       // The new look has no Graphics per pickup: what classic drew goes when the look changes.
       if (newLook || !displayedPickups.has(pickup)) {
@@ -994,6 +1227,9 @@ export class GameRenderer {
     if (this.destroyed) return;
     this.destroyed = true;
     this.stopDeviceWatch();
+    this.photorealHandle?.destroy();
+    this.photorealHandle = undefined;
+    this.drawnWorld = undefined;
     this.minimap?.destroy();
     this.hud?.destroy();
     this.editSlider?.destroy();
