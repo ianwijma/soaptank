@@ -218,10 +218,7 @@ async function crossRight(page: Page, nextPosition: string) {
   return new Set(await seenPhases(page));
 }
 
-// Skipped: at depth 60 the tank crosses back and forth (59, 60, 59) with D held and never reaches
-// 61, in CI at either window size and now and then locally. Not a frame-rate matter; see
-// https://github.com/ianwijma/soaptank/issues/454
-test.skip('with the switch a crossing plays the pinch-off journey and arrives, at depth 0 and 60', async ({
+test('with the switch a crossing plays the pinch-off journey and arrives, at depth 0 and 60', async ({
   page,
 }) => {
   test.setTimeout(300000);
@@ -239,6 +236,12 @@ test.skip('with the switch a crossing plays the pinch-off journey and arrives, a
     await enterRunFromLanding(page, `/?photoreal=1&depth=${depth}`);
     await expect(readout(page)).toBeVisible({ timeout: 30000 });
     await expect(position(page)).toContainText(`Position (${depth}, 0)`, { timeout: 30000 });
+    // The spec is about the journey, not about combat: at depth 60 a seeker kills the idle tank
+    // during the crossing and the run sends it back (60, 59, 60, 59; issue 454). The test's own tank
+    // is made safe in this page's world only; no rule changes for players.
+    await withWorld(page, (world) => {
+      world.invulnerable = true;
+    });
     // The pictures are in once the arena's wall is drawn by the photoreal module.
     await page.waitForTimeout(4000);
     const seen = await crossRight(page, `${depth + 1}`);
