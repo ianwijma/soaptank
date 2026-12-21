@@ -311,6 +311,30 @@ test('review 2, finding 3: a flak round whose timed burst fired does not burst a
   expect(ally.life).toBe(allyLife);
 });
 
+test('review 2 re-check, finding 3: the real timeline fires the timed burst at frame 15, the circle at 18, one burst', () => {
+  const { world, ally } = setupWithAlly(90);
+  const allyLife = ally.life;
+  const b = shot({ kind: 'flak', symbol: 1723, x: 67, speed: 1, radius: 0 });
+  const total = world.projectileTimelines.totalFrames(b);
+  world.projectileTimelines.initialize(b);
+  const lifeAt: number[] = [];
+  let endedAt = 0;
+  // The game's order: the shot ticks, then the carrier frame advances its art clip.
+  for (let frame = 1; frame <= total && !b.dead; frame++) {
+    tickBullet(world, b, emptyInput());
+    world.projectileTimelines.advance(b);
+    lifeAt[frame] = ally.life;
+    if (b.dead) endedAt = frame;
+  }
+  expect(endedAt).toBe(18);
+  expect(b.burstFired).toBe(true);
+  expect(b.endCause).toBe('neutralised');
+  // Timed burst first (frame 15), then the circle contact (frame 18) adds nothing.
+  expect(lifeAt[14]).toBe(allyLife);
+  expect(lifeAt[15]).toBe(allyLife - 2);
+  expect(ally.life).toBe(allyLife - 2);
+});
+
 test('review 2, finding 4: a stationary mine outside the circle is not moved into it', () => {
   const { world, tank } = setup();
   const b = shot({ kind: 'mine', x: 60, y: 0, speed: 10, angle: 0 });
