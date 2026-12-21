@@ -101,6 +101,23 @@ test('a restored run takes the test options from the caller, not from the checkp
   expect(marked.world.testRun).toBe(true);
 });
 
+test('placeAtDepth keeps origin, map and cache consistent, so a level-zero death goes back to depth - 1', () => {
+  const world = new World([], [], 3, undefined, undefined, undefined, undefined, false, false, undefined, {
+    journey: true,
+    testRun: true,
+  });
+  expect(placeAtDepth(world, 60)).toBe(true);
+  expect(world.cameFrom).toEqual({ col: 59, row: 0 });
+  expect(world.cache.get(59, 0)).toBeDefined();
+  expect([...world.fields.keys()].sort()).toEqual(['59,0', '60,0']);
+  const back = world.cameFrom!;
+  expect(world.fields.get(`${back.col},${back.row}`)).toBeDefined();
+  // The throw after a level-zero death lands in the field the run came from.
+  world.escapeAtLevelZero();
+  for (let i = 0; i < 1000 && world.transit; i++) world.step(emptyInput());
+  expect(world.mapPosition).toEqual({ col: 59, row: 0 });
+});
+
 test('placeAtDepth puts a new run at field (d, 0) with the field of that distance', () => {
   let near = 0;
   for (const depth of [0, 20, 40, 60]) {

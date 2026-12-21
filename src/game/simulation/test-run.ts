@@ -14,7 +14,14 @@ const MAX_PLACE_STEPS = 1000;
  */
 export function placeAtDepth(world: World, depth: number): boolean {
   if (depth <= 0) return true;
-  world.mapPosition = { col: depth - 1, row: 0 };
+  // The start field stands at the place the world is put at, so the field it is cached under, the
+  // map and the place a level-zero death throws the player back to are all the same one.
+  const start = world.field;
+  world.fields.delete(`${start.col},${start.row}`);
+  start.col = depth - 1;
+  start.row = 0;
+  world.fields.set(`${start.col},${start.row}`, start);
+  world.mapPosition = { col: start.col, row: 0 };
   world.jump({ x: 1, y: 0 });
   for (let i = 0; world.transit && i < MAX_PLACE_STEPS; i++) world.step(emptyInput());
   return !world.transit && world.mapPosition.col === depth && world.mapPosition.row === 0;
