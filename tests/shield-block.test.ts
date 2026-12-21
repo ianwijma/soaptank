@@ -131,7 +131,7 @@ const EXPECTED: Record<ProjectileKind, boolean> = {
   mine: true,
   seekerMine: true,
   spin: true,
-  infect: true,
+  infect: false,
   star: true,
   cluster: true,
   singularity: false,
@@ -196,4 +196,14 @@ test('shots that only ever harmed the avatar are not blocked by an ally shield',
     expect(shieldBlocksShot(world, b)).toBe(false);
   }
   expect(shieldBlocksShot(world, shot({ kind: 'shell', x: 290, y: 0, angle: 0 }))).toBe(true);
+});
+
+test('decision 256: an infection shot still infects a shielded tank', () => {
+  const { world, tank } = setup();
+  world.field.enemies = [createTank(world.nextId(), STARTER, 'enemy', 0, 0, 900, 0) as Tank];
+  world.hitTest = (t) => t === tank;
+  const b = shot({ kind: 'infect', symbol: 15, status: 'infect', x: 10, y: 0, angle: 0 });
+  tickBullet(world, b, emptyInput());
+  expect(b.endCause).not.toBe('neutralised');
+  expect(tank.status.infect).toBeGreaterThan(0);
 });

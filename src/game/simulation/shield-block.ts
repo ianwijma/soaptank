@@ -21,7 +21,7 @@ export const SHIELD_BLOCKS: Readonly<Record<ProjectileKind, boolean>> = {
   ricochet: true,
   grow: true,
   rocket: true,
-  infect: true, // status 'infect' is refused by a shield (status.ts)
+  infect: false, // status 'infect' is applied before the shield check (status.ts); decision 256
   star: true,
   cluster: true, // its seekers are new shots, each blocked on its own
   mine: true, // static mine: contact damage only
