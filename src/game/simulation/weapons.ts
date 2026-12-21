@@ -547,6 +547,9 @@ export function spawnVolley(
         points?.length ? 0 : (i - (count - 1) / 2) * 7 * gun.part.scale,
       );
       const kind = spec.kind ?? 'shell';
+      // An enemy seeker homes on the player, unless the invisibility cheat hides the player.
+      const seekerTarget =
+        kind === 'seeker' && t.side === 'enemy' && !world.devInvisible ? world.player : undefined;
       const art = (projectileArt as Record<string, { symbol: number; scale: number }>)[
         gun.part.type
       ];
@@ -567,7 +570,7 @@ export function spawnVolley(
         status: spec.status,
         explode: spec.explode ?? 0,
         splashDamage: spec.splashDamage,
-        targetId: kind === 'seeker' && t.side === 'enemy' ? world.player.uid : null,
+        targetId: seekerTarget ? seekerTarget.uid : null,
         hit: new Set(),
         dead: false,
         anchor: kind === 'beam' || kind === 'whip' || kind === 'sapper' ? gun : undefined,
@@ -597,8 +600,7 @@ export function spawnVolley(
         b.anchor = gun;
         b.life = Infinity;
       }
-      if (world.addBullet(b, t, kind === 'seeker' && t.side === 'enemy' ? world.player : undefined))
-        spawned.push(b);
+      if (world.addBullet(b, t, seekerTarget)) spawned.push(b);
     }
   return spawned;
 }

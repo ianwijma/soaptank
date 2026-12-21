@@ -9,6 +9,8 @@ import {
   viewGeometry,
   type ViewGeometry,
 } from '@/game/core/view-geometry';
+import { getPerfMonitor } from '@/game/services/perf-monitor';
+import { DEV_TOOLS_ENABLED } from './dev-tools/enabled';
 import { MainBackground } from './main-background';
 
 /**
@@ -72,7 +74,11 @@ export function MainStage({
       paintFlashes();
     });
     // Resolve the transform before input reads mouse coordinates, including catch-up frames.
-    const unsubscribe = runtime.subscribe({ beforeStep: presentTransform });
+    const unsubscribe = runtime.subscribe({
+      // Steps per second are counted where the world steps (`game-viewport.tsx`), not here: a
+      // stage tick the slow-motion pace skips is no simulation step.
+      beforeStep: presentTransform,
+    });
     const limiter = new DrawLimiter();
     let frame = 0,
       last = performance.now();
@@ -82,6 +88,7 @@ export function MainStage({
       runtime.advance(now - last, draw);
       last = now;
       if (draw) {
+        if (DEV_TOOLS_ENABLED) getPerfMonitor().frame(now);
         presentTransform();
         paintFlashes();
       }

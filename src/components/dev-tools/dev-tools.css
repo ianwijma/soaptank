@@ -1,0 +1,143 @@
+/* The preview developer tools (docs/preview-dev-tools-spec.md, section 6). Sizes are stage pixels. */
+.dev-tools-layer {
+  position: absolute;
+  left: calc(var(--view-left) * -1);
+  top: calc(var(--view-top) * -1);
+  width: var(--view-width);
+  height: var(--view-height);
+  z-index: 4;
+  pointer-events: none;
+  --dev-max-width: calc(var(--view-width) * 0.4);
+  --dev-max-height: calc(var(--view-height) * 0.6);
+  font-size: 9px;
+  line-height: 1.3;
+  color: var(--ink, #e1f5f7);
+}
+@media (pointer: coarse) {
+  .dev-tools-layer {
+    --dev-max-width: calc(var(--view-width) * 0.5);
+    --dev-max-height: calc(var(--view-height) * 0.45);
+  }
+}
+.dev-stack {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+  /* `left` is the stack's right edge: the buttons' right edge in the top right corner. */
+  transform: translateX(-100%);
+}
+.dev-stack > * {
+  pointer-events: auto;
+}
+.dev-button {
+  border: 1px solid #3a6c7d;
+  border-radius: 4px;
+  padding: 2px 6px;
+  font: inherit;
+  color: inherit;
+  background: rgba(18, 43, 57, 0.85);
+  cursor: pointer;
+}
+.dev-button:hover {
+  background: rgba(30, 70, 90, 0.95);
+}
+.dev-button[aria-pressed='true'],
+.dev-button[aria-expanded='true'] {
+  border-color: var(--cyan, #a6f3ff);
+}
+/*
+ * The two stack buttons match the Edit control above them (`EditSliderView`, map mode 1): 122 x 24
+ * stage pixels, a 6px corner, 12px Arial text. The width is fixed, so "FPS 60" and "FPS 144" do
+ * not move the button.
+ */
+.dev-main {
+  box-sizing: border-box;
+  width: 122px;
+  height: 24px;
+  padding: 0;
+  border-radius: 6px;
+  font-family: Arial, sans-serif;
+  font-size: 12px;
+  line-height: 22px;
+  text-align: center;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.dev-panel,
+.dev-menu {
+  box-sizing: border-box;
+  max-width: var(--dev-max-width);
+  max-height: var(--dev-max-height);
+  overflow: auto;
+  border: 1px solid #3a6c7d;
+  border-radius: 6px;
+  padding: 4px 6px;
+  background: rgba(18, 43, 57, 0.92);
+}
+.dev-panel-2 {
+  width: 150px;
+}
+.dev-panel-3 {
+  width: var(--dev-max-width);
+}
+/* In the stack, under the buttons and the panel: the weapon panel is left of the buttons. */
+.dev-menu {
+  width: 170px;
+}
+.dev-panel-header {
+  display: block;
+  width: 100%;
+  border: 0;
+  padding: 0 0 2px;
+  font: inherit;
+  font-weight: bold;
+  text-align: left;
+  color: inherit;
+  background: none;
+  cursor: pointer;
+}
+.dev-panel p,
+.dev-menu h3,
+.dev-menu h4 {
+  margin: 2px 0;
+  font-size: inherit;
+}
+.dev-menu h4 {
+  color: var(--muted, #789ca5);
+}
+.dev-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px;
+  margin: 2px 0;
+}
+.dev-input {
+  width: 36px;
+  font: inherit;
+  color: inherit;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid #3a6c7d;
+}
+.dev-graph {
+  display: block;
+  width: 100%;
+  height: 40px;
+  background: rgba(0, 0, 0, 0.3);
+}
+.dev-graph-line {
+  stroke: #3a6c7d;
+  stroke-width: 0.5;
+  stroke-dasharray: 2 2;
+}
+.dev-graph-fps {
+  fill: none;
+  stroke: var(--cyan, #a6f3ff);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.dev-census td {
+  padding-right: 8px;
+}

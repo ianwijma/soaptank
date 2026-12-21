@@ -20,6 +20,12 @@ function steer(world: World, b: Projectile) {
     b.motion = actorDirection(0, b.speed);
     return; // The returned zero initializes motion, without writing rotation.
   }
+  if (world.devInvisible && state.target === world.player) {
+    // Developer cheat: an invisible player cannot be followed. The shot flies on as it is headed,
+    // and picks the player up again when the cheat is turned off.
+    b.motion = actorDirection(b.angle, b.speed);
+    return;
+  }
   const target = world.actorParents.localToGlobal(state.target, tankHitDetail(state.target)),
     delta = { x: target.x - origin.x, y: target.y - origin.y };
   if (size(delta) < 5) state.close = true;
@@ -84,6 +90,7 @@ function acquire(world: World, b: Projectile) {
   const point = world.actorParents.fieldGlobal(b, world.field);
   if (!point) throw new HomingTargetReadError('Orbital read its projectile parent');
   for (const tank of candidates(world, b)) {
+    if (world.devInvisible && tank === world.player) continue;
     if (!world.actorParents.hasParent(tank))
       throw new HomingTargetReadError('Orbital acquisition read an unparented candidate');
     const center = world.actorParents.localToGlobal(tank, { x: 0, y: 0 }),
@@ -160,6 +167,9 @@ export function tickHomingProjectile(world: World, b: Projectile) {
     killShot(b, 'leave');
     return;
   }
+  // An orbital that had locked on to the player lets go while the player is invisible.
+  if (b.kind === 'orbital' && world.devInvisible && state.target === world.player)
+    state.target = undefined;
   if (b.kind === 'seeker' || (state.target && world.actorParents.hasParent(state.target)))
     steer(world, b);
   else {

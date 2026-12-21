@@ -54,6 +54,10 @@ Checked against the code on 2026-12-02; `growth`, `cameFrom` and `editMenu` adde
 | `arenaSites` | plain | `Set` of map keys of wave arenas left unfinished; met again, they start over | no |
 | `invulnerable` | plain | Arena only: the player takes no damage | no |
 | `enemyFire` | plain | Arena only: whether enemy shots are made; true in every other world | no |
+| `devTools` | plain | Preview and development builds only: whether the `dev-*` cheat commands are accepted; set by the shell | no |
+| `cheatsUsed` | plain | `Set` of the `dev-*` command types accepted so far, for reports | no |
+| `devInvisible` | plain | Cheat: enemies do not target the player | no |
+| `devUnlockAll` | plain | Cheat: every tank and part counts as unlocked | no |
 | `player` | graph | The player's `Tank` | partly |
 | `practiceTarget` | graph | Arena only: the damage target's `Tank` and what it has taken, or null | no |
 | `currentField` | graph | The field the player is in | partly |

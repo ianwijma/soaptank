@@ -12,6 +12,8 @@ import {
   feedbackSentItems,
   feedbackSettings,
   FEEDBACK_FILE_FIELDS,
+  FEEDBACK_PERFORMANCE_MAX_BYTES,
+  FEEDBACK_PERFORMANCE_MAX_UNZIPPED_BYTES,
   FEEDBACK_SAVE_MAX_BYTES,
   FEEDBACK_SAVE_MAX_UNZIPPED_BYTES,
   FEEDBACK_SCREENSHOT_MAX_BYTES,
@@ -22,6 +24,8 @@ import {
 } from '../src/game/core/feedback-form';
 import {
   ATTACHMENT_FIELDS,
+  MAX_PERFORMANCE_BYTES,
+  MAX_PERFORMANCE_UNZIPPED_BYTES,
   MAX_SAVE_BYTES,
   MAX_SAVE_UNZIPPED_BYTES,
   MAX_SCREENSHOT_BYTES,
@@ -58,10 +62,11 @@ describe('message cap (decision 22)', () => {
   });
 });
 
-test('the categories are Bug, Idea and Other, with the backend values (decision 107)', () => {
+test('the categories are Bug, Idea, Performance and Other (Other last), with the backend values (decision 107, changed)', () => {
   expect(FEEDBACK_CATEGORIES.map((c) => [c.value, c.label])).toEqual([
     ['bug', 'Bug'],
     ['idea', 'Idea'],
+    ['performance', 'Performance'],
     ['other', 'Other'],
   ]);
 });
@@ -122,6 +127,12 @@ describe('"Sent with your message"', () => {
       ['details', 'Game details', 'Game version'],
     ]);
   });
+  test('a performance recording adds its own row before the game details', () => {
+    const details = buildFeedbackDetails({ build: { version: '0.2.0' } });
+    expect(
+      feedbackSentItems(details, { screenshot: true, performance: true }).map((item) => item.id),
+    ).toEqual(['screenshot', 'performance', 'details']);
+  });
   test('a file that is not sent has no row; the save names only what it holds', () => {
     const details = buildFeedbackDetails({ build: { version: '0.2.0' } });
     expect(feedbackSentItems(details, { profile: true }).map((item) => item.id)).toEqual([
@@ -141,7 +152,10 @@ describe('files (level 2, decision 22)', () => {
     expect(FEEDBACK_SCREENSHOT_MAX_BYTES).toBe(MAX_SCREENSHOT_BYTES);
     expect(FEEDBACK_SAVE_MAX_BYTES).toBe(MAX_SAVE_BYTES);
     expect(FEEDBACK_SAVE_MAX_UNZIPPED_BYTES).toBe(MAX_SAVE_UNZIPPED_BYTES);
-    expect([...FEEDBACK_FILE_FIELDS]).toEqual([...ATTACHMENT_FIELDS]);
+    // The performance recording is the backend's fourth field, sent only by the developer tools.
+    expect([...FEEDBACK_FILE_FIELDS, 'performance']).toEqual([...ATTACHMENT_FIELDS]);
+    expect(FEEDBACK_PERFORMANCE_MAX_BYTES).toBe(MAX_PERFORMANCE_BYTES);
+    expect(FEEDBACK_PERFORMANCE_MAX_UNZIPPED_BYTES).toBe(MAX_PERFORMANCE_UNZIPPED_BYTES);
   });
 
   test('a refused file is left out of the resend, with why; other answers are the outcome', () => {

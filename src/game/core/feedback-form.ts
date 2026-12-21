@@ -9,10 +9,14 @@ import type { FeedbackDetails, FeedbackSettings } from './feedback-details';
 /** Decision 22: at most 2,000 characters. Counted as the backend counts them, by code point. */
 export const FEEDBACK_MAX_CHARACTERS = 2000;
 
-/** Decision 107: Bug, Idea and Other; none has to be picked. The values are the backend's. */
+/**
+ * Decision 107 (changed 2026-12-19, docs/preview-dev-tools-spec.md section 0): Bug, Idea, Other and
+ * Performance; none has to be picked. The values are the backend's.
+ */
 export const FEEDBACK_CATEGORIES = [
   { value: 'bug', label: 'Bug' },
   { value: 'idea', label: 'Idea' },
+  { value: 'performance', label: 'Performance' },
   { value: 'other', label: 'Other' },
 ] as const;
 export type FeedbackCategory = (typeof FEEDBACK_CATEGORIES)[number]['value'];
@@ -74,6 +78,13 @@ export const FEEDBACK_SCREENSHOT_MAX_BYTES = 250 * 1024;
 export const FEEDBACK_SAVE_MAX_BYTES = 500 * 1024;
 /** A save's unzipped size may be 10 times its zipped cap. */
 export const FEEDBACK_SAVE_MAX_UNZIPPED_BYTES = 10 * FEEDBACK_SAVE_MAX_BYTES;
+/**
+ * A performance recording (preview developer tools, docs/preview-dev-tools-spec.md, section 5):
+ * its own field, attached by the performance panel's Send (`send`'s `performance`), never part of
+ * `FEEDBACK_FILE_FIELDS`.
+ */
+export const FEEDBACK_PERFORMANCE_MAX_BYTES = 250 * 1024;
+export const FEEDBACK_PERFORMANCE_MAX_UNZIPPED_BYTES = 2.5 * 1024 * 1024;
 
 /**
  * Why a file was left out of a report (decision 130), as the game details list it:
@@ -168,7 +179,7 @@ export function addLeftOut(
 }
 
 /** Which files a report sends: what the "Sent with your message" column lists. */
-export type FeedbackFilesSent = Partial<Record<FeedbackFileField, boolean>>;
+export type FeedbackFilesSent = Partial<Record<FeedbackFileField | 'performance', boolean>>;
 
 /**
  * The sizes and qualities a screenshot is encoded at, in turn, until one fits its cap: the whole
@@ -241,6 +252,8 @@ export function feedbackSentItems(
   if (files.screenshot) items.push({ id: 'screenshot', title: 'Screenshot', text: '' });
   const save = [...(files.profile ? ['profile'] : []), ...(files.run ? ['run'] : [])];
   if (save.length > 0) items.push({ id: 'save', title: 'Save', text: capitalised(save) });
+  if (files.performance)
+    items.push({ id: 'performance', title: 'Performance recording', text: 'Frame times, memory' });
   const words = GROUP_WORDS.filter(([group]) => details[group] !== undefined).map(([, w]) => w);
   items.push({ id: 'details', title: 'Game details', text: capitalised(words) });
   return items;

@@ -118,6 +118,7 @@ export function createTank(
     if (world && side !== 'player' && ![4022, 4026, 4032].includes(part.type)) {
       const population = {
         avatar: world.player,
+        avatarHidden: world.devInvisible,
         enemies: world.currentWrapper.enemies,
         allies: world.runtimeFor(world.currentWrapper).allies,
       };

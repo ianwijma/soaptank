@@ -5,6 +5,8 @@ export interface BehaviorPopulation {
   avatar: Tank;
   enemies: readonly Tank[];
   allies: readonly Tank[];
+  /** The `dev-invisible` cheat: enemies do not see the avatar (allies still count). */
+  avatarHidden?: boolean;
 }
 /** Weapon owns a clip reference and a separate initial zero ally count. */
 export const createBehaviorTarget = (): BehaviorTargetState => ({
@@ -21,7 +23,7 @@ export function acquireBehaviorTarget(
 ) {
   state.master = side;
   if (side === 'enemy') {
-    state.target = population.avatar;
+    state.target = population.avatarHidden ? null : population.avatar;
     // The coin is drawn even when there are no allies. The index can equal length.
     if (rng.int(1, 2) === 1 && population.allies.length)
       state.target = population.allies[rng.int(0, population.allies.length)] ?? null;
