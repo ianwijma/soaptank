@@ -81,7 +81,7 @@ function firstContact(
 ) {
   const ox = from.x - centre.x,
     oy = from.y - centre.y;
-  if (ox * ox + oy * oy <= reach * reach) return { x: from.x, y: from.y };
+  if (ox * ox + oy * oy <= reach * reach) return { x: from.x, y: from.y, t: 0 };
   const dx = to.x - from.x,
     dy = to.y - from.y,
     a = dx * dx + dy * dy;
@@ -91,7 +91,7 @@ function firstContact(
   if (discriminant < 0) return null;
   const t = (-half - Math.sqrt(discriminant)) / a;
   if (t < 0 || t > 1) return null;
-  return { x: from.x + dx * t, y: from.y + dy * t };
+  return { x: from.x + dx * t, y: from.y + dy * t, t };
 }
 
 /**
@@ -107,11 +107,18 @@ export function shieldBlocksShot(world: World, b: Projectile): boolean {
   // (first tick, muzzle) or one that did not move is a point.
   const from = b.shieldFrom ?? { x: b.x, y: b.y };
   b.shieldFrom = { x: b.x, y: b.y };
+  // Every circle the segment reaches, resolved in travel order (smallest contact parameter first),
+  // never in array order. The sort is stable, so equal contacts keep the array order.
+  const contacts: { tank: Tank; radius: number; contact: { x: number; y: number; t: number } }[] =
+    [];
   for (const tank of targets) {
     const radius = shieldRadius(tank);
     if (radius <= 0 || b.hit.has(tank.uid) || effectsGetThrough(world, b, tank)) continue;
     const contact = firstContact(from, b, tank, radius + shotRadius);
-    if (!contact) continue;
+    if (contact) contacts.push({ tank, radius, contact });
+  }
+  contacts.sort((p, q) => p.contact.t - q.contact.t);
+  for (const { tank, radius, contact } of contacts) {
     const gap = exactMath.hypot(contact.x - tank.x, contact.y - tank.y);
     markShieldHit(tank, b);
     const toward =

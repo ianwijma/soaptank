@@ -331,6 +331,42 @@ test('review 2, finding 4: splash goes off at the first contact point on the cir
   expect(ally.life).toBe(allyLife - 30);
 });
 
+function twoShieldsCase(farFirst: boolean) {
+  const { world, tank } = setup();
+  tank.shield = 0;
+  tank.y = 900; // out of every splash and shield
+  const make = (x: number, y: number, shield: number) => {
+    const t = createTank(world.nextId(), STARTER, 'ally', 0, 0, x, y) as Tank;
+    t.x = x;
+    t.y = y;
+    t.maxLife = 500;
+    t.life = 500;
+    t.shield = shield;
+    t.shieldDiameter = 100;
+    return t;
+  };
+  const near = make(100, 30, 25);
+  const far = make(108, -30, 25);
+  const behind = make(-82, 0, 0);
+  world.allies = farFirst ? [far, near, behind] : [near, far, behind];
+  world.field.enemies = [createTank(world.nextId(), STARTER, 'enemy', 0, 0, 900, 0) as Tank];
+  // The reviewer's 3004 shell: x 56 -> 68 at y = 0; the circle at (100, 30) is reached first.
+  const b = shot({ explode: 125, splashDamage: 30, x: 68, y: 0, angle: 0, speed: 12, radius: 0 });
+  b.shieldFrom = { x: 56, y: 0 };
+  expect(shieldBlocksShot(world, b)).toBe(true);
+  return { b, behind, near, far };
+}
+
+test('review 2 re-check, finding 4: with two circles reached in one step the first in travel wins', () => {
+  for (const farFirst of [false, true]) {
+    const { b, behind } = twoShieldsCase(farFirst);
+    // The burst goes off on the nearer circle (x = 60), not the farther one (x = 68 or so), within
+    // reach of the tank behind (142 from 60, 150 from the other).
+    expect(b.x).toBeCloseTo(60, 0);
+    expect(behind.life).toBe(470);
+  }
+});
+
 test('decision 256: an infection shot still infects a shielded tank', () => {
   const { world, tank } = setup();
   world.field.enemies = [createTank(world.nextId(), STARTER, 'enemy', 0, 0, 900, 0) as Tank];
