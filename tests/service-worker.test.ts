@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
+import { CACHE_ON_FETCH_PATTERN } from '../src/app/sw.js/precache';
 
 const source = readFileSync(`${import.meta.dir}/../src/app/sw.js/worker.js`, 'utf8');
 
@@ -12,7 +13,12 @@ function loadWorker() {
       (listeners[type] = listener),
     skipWaiting: () => takeovers++,
   };
-  new Function('self', 'VERSION', 'PRECACHE', source)(scope, 'test', []);
+  new Function('self', 'VERSION', 'PRECACHE', 'CACHE_ON_FETCH', source)(
+    scope,
+    'test',
+    [],
+    new RegExp(CACHE_ON_FETCH_PATTERN),
+  );
   return {
     send: (from: object | null) => listeners.message!({ data: 'skip-waiting', source: from }),
     takeovers: () => takeovers,
@@ -36,7 +42,12 @@ async function answeredFrom(precache: string[], path: string, mode: string) {
     },
   };
   try {
-    new Function('self', 'VERSION', 'PRECACHE', source)(scope, 'test', precache);
+    new Function('self', 'VERSION', 'PRECACHE', 'CACHE_ON_FETCH', source)(
+      scope,
+      'test',
+      precache,
+      new RegExp(CACHE_ON_FETCH_PATTERN),
+    );
     let answered: Promise<unknown> | null = null;
     listeners.fetch!({
       request: {
