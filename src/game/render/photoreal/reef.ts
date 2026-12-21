@@ -30,7 +30,7 @@ import {
 } from 'pixi.js';
 import { fieldBaseRadius } from '../../core/field-radius';
 import type { Field } from '../../core/types';
-import { PHOTOREAL_ASSET_BASE } from './assets';
+import { decodePicture, PHOTOREAL_ASSET_BASE } from './assets';
 import { REEF_GLOW, REEF_SAND_COLOURS, type ReefSandColours } from './reef-colours';
 import {
   REEF_CELL_PIXELS,
@@ -265,13 +265,11 @@ export function destroyReefPictures(pictures: ReefPictures) {
   for (const piece of pictures.pieces) piece.destroy(true);
 }
 
-/** Fetches and decodes one piece (straight alpha in the file, premultiplied by the decoder). */
-async function loadPiece(file: string): Promise<Texture> {
-  const response = await fetch(PHOTOREAL_ASSET_BASE + file);
-  if (!response.ok) throw new Error(`photoreal: ${file} answered ${response.status}`);
-  const bitmap = await createImageBitmap(await response.blob(), {
-    premultiplyAlpha: 'premultiply',
-  });
+/** Decodes one piece once per session (straight alpha in the file, premultiplied by the decoder). */
+const decodePiece = (file: string) => decodePicture(file, { premultiplyAlpha: 'premultiply' });
+
+/** A texture of a decoded piece. */
+function pieceTexture(bitmap: ImageBitmap): Texture {
   const source = new ImageSource({
     resource: bitmap,
     alphaMode: 'premultiplied-alpha',
@@ -287,7 +285,9 @@ export async function loadReefSteps(): Promise<ReefPictures> {
   const response = await fetch(PHOTOREAL_ASSET_BASE + REEF_PIECES_FILE);
   if (!response.ok) throw new Error(`photoreal: ${REEF_PIECES_FILE} answered ${response.status}`);
   const set = (await response.json()) as ReefPieceSet;
-  const pieces = await Promise.all(set.pieces.map((piece) => loadPiece(piece.file)));
+  // The textures are made after every piece is in, so a failed piece leaves none to free.
+  const bitmaps = await Promise.all(set.pieces.map((piece) => decodePiece(piece.file)));
+  const pieces = bitmaps.map(pieceTexture);
   return { set, pieces, steps: REEF_SAND_COLOURS.map((colours) => ({ colours })) };
 }
 

@@ -50,15 +50,39 @@ function meanColour(bitmap: ImageBitmap): [number, number, number] {
   return [sum[0]! / n, sum[1]! / n, sum[2]! / n];
 }
 
+/**
+ * The decoded pictures of this session. A restart or a depth jump makes a new renderer, whose
+ * textures are new, but the download and the decode (which can hide the game for seconds) are done
+ * once: the bitmaps stay, and every load makes its own texture source from them. A bitmap is never
+ * closed here: destroying a source leaves its bitmap alone. A failed load is not kept.
+ */
+const decoded = new Map<string, Promise<ImageBitmap>>();
+const means = new WeakMap<ImageBitmap, [number, number, number]>();
+
+/** Fetches and decodes one picture once per session (see `decoded`). */
+export function decodePicture(file: string, options?: ImageBitmapOptions): Promise<ImageBitmap> {
+  const key = `${file}|${options?.premultiplyAlpha ?? ''}`;
+  let found = decoded.get(key);
+  if (!found) {
+    found = (async () => {
+      const response = await fetch(PHOTOREAL_ASSET_BASE + file);
+      if (!response.ok) throw new Error(`photoreal: ${file} answered ${response.status}`);
+      return createImageBitmap(await response.blob(), options);
+    })();
+    found.catch(() => decoded.delete(key));
+    decoded.set(key, found);
+  }
+  return found;
+}
+
 /** Fetches and decodes one picture into a texture source with the given sampling. */
 export async function loadPicture(
   file: string,
   style: Pick<TextureSourceOptions, 'addressModeU' | 'addressModeV' | 'autoGenerateMipmaps'>,
 ): Promise<LoadedPicture> {
-  const response = await fetch(PHOTOREAL_ASSET_BASE + file);
-  if (!response.ok) throw new Error(`photoreal: ${file} answered ${response.status}`);
-  const bitmap = await createImageBitmap(await response.blob());
-  const mean = meanColour(bitmap);
+  const bitmap = await decodePicture(file);
+  let mean = means.get(bitmap);
+  if (!mean) means.set(bitmap, (mean = meanColour(bitmap)));
   const source = new ImageSource({
     resource: bitmap,
     scaleMode: 'linear',
