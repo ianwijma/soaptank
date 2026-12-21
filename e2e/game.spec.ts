@@ -1,6 +1,10 @@
 import { waitForMainMenu } from './helpers/main-menu';
 import { test, expect } from '@playwright/test';
 import { openEditor, placePart, saveTank } from './helpers/journey/editor';
+import { useDropLook } from './helpers/photoreal';
+
+// The drop-style New look: these checks time the first picture (spec 12.4).
+test.beforeEach(({ page }) => useDropLook(page));
 test('smoke path: menu, local enemy creator, settings, exploration and pause', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));

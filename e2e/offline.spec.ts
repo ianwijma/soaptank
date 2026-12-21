@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { openGame, reloadGame, watchForPageErrors } from './helpers/journey/app';
 import { openEditor } from './helpers/journey/editor';
-import { startNewGame } from './helpers/journey/play';
+import { continueSavedRun, startNewGame } from './helpers/journey/play';
 
 // The built game stores itself on a first visit, and does not depend on that storage.
 test.use({ serviceWorkers: 'allow' });
@@ -47,11 +47,22 @@ test('after a first visit the game loads and plays offline', async ({ page, cont
   const errors = watchForPageErrors(page);
   await page.goto('/');
   await workerReady(page);
+  // The photoreal look's files are not stored at install (a Classic player never asks for them):
+  // the worker stores them when a New-look run first asks for them online (decision 267).
+  await reloadGame(page);
+  await startNewGame(page);
+  await expect
+    .poll(() => page.evaluate(() => window.__soaptankPhotoreal), { timeout: 30000 })
+    .toBe(true);
 
   await context.setOffline(true);
   const requested = watchRequests(page);
   await reloadGame(page);
-  await startNewGame(page);
+  // The online run saved: offline it goes on, in the photoreal look again.
+  await continueSavedRun(page);
+  await expect
+    .poll(() => page.evaluate(() => window.__soaptankPhotoreal), { timeout: 30000 })
+    .toBe(true);
   await page.goto('/editor');
   await expect(page.getByRole('button', { name: 'Play' })).toBeVisible();
   await page.getByRole('button', { name: 'Play' }).click();

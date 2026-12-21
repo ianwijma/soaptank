@@ -2,6 +2,10 @@ import { gunzipSync } from 'node:zlib';
 import { expect, test, type Page, type Request } from '@playwright/test';
 import { readAttachments } from '../server/src/feedback-attachments';
 import { waitForMainMenu } from './helpers/main-menu';
+import { useDropLook } from './helpers/photoreal';
+
+// The drop-style New look: these checks time the first picture (spec 12.4).
+test.beforeEach(({ page }) => useDropLook(page));
 
 // The Feedback dialog, levels 1 and 2 (docs/feedback-plan.md, section 9): text reports with the
 // picture of the game, the save and the run. The game's own site key answer, Cloudflare Turnstile
