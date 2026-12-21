@@ -113,7 +113,11 @@ void main() {
     // The wave lifts the film a little towards the wall as well as brightening it.
     vec4 film = texture(uStrip, vec2(x, clamp((inside - wave * 7.0) / uBand, 0.0, 1.0)));
     film += vec4(0.78, 0.9, 1.0, 0.55) * wave * 0.4;
-    vec4 veil = uVeil * coverage;
+    // Polish 3: in dark water a soft cool light lies over the whole play area, a little stronger in
+    // the middle, so the tanks, shots and wall do not get lost; none in shallow water.
+    float lightD = clamp(uRim.w, 0.0, 1.0);
+    float pool = lightD * (0.11 + 0.09 * (1.0 - clamp(r / uRadius, 0.0, 1.0)));
+    vec4 veil = (uVeil + vec4(vec3(0.20, 0.44, 0.70) * pool, pool)) * coverage;
     vec4 base = film * coverage + veil * (1.0 - film.a * coverage);
     // The clear rim lies over everything: line and sheen bend with the press and brighten with the wave.
     vec4 rimLight = arenaRim(inside, ang, vPixels, wave, uRim);

@@ -199,8 +199,9 @@ void main() {
     float coolK = deepK * mix(0.35, 0.0, tn);
     vec3 tc = mix(teamLight(vA.w), cold, coolK);
     vec3 deep = mix(teamDeep(vA.w), cold * 0.55, coolK);
-    float hlK = mix(0.45, 1.0, L);
-    float rimK = mix(0.75, 1.0, L);
+    // Polish 3: the rim light and highlights stay strong in the deep (they were dimmed to 45% and 75%).
+    float hlK = mix(0.75, 1.0, L);
+    float rimK = mix(1.0, 1.0, L);
     // The own bubble (tint 0) stays easy to find in deep water: a colder, stronger rim and a
     // brighter lit edge that grow with the depth. Not the body tint, not the window highlights.
     float lift = deepK * (1.0 - tn);
@@ -233,7 +234,7 @@ void main() {
     float shade = edge * (1.0 - lit) * 0.26;
     vec3 add = mix(vec3(0.93, 0.97, 1.0), tc, mix(0.25, 0.6, tn)) * edge * lit * 0.60 * edgeK * wob;
     add += mix(vec3(0.30, 0.50, 0.90), mix(vec3(0.95, 0.40, 0.70), vec3(0.40, 1.00, 0.20), pk), tn) * rimW * rimW
-         * (0.20 * deepK * (1.0 + 1.2 * lift) + 0.07 * tn);
+         * (0.34 * deepK * (1.0 + 1.2 * lift) + 0.07 * tn);
     // On dark water a pink veil alone reads purple: enemies get a light pink glow in their body.
     add += vec3(1.0, 0.58, 0.80) * (0.04 + 0.12 * fr * fr) * (tn - pk) * deepK;
     // The piñata glows green in its body at every depth (decisions 240 and 242).

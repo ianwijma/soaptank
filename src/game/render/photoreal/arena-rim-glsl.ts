@@ -39,13 +39,13 @@ vec4 arenaRim(float inside, float ang, float px, float wave, vec4 rim) {
     // The line: about 2 px across, wider while the pulse is up.
     float sigma = 1.25 * (1.0 + 1.2 * rim.y + 0.5 * arcS);
     float line = exp(-pow(inside * px / sigma, 2.0));
-    float lineA = clamp(0.74 * line * uneven * boost * (1.0 + 0.5 * dark), 0.0, 1.0);
+    float lineA = clamp(0.74 * line * uneven * boost * (1.0 + 0.9 * dark), 0.0, 1.0);
     vec3 lineCol = mix(vec3(0.96, 0.985, 1.0), sheenCol, 0.25);
 
     // The sheen inside the line, fading inward, and a faint cool glow.
-    float sheenA = clamp(0.34 * (1.0 - smoothstep(0.0, 1.0, t)) * cov * uneven * boost, 0.0, 0.8);
+    float sheenA = clamp(0.34 * (1.0 + 0.6 * dark) * (1.0 - smoothstep(0.0, 1.0, t)) * cov * uneven * boost, 0.0, 0.8);
     // Wider and stronger in dark water (up to 0.12, 16 units) and at the peak of the breathing (24 units).
-    float glow = (0.05 + 0.07 * dark + 0.04 * rim.y) * exp(-max(inside, 0.0) / (10.0 + 6.0 * dark + 14.0 * rim.y)) * cov;
+    float glow = (0.05 + 0.15 * dark + 0.04 * rim.y) * exp(-max(inside, 0.0) / (10.0 + 12.0 * dark + 14.0 * rim.y)) * cov;
     vec4 rimC = vec4(lineCol * lineA, lineA * 0.9) + vec4(sheenCol * sheenA, sheenA * 0.6)
         + vec4(vec3(0.75, 0.92, 1.0) * glow, glow * 0.6);
     rimC = min(rimC, vec4(1.0));
