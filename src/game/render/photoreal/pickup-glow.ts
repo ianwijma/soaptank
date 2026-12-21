@@ -11,6 +11,15 @@ import { GLOW_MIN, PickupHistory, trailOf } from './pickup-trail';
 /** The glow's radius: this many times the pickup's drawn radius, but at least this many screen px. */
 const GLOW_REACH = 3.5;
 const GLOW_MIN_RADIUS = 9;
+/** The green body under the glow (normal blend), the bright core of the orb and the trail's body. */
+const HALO_TINT = 0x12b45a;
+const CORE_TINT = 0xc8ff7a;
+const HALO_REACH = 4.5;
+const HALO_MIN_RADIUS = 16;
+const HALO_ALPHA = 0.9;
+const CORE_REACH = 2.2;
+const CORE_MIN_RADIUS = 8;
+const UNDER_ALPHA = 0.8;
 /** The trail is as wide as the drop (at least this many screen px) and tapers to the tail. */
 const TRAIL_MIN_WIDTH = 3;
 /** With reduced motion the trail is this much shorter (the glow stays). */
@@ -37,6 +46,9 @@ export class PickupGlow {
   private streakTexture: Texture | null = null;
   private readonly glows: Sprite[] = [];
   private readonly streaks: Sprite[] = [];
+  private readonly halos: Sprite[] = [];
+  private readonly unders: Sprite[] = [];
+  private readonly cores: Sprite[] = [];
   private used = 0;
   private reduced = false;
   private readonly histories = new WeakMap<object, PickupHistory>();
@@ -104,7 +116,19 @@ export class PickupGlow {
     const index = this.used++;
     let g = this.glows[index];
     let s = this.streaks[index];
-    if (!g || !s) {
+    let h = this.halos[index];
+    let u = this.unders[index];
+    let c = this.cores[index];
+    if (!g || !s || !h || !u || !c) {
+      // Polish 2: the additive white glow vanishes on light sand and the orb is tiny, so a green
+      // body (normal blend: reads on light and dark water) lies under the white light, and a small
+      // bright core sits on top, so the orb can be followed everywhere.
+      h = new Sprite(glow);
+      h.anchor.set(0.5);
+      h.tint = HALO_TINT;
+      u = new Sprite(streak);
+      u.anchor.set(1, 0.5);
+      u.tint = HALO_TINT;
       g = new Sprite(glow);
       g.anchor.set(0.5);
       g.blendMode = 'add';
@@ -113,22 +137,39 @@ export class PickupGlow {
       s.anchor.set(1, 0.5);
       s.blendMode = 'add';
       s.tint = 0xfff1c9;
+      c = new Sprite(glow);
+      c.anchor.set(0.5);
+      c.tint = CORE_TINT;
       this.glows[index] = g;
       this.streaks[index] = s;
-      this.layer.addChild(s, g);
+      this.halos[index] = h;
+      this.unders[index] = u;
+      this.cores[index] = c;
+      this.layer.addChild(h, u, s, g, c);
     }
-    g.visible = true;
+    g.visible = h.visible = c.visible = true;
     g.position.set(x, y);
     g.width = g.height = Math.max(radius * GLOW_REACH, GLOW_MIN_RADIUS) * 2;
     g.alpha = 0.9 * alpha;
+    h.position.set(x, y);
+    h.width = h.height = Math.max(radius * HALO_REACH, HALO_MIN_RADIUS) * 2;
+    h.alpha = HALO_ALPHA * alpha;
+    c.position.set(x, y);
+    c.width = c.height = Math.max(radius * CORE_REACH, CORE_MIN_RADIUS) * 2;
+    c.alpha = alpha;
     const trail = trailOf(history, this.reduced ? REDUCED_TRAIL : 1);
-    s.visible = !!trail;
+    s.visible = u.visible = !!trail;
     if (trail) {
       s.position.set(x, y);
       s.rotation = trail.angle;
       s.width = trail.length * scale;
       s.height = Math.max(radius * 2, TRAIL_MIN_WIDTH);
       s.alpha = 0.9 * alpha;
+      u.position.set(x, y);
+      u.rotation = trail.angle;
+      u.width = trail.length * scale;
+      u.height = Math.max(radius * 4, TRAIL_MIN_WIDTH * 3.2);
+      u.alpha = UNDER_ALPHA * alpha;
     }
   }
 
@@ -136,6 +177,9 @@ export class PickupGlow {
     for (let i = this.used; i < this.glows.length; i++) {
       this.glows[i]!.visible = false;
       this.streaks[i]!.visible = false;
+      this.halos[i]!.visible = false;
+      this.unders[i]!.visible = false;
+      this.cores[i]!.visible = false;
     }
   }
 
