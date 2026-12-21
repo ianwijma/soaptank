@@ -6,7 +6,8 @@ import {
   type PictureMaker,
   type PictureTimers,
 } from '../src/components/photoreal-pictures';
-import type { TankDesign } from '../src/game/core/types';
+import { photorealWanted, type PhotorealMode } from '../src/game/core/photoreal-switch';
+import type { Look, TankDesign } from '../src/game/core/types';
 import { AVATARS } from '../src/game/data/catalog';
 import { tankBubbles, tankShapes } from '../src/game/render/tank-shapes';
 
@@ -146,6 +147,84 @@ test('a renderer that cannot start gives null for every ask without trying again
   expect(await pictures.request(one, 24, 2)).toBeNull();
   expect(loads).toBe(1);
   expect(pictures.holding).toBe(false);
+});
+
+test('no WebGL2 or a lost context tells the tab photoreal failed; a slow picture does not', async () => {
+  let told = 0;
+  const noGl = new PhotorealPictures(
+    async () => {
+      throw new Error('no WebGL2');
+    },
+    5000,
+    10000,
+    undefined,
+    () => told++,
+  );
+  expect(await noGl.request(one, 72, 2)).toBeNull();
+  expect(await noGl.request(two, 72, 2)).toBeNull();
+  expect(told).toBe(1);
+  const lost = fixture({ fail: () => true }),
+    losing = new PhotorealPictures(
+      async () => ({
+        render: async () => {
+          throw new Error('GL context lost');
+        },
+        release() {},
+      }),
+      5000,
+      10000,
+      lost.t.api,
+      () => told++,
+    );
+  expect(await losing.request(one, 72, 2)).toBeNull();
+  expect(told).toBe(2);
+  const other = new PhotorealPictures(
+    async () => ({
+      render: async () => {
+        throw new Error('some other error');
+      },
+      release() {},
+    }),
+    5000,
+    10000,
+    lost.t.api,
+    () => told++,
+  );
+  expect(await other.request(one, 72, 2)).toBeNull();
+  expect(told).toBe(2);
+});
+
+test('the chooser gate follows the look: Classic never asks, so never loads the live module', async () => {
+  let loaded = 0;
+  const load = async () => {
+    loaded++;
+    return fixture().pictures;
+  };
+  const rows: [PhotorealMode, Look, boolean, boolean][] = [
+    ['auto', 'classic', false, false],
+    ['auto', 'new', false, true],
+    ['auto', 'new', true, false],
+    ['off', 'new', false, false],
+    ['test', 'classic', false, false],
+    ['test', 'new', false, true],
+  ];
+  for (const [mode, look, failed, expected] of rows) {
+    const before = loaded;
+    const picture = await askPhotorealPicture(
+      photorealWanted(mode, look, failed),
+      load,
+      one,
+      72,
+      2,
+    );
+    expect([mode, look, failed, loaded - before, picture !== null]).toEqual([
+      mode,
+      look,
+      failed,
+      expected ? 1 : 0,
+      expected,
+    ]);
+  }
 });
 
 test('a picture that takes too long gives null and drops the renderer', async () => {

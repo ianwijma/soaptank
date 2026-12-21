@@ -62,6 +62,8 @@ export class PhotorealPictures {
     private readonly timeoutMs = PICTURE_TIMEOUT_MS,
     private readonly idleMs = PICTURE_IDLE_MS,
     private readonly timers: PictureTimers = browserTimers,
+    /** Told when photoreal is out for this tab: the maker cannot start, or its context is lost. */
+    private readonly onFailed?: () => void,
   ) {}
 
   /** The picture if it is already made, else undefined. Never starts anything. */
@@ -143,15 +145,17 @@ export class PhotorealPictures {
       // The renderer cannot start here: every later ask is answered at once with the old picture.
       this.broken = true;
       this.maker = null;
+      this.onFailed?.();
       this.drain();
       return null;
     }
     this.made++;
     try {
       return await this.timed(maker.render(job.design, job.size, job.scale));
-    } catch {
+    } catch (error) {
       // A lost context or a timeout: this renderer is dropped, the next ask makes a new one.
       this.release();
+      if (error instanceof Error && /context lost/i.test(error.message)) this.onFailed?.();
       return null;
     }
   }

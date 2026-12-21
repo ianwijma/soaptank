@@ -213,7 +213,7 @@ Status: spec (2026-12-22). Carries out 222, 267 and 268; 147, 171, 172 (`Look: C
 | Look = New, photoreal starts                              | Photoreal look, no readout, no depth buttons; runs save, count and report as any run                    |
 | Look = New, photoreal cannot start (12.3)                 | Today's drop-style New look, quietly (no message), for the rest of the tab session                      |
 | `?photoreal=0` (developer override, any build)            | Drop-style New look for the tab (kept in `sessionStorage`), whatever the look; Classic stays Classic    |
-| `?photoreal=1` (developer test mode, any build, as today) | Photoreal on whatever the look, plus readout, depth buttons, `depth=`, `film=`, `journey`, test run (nothing saved) |
+| `?photoreal=1` (developer test mode, any build, as today) | Photoreal in the New look only (Classic stays Classic), plus readout, depth buttons, `depth=`, `film=`, `journey`, test run (nothing saved) |
 
 - `?photoreal=` is not shown anywhere to players. With no parameter and nothing stored, the mode is `auto`: photoreal exactly when the look is New.
 - The readout and depth buttons exist only in test mode (`?photoreal=1`). `window.__soaptankPhotoreal` stays set whenever the photoreal module is attached (tests).
@@ -221,7 +221,7 @@ Status: spec (2026-12-22). Carries out 222, 267 and 268; 147, 171, 172 (`Look: C
 
 ### 12.2 Code
 
-- `core/photoreal-switch.ts`: `parsePhotoreal` returns `mode: 'auto' | 'off' | 'test'` instead of `on` (`photoreal=1` -> `test`, `photoreal=0` -> `off`, else stored `'1'`/`'0'`, else `auto`); `store` is `'1'`, `'0'` or null. `depth`/`film` only in `test`. New pure `photorealWanted(mode, look, failed): boolean` = `test` or (`auto` and look `new` and not failed).
+- `core/photoreal-switch.ts`: `parsePhotoreal` returns `mode: 'auto' | 'off' | 'test'` instead of `on` (`photoreal=1` -> `test`, `photoreal=0` -> `off`, else stored `'1'`/`'0'`, else `auto`); `store` is `'1'`, `'0'` or null. `depth`/`film` only in `test`. New pure `photorealWanted(mode, look, failed): boolean` = look `new` and (`test` or (`auto` and not failed)). Classic players never get photoreal, whatever the address.
 - `services/photoreal-store.ts`: also keeps the tab's "photoreal failed" mark (`sessionStorage['soaptank.photoreal.failed']`, `markPhotorealFailed()`, `photorealFailed()`; module variable as backup when storage throws).
 - `components/game-viewport.tsx`: `renderer.photoreal = photorealWanted(mode, look, photorealFailed())` from the current look; readout only in `test`.
 - `render/pixi-renderer.ts` and `render/photoreal/index.ts`: every failure path ends in `disablePhotoreal` (layers off, drop-style New draws) and calls a `onPhotorealFailed` hook the viewport wires to `markPhotorealFailed()`, except in `test` mode where today's behaviour (route A on no WebGL2) stays:

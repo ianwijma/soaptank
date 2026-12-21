@@ -191,12 +191,14 @@ export function attachPhotoreal(
   renderer: WebGLRenderer,
   host: HTMLElement,
   filmChoice: PhotorealFilm = 'shader',
+  /** The readout and its depth buttons: test mode (`?photoreal=1`) only. */
+  showReadout = false,
 ): PhotorealHandle {
   window.__soaptankPhotoreal = true;
   const counter = new DrawCounter(renderer.gl);
   const stats = new FrameStats();
-  const readout = new Readout(host, requestDepthJump);
-  readout.hold(true);
+  const readout = showReadout ? new Readout(host, requestDepthJump) : null;
+  readout?.hold(true);
   const reef = new ReefView(renderer);
   const film = new ArenaFilm();
   const clearedPulse = new ClearedPulse();
@@ -454,7 +456,7 @@ export function attachPhotoreal(
       return shotLayer ? shotLayer.draw(transform, b, moved, light, extras) : false;
     },
     reveal() {
-      readout.hold(false);
+      readout?.hold(false);
     },
     readiness(world) {
       return firstFrameReadiness({
@@ -467,7 +469,7 @@ export function attachPhotoreal(
       });
     },
     frame(world) {
-      readout.hide(world.mapMode === 2);
+      readout?.hide(world.mapMode === 2);
       const now = performance.now();
       stats.push(now, now - last);
       last = now;
@@ -478,7 +480,7 @@ export function attachPhotoreal(
         // The weapons of every tank of the field, in view or not, are about to come: load their guns.
         gunLive.prefetch(fieldWeapons(world));
       }
-      if (now - textAt < TEXT_EVERY_MS) return;
+      if (!readout || now - textAt < TEXT_EVERY_MS) return;
       textAt = now;
       readout.show({
         fps: stats.fps(now),
@@ -524,7 +526,7 @@ export function attachPhotoreal(
       pinataGlow.destroy();
       film.destroy();
       counter.destroy();
-      readout.destroy();
+      readout?.destroy();
       delete window.__soaptankPhotoreal;
     },
   };
