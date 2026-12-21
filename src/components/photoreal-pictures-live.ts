@@ -6,7 +6,9 @@ import { PhotorealPictures } from './photoreal-pictures';
  * context it draws on is let go when the page is hidden (and, by the queue, when idle).
  */
 export const livePictures = new PhotorealPictures(async () => {
-  const { createThumbnailMaker } = await import('@/game/render/photoreal/thumbnail');
+  const { createThumbnailMaker } = await import(
+    /* webpackChunkName: "photoreal" */ '@/game/render/photoreal/thumbnail'
+  );
   return createThumbnailMaker();
 });
 
