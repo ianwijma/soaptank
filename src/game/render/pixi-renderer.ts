@@ -384,7 +384,8 @@ export class GameRenderer {
    * photoreal look can be the first frame (its reef, film, atlas and the field's guns are in), has
    * failed, or `FIRST_FRAME_TIMEOUT_MS` has passed; then it returns and `showPhotoreal` shows the canvas.
    * So the player never sees the normal look first. The world is not stepped here. A failure or a timeout leaves the normal
-   * look (a late arrival of the pictures still replaces it). Switch off: nothing happens at all.
+   * look (a late arrival of the pictures still replaces it), also when the wait itself throws.
+   * Switch off: nothing happens at all.
    */
   async awaitPhotoreal(world: World, settings: Settings): Promise<void> {
     const handle = this.photorealHandle;
@@ -406,9 +407,10 @@ export class GameRenderer {
         cancelled: () => this.destroyed || this.photorealHandle !== handle,
       });
     } catch (error) {
-      // Never leave the game hidden: a wait that broke shows what there is.
+      // Never leave the game hidden: a wait that broke shows what there is (the normal look),
+      // not "Graphics could not start". The switch is a test, so a warning is enough.
+      console.warn('photoreal: the wait for the first frame broke, the normal look stays', error);
       this.showPhotoreal();
-      throw error;
     }
   }
   /**
