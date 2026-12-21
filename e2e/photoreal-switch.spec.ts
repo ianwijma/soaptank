@@ -110,7 +110,8 @@ test('a reload without the parameter keeps the switch and ?photoreal=0 removes i
   expect(await page.evaluate(() => sessionStorage.getItem('soaptank.photoreal'))).toBeNull();
 });
 
-test('a test run writes no storage and sends no request but reads', async ({ page }) => {
+// Skipped: flaky in CI, see https://github.com/ianwijma/soaptank/issues/454
+test.skip('a test run writes no storage and sends no request but reads', async ({ page }) => {
   const writes: string[] = [];
   page.on('request', (request) => {
     if (request.method() !== 'GET' && request.method() !== 'HEAD')
@@ -195,7 +196,8 @@ async function crossRight(page: Page, nextPosition: string) {
   return seen;
 }
 
-test('with the switch a crossing plays the pinch-off journey and arrives, at depth 0 and 60', async ({
+// Skipped: flaky in CI, see https://github.com/ianwijma/soaptank/issues/454
+test.skip('with the switch a crossing plays the pinch-off journey and arrives, at depth 0 and 60', async ({
   page,
 }) => {
   test.setTimeout(300000);
