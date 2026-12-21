@@ -511,7 +511,7 @@ test.describe('on an upright phone', () => {
     const send = dialog.getByRole('button', { name: 'SEND', exact: true });
     await send.scrollIntoViewIfNeeded();
     const reached = await sendAndView(page);
-    // Decision 131 accepts a small scroll (about 28 px at 390 x 844); decision 206 raised it to
+    // Decision 131 accepts a small scroll (about 28 px at 390 x 844); decision 207 raised it to
     // about 93 px for the fourth category (a 2 x 2 grid of chips).
     expect(reached.scrollTop).toBeLessThanOrEqual(100);
     expect(reached.send.top).toBeGreaterThanOrEqual(reached.view.top);
