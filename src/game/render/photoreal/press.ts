@@ -19,6 +19,8 @@ const REACH = 1.15;
 export const PRESS_BULGE = 1.1;
 /** The bulge reaches this many radii along the wall to either side (a gaussian's width). */
 export const PRESS_WIDTH = 1.3;
+/** The half width of a bump is at least this many times its height (the dome stays round). */
+export const DOME_WIDTH = 1.8;
 
 /**
  * How the player's tank presses on an arena wall: `amount` the bulge depth and `width` the contact's
@@ -141,10 +143,13 @@ export class WallPress {
     const s = scale > 0 ? 1 / scale : 1;
     for (let i = 0; i < this.n && k < MAX_PRESS; i++) {
       if (this.arena[i] !== arena) continue;
-      const r = this.radius[i]! * s;
+      const r = this.radius[i]! * s,
+        height = Math.min(r * this.depth[i]! * PRESS_BULGE, MAX_BULGE);
       out[k * 4] = this.angle[i]!;
-      out[k * 4 + 1] = Math.max(r * PRESS_WIDTH, 1);
-      out[k * 4 + 2] = Math.min(r * this.depth[i]! * PRESS_BULGE, MAX_BULGE);
+      // A bump is never narrower than it is tall (DOME_WIDTH): a small bubble far past the others
+      // would otherwise make a thin spike, where a soap film forms a rounded dome.
+      out[k * 4 + 1] = Math.max(r * PRESS_WIDTH, height * DOME_WIDTH, 1);
+      out[k * 4 + 2] = height;
       out[k * 4 + 3] = 0;
       k++;
     }

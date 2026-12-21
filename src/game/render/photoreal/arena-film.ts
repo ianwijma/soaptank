@@ -74,7 +74,12 @@ float press(float ang) {
         if (float(i) >= uPressN) break;
         vec4 q = uPress[i];
         float da = abs(mod(ang - q.x + 3.14159265, 6.2831853) - 3.14159265) * uRadius / q.y;
-        h = max(h, q.z * exp(-da * da));
+        float b = q.z * exp(-da * da);
+        // A smooth maximum: the valleys between neighbouring bumps fill in, so a cluster of bubbles
+        // makes one rounded dome and no pointed tips between them (still no adding up).
+        float k = 0.5 * max(h, b) + 1e-4;
+        float m = max(k - abs(h - b), 0.0) / k;
+        h = max(h, b) + m * m * k * 0.25;
     }
     return h;
 }
@@ -282,7 +287,7 @@ export class ArenaFilm {
       // A high bulge needs a bigger quad (steps of 48 units, so only a few are ever made).
       let high = 0;
       for (let k = 0; k < pressN; k++) high = Math.max(high, pressed[k * 4 + 2]!);
-      const extra = Math.max(0, Math.ceil((high - MARGIN + 12) / 48)) * 48;
+      const extra = Math.max(0, Math.ceil((high * 1.15 - MARGIN + 12) / 48)) * 48;
       const geometry = this.geometry(fieldBaseRadius(field), extra);
       if (node.geometry !== geometry) node.geometry = geometry;
       // The rim's time and, for the current field only, the cleared pulse.

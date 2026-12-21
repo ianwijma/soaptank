@@ -68,7 +68,7 @@ try {
   );
   await page.waitForTimeout(3000);
   const close = page.getByRole('button', { name: 'Close secondary weapon help' });
-  await close.click({ timeout: 20000 }).catch(() => console.log('no secondary note'));
+  await close.click({ timeout: 90000 }).catch(() => console.log('no secondary note'));
   await page.waitForTimeout(5000);
   await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 240000);
   await page.clock.runFor(16);
