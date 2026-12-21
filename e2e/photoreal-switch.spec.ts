@@ -6,6 +6,15 @@ import { withWorld } from './helpers/wide-window';
 const readout = (page: Page) => page.locator('[data-photoreal-readout]');
 const position = (page: Page) => page.locator('#map-description');
 
+/**
+ * Shrinks the window for the specs that wait on the run itself (a depth jump, a crossing). CI draws
+ * with software GL, so a frame costs time in proportion to its pixels, and the rules count frames,
+ * not seconds: at 1200x1000 a 4-core runner drew 1 to 2 frames a second, and every wait on the run
+ * (and every click, which waits for stable frames) took ten times as long. At 600x400 (one of the
+ * window shapes the game supports) the same 4 cores give 13 to 31 frames a second. Issue 454.
+ */
+const smallWindow = (page: Page) => page.setViewportSize({ width: 600, height: 400 });
+
 test('without the switch there is no photoreal module, request or readout', async ({ page }) => {
   const requests: string[] = [];
   page.on('request', (request) => requests.push(request.url()));
@@ -18,6 +27,7 @@ test('without the switch there is no photoreal module, request or readout', asyn
 });
 
 test('with the switch the readout shows and its numbers change', async ({ page }) => {
+  await smallWindow(page);
   await enterRunFromLanding(page, '/?photoreal=1');
   await expect(readout(page)).toBeVisible({ timeout: 30000 });
   expect(await page.evaluate(() => window.__soaptankPhotoreal)).toBe(true);
@@ -110,8 +120,8 @@ test('a reload without the parameter keeps the switch and ?photoreal=0 removes i
   expect(await page.evaluate(() => sessionStorage.getItem('soaptank.photoreal'))).toBeNull();
 });
 
-// Skipped: flaky in CI, see https://github.com/ianwijma/soaptank/issues/454
-test.skip('a test run writes no storage and sends no request but reads', async ({ page }) => {
+test('a test run writes no storage and sends no request but reads', async ({ page }) => {
+  await smallWindow(page);
   const writes: string[] = [];
   page.on('request', (request) => {
     if (request.method() !== 'GET' && request.method() !== 'HEAD')
@@ -196,11 +206,11 @@ async function crossRight(page: Page, nextPosition: string) {
   return seen;
 }
 
-// Skipped: flaky in CI, see https://github.com/ianwijma/soaptank/issues/454
-test.skip('with the switch a crossing plays the pinch-off journey and arrives, at depth 0 and 60', async ({
+test('with the switch a crossing plays the pinch-off journey and arrives, at depth 0 and 60', async ({
   page,
 }) => {
   test.setTimeout(300000);
+  await smallWindow(page);
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (message) => {
