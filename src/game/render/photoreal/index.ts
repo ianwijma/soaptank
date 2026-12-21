@@ -13,7 +13,7 @@ import type { FxRecord } from '../../core/types';
 import { ShieldLayer } from './shield-layer';
 import type { CentreOf } from './shield-state';
 import { fieldLight } from '../world-light-source';
-import { ArenaFilm } from './arena-film';
+import { ArenaFilm, type RimLevel } from './arena-film';
 import { ClearedPulse } from './cleared-pulse';
 import { PickupGlow } from './pickup-glow';
 import { PinataGlow, withPinataGlow } from './pinata-glow';
@@ -34,7 +34,7 @@ import { SpriteFilm } from './tank-film-sprites';
 import { FrameStats, memoryMegabytes, Readout } from './readout';
 import { GunLive, gunModeFromSearch, textureBytes, type FiredShot } from './gun-live';
 import { firstFrameReadiness, type Readiness } from './first-frame';
-import { ReefAnchor } from './reef-keys';
+import { ReefAnchor, type FieldPlace } from './reef-keys';
 import { destroyReefPictures, loadReefSteps, ReefView } from './reef';
 
 declare global {
@@ -308,6 +308,14 @@ export function attachPhotoreal(
       journey?.setStrip(strip);
       pictures = 'loaded';
     });
+  // Scratch records of `drawScene`, reused every frame (nothing keeps them past the call).
+  const places: FieldPlace[] = [],
+    fallbackOrigin = { x: 0, y: 0 },
+    rimScratch: { time: number; field?: Field; level?: RimLevel; dark?: number } = {
+      time: 0,
+      dark: 0,
+    },
+    bubbleScratch = { x: 0, y: 0, r: 0 };
   let last = performance.now(),
     textAt = 0,
     frames = 0,
@@ -338,17 +346,27 @@ export function attachPhotoreal(
       motion.setTransit(!!world.transit);
       film.setRipples(rules.ripple);
       if (!reef.ready || !film.ready) return false;
-      const places = fields.map(({ field, transform }) => ({
-        key: field,
-        col: field.col,
-        row: field.row,
-        x: view.rootX + transform.x,
-        y: view.rootY + transform.y,
-      }));
-      const current = places.find((place) => place.key === world.field) ?? places[0];
-      const origin = current
-        ? anchor.update(current, places)
-        : { x: view.width / 2, y: view.height / 2 };
+      // The place records are reused from frame to frame (no allocation in the draw).
+      let current: FieldPlace | undefined;
+      for (let i = 0; i < fields.length; i++) {
+        const { field, transform } = fields[i]!;
+        const place = (places[i] ??= { key: field, col: 0, row: 0, x: 0, y: 0 });
+        place.key = field;
+        place.col = field.col;
+        place.row = field.row;
+        place.x = view.rootX + transform.x;
+        place.y = view.rootY + transform.y;
+        if (field === world.field) current = place;
+      }
+      places.length = fields.length;
+      current ??= places[0];
+      let origin: { x: number; y: number };
+      if (current) origin = anchor.update(current, places);
+      else {
+        origin = fallbackOrigin;
+        fallbackOrigin.x = view.width / 2;
+        fallbackOrigin.y = view.height / 2;
+      }
       reef.update(view, origin, light, efficient, fields, reduced);
       const backdrop = reefBackdrop();
       // The journey draws the arenas it bends itself: the arena film leaves those out.
@@ -391,23 +409,19 @@ export function attachPhotoreal(
       pinataGlow.setFrame(frame, reduced || efficient);
       const here = world.currentWrapper;
       clearedPulse.update(here, here.cleared, world.stats.visited, frame);
-      film.update(fields, renderTimeMs(), hidden, {
-        time: reduced ? 0 : frame,
-        field: here,
-        level: clearedPulse.level(here, frame, reduced),
-        // Dark water (deep, low light) lifts the rim; render only.
-        dark: Math.min(1, Math.max(0, 1 - light)),
-      });
+      rimScratch.time = reduced ? 0 : frame;
+      rimScratch.field = here;
+      rimScratch.level = clearedPulse.level(here, frame, reduced);
+      // Dark water (deep, low light) lifts the rim; render only.
+      rimScratch.dark = Math.min(1, Math.max(0, 1 - light));
+      film.update(fields, renderTimeMs(), hidden, rimScratch);
       // Without the journey's own shader a film bubble round the avatar stands in for the flat disc.
-      film.setBubble(
-        !journey && journeyDraw && world.transit
-          ? {
-              x: journeyDraw.avatar.x,
-              y: journeyDraw.avatar.y,
-              r: ownBubbleRadius(world.player.radius * journeyDraw.avatar.scale),
-            }
-          : null,
-      );
+      if (!journey && journeyDraw && world.transit) {
+        bubbleScratch.x = journeyDraw.avatar.x;
+        bubbleScratch.y = journeyDraw.avatar.y;
+        bubbleScratch.r = ownBubbleRadius(world.player.radius * journeyDraw.avatar.scale);
+        film.setBubble(bubbleScratch);
+      } else film.setBubble(null);
       motion.setArenas(film.placed);
       shaderFilm?.setScene({
         background: backdrop.picture.source,

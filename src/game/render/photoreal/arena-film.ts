@@ -139,6 +139,8 @@ export class ArenaFilm {
   /** The key of the fallback bubble's node (`setBubble`); it is no field. */
   private readonly bubbleKey = { boss: false } as unknown as Field;
   private geometries = new Map<string, Geometry>();
+  /** The fields kept by the last `update`, reused every frame. */
+  private readonly keep = new Set<Field>();
   private strip: LoadedPicture | null = null;
   private veil = new Float32Array([
     VEIL.colour[0] * VEIL.alpha,
@@ -246,8 +248,10 @@ export class ArenaFilm {
     hidden?: ReadonlySet<Field>,
     rim?: { time: number; field?: Field; level?: RimLevel; dark?: number },
   ) {
-    this.walls.length = 0;
-    const keep = new Set(fields.map(({ field }) => field));
+    // The set and the wall records are reused from frame to frame (no allocation in the draw).
+    const keep = this.keep;
+    keep.clear();
+    for (const { field } of fields) keep.add(field);
     keep.add(this.bubbleKey);
     for (const [field, node] of this.nodes)
       if (!keep.has(field)) {
@@ -256,6 +260,7 @@ export class ArenaFilm {
         this.nodes.delete(field);
       }
     if (!this.strip) {
+      this.walls.length = 0;
       wallPress.setWalls(this.walls);
       return;
     }
@@ -282,19 +287,19 @@ export class ArenaFilm {
       if (node.geometry !== geometry) node.geometry = geometry;
       // The rim's time and, for the current field only, the cleared pulse.
       const level = rim?.field === field ? rim.level : undefined;
-      (uniforms.uniforms.uRim as Float32Array).set([
-        rim?.time ?? 0,
-        level?.breathe ?? 0,
-        level?.shimmer ?? 0,
-        rim?.dark ?? 0,
-      ]);
+      const rimUniform = uniforms.uniforms.uRim as Float32Array;
+      rimUniform[0] = rim?.time ?? 0;
+      rimUniform[1] = level?.breathe ?? 0;
+      rimUniform[2] = level?.shimmer ?? 0;
+      rimUniform[3] = rim?.dark ?? 0;
       uniforms.update();
-      this.walls.push({
-        x: transform.x,
-        y: transform.y,
-        r: fieldBaseRadius(field) * transform.scale,
-      });
+      const wall = this.walls[index] ?? { x: 0, y: 0, r: 0 };
+      wall.x = transform.x;
+      wall.y = transform.y;
+      wall.r = fieldBaseRadius(field) * transform.scale;
+      this.walls[index] = wall;
     }
+    this.walls.length = index + 1;
     // The tanks drawn after this read the walls to press their bodies on (decision 236).
     wallPress.setWalls(this.walls);
   }
