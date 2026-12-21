@@ -184,26 +184,38 @@ test('a test run saves nothing', async ({ page }) => {
 /** The journey's probe (set before the run): its phase and step counters, or null. */
 const journeyProbe = (page: Page) => page.evaluate(() => window.__soaptankJourney ?? null);
 
+/**
+ * Makes the page note, on every frame, each phase the journey is drawn in. The test cannot do it
+ * by polling: the neck lasts 12 steps and the ring 60, which a fast run plays in a fraction of a
+ * second, less than the gaps between the checks of an `expect`.
+ */
+const SEEN_PHASES = '__seenJourneyPhases';
+const notePhases = () => {
+  const seen = new Set<string>();
+  Reflect.set(window, '__seenJourneyPhases', seen);
+  const note = () => {
+    const phase = window.__soaptankJourney?.phase;
+    if (phase) seen.add(phase);
+    requestAnimationFrame(note);
+  };
+  requestAnimationFrame(note);
+};
+const seenPhases = (page: Page) =>
+  page.evaluate((key) => [...(Reflect.get(window, key) as Set<string>)], SEEN_PHASES);
+
 /** Holds D (right) until the journey has arrived and rung on, noting the phases it went through. */
 async function crossRight(page: Page, nextPosition: string) {
-  const seen = new Set<string>();
+  await page.evaluate((key) => (Reflect.get(window, key) as Set<string>).clear(), SEEN_PHASES);
   await page.keyboard.down('KeyD');
   try {
     await expect(position(page)).toContainText(`Position (${nextPosition}, 0)`, { timeout: 90000 });
     await expect
-      .poll(
-        async () => {
-          const probe = await journeyProbe(page);
-          if (probe) seen.add(probe.phase);
-          return probe?.phase;
-        },
-        { timeout: 120000, intervals: [40] },
-      )
-      .toBe('ring');
+      .poll(() => seenPhases(page), { timeout: 120000, intervals: [100] })
+      .toContain('ring');
   } finally {
     await page.keyboard.up('KeyD');
   }
-  return seen;
+  return new Set(await seenPhases(page));
 }
 
 test('with the switch a crossing plays the pinch-off journey and arrives, at depth 0 and 60', async ({
@@ -219,6 +231,7 @@ test('with the switch a crossing plays the pinch-off journey and arrives, at dep
   await page.addInitScript(() => {
     window.__soaptankJourneyProbe = true;
   });
+  await page.addInitScript(notePhases);
   for (const depth of [0, 60]) {
     await enterRunFromLanding(page, `/?photoreal=1&depth=${depth}`);
     await expect(readout(page)).toBeVisible({ timeout: 30000 });
