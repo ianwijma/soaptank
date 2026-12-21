@@ -546,3 +546,94 @@ test('with the switch the upgrade cards show tank pictures of the same size, not
     .toBe(true);
   expect(errors).toEqual([]);
 });
+
+/** A full run with the photoreal switch, and its upgrade menu open. */
+async function openUpgradeMenu(page: Page) {
+  await enterRunFromLanding(page, '/?photoreal=1');
+  await withWorld(page, (world) => {
+    world.growth = world.growthLength;
+  });
+  const menu = page.getByRole('dialog', { name: 'Upgrade your tank', exact: true });
+  await expect(menu).toBeVisible({ timeout: 60000 });
+  return menu;
+}
+
+test('hovering a photoreal picture in the All tanks list plays it in a canvas (decision 270)', async ({
+  page,
+}) => {
+  test.setTimeout(120000);
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  const menu = await openUpgradeMenu(page);
+  await menu.getByRole('button', { name: /^Browse and search all \d+ tanks/ }).click();
+  const panel = menu.getByRole('region', { name: 'All tanks' });
+  await expect(panel).toBeVisible();
+  for (const head of await panel.locator('.upgrade-group-head').all())
+    if ((await head.getAttribute('aria-expanded')) === 'false') await head.click();
+  const holder = panel.locator('.upgrade-row .tank-card-holder').first();
+  await expect(holder.locator('img.tank-preview')).toBeVisible({ timeout: 60000 });
+  await holder.hover();
+  await expect(holder).toHaveAttribute('data-playing', 'true', { timeout: 30000 });
+  // Once the photoreal picture is in, the play is photoreal: a canvas of the card's own size whose
+  // pixels change as the tank's art moves.
+  const canvas = holder.locator('canvas.tank-preview');
+  await expect(canvas).toBeVisible({ timeout: 60000 });
+  // (The stage may draw the card larger, so the CSS size is read, not the box on screen.)
+  expect(await canvas.evaluate((node) => (node as HTMLElement).style.width)).toBe('36px');
+  const seen = new Set<string>();
+  await expect
+    .poll(
+      async () => {
+        seen.add(await canvas.evaluate((node) => (node as HTMLCanvasElement).toDataURL()));
+        return seen.size;
+      },
+      { timeout: 15000 },
+    )
+    .toBeGreaterThanOrEqual(2);
+  await page.mouse.move(2, 2);
+  await expect(holder).toHaveAttribute('data-playing', 'false');
+  await expect(holder.locator('img.tank-preview')).toBeVisible();
+  await expect(holder.locator('canvas')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test.describe('on a touch screen', () => {
+  test.use({ hasTouch: true });
+  test('a tap on a photoreal picture plays it and also reaches the card (decision 270)', async ({
+    page,
+  }) => {
+    test.setTimeout(120000);
+    const menu = await openUpgradeMenu(page);
+    const holder = menu.locator('.upgrade-card .tank-card-holder').first();
+    await expect(holder.locator('img.tank-preview')).toBeVisible({ timeout: 60000 });
+    // The photoreal picture is in once a play shows its canvas.
+    await holder.hover();
+    await expect(holder.locator('canvas.tank-preview')).toBeVisible({ timeout: 60000 });
+    await page.mouse.move(2, 2);
+    await expect(holder).toHaveAttribute('data-playing', 'false');
+    // A click that a card stops never gets to the page; the card's own pick closes the menu.
+    await holder.evaluate((node) => {
+      const log = { reached: false, playing: false };
+      (window as unknown as { __tapLog: typeof log }).__tapLog = log;
+      document.body.addEventListener('click', () => (log.reached = true));
+      new MutationObserver(() => {
+        if (node.getAttribute('data-playing') === 'true') log.playing = true;
+      }).observe(node, { attributes: true, attributeFilter: ['data-playing'] });
+    });
+    await holder.tap();
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () => (window as unknown as { __tapLog: { reached: boolean } }).__tapLog.reached,
+        ),
+      )
+      .toBe(true);
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () => (window as unknown as { __tapLog: { playing: boolean } }).__tapLog.playing,
+        ),
+      )
+      .toBe(true);
+  });
+});

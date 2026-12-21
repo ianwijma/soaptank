@@ -176,14 +176,14 @@ function clipShapes(
  * Frames are counted, not timed: how often to step is up to the caller.
  */
 export class TankPose {
-  private readonly parts: { part: TankPart; clip: ArtClip }[] = [];
+  private readonly parts: { part: TankPart; index: number; clip: ArtClip }[] = [];
   private age = 1;
   constructor(design: Pick<TankDesign, 'parts'>, art: ArtLibrary = catalogArt) {
-    for (const part of design.parts) {
+    design.parts.forEach((part, index) => {
       const definition = partById(part.type);
       if (definition)
-        this.parts.push({ part, clip: partSnapshot(definition, art, 'poster', part.y) });
-    }
+        this.parts.push({ part, index, clip: partSnapshot(definition, art, 'poster', part.y) });
+    });
   }
   /** The frame the tank is at; the first frame is 1. */
   get frame() {
@@ -194,6 +194,25 @@ export class TankPose {
     const out: TankShape[] = [];
     for (const { part, clip } of this.parts)
       clipShapes(clip, part.key, partMatrix(part), IDENTITY_COLOR, out);
+    return out;
+  }
+  /** The tank as bubbles, part by part in design order, at the current frame (see `tankBubbles`). */
+  bubbles(): TankBubble[] {
+    const out: TankBubble[] = [];
+    for (const { part, index, clip } of this.parts) {
+      const angle = (part.rotation * Math.PI) / 180;
+      clipBubbles(clip, partMatrix(part), IDENTITY_COLOR, (circle, m, alpha) => {
+        out.push({
+          x: m[0] * circle.x + m[2] * circle.y + m[4],
+          y: m[1] * circle.x + m[3] * circle.y + m[5],
+          r: Math.sqrt(Math.abs((m[0] * m[3] - m[1] * m[2]) * circle.rx * circle.ry)),
+          part: index,
+          type: part.type,
+          angle,
+          alpha,
+        });
+      });
+    }
     return out;
   }
   /** Move every part on by one frame. */
@@ -253,25 +272,7 @@ export function tankBubbles(
   design: Pick<TankDesign, 'parts'>,
   art: ArtLibrary = catalogArt,
 ): TankBubble[] {
-  const out: TankBubble[] = [];
-  design.parts.forEach((part, index) => {
-    const definition = partById(part.type);
-    if (!definition) return;
-    const clip = partSnapshot(definition, art, 'poster', part.y),
-      angle = (part.rotation * Math.PI) / 180;
-    clipBubbles(clip, partMatrix(part), IDENTITY_COLOR, (circle, m, alpha) => {
-      out.push({
-        x: m[0] * circle.x + m[2] * circle.y + m[4],
-        y: m[1] * circle.x + m[3] * circle.y + m[5],
-        r: Math.sqrt(Math.abs((m[0] * m[3] - m[1] * m[2]) * circle.rx * circle.ry)),
-        part: index,
-        type: part.type,
-        angle,
-        alpha,
-      });
-    });
-  });
-  return out;
+  return new TankPose(design, art).bubbles();
 }
 
 /** The still pose of a tank: its first frame. */

@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { TankDesign } from '@/game/core/types';
 import { cardPictureScale } from '@/game/render/sharpness';
 import { photorealWantedNow } from '@/game/services/photoreal-store';
@@ -11,14 +11,18 @@ const photorealOn = photorealWantedNow;
 // The photoreal picture maker brings in the GL code: fetched only where photoreal is wanted (never
 // in the Classic look), at the first ask.
 let loadedPictures: PhotorealPictures | null = null;
+// The stop of the card that plays now (old look or photoreal): one tank plays at a time.
+let stopOther: (() => void) | null = null;
 const loadPictures = async () =>
   (loadedPictures ??= (await import('./photoreal-pictures-live')).livePictures);
 /**
  * A card's picture of a tank, drawn by the shared renderer once the card scrolls into view. It
  * is a still picture. It plays while the pointer is over it, and on a touch screen a tap on it
- * plays it (a second tap, or a tap on another card, stops it), so a tap on the picture does not
- * press the card's own button there. A card whose whole face opens something (the workshop's)
- * sets `tapPlays` to false: a tap goes on to the card, and the picture plays under the pointer only.
+ * plays it (a second tap, or a tap on another card, stops it), so a tap on the old picture does not
+ * press the card's own button there. A photoreal picture plays the same way in the photoreal film
+ * (frames painted into this card's canvas), and its tap also reaches the card (decision 270). A
+ * card whose whole face opens something (the workshop's) sets `tapPlays` to false: a tap goes on to
+ * the card, and the picture plays under the pointer only.
  */
 export function TankPreview({
   tank,
@@ -45,6 +49,11 @@ export function TankPreview({
     [shown, setShown] = useState({ key: '', src: '' }),
     // The picture of the frame being played; empty when the card shows its still picture.
     [frame, setFrame] = useState(''),
+    // True once a photoreal frame is painted into the canvas: it then stands in for the picture.
+    [painted, setPainted] = useState(false),
+    canvas = useRef<HTMLCanvasElement>(null),
+    // The newest photoreal frame, for a canvas that is not mounted yet when it arrives.
+    latest = useRef<ImageData | null>(null),
     // The canvas pixels per card pixel the picture is drawn with: what the screen shows the card
     // with (the stage's draw size and the pixel ratio), measured where the card is. 0 until measured.
     [scale, setScale] = useState(0),
@@ -94,8 +103,11 @@ export function TankPreview({
       // Rechecked: photoreal may have failed in this tab while the picture was drawn.
       if (current && src && photorealOn()) {
         photo.current = true;
-        // An old-look play that began while this was drawn ends: the photoreal picture stays.
+        // An old-look play that began while this was drawn ends (its end clears `wanted`); a wanted
+        // play then starts again in the photoreal film, when the new picture is shown (see below).
+        const again = wanted.current;
         stopPlay.current?.();
+        wanted.current = again;
         setShown({ key, src });
       }
     });
@@ -109,22 +121,42 @@ export function TankPreview({
   // picture is not drawn yet, it starts to play as soon as it is.
   const play = () => {
     wanted.current = true;
-    // The old look would replace the photoreal picture while it plays: a photoreal picture stays
-    // as it is on hover and tap (polish 1).
-    if (!ready || stopPlay.current || photo.current) return;
-    stopPlay.current = cardRenderer.play(
-      tank,
-      size,
-      setFrame,
-      () => {
-        // Ended, by this card or by another tank starting to play.
-        stopPlay.current = null;
-        wanted.current = false;
-        setFrame('');
-      },
-      undefined,
-      scale,
-    );
+    if (!ready || stopPlay.current) return;
+    // Set when the play ends, also when it ends at once (a broken renderer): its stop is not kept.
+    let done = false;
+    const ended = () => {
+      // Ended, by this card or by another tank starting to play.
+      done = true;
+      if (stopOther === stopPlay.current) stopOther = null;
+      stopPlay.current = null;
+      wanted.current = false;
+      latest.current = null;
+      setFrame('');
+      setPainted(false);
+    };
+    // A photoreal picture plays in the photoreal film, painted into this card's canvas (decision
+    // 270); the old picture plays as the old look. `loadedPictures` is set once `photo` is.
+    // The two renderers each stop their own previous play, not each other's: one tank plays at a time.
+    stopOther?.();
+    const stopNow =
+      photo.current && loadedPictures
+        ? loadedPictures.play(
+            tank,
+            size,
+            scale,
+            (image) => {
+              const ctx = canvas.current?.getContext('2d');
+              if (ctx) ctx.putImageData(image, 0, 0);
+              else latest.current = image;
+              setPainted(true);
+            },
+            ended,
+          )
+        : cardRenderer.play(tank, size, setFrame, ended, undefined, scale);
+    // A play that already ended leaves no stop behind, so the card can play again.
+    if (done) return;
+    stopPlay.current = stopNow;
+    stopOther = stopNow;
   };
   resume.current = () => {
     if (!autoplay) return;
@@ -139,13 +171,20 @@ export function TankPreview({
   };
   useEffect(() => {
     if (autoplay) wanted.current = true;
+    // `shown.src` too: the photoreal picture arriving ends an old-look play that is still wanted.
     if (ready && wanted.current && !stopPlay.current) play();
-  }, [ready, autoplay]);
+  }, [ready, autoplay, shown.src]);
+  // A frame that came before the canvas was mounted is painted as it mounts.
+  useLayoutEffect(() => {
+    const ctx = canvas.current?.getContext('2d');
+    if (ctx && latest.current) ctx.putImageData(latest.current, 0, 0);
+  }, [painted]);
+  const pixels = Math.ceil(size * scale);
   return (
     <span
       ref={holder}
       className="tank-card-holder"
-      data-playing={frame ? 'true' : 'false'}
+      data-playing={frame || painted ? 'true' : 'false'}
       style={{ width: size, height: size }}
       onPointerDown={(e) => {
         touched.current = tapPlays && e.pointerType === 'touch';
@@ -155,13 +194,24 @@ export function TankPreview({
       onClick={(e) => {
         if (!touched.current) return;
         touched.current = false;
-        // A tap plays the card; it does not also press the button the picture sits in.
-        e.stopPropagation();
+        // A tap on the old picture plays the card; it does not also press the button the picture
+        // sits in. A photoreal tap plays it and reaches the card too (decision 270).
+        if (!photo.current) e.stopPropagation();
         if (wanted.current) stop();
         else play();
       }}
     >
-      {ready ? (
+      {ready && painted ? (
+        <canvas
+          ref={canvas}
+          className="tank-preview"
+          width={pixels}
+          height={pixels}
+          style={{ width: size, height: size }}
+          role="img"
+          aria-label={`${tank.name} tank`}
+        />
+      ) : ready ? (
         <img
           className="tank-preview"
           width={size}

@@ -101,7 +101,7 @@ export interface CardClock {
   request(tick: (now: number) => void): number;
   cancel(id: number): void;
 }
-const browserClock: CardClock = {
+export const browserClock: CardClock = {
   request: (tick) => requestAnimationFrame(tick),
   cancel: (id) => cancelAnimationFrame(id),
 };

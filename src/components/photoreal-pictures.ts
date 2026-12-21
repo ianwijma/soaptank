@@ -1,5 +1,13 @@
 import type { TankDesign } from '@/game/core/types';
-import { cardKey, PictureCache } from './tank-card-renderer';
+import { TankPose, type TankBubble } from '@/game/render/tank-shapes';
+import {
+  browserClock,
+  CARD_FRAME_MS,
+  CARD_MAX_STALL_MS,
+  cardKey,
+  PictureCache,
+  type CardClock,
+} from './tank-card-renderer';
 
 /*
  * The photoreal tank pictures of the tank choosers (decision 237): a queue and a cache in front of
@@ -12,6 +20,11 @@ import { cardKey, PictureCache } from './tank-card-renderer';
 export interface PictureMaker {
   /** A PNG data URL of the design in a square of `size` card pixels at `scale` pixels per pixel. */
   render(design: TankDesign, size: number, scale: number): Promise<string>;
+  /**
+   * One frame of the animation (decision 270) with the pose's bubbles, drawn at once; null when it
+   * cannot be drawn this time (gun models still loading). Optional: a maker without it cannot play.
+   */
+  frame?(design: TankDesign, size: number, scale: number, bubbles: TankBubble[]): ImageData | null;
   /** Frees the GL context and everything made on it. */
   release(): void;
 }
@@ -64,7 +77,12 @@ export class PhotorealPictures {
   private readonly asked = new Map<string, Promise<string | null>>();
   private readonly queue: Job[] = [];
   private running = false;
+  /** A play's frame failed while a still was drawn: the renderer is dropped when that is done. */
+  private dropAfterRun = false;
   private idle: unknown = null;
+  private making: Promise<PictureMaker> | null = null;
+  /** Stops the tank that plays now, if one does. */
+  private playing: (() => void) | null = null;
 
   constructor(
     private readonly load: () => Promise<PictureMaker>,
@@ -105,8 +123,99 @@ export class PhotorealPictures {
     return promise;
   }
 
+  /**
+   * Plays a tank (decision 270), as `TankCardRenderer.play` does with the old look: `onFrame` gets
+   * the photoreal frame of every step the art moves on, from the second frame (the first is the
+   * still picture). One tank plays at a time: a new play stops the one before. `onEnd` is called
+   * once when this one stops, however it stops, also when the renderer cannot be made. It draws on
+   * the one shared renderer, so there is at most one loop and one GL context. Frames are not kept.
+   * Returns the function that stops it.
+   */
+  play(
+    design: TankDesign,
+    size: number,
+    scale: number,
+    onFrame: (image: ImageData) => void,
+    onEnd: () => void,
+    clock: CardClock = browserClock,
+  ): () => void {
+    const pose = new TankPose(design),
+      previous = this.playing;
+    let last: number | null = null,
+      owed = 0,
+      request = 0,
+      nullSince: number | null = null,
+      stopped = false,
+      maker: PictureMaker | null = null;
+    const stop = () => {
+      if (stopped) return;
+      stopped = true;
+      clock.cancel(request);
+      if (this.playing === stop) this.playing = null;
+      // Whenever nothing else plays or draws, the renderer is let go after a while.
+      this.armIdle();
+      onEnd();
+    };
+    const tick = (now: number) => {
+      request = clock.request(tick);
+      owed += Math.min(CARD_MAX_STALL_MS, last === null ? 0 : now - last);
+      last = now;
+      const frames = Math.floor(owed / CARD_FRAME_MS);
+      if (!frames) return;
+      owed -= frames * CARD_FRAME_MS;
+      for (let i = 0; i < frames; i++) pose.step();
+      let image: ImageData | null;
+      try {
+        image = maker!.frame!(design, size, scale, pose.bubbles());
+      } catch {
+        // A lost context: the play ends and this renderer is dropped, the next ask makes a new one.
+        // A still being drawn is not killed by it: the renderer is dropped when that is done.
+        stop();
+        if (this.running) this.dropAfterRun = true;
+        else this.release();
+        return;
+      }
+      if (image) {
+        nullSince = null;
+        onFrame(image);
+        return;
+      }
+      // Null: not drawable this time (guns still loading); the next frame tries again, for a while.
+      nullSince ??= now;
+      if (now - nullSince >= this.timeoutMs) stop();
+    };
+    // Registered before the one before it ends, so an `onEnd` that starts another tank ends this
+    // one in turn, and never leaves two loops running.
+    this.playing = stop;
+    this.cancelIdle();
+    previous?.();
+    if (stopped) return stop;
+    if (this.broken) {
+      stop();
+      return stop;
+    }
+    void this.getMaker().then(
+      (made) => {
+        if (stopped) return this.armIdle();
+        if (!made.frame) return stop();
+        maker = made;
+        request = clock.request(tick);
+      },
+      () => {
+        // The renderer cannot start here: as for a still, every later ask gets the old picture.
+        this.broken = true;
+        this.maker = null;
+        this.drain();
+        stop();
+      },
+    );
+    return stop;
+  }
+
   /** Lets go of the GL context now (page hidden, or idle). A queued picture still comes: it remakes it. */
   release() {
+    // A play cannot go on without the renderer.
+    this.playing?.();
     this.cancelIdle();
     const maker = this.maker;
     this.maker = null;
@@ -124,6 +233,25 @@ export class PhotorealPictures {
     this.idle = null;
   }
 
+  /** The renderer is let go after a while with no ask and nothing playing. */
+  private armIdle() {
+    if (!this.maker || this.idle !== null || this.running || this.playing) return;
+    this.idle = this.timers.set(() => {
+      this.idle = null;
+      if (!this.running && !this.playing && this.queue.length === 0) this.release();
+    }, this.idleMs);
+  }
+
+  /** The one renderer: made at the first need, and not twice when a still and a play ask together. */
+  private async getMaker(): Promise<PictureMaker> {
+    if (this.maker) return this.maker;
+    this.making ??= this.timed(this.load(), (late) => late.release()).finally(() => {
+      this.making = null;
+    });
+    const made = await this.making;
+    return (this.maker ??= made);
+  }
+
   private async run() {
     if (this.running) return;
     this.running = true;
@@ -138,18 +266,18 @@ export class PhotorealPictures {
     } finally {
       this.running = false;
     }
+    if (this.dropAfterRun) {
+      this.dropAfterRun = false;
+      this.release();
+    }
     // Idle: nothing queued. The maker is let go after a while with no ask.
-    if (this.maker && this.idle === null)
-      this.idle = this.timers.set(() => {
-        this.idle = null;
-        if (!this.running && this.queue.length === 0) this.release();
-      }, this.idleMs);
+    this.armIdle();
   }
 
   private async draw(job: Job): Promise<string | null> {
     let maker: PictureMaker;
     try {
-      maker = this.maker ??= await this.timed(this.load(), (late) => late.release());
+      maker = await this.getMaker();
     } catch (error) {
       // The renderer cannot start here: every later ask is answered at once with the old picture.
       this.broken = true;

@@ -18,7 +18,7 @@ import {
   type FilmTank,
 } from '../tank-film-hook';
 import { THUMBNAIL_RENDERER_RESOLUTION } from '../sharpness';
-import { previewScale, tankBubbles } from '../tank-shapes';
+import { tankBubbles, type TankBubble } from '../tank-shapes';
 import { loadFilmAtlas, type FilmAtlas } from './film-atlas';
 import { FilmMotion, motionRules } from './film-motion';
 import { filmShaderWorks, ShaderFilm } from './film-shader';
@@ -35,21 +35,59 @@ const THICKEN_GAIN = 1.25;
 const THICKEN_DEEPEN = 0.9;
 /** How often the gun models are looked for while they load. */
 const POLL_MS = 16;
+/** The pixels left free round the tank's real bounds: room for the rim light. */
+const PICTURE_MARGIN = 5;
+
+/**
+ * Where a tank sits in a square of `size` pixels (decision 268): the scale and the centre of its
+ * real bounds (its bubbles, not its parts' reach from the origin), so it fills the box and is
+ * centred in it, whatever its shape.
+ */
+export function pictureFrame(
+  design: Pick<TankDesign, 'parts'>,
+  size: number,
+): { fit: number; cx: number; cy: number } {
+  let minX = Infinity,
+    minY = Infinity,
+    maxX = -Infinity,
+    maxY = -Infinity;
+  for (const b of tankBubbles(design)) {
+    minX = Math.min(minX, b.x - b.r);
+    maxX = Math.max(maxX, b.x + b.r);
+    minY = Math.min(minY, b.y - b.r);
+    maxY = Math.max(maxY, b.y + b.r);
+  }
+  if (!(maxX > minX && maxY > minY)) return { fit: 1, cx: 0, cy: 0 };
+  const span = Math.max(maxX - minX, maxY - minY);
+  return {
+    fit: Math.min(1.5, (size - 2 * PICTURE_MARGIN) / span),
+    cx: (minX + maxX) / 2,
+    cy: (minY + maxY) / 2,
+  };
+}
 
 /** What the components' queue needs of a maker (see `PictureMaker` there). */
 export interface ThumbnailMaker {
   render(design: TankDesign, size: number, scale: number): Promise<string>;
+  /**
+   * One frame of the tank's animation (decision 270), drawn at once: `bubbles` are the pose's
+   * bubbles at that frame. Framed like the still. Null while the gun models are still loading, or
+   * when the context is lost or released.
+   */
+  frame(design: TankDesign, size: number, scale: number, bubbles: TankBubble[]): ImageData | null;
   release(): void;
 }
 
 /** The circles of a design as the film takes them: `FILM_STRIDE` numbers each. */
-export function filmCircles(design: Pick<TankDesign, 'parts'>): {
+export function filmCircles(
+  design: Pick<TankDesign, 'parts'>,
+  bubbles = tankBubbles(design),
+): {
   circles: Float64Array;
   count: number;
   weapons: number[];
 } {
-  const bubbles = tankBubbles(design),
-    circles = new Float64Array(bubbles.length * FILM_STRIDE),
+  const circles = new Float64Array(bubbles.length * FILM_STRIDE),
     weapons = new Set<number>();
   bubbles.forEach((b, i) => {
     const o = i * FILM_STRIDE;
@@ -108,22 +146,26 @@ export function thickenPixels(pixels: Uint8ClampedArray): Uint8ClampedArray {
   return pixels;
 }
 
-/** The picture the renderer just drew, as a PNG data URL with straight alpha. */
-function straightPicture(gl: WebGL2RenderingContext, width: number, height: number): string {
+/** The picture the renderer just drew, as straight-alpha pixels (thickened). */
+function straightImage(gl: WebGL2RenderingContext, width: number, height: number): ImageData {
   const raw = new Uint8Array(width * height * 4);
   gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, raw);
   // GL reads from the bottom row up: turn it over.
   const rows = new Uint8Array(raw.length);
   for (let y = 0; y < height; y++)
     rows.set(raw.subarray((height - 1 - y) * width * 4, (height - y) * width * 4), y * width * 4);
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  const image = new ImageData(
+  return new ImageData(
     thickenPixels(straightPixels(rows)) as Uint8ClampedArray<ArrayBuffer>,
     width,
     height,
   );
+}
+
+/** Pixels as a PNG data URL. */
+function pictureUrl(image: ImageData): string {
+  const canvas = document.createElement('canvas');
+  canvas.width = image.width;
+  canvas.height = image.height;
   canvas.getContext('2d')!.putImageData(image, 0, 0);
   return canvas.toDataURL('image/png');
 }
@@ -211,15 +253,26 @@ export async function createThumbnailMaker(): Promise<ThumbnailMaker> {
   const filmNow = film!,
     gunsNow = guns!;
   let uid = 0;
+  // One tank id per design, so a frame of the animation looks like the still (same bubble seeds).
+  const uids = new WeakMap<object, number>();
+  const tankOf = (design: TankDesign): FilmTank & { design: Pick<TankDesign, 'parts'> } => {
+    let id = uids.get(design);
+    if (id === undefined) uids.set(design, (id = ++uid));
+    return { uid: id, side: 'player', design };
+  };
 
-  /** One draw of the tank on the renderer's canvas, which is `size * scale` pixels square. */
+  /** One draw of the tank on a canvas of `size * scale` pixels square, which it resizes to. */
   const draw = (
     tank: FilmTank,
     data: ReturnType<typeof filmCircles>,
     size: number,
-    fit: number,
+    scale: number,
+    frame: ReturnType<typeof pictureFrame>,
   ) => {
+    const { fit, cx, cy } = frame;
     if (lost) throw new DeviceFailureError('GL context lost');
+    // Each draw is read back in its own task: a still and a play frame can take turns at any size.
+    renderer.resize(size, size, Math.ceil(size * scale) / size);
     // The layer's origin is the middle of the picture.
     stage.position.set(size / 2, size / 2);
     filmNow.setScene({
@@ -235,7 +288,7 @@ export async function createThumbnailMaker(): Promise<ThumbnailMaker> {
     filmNow.beginFrame();
     filmNow.drawTank(
       tank,
-      { a: fit, b: 0, c: 0, d: fit, tx: 0, ty: 0 },
+      { a: fit, b: 0, c: 0, d: fit, tx: -cx * fit, ty: -cy * fit },
       data.circles.slice(),
       data.count,
     );
@@ -246,27 +299,33 @@ export async function createThumbnailMaker(): Promise<ThumbnailMaker> {
   return {
     async render(design, size, scale) {
       if (released) throw new Error('released');
-      const pixels = Math.ceil(size * scale);
-      renderer.resize(size, size, pixels / size);
       const data = filmCircles(design),
-        tank: FilmTank & { design: Pick<TankDesign, 'parts'> } = {
-          uid: ++uid,
-          side: 'player',
-          design,
-        },
-        fit = previewScale(design, size);
+        tank = tankOf(design),
+        frame = pictureFrame(design, size);
       gunsNow.prefetch(data.weapons);
       // The gun models load and go up to the GPU one texture a frame: draw until they are in
       // (the caller gives up after its timeout).
       for (let i = 0; gunsNow.pending(data.weapons); i++) {
         if (released) throw new Error('released');
-        draw(tank, data, size, fit);
+        draw(tank, data, size, scale, frame);
         await sleep(POLL_MS);
       }
-      draw(tank, data, size, fit);
+      draw(tank, data, size, scale, frame);
       if (released) throw new Error('released');
       // Read straight after the draw, in the same task, while the buffer holds it.
-      return straightPicture(gl2, renderer.canvas.width, renderer.canvas.height);
+      return pictureUrl(straightImage(gl2, renderer.canvas.width, renderer.canvas.height));
+    },
+    frame(design, size, scale, bubbles) {
+      if (released) throw new Error('released');
+      if (lost) throw new DeviceFailureError('GL context lost');
+      const data = filmCircles(design, bubbles);
+      gunsNow.prefetch(data.weapons);
+      const waiting = gunsNow.pending(data.weapons);
+      // The gun models go up to the GPU one texture per draw, so a draw is made even while they are
+      // pending; its picture is not wanted yet.
+      draw(tankOf(design), data, size, scale, pictureFrame(design, size));
+      if (waiting) return null;
+      return straightImage(gl2, renderer.canvas.width, renderer.canvas.height);
     },
     release,
   };
