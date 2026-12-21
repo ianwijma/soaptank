@@ -19,6 +19,11 @@ export interface RunConfig {
   enemySources?: EnemySources;
   /** True for a run in the test arena; left out otherwise. */
   arena?: true;
+  /**
+   * True for a run made with the preview developer tools on, which accept `dev-*` commands; left
+   * out otherwise, so every older recording keeps its text and replays with the tools off.
+   */
+  devTools?: true;
 }
 
 export type RecordedFrame =
@@ -76,7 +81,7 @@ export function checkpointFrames(frameCount: number): number[] {
 
 /** The only place a recording makes a World. The config is copied, so a run cannot change it. */
 export function createWorld(config: RunConfig): World {
-  return new World(
+  const world = new World(
     structuredClone(config.localTanks),
     structuredClone(config.history),
     config.seed,
@@ -88,4 +93,7 @@ export function createWorld(config: RunConfig): World {
     config.arena,
     structuredClone(config.enemySources),
   );
+  // Recording and replay both come through here, so both honour what the config says.
+  if (config.devTools) world.devTools = true;
+  return world;
 }

@@ -3,8 +3,13 @@ import type { WorldCommand } from '../src/game/core/commands';
 import { PLAYER_MAX_LEVEL } from '../src/game/core/tiers';
 import type { InputFrame } from '../src/game/core/types';
 import { ENEMIES, STARTER } from '../src/game/data/catalog';
+import { WEAPONS } from '../src/game/data/weapons';
+import { createTank } from '../src/game/simulation/tank';
 import { unlockLevel } from '../src/game/simulation/dev-cheats';
 import { World, emptyInput } from '../src/game/simulation/world';
+import { decodeRecording, encodeRecording } from '../tools/recorded-runs/codec';
+import type { RunConfig } from '../tools/recorded-runs/recording';
+import { recordRun, replayRun, type Driver } from '../tools/recorded-runs/run';
 
 /** A world one field out, so that it holds enemies. */
 function start(devTools = true) {
@@ -127,6 +132,21 @@ describe('with devTools', () => {
     expect(world.acceptsEdit(tier8)).toBe(true);
     world.command({ type: 'dev-unlock-all', on: false });
     expect(world.acceptsEdit(tier8)).toBe(false);
+  });
+
+  test('unlock-all gives the in-run editor the unlocked limits, and off gives the run its own', () => {
+    const world = start();
+    const own = world.editorLimits;
+    expect(own.level).toBe(world.progression.level);
+    expect(own.unlockedParts).toEqual(world.unlockedParts);
+    world.command({ type: 'dev-unlock-all', on: true });
+    const all = world.editorLimits;
+    expect(all.level).toBe(PLAYER_MAX_LEVEL);
+    expect(all.maxTier).toBeGreaterThan(own.maxTier);
+    expect(all.unlockedParts.length).toBeGreaterThan(own.unlockedParts.length);
+    expect(world.unlockedParts).toEqual(own.unlockedParts);
+    world.command({ type: 'dev-unlock-all', on: false });
+    expect(world.editorLimits).toEqual(own);
   });
 
   test('unlock-all never writes to the run: the offers it builds leave the unlocked parts as they were', () => {
@@ -258,6 +278,69 @@ describe('with devTools', () => {
     world.command({ type: 'dev-invisible', on: false });
     run(world, 5);
     expect(targeted().length).toBeGreaterThan(0);
+  });
+});
+
+describe('invisible and incoming homing shots', () => {
+  function seekerInFlight() {
+    const world = start();
+    // Clearing the field would wipe the seeker, so the field's enemies stay.
+    const owner = createTank(
+      world.nextId(),
+      { ...STARTER, avatar: false, parts: [STARTER.parts[0], { ...STARTER.parts[1], type: 4002 }] },
+      'enemy',
+    );
+    const before = world.bullets.length;
+    world.spawnVolley(owner, owner.guns[0], WEAPONS[4002]);
+    const seeker = world.bullets[before];
+    Object.assign(seeker, { x: world.player.x + 200, y: world.player.y + 100 });
+    return { world, seeker };
+  }
+
+  test('a seeker that locked on stops steering while invisible, and resumes after', () => {
+    const { world, seeker } = seekerInFlight();
+    run(world, 2);
+    expect(seeker.homing?.target).toBe(world.player);
+    world.command({ type: 'dev-invisible', on: true });
+    const angle = seeker.angle;
+    // Pushed off its line, a seeker that still saw the player would turn.
+    seeker.y += 150;
+    run(world, 3);
+    expect(seeker.dead).toBeFalsy();
+    expect(seeker.angle).toBe(angle);
+    world.command({ type: 'dev-invisible', on: false });
+    run(world, 1);
+    expect(seeker.angle).not.toBe(angle);
+  });
+});
+
+describe('a recorded cheat replays through the real path', () => {
+  const config: RunConfig = {
+    seed: 7,
+    localTanks: [],
+    history: [],
+    secondaryHelpSeen: false,
+    devTools: true,
+  };
+  const driver: Driver = (world, frame) => {
+    if (frame === 5) world.command({ type: 'dev-teleport', col: 2, row: -3 });
+    if (frame === 10) world.command({ type: 'dev-spawn-enemy', count: 3 });
+    return frame < 150 ? emptyInput() : 'stop';
+  };
+
+  test('the config says dev tools were on, and a replay honours it', () => {
+    const text = encodeRecording(recordRun(config, driver, { maxFrames: 200 }));
+    const read = decodeRecording(text);
+    expect(read.config.devTools).toBe(true);
+    expect(replayRun(read)).toEqual({ ok: true, frames: 150 });
+    // Without the tools the same frames are refused cheats, so they are another run.
+    expect(replayRun({ ...read, config: { ...read.config, devTools: undefined } }).ok).toBe(false);
+  });
+
+  test('a config without the key keeps its text', () => {
+    const plain = { ...config, devTools: undefined };
+    const text = encodeRecording(recordRun(plain, () => 'stop', { maxFrames: 1 }));
+    expect(text).not.toContain('devTools');
   });
 });
 

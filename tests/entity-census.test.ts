@@ -81,6 +81,16 @@ test('counts enemies by design, shots by kind and bubbles, without changing the 
   expect(JSON.stringify([world.field.enemies.length, world.bullets.length])).toBe(before);
 });
 
+test('sampling a field that has no runtime yet does not make one', () => {
+  const world = new World([], [], 1);
+  world.jump({ x: 1, y: 0 });
+  const next = world.transit?.next;
+  expect(next).toBeDefined();
+  const had = world.peekRuntime(next!) !== undefined;
+  censusOf(world);
+  expect(world.peekRuntime(next!) !== undefined).toBe(had);
+});
+
 test('only the five most numerous enemy designs get their own count', () => {
   const world = new World([], [], 1);
   for (let design = 0; design < 7; design++)

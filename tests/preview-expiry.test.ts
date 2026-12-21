@@ -48,7 +48,8 @@ describe('expirePreviewStorage', () => {
     if (stamp !== null) storage.setItem(PREVIEW_STAMP_KEY, String(stamp));
     const removed: number[] = [];
     const runs = {
-      remove: async (slot: number) => {
+      expire: async (slot: number, cutoff: number) => {
+        expect(cutoff).toBe(NOW - PREVIEW_TTL_MS);
         removed.push(slot);
         return true;
       },

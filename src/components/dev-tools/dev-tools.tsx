@@ -50,6 +50,9 @@ export default function DevTools({
     const unsubscribe = perfMonitor.subscribe(setSnapshot);
     return () => {
       unsubscribe();
+      // The tools leave with the run (back to the menu, or another world): a recording that went
+      // on would sample menu frames and no run. Its frames so far stay at `lastRecording()`.
+      perfMonitor.stopRecording(performance.now());
       perfMonitor.setSource(null);
     };
   }, [world]);

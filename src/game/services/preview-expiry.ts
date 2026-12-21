@@ -1,4 +1,4 @@
-import { previewExpired } from '../core/preview-expiry';
+import { PREVIEW_TTL_MS, previewExpired } from '../core/preview-expiry';
 import { PREVIEW_STAMP_KEY, isPreviewBuild } from './preview-stamp';
 import { SLOT_COUNT } from './profile-slots';
 import { runStore, type RunStore } from './run-store';
@@ -9,7 +9,7 @@ type Storage_ = Pick<Storage, 'getItem' | 'setItem' | 'removeItem' | 'key' | 'le
 export interface ExpireOptions {
   preview?: boolean;
   storage?: Storage_ | null;
-  runs?: Pick<RunStore, 'remove'>;
+  runs?: Pick<RunStore, 'expire'>;
   now?: number;
 }
 
@@ -42,7 +42,9 @@ export function expirePreviewStorage(options: ExpireOptions = {}): boolean {
     }
     for (const key of doomed) storage.removeItem(key);
     const runs = options.runs ?? runStore;
-    for (let slot = 1; slot <= SLOT_COUNT; slot++) void runs.remove(slot);
+    // Only saves written before the cutoff go: another tab may be committing a fresh one.
+    const cutoff = now - PREVIEW_TTL_MS;
+    for (let slot = 1; slot <= SLOT_COUNT; slot++) void runs.expire(slot, cutoff);
     storage.setItem(PREVIEW_STAMP_KEY, String(now));
     return true;
   } catch {

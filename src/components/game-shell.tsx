@@ -2998,15 +2998,13 @@ export default function GameShell() {
                     ? 'Workshop'
                     : 'Menu'
           }
-          level={editor.returnTo === 'game' ? (world?.progression.level ?? 1) : PLAYER_MAX_LEVEL}
+          level={editor.returnTo === 'game' ? (world?.editorLimits.level ?? 1) : PLAYER_MAX_LEVEL}
           run={
             editor.returnTo === 'game'
               ? {
-                  maxTier: classLimitForLevel(
-                    world?.progression.level ?? 0,
-                    world?.firstBossBeaten ?? false,
-                  ),
-                  unlockedParts: world?.unlockedParts,
+                  // With unlock-all on, the editor gets the unlocked limits, not the level's.
+                  maxTier: world ? world.editorLimits.maxTier : classLimitForLevel(0, false),
+                  unlockedParts: world?.editorLimits.unlockedParts,
                 }
               : undefined
           }

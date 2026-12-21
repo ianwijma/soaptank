@@ -75,10 +75,9 @@ export function MainStage({
     });
     // Resolve the transform before input reads mouse coordinates, including catch-up frames.
     const unsubscribe = runtime.subscribe({
-      beforeStep: () => {
-        presentTransform();
-        if (DEV_TOOLS_ENABLED) getPerfMonitor().step(performance.now());
-      },
+      // Steps per second are counted where the world steps (`game-viewport.tsx`), not here: a
+      // stage tick the slow-motion pace skips is no simulation step.
+      beforeStep: presentTransform,
     });
     const limiter = new DrawLimiter();
     let frame = 0,

@@ -14,6 +14,8 @@ const DATABASE = 'soaptank.runs';
 const STORE = 'runs';
 const currentKey = (slot: number) => `${slot}.current`;
 const backupKey = (slot: number) => `${slot}.backup`;
+/** When the slot was last written (ms since the epoch), kept in the same transaction as the save. */
+const writtenKey = (slot: number) => `${slot}.written`;
 
 export type RunRead =
   /** `source` is `backup` when the current checkpoint is missing or unreadable. */
@@ -35,6 +37,12 @@ export interface RunStore {
   read(slot: number, from?: 'backup'): Promise<RunRead>;
   /** Removes the current checkpoint and the backup. False: nothing was changed. */
   remove(slot: number): Promise<boolean>;
+  /**
+   * Preview expiry: removes the slot's saves, but only when the record itself was written at or
+   * before `cutoff` (ms since the epoch) or has no write time. The check and the delete share one
+   * transaction, so a save committed after the decision to expire survives.
+   */
+  expire(slot: number, cutoff: number): Promise<boolean>;
 }
 
 /** The checkpoint in a stored record, or null when there is none or it cannot be read. */
@@ -160,6 +168,7 @@ export function createRunStore(
               // An unreadable current record must not replace a good backup.
               if (parse(previous)) store.put(previous, backupKey(slot));
               store.put(text, currentKey(slot));
+              store.put(Date.now(), writtenKey(slot));
             } catch {
               // Thrown inside an event handler it would reach the page as an uncaught error.
               store.transaction.abort();
@@ -204,6 +213,32 @@ export function createRunStore(
         transact('readwrite', (store) => {
           store.delete(currentKey(slot));
           store.delete(backupKey(slot));
+          store.delete(writtenKey(slot));
+          return () => undefined;
+        }),
+      );
+    },
+
+    expire(slot, cutoff) {
+      return succeeded(
+        transact('readwrite', (store) => {
+          const request = store.get(writtenKey(slot));
+          const decide = (written: unknown) => {
+            try {
+              // A save written after the cutoff is newer than the expiry decision: keep it.
+              if (typeof written === 'number' && written > cutoff) return;
+              store.delete(currentKey(slot));
+              store.delete(backupKey(slot));
+              store.delete(writtenKey(slot));
+            } catch {
+              store.transaction.abort();
+            }
+          };
+          request.onsuccess = () => decide(request.result);
+          request.onerror = (event) => {
+            event.preventDefault();
+            store.transaction.abort();
+          };
           return () => undefined;
         }),
       );

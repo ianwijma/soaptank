@@ -1180,6 +1180,22 @@ function gzipped(data: Uint8Array<ArrayBuffer> | string): Blob {
 }
 const PROFILE = () => gzipped(JSON.stringify({ slot: 1, tanks: ['a'] }));
 const RUN = () => gzipped(JSON.stringify({ level: 3 }));
+/** A performance recording as `perf-report.ts` writes it; `extra` pads it to a size. */
+const performanceReport = (extra = '') => ({
+  format: 'soaptank-perf',
+  version: 1,
+  build: { version: '1.2.3' },
+  startedAt: '2026-12-20T10:00:00.000Z',
+  durationMs: 1000,
+  device: { userAgent: 'test' },
+  start: { depth: 0, level: 1, cheatsUsed: [] },
+  end: { depth: 1, level: 1, cheatsUsed: [] },
+  summary: { frames: 2, fpsAvg: 60 },
+  frameTimesMs: [16.6, 16.7],
+  samples: [{ t: 250, fps: 60 }],
+  ...(extra ? { extra } : {}),
+});
+const PERFORMANCE = () => gzipped(JSON.stringify(performanceReport()));
 /** The fake GitHub makes issue 42: its files go in `attachments/42/` (decision 122). */
 const FOLDER = 'attachments/42/';
 
@@ -1449,7 +1465,7 @@ describe('attachments (level 2, decisions 4, 6 and 22)', () => {
       ['screenshot', webp()],
       ['profile', PROFILE()],
       ['run', RUN()],
-      ['performance', PROFILE()],
+      ['performance', PERFORMANCE()],
     ];
     expect((await w.sendFiles(all, { category: 'bug' })).status).toBe(201);
     const extra = world();
@@ -1580,7 +1596,9 @@ describe('attachments (level 2, decisions 4, 6 and 22)', () => {
 
   test('a performance report: category label, performance.json.gz on the branch, and the screenshot and saves it lacks are listed as not sent', async () => {
     const w = world();
-    const response = await w.sendFiles([['performance', PROFILE()]], { category: 'performance' });
+    const response = await w.sendFiles([['performance', PERFORMANCE()]], {
+      category: 'performance',
+    });
     expect(response.status).toBe(201);
     expect(w.issue().labels).toEqual(['from-game', 'release', 'v1.2.3', 'performance']);
     const tree = JSON.parse(String(w.calls.find((c) => c.url.endsWith('/git/trees'))!.init.body));
@@ -1598,7 +1616,7 @@ describe('attachments (level 2, decisions 4, 6 and 22)', () => {
         ['screenshot', webp()],
         ['profile', PROFILE()],
         ['run', RUN()],
-        ['performance', PROFILE()],
+        ['performance', PERFORMANCE()],
       ],
       { category: 'performance' },
     );
@@ -1635,11 +1653,39 @@ describe('attachments (level 2, decisions 4, 6 and 22)', () => {
       expect(w.calls).toEqual([]);
     }
     const w = world();
-    const json = `"${'a'.repeat(MAX_PERFORMANCE_UNZIPPED_BYTES - 2)}"`;
+    // A valid recording padded to exactly the unzipped cap is still taken.
+    const room = MAX_PERFORMANCE_UNZIPPED_BYTES - JSON.stringify(performanceReport('x')).length;
+    const json = JSON.stringify(performanceReport('x'.repeat(room + 1)));
+    expect(json.length).toBe(MAX_PERFORMANCE_UNZIPPED_BYTES);
     expect((await w.sendFiles([['performance', gzipped(json)]])).status).toBe(201);
     const bad = world();
     expect((await bad.sendFiles([['performance', gzipped('not json')]])).status).toBe(400);
     expect(bad.calls).toEqual([]);
+  });
+
+  test('a performance file that is JSON but not a recording is 400 and calls nothing', async () => {
+    const report = performanceReport();
+    const wrong: unknown[] = [
+      {},
+      [],
+      'text',
+      null,
+      { slot: 1, tanks: ['a'] },
+      { ...report, format: 'other' },
+      { ...report, version: 2 },
+      { ...report, durationMs: 'long' },
+      { ...report, device: 'phone' },
+      { ...report, summary: null },
+      { ...report, frameTimesMs: 'many' },
+      { ...report, frameTimesMs: [16, 'x'] },
+      { ...report, samples: [1] },
+    ];
+    for (const json of wrong) {
+      const w = world();
+      const response = await w.sendFiles([['performance', gzipped(JSON.stringify(json))]]);
+      expect(response.status).toBe(400);
+      expect(w.calls).toEqual([]);
+    }
   });
 
   test('a missing branch is created with the report as its first commit', async () => {

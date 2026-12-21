@@ -198,6 +198,27 @@ function screenshotName(bytes: Uint8Array): string | null {
   return null;
 }
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/**
+ * A light shape check of a performance recording, the fields `src/game/services/perf-report.ts`
+ * writes (`format` "soaptank-perf", version 1): the right kinds of value, not their sense. Extra
+ * members are fine, so a later version of the game can add some.
+ */
+export function isPerformanceReport(json: unknown): boolean {
+  if (!isRecord(json)) return false;
+  if (json.format !== 'soaptank-perf' || json.version !== 1) return false;
+  if (typeof json.startedAt !== 'string') return false;
+  if (typeof json.durationMs !== 'number' || !Number.isFinite(json.durationMs)) return false;
+  for (const key of ['build', 'device', 'start', 'end', 'summary'])
+    if (!isRecord(json[key])) return false;
+  const { frameTimesMs, samples } = json;
+  if (!Array.isArray(frameTimesMs) || !frameTimesMs.every((ms) => typeof ms === 'number'))
+    return false;
+  return Array.isArray(samples) && samples.every(isRecord);
+}
+
 /**
  * Unzips a save and reads it as JSON, stopping as soon as it passes `limit` bytes: a small gzip
  * file cannot make the server unzip more than that. `too_large`, `invalid` or `ok`.
@@ -205,6 +226,7 @@ function screenshotName(bytes: Uint8Array): string | null {
 async function checkSave(
   bytes: Uint8Array<ArrayBuffer>,
   limit: number,
+  shape?: (json: unknown) => boolean,
 ): Promise<'ok' | 'too_large' | 'invalid'> {
   if (!startsWith(bytes, GZIP)) return 'invalid';
   const reader = new Blob([bytes])
@@ -230,8 +252,8 @@ async function checkSave(
       whole.set(chunk, at);
       at += chunk.length;
     }
-    JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(whole));
-    return 'ok';
+    const json: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(whole));
+    return shape && !shape(json) ? 'invalid' : 'ok';
   } catch {
     return 'invalid';
   }
@@ -274,9 +296,15 @@ export async function readAttachments(form: FormData): Promise<Attachment[] | At
     const check = await checkSave(
       bytes,
       field === 'performance' ? MAX_PERFORMANCE_UNZIPPED_BYTES : MAX_SAVE_UNZIPPED_BYTES,
+      field === 'performance' ? isPerformanceReport : undefined,
     );
     if (check === 'too_large') return { status: 413, error: 'attachment_too_large', field };
-    if (check === 'invalid') return bad(`"${field}" is gzipped JSON.`);
+    if (check === 'invalid')
+      return bad(
+        field === 'performance'
+          ? '"performance" is a gzipped performance recording (JSON).'
+          : `"${field}" is gzipped JSON.`,
+      );
     attachments.push({ field, name: `${field}.json.gz`, bytes });
   }
   return attachments;

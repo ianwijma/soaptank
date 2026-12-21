@@ -211,6 +211,10 @@ export class World {
     }
     return runtime;
   }
+  /** The field's runtime if it has one; unlike `runtimeFor` it never makes one (read-only use). */
+  peekRuntime(field: Field): FieldRuntime | undefined {
+    return this.runtimes.get(field);
+  }
   private get runtime() {
     return this.runtimeFor(this.field);
   }
@@ -420,6 +424,28 @@ export class World {
   private readonly partUnlocks = new RunPartUnlocks();
   get unlockedParts() {
     return this.partUnlocks.parts;
+  }
+  /**
+   * The limits the in-run editor works under: the level, the highest tier and the parts it may
+   * use. With the unlock-all cheat they are the unlocked ones (`unlockLevel`), on a copy, so
+   * nothing of the run is changed; off, they are the run's own.
+   */
+  get editorLimits() {
+    if (!this.devUnlockAll)
+      return {
+        level: this.progression.level,
+        maxTier: classLimitForLevel(this.progression.level, this.firstBossBeaten),
+        unlockedParts: this.unlockedParts,
+      };
+    const level = unlockLevel(this);
+    const unlocks = new RunPartUnlocks();
+    unlocks.restore(this.partUnlocks.parts);
+    unlocks.unlockThrough(level);
+    return {
+      level,
+      maxTier: classLimitForLevel(level, unlockBossBeaten(this)),
+      unlockedParts: unlocks.parts,
+    };
   }
   /** Only a restore sets the unlocked parts from outside. */
   restoreUnlockedParts(parts: readonly number[]) {

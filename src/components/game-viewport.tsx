@@ -24,7 +24,8 @@ import type { World } from '@/game/simulation/world';
 import type { AudioManager } from '@/game/services/audio';
 import type { StageRuntime } from '@/game/services/stage-runtime';
 import type { RenderScaleSource } from '@/game/services/render-scale';
-import type { TextureHost } from '@/game/services/perf-monitor';
+import { getPerfMonitor, type TextureHost } from '@/game/services/perf-monitor';
+import { DEV_TOOLS_ENABLED } from './dev-tools/enabled';
 import { getRenderProbe, setRenderProbe } from '@/game/services/render-probe';
 import type { WindowViewSource } from '@/game/services/window-view';
 import { paintTouchSticks, TouchSticksLayer } from './touch-sticks';
@@ -325,7 +326,11 @@ export function GameViewport({
             if (upgradeOpenRef.current?.()) {
               input!.watch();
               world.artworkFrame();
-            } else world.step(input!.frame());
+            } else {
+              world.step(input!.frame());
+              // Real simulation steps only: a tick the pace skips, or an artwork-only frame, is not one.
+              if (DEV_TOOLS_ENABLED) getPerfMonitor().step(performance.now());
+            }
             // Every frame of the world, a step or an artwork-only one: a world that holds still
             // then has the same placement before and after, so any alpha draws it still.
             renderer!.frame(world);

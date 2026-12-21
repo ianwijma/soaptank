@@ -27,12 +27,19 @@ export function censusOf(world: World): Record<string, number> {
   if (playerAlive) add('tanks.player');
 
   const designs = new Map<string, number>();
-  for (const { field, runtime } of world.activeFields()) {
+  // The fields on stage, read without `activeFields()`: that makes a runtime for a field that has
+  // none yet, and a census must not add state to the world.
+  const onStage = world.transit
+    ? [world.currentWrapper, world.transit.next]
+    : [world.currentWrapper];
+  for (const field of onStage) {
     for (const enemy of field.enemies) {
       if (enemy.dead) continue;
       add('tanks.enemies');
       designs.set(enemy.design.id, (designs.get(enemy.design.id) ?? 0) + 1);
     }
+    const runtime = world.peekRuntime(field);
+    if (!runtime) continue;
     for (const ally of runtime.allies) if (!ally.dead) add('tanks.allies');
     for (const bullet of runtime.bullets) {
       add('bullets');
