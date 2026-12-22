@@ -176,6 +176,70 @@ test('the worker keeps a photoreal file the first time the page asks, and answer
   expect(again).toEqual({ body: 'cached /photoreal/bubbles.webp', puts: [], network: [] });
 });
 
+test('a photoreal chunk of an older build is answered from its cache, also offline', async () => {
+  const listeners: Record<string, (event: unknown) => void> = {};
+  const scope = {
+    addEventListener: (type: string, listener: (event: unknown) => void) =>
+      (listeners[type] = listener),
+    location: { origin: 'https://game.example' },
+  };
+  // Two cache versions; the chunk is only in the old one.
+  const versions: Record<string, Record<string, string>> = {
+    'soaptank-old': { '/_next/static/chunks/photoreal.abc.js': 'old chunk' },
+    'soaptank-test': {},
+  };
+  const asked: (string | undefined)[] = [];
+  const real = globalThis as { caches?: unknown; fetch?: unknown };
+  const before = { caches: real.caches, fetch: real.fetch };
+  real.caches = {
+    match: async (key: string, options: { cacheName?: string } = {}) => {
+      asked.push(options.cacheName);
+      const names = options.cacheName ? [options.cacheName] : Object.keys(versions);
+      for (const name of names) {
+        const body = versions[name]?.[key];
+        if (body) return new Response(body);
+      }
+      return undefined;
+    },
+    open: async () => ({ put: async () => undefined }),
+  };
+  // Offline.
+  real.fetch = async () => {
+    throw new TypeError('offline');
+  };
+  const ask = async (path: string) => {
+    let answered: Promise<Response> | null = null;
+    listeners.fetch!({
+      request: {
+        method: 'GET',
+        url: `https://game.example${path}`,
+        mode: 'cors',
+        headers: new Headers(),
+      },
+      respondWith: (promise: Promise<Response>) => (answered = promise),
+      waitUntil: () => undefined,
+    });
+    return (answered as Promise<Response> | null)!.then((r) => r.text());
+  };
+  try {
+    new Function('self', 'VERSION', 'PRECACHE', 'CACHE_ON_FETCH', worker)(
+      scope,
+      'test',
+      ['/'],
+      new RegExp(CACHE_ON_FETCH_PATTERN),
+    );
+    expect(await ask('/_next/static/chunks/photoreal.abc.js')).toBe('old chunk');
+    expect(asked).toEqual([undefined]);
+    // A file under /photoreal/ is only looked for in this build's cache.
+    versions['soaptank-old']!['/photoreal/bubbles.webp'] = 'old atlas';
+    await expect(ask('/photoreal/bubbles.webp')).rejects.toThrow('offline');
+    expect(asked.at(-1)).toBe('soaptank-test');
+  } finally {
+    real.caches = before.caches;
+    real.fetch = before.fetch;
+  }
+});
+
 test('the worker keeps only whole, successful answers from this origin', async () => {
   expect((await fetched('/photoreal/a.webp', { status: 404 })).puts).toEqual([]);
   expect((await fetched('/photoreal/a.webp', { status: 206 })).puts).toEqual([]);
@@ -206,12 +270,13 @@ function realBuild() {
 test('in a real build no file that holds the photoreal code is in the install', async () => {
   const files = realBuild();
   if (!files) return;
-  // The photoreal module sets this flag; the files shared with the normal game (Pixi) do not.
+  // A message that only the photoreal module has (a string stays through the minifier). The flag
+  // `__soaptankPhotoreal` is not used: the Pixi renderer in the normal game names it too.
   const holdsPhotoreal = (path: string) =>
     readFileSync(
       join(process.env.PRECACHE_BUILD_DIR!, path.replace('/_next/', '')),
       'utf8',
-    ).includes('__soaptankPhotoreal');
+    ).includes('photoreal: film shader failed, using sprites');
   const photoreal = files.filter((path) => path.endsWith('.js') && holdsPhotoreal(path));
   expect(photoreal.length).toBeGreaterThan(0);
   const stored = await installedFiles(precacheList(['/'], files));

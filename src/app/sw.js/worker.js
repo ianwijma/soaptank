@@ -77,12 +77,12 @@ self.addEventListener('fetch', (event) => {
   else if (path.startsWith('/_next/static/')) event.respondWith(answer(request, path));
 });
 
-// The copy in this build's cache, else the network; a whole, successful answer from this origin
-// is stored (not a part of a file, as a range request gets).
+// The stored copy, else the network; a whole, successful answer from this origin is stored (not a
+// part of a file, as a range request gets). A hashed chunk is looked for in every build's cache
+// (a window of an older build may still ask for its own), a file under /photoreal/ only in this one.
 async function answerAndKeep(event, request, path) {
-  const stored = await caches
-    .match(path, { cacheName: CACHE, ignoreVary: true })
-    .catch(() => undefined);
+  const cacheName = path.startsWith('/_next/static/') ? undefined : CACHE;
+  const stored = await caches.match(path, { cacheName, ignoreVary: true }).catch(() => undefined);
   if (stored) return stored;
   const response = await fetch(request);
   if (response.status === 200 && response.type === 'basic' && !request.headers.has('range')) {
