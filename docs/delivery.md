@@ -50,8 +50,8 @@ Each kind of test has its own job, so a failure names its kind.
 | Format and rule tests | Every event | `bun run format:check`, `bun run typecheck`, `bun run lint` and `bun run test` | 10 minutes |
 | Recorded runs | Every event | `bun run test:recorded`: replays the stored runs in `recordings/` without a browser or a build | 10 minutes |
 | Backend tests | Every event | `bun run test:server` (the backend's tests in `server/test`, each on a throwaway database), `bun run server:build` (the container's bundle), then the container: `docker build -f server/Dockerfile`, and three starts with a throwaway data folder (`tools/server-image-smoke.sh`): without a login and with made-up placeholder login settings, which must answer `GET /healthz` with `200 ok`, and with one login setting missing, which must refuse to start. The container's log is printed when one fails. It is part of this job, so the gate and the job count are unchanged | 10 minutes |
-| Browser slice 1 to 18 | Every event | A production build and one slice of the browser suite, split by file (`--shard`) so the slices take about equally long. One worker per slice, as locally | 15 minutes each, for now (was 10; slice 3 runs at about 10 minutes, [#142](https://github.com/ianwijma/soaptank/issues/142)) |
-| Bot playthrough | Every event | A production build, then `e2e/playthrough.spec.ts` and `e2e/recorded-run.spec.ts` (one stored recording replayed in the browser) | 15 minutes |
+| Browser slice 1 to 18 | Every event | The test build (see "Two builds" below) and one slice of the browser suite, split by file (`--shard`) so the slices take about equally long. One worker per slice, as locally | 15 minutes each, for now (was 10; slice 3 runs at about 10 minutes, [#142](https://github.com/ianwijma/soaptank/issues/142)) |
+| Bot playthrough | Every event | The build players get, then `e2e/playthrough.spec.ts`, `e2e/recorded-run.spec.ts` (one stored recording replayed in the browser), the specs in `e2e/shipped/` and one update test | 15 minutes |
 | Rules, build and browser | Every event | The merge gate. It succeeds only when every job above succeeded or was skipped on purpose | 5 minutes |
 
 Events are pull requests, pushes to `develop` and manual runs. All three run the same jobs, so a pull request gets the full browser suite.
@@ -70,7 +70,20 @@ On 2026-12-22 the suite held 1044 browser tests (about 8500 s of test time) and 
 
 Runner speed varies. One earlier run took 6 minutes, because the two slowest pause tests shared a slice and both ran twice as slow as usual. They are now in separate slices. If a run is slower than the last measurement above, look at the slowest tests in its summary first.
 
-The slices and the playthrough job together run every browser test once. The `Recorded runs` job uses no browser; the `Bot playthrough` job replays one of the recordings in a browser. The slices leave out the two files of the playthrough job (`--grep-invert`). The quick check (`bun run test:e2e:smoke`) is one test of the suite; it has no job of its own and stays for local use.
+On 2026-12-23 the first run of pull request #460 (51166137744) had three slices cancelled at the limit and most others 1 to 6 minutes slower: every test opens a fresh page, and the start screen now loads everything before Play. Measured locally on 4 cores held to 2 processors, 30 tests (`workshop-packs`, `editor-address`, `workshop-publisher`): 94 s on `develop`, 177 s on the pull request, 92 s with the test build below. The biggest parts of a start were drawing the full-window reef and loading and storing the 14.5 MB; the hash check was small. The weights were cut again for the tests that are left in the slices (`43:37:47:24:65:43:41:56:61:134:54:46:69:40:28:49:111:88`), from each test's median time over runs 50950368472, 51028135415, 51032845988, 51041698992, 51075321307 and 51083651383: 430 to 512 s of tests per slice at the median. The job limit was not changed.
+
+### Two builds
+
+| Command | Build | Runs | Where in CI |
+| --- | --- | --- | --- |
+| `bun run test:e2e` | the test build: `.next-test`, port 3101 | every spec but the ones below | the slices |
+| `bun run test:e2e:shipped` | the build players get: `.next`, port 3103 | `e2e/shipped/`, `playthrough`, `recorded-run`, one test of `update-notice` | `Bot playthrough` |
+
+- The test build (`SOAPTANK_TEST_LOOK=1`) has a light start: no device check, no photoreal file before Play, no reef and icon. The rest of the game is the same code; a photoreal file loads when it is first needed (`docs/photoreal-only-spec.md`, section 7).
+- A spec about the start screen's loading or pictures, or about playing offline, goes in `e2e/shipped/`. Keep that group under 8 minutes on a runner.
+- Players cannot get the test build: `next.config.ts` refuses the flag for an image, a release, a preview or Vercel (`tests/test-look.test.ts`), and `e2e/shipped/test-look-absent.spec.ts` searches the shipped build for its marker.
+
+The slices and the playthrough job together run every browser test (one update test runs in both). The `Recorded runs` job uses no browser; the `Bot playthrough` job replays one of the recordings in a browser. `playwright.config.ts` divides the files. The quick check (`bun run test:e2e:smoke`) is one test of the suite; it has no job of its own and stays for local use.
 
 **The player journeys run in the slices.** The three journeys (`e2e/journey-*.spec.ts`, see `docs/safety-net.md`) are ordinary browser tests, so every pull request that changes code runs them.
 
@@ -91,7 +104,7 @@ A change that touches only documents (`docs/**`, `*.md`, `LICENSE`) skips the br
 
 The playthrough job sets `SOAPTANK_PLAYTHROUGH_LONG_RUN=1`, which gives the bot playthrough a 10-minute budget instead of the local 5 minutes. Its inputs, simulation cap and assertions stay the same.
 
-Every browser job writes its 15 slowest tests to the run summary and uploads the per-test timings (a Playwright JSON report) as an artifact. Failed runs also upload their traces. The playthrough job uploads its evidence (`playthrough-evidence.json` and the replay's `recorded-run-evidence.json`) whenever the run got far enough to write it, so runs can be compared. Artifacts are kept for 7 days.
+Every browser job writes its 15 slowest tests to the run summary and uploads the per-test timings (a Playwright JSON report) as an artifact. Failed runs, and slices cancelled at their time limit, also upload their traces. The playthrough job uploads its evidence (`playthrough-evidence.json` and the replay's `recorded-run-evidence.json`) whenever the run got far enough to write it, so runs can be compared. Artifacts are kept for 7 days.
 
 After merging, inspect the `develop` run and repair any concrete regression it finds. A change is not finished while that run is pending or failed.
 

@@ -388,6 +388,8 @@ All users of `TankPreview` follow this change: upgrade panel, tank code dialog, 
 
 ## 7. Test renderer (288)
 
+**Built early, in PR 1** (the full loading made three CI slices run into their limit): the test build itself and its **start**. `R/look/index.ts` gives the start screen its device check, its file loading and whether it shows the reef and icon; `tools/test-look/index.ts` takes its place. The game, the pictures and the fixture page still draw as before in the test build, and a photoreal file loads when it is first asked for. The blue circles below, the renderer and the picture maker behind `R/look`, are still step 10. The rest of this section is the whole plan; where it is built, it is as written, except: the swap is webpack's `NormalModuleReplacementPlugin`, and the flag is also refused together with `BUILD_COMMIT` (any image) and `VERCEL`.
+
 **What it draws**: a flat background and one plain blue circle per bubble, on a 2D canvas. No WebGL, no files, no animation of its own. Chooser, portrait and editor pictures are blue circles too. The HTML HUD is real.
 
 **How it stays out of players' reach**
@@ -404,8 +406,8 @@ All users of `TankPreview` follow this change: upgrade panel, tank code dialog, 
 
 | Group | Build | Where in CI | Specs |
 | --- | --- | --- | --- |
-| `rules` | `.next-test` | the 15 slices | everything else |
-| `shipped` | `.next`, real photoreal | the "Bot playthrough" job, so the job count stays 19 (GitHub's limit is 20) | the list below |
+| `rules` (`bun run test:e2e`) | `.next-test` | the 18 slices | everything else |
+| `shipped` (`bun run test:e2e:shipped`) | `.next`, real photoreal | the "Bot playthrough" job, so the job count stays the same | the list below; now there: items 1 to 4 (`first-start`, `load-progress`, `loading-states`, `loading-report`, `offline`), the start screen's pictures (`start-screen`) and one real update. Items 5 to 10 still run in the slices, on the real renderer |
 
 **Must run in real photoreal** (folder `e2e/shipped/`, window 600x400: software drawing gives 1 to 2 frames a second at 1200x1000 and 13 to 31 at this size):
 1. First start: bar, all files, run starts, run saves.
@@ -569,7 +571,7 @@ Every step: `bun run check`, `bun run format`, only the affected browser specs l
 
 | Step | Files | Needs | Tests | Done when |
 | --- | --- | --- | --- | --- |
-| **10. Test build** | `R/look/index.ts`, `tools/test-look/`, `next.config.ts`, `sw.js/route.ts` (it reads a fixed `.next` path), `playwright.config.ts`, `package.json`, `ci.yml` | 5, 9 | unit: refuses release and preview; marker check on the shipped build | both groups run in CI, 19 jobs |
+| **10. Test build** (the build, its start, the two groups and the marker check are done in PR 1; the blue-circle renderer and picture maker are left) | `R/look/index.ts`, `tools/test-look/`, `next.config.ts`, `sw.js/route.ts` (it reads a fixed `.next` path), `playwright.config.ts`, `package.json`, `ci.yml` | 5, 9 | unit: refuses release and preview; marker check on the shipped build | both groups run in CI, 19 jobs |
 | **11. Real-game specs** | about 48 spec files, `e2e/helpers/*`, `e2e/shipped/` | 10 | CI | `useDropLook` and `useClassicLook` are gone; the two skipped tests of #457 are back or replaced |
 | **12. Fixture specs** (two coder runs: with and without pixel checks) | about 59 spec files, `tools/fixtures/*`, `visual-fixtures.ts` | 10 | CI | no `look=` left; deleted specs are listed |
 

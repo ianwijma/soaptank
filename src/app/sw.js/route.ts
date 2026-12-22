@@ -42,7 +42,9 @@ self.addEventListener('activate', (event) => {
 `;
 
 async function builtFiles() {
-  const root = join(process.cwd(), '.next/static');
+  // The test build (`next.config.ts`) has a folder of its own.
+  const folder = process.env.SOAPTANK_TEST_LOOK === '1' ? '.next-test' : '.next';
+  const root = join(process.cwd(), folder, 'static');
   const entries = await readdir(root, { recursive: true, withFileTypes: true });
   return entries
     .filter((entry) => entry.isFile() && !entry.name.endsWith('.map'))

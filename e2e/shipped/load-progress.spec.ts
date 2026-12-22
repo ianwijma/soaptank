@@ -1,5 +1,5 @@
-import { expect, test } from './helpers/frame-paced-test';
-import { waitForMainMenu } from './helpers/main-menu';
+import { expect, test } from '../helpers/frame-paced-test';
+import { waitForMainMenu } from '../helpers/main-menu';
 
 interface BarLog {
   /** Every value the bar took in the DOM. */

@@ -8,6 +8,7 @@ import {
   type LoadingPhase,
 } from '@/game/core/loading-state';
 import type { LoadingReportFacts } from '@/game/core/loading-report';
+import { startLook } from '@/game/render/look';
 import { FOCUS_FALLBACK_ATTRIBUTE } from './focus-return';
 import { LoadingAnnouncer, LoadingBackdrop, LoadingScreen } from './loading-screen';
 import { photorealFiles, photorealRetryDelay } from '@/game/services/photoreal-files';
@@ -48,7 +49,7 @@ function sleepUntilOnline(ms: number) {
 async function loadDeviceCheck(onFailure: (failures: number) => void) {
   for (let failed = 0; ; failed++) {
     try {
-      return await import('@/game/render/photoreal/device-check');
+      return await startLook.importDeviceCheck();
     } catch {
       onFailure(failed + 1);
       await sleepUntilOnline(photorealRetryDelay(failed));
@@ -155,7 +156,7 @@ export function AssetGate({
           return;
         }
         setPhase('files');
-        await photorealFiles.start();
+        await startLook.loadFiles();
         setPhase('artwork');
         pack.current ??= await AssetPack.build((n) => setArtworkFraction(n));
         startFailureMark.recordSuccess('device');
@@ -288,7 +289,7 @@ export function AssetGate({
   const spoken = phase === 'ready' ? LOADING_WORDS.ready : view.words;
   return (
     <div className="asset-gate stage-background">
-      <LoadingBackdrop />
+      {startLook.backdrop ? <LoadingBackdrop /> : null}
       {/* The page's heading; the icon says the rest. */}
       <h1 className="sr-only">Build a tank out of bubbles.</h1>
       <LoadingAnnouncer message={spoken} repeat={startFailures} />

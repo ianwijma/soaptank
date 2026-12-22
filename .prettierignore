@@ -1,5 +1,6 @@
 node_modules
 .next
+.next-test
 bun.lock
 src/game/data/*.json
 test-results

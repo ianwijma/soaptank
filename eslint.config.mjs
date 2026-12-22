@@ -26,7 +26,9 @@ export const layerRows = [
 ];
 
 export default [
-  { ignores: ['.next/**', 'node_modules/**', 'out/**', 'build/**', 'coverage/**'] },
+  {
+    ignores: ['.next/**', '.next-test/**', 'node_modules/**', 'out/**', 'build/**', 'coverage/**'],
+  },
   {
     // JavaScript files too: the project allows them (`allowJs`), though it has none today.
     files: ['src/**/*.{ts,tsx,js,jsx,mjs,cjs}'],

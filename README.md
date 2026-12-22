@@ -31,8 +31,9 @@ bun run lint             # Import boundaries between the layers (docs/architectu
 bun run test:recorded    # Replay the stored runs in recordings/ without a browser
 bun run record           # Re-record the stored runs (say why in the pull request)
 bun run format:check     # Formatting
-bun run test:e2e         # Production build, then the full Playwright browser suite in e2e/, as CI runs it
-bun run test:e2e:smoke   # Production build and one quick browser check, for local use
+bun run test:e2e         # Test build (light start), then the Playwright browser suite in e2e/, as CI runs it
+bun run test:e2e:shipped # Production build, then the specs that need the real loading (e2e/shipped/)
+bun run test:e2e:smoke   # Test build and one quick browser check, for local use
 bun run build            # Production build
 bun run start            # Serve the production build
 bun run fixtures         # Gameplay, artwork and screen fixtures on localhost:3102

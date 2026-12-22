@@ -1,6 +1,8 @@
 import { execFileSync } from 'node:child_process';
+import { join } from 'node:path';
 import type { NextConfig } from 'next';
 import pkg from './package.json';
+import { TEST_LOOK_DIR, wantsTestLook } from './tools/test-look/build';
 
 // The menu's version label (src/components/version-label.ts, docs/deployment.md, "Version label").
 // BUILD_COMMIT comes from the image build (the Dockerfile has no .git), VERCEL_GIT_COMMIT_SHA from
@@ -37,4 +39,21 @@ const config: NextConfig = {
     },
   ],
 };
+
+// The build of the browser tests (docs/photoreal-only-spec.md, section 7): the light start of
+// `tools/test-look` in the place of `src/game/render/look`, in a folder of its own. No other build
+// holds that code. The types are checked by `bun run typecheck` and by the normal build.
+if (wantsTestLook(process.env)) {
+  config.distDir = TEST_LOOK_DIR;
+  config.typescript = { ignoreBuildErrors: true };
+  config.webpack = (webpackConfig, { webpack }) => {
+    webpackConfig.plugins.push(
+      new webpack.NormalModuleReplacementPlugin(
+        /^@\/game\/render\/look$/,
+        join(import.meta.dirname, 'tools/test-look/index.ts'),
+      ),
+    );
+    return webpackConfig;
+  };
+}
 export default config;

@@ -418,22 +418,8 @@ const INFO_PIECES =
   '[data-field="txtPrimaryWeapons_txt"], [data-field="txtSecondaryWeapons_txt"], ' +
   '[data-field="txtPassiveWeapons_txt"], .tank-info-attributes i';
 // The start screen is the loading screen (decision 278): Play and the two links are the pieces that
-// screen readers reach. The icon is only a picture (hidden from them), so it is held to the screen
-// by `expectStartIconWhole`.
+// screen readers reach. Its icon and reef are only in the shipped build (`shipped/start-screen.spec.ts`).
 const START_PIECES = '.play-button, .gate-legal a';
-
-/**
- * The icon of the start screen is whole: inside the safe area, as wide as decision 278 says (62 %
- * of the width, at most 40 % of the height) and clear of Play, so nothing is cut off or covered.
- */
-async function expectStartIconWhole(page: Page, phone: Phone) {
-  const icon = await boxOf(page, '.loading-icon');
-  expectSafeBox(icon, phone, 'icon');
-  expect(icon.width).toBeCloseTo(Math.min(0.62 * phone.width, 0.4 * phone.height), 0);
-  expect(icon.width).toBeCloseTo(icon.height, 0);
-  const play = await boxOf(page, '.play-button');
-  expect(icon.y + icon.height, 'icon above Play').toBeLessThanOrEqual(play.y);
-}
 
 /** Opens the bindings, has one choice refused (the longest message), and checks the page. */
 async function expectBindingsLaidOut(page: Page, phone: Phone) {
@@ -483,9 +469,8 @@ for (const phone of [
       await page.goto('/');
       // The start screen now covers all loading (the files and the artwork).
       await expect(page.getByRole('button', { name: 'Play' })).toBeVisible({ timeout: 60000 });
-      // Play and the two links, and the icon above them.
+      // Play and the two links.
       expect(await expectLaidOut(page, phone, START_PIECES)).toBe(3);
-      await expectStartIconWhole(page, phone);
       await page.getByRole('button', { name: 'Play' }).tap();
       await waitForMainMenu(page);
 

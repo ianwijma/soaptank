@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
-import { openGame, reloadGame, watchForPageErrors } from './helpers/journey/app';
-import { openEditor } from './helpers/journey/editor';
-import { continueSavedRun, startNewGame } from './helpers/journey/play';
+import { openGame, reloadGame, watchForPageErrors } from '../helpers/journey/app';
+import { openEditor } from '../helpers/journey/editor';
+import { continueSavedRun, startNewGame } from '../helpers/journey/play';
 
 // The built game stores itself on a first visit, and does not depend on that storage.
 test.use({ serviceWorkers: 'allow' });
