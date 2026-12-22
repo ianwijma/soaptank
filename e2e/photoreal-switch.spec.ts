@@ -597,6 +597,54 @@ test('hovering a photoreal picture in the All tanks list plays it in a canvas (d
   expect(errors).toEqual([]);
 });
 
+test('letting go of the chooser renderer leaves the running game photoreal and drawing', async ({
+  page,
+}) => {
+  test.setTimeout(180000);
+  // The page can be hidden and shown by the test (the chooser's renderer is let go when it is hidden).
+  await page.addInitScript(() => {
+    let hidden = false;
+    Object.defineProperty(document, 'visibilityState', {
+      get: () => (hidden ? 'hidden' : 'visible'),
+    });
+    (window as unknown as { __setHidden: (on: boolean) => void }).__setHidden = (on) => {
+      hidden = on;
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+  });
+  const problems: string[] = [];
+  page.on('pageerror', (error) => problems.push(`error: ${error.message}`));
+  page.on('console', (message) => {
+    if (message.text().startsWith('photoreal:')) problems.push(message.text());
+  });
+  const menu = await openUpgradeMenu(page);
+  // The chooser made its renderer: a card plays in a canvas. Then a card is picked and the run goes on.
+  const holder = menu.locator('.upgrade-card .tank-card-holder').first();
+  await expect(holder.locator('img.tank-preview')).toBeVisible({ timeout: 60000 });
+  await holder.hover();
+  await expect(holder.locator('canvas.tank-preview')).toBeVisible({ timeout: 60000 });
+  await menu.locator('.upgrade-pick').first().click();
+  await expect(menu).toBeHidden({ timeout: 60000 });
+  const frames = () => withWorld(page, (world) => world.stats.frames as number);
+  const before = await frames();
+  // Hidden: the chooser's renderer is destroyed. The game's own renderer shares Pixi's global
+  // pools with it, so that must not empty them.
+  await page.evaluate(() =>
+    (window as unknown as { __setHidden: (on: boolean) => void }).__setHidden(true),
+  );
+  await page.waitForTimeout(500);
+  await page.evaluate(() =>
+    (window as unknown as { __setHidden: (on: boolean) => void }).__setHidden(false),
+  );
+  // The run goes on drawing: frames keep advancing, and the game stays photoreal (not the old look,
+  // no failed mark in the tab).
+  await expect.poll(frames, { timeout: 60000 }).toBeGreaterThan(before + 20);
+  await page.waitForTimeout(1500);
+  expect(await page.evaluate(() => window.__soaptankPhotoreal)).toBe(true);
+  expect(await page.evaluate(() => sessionStorage.getItem('soaptank.photoreal.failed'))).toBeNull();
+  expect(problems).toEqual([]);
+});
+
 test.describe('on a touch screen', () => {
   test.use({ hasTouch: true });
   test('a tap on a photoreal picture plays it, and the card is picked once, at once (decisions 272, 274)', async ({

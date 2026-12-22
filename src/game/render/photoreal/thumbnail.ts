@@ -224,7 +224,9 @@ export async function createThumbnailMaker(): Promise<ThumbnailMaker> {
       atlas?.destroy();
       stage.destroy({ children: true });
       renderer.gl.getExtension('WEBGL_lose_context')?.loseContext();
-      renderer.destroy(true);
+      // Not `destroy(true)`: that also empties Pixi's global pools (batch textures and the like),
+      // which the game's own renderer on the same page shares; its next draw would then throw.
+      renderer.destroy({ removeView: true });
     } catch {
       // Whatever is left goes with the context.
     }
