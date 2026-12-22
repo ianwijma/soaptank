@@ -21,6 +21,10 @@ const PAGES_AND_ICONS = [
   '/icons/soaptank-192.png',
   '/icons/soaptank-512.png',
   '/icons/soaptank-maskable-512.png',
+  // The loading screen's icon and reefs: it must look the same offline (decision 278).
+  '/loading/icon-1.webp',
+  '/loading/reef-upright-1.webp',
+  '/loading/reef-wide-1.webp',
 ];
 
 // `next dev` has no build to store. A worker left over from a built game on the same address

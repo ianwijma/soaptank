@@ -7,8 +7,7 @@ import {
   loadingView,
   type LoadingPhase,
 } from '@/game/core/loading-state';
-import { BubbleText } from './ui';
-import { LoadingAnnouncer, LoadingScreen } from './loading-screen';
+import { LoadingAnnouncer, LoadingBackdrop, LoadingScreen } from './loading-screen';
 import { photorealFiles, photorealRetryDelay } from '@/game/services/photoreal-files';
 import { expirePreviewStorage } from '@/game/services/preview-expiry';
 import { PROFILE_CHANGED, startOneProfile, type PlayChoice } from '@/game/services/profile-slots';
@@ -233,18 +232,11 @@ export function AssetGate({
   const spoken = phase === 'ready' ? LOADING_WORDS.ready : view.words;
   return (
     <div className="asset-gate stage-background">
-      <div className="gate-bubbles" aria-hidden="true">
-        <i />
-        <i />
-        <i />
-      </div>
-      <div className="gate-wordmark">
-        <BubbleText size={40}>soap tank</BubbleText>
-      </div>
-      <div className="asset-panel">
-        <div className="eyebrow">ARENA SHOOTER</div>
-        <h1>Build a tank out of bubbles.</h1>
-        <LoadingAnnouncer message={spoken} repeat={startFailures} />
+      <LoadingBackdrop />
+      {/* The page's heading; the icon says the rest. */}
+      <h1 className="sr-only">Build a tank out of bubbles.</h1>
+      <LoadingAnnouncer message={spoken} repeat={startFailures} />
+      <div className="loading-foot">
         {phase === 'ready' ? (
           <button className="play-button" ref={playButton} onClick={play}>
             Play <span aria-hidden="true">→</span>

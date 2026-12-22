@@ -230,8 +230,8 @@ p {
 /*
  * A phone held upright: these screens use only the middle of the 550x450 box, so they are shown at
  * the draw size where that middle fits the width, not shrunk with the whole box. The main menu
- * needs 300 stage pixels (`--upright-zoom`); pause, settings, tank information and the start screen
- * need 360 (`--upright-wide`), after the arrangement at the end of this file. Each variable is that
+ * needs 300 stage pixels (`--upright-zoom`); pause, settings and tank information need 360
+ * (`--upright-wide`; the start screen covers the window and sizes itself), after the arrangement at the end of this file. Each variable is that
  * scale over the one the box is shown at. A box is scaled with its content, so it still clips what
  * waits outside it.
  */
@@ -246,9 +246,6 @@ p {
   }
   .main-menu {
     transform: scale(var(--upright-zoom));
-  }
-  .asset-gate {
-    transform: scale(var(--upright-wide));
   }
   .stage-dialog.settings-screen {
     transform: scale(calc(var(--panel-scale, 1) * var(--upright-wide)));
@@ -487,28 +484,23 @@ p {
   line-height: 1.2;
   text-shadow: 0 0 9px #fff7;
 }
+/*
+ * The loading screen (decisions 277 to 279, 278 for the look): the start screen covers the whole
+ * window, in stage pixels (as the flashes do), with the reef behind it, the app icon in front and
+ * the words, the button and the bar at the bottom. `--u` is one screen pixel in stage pixels, so
+ * the sizes stay the same on a phone (stage 1x) and on a desktop window (stage 2x).
+ */
 .asset-gate {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
+  --u: calc(1px / var(--stage-fit, 1));
+  color: #fff;
 }
-.gate-wordmark {
-  position: relative;
-  z-index: 1;
-  margin-top: 12px;
-  text-align: center;
-}
-.asset-panel {
-  position: relative;
-  z-index: 1;
-  margin-top: 8px;
-  width: 366px;
-  padding: 16px 30px 14px;
-  border-radius: 13px;
-  background: #0c3f52d9;
-  border: 1px solid #c7f4ff3b;
-  box-shadow: 0 8px 40px #06273d40;
-  text-align: center;
+.asset-gate.stage-background {
+  inset: auto;
+  left: calc(var(--view-left) * -1);
+  top: calc(var(--view-top) * -1);
+  width: var(--view-width);
+  height: var(--view-height);
+  background: #082230;
 }
 .eyebrow {
   font-size: 8px;
@@ -516,115 +508,173 @@ p {
   color: #9be2ed;
   margin-bottom: 10px;
 }
-.asset-panel h1 {
-  font-size: 18px;
-  letter-spacing: -0.3px;
-  font-weight: normal;
-  margin-bottom: 12px;
+.loading-backdrop {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
 }
-.asset-panel > p {
-  color: #afd3dd;
-  font-size: 11px;
-  line-height: 1.6;
-  margin-bottom: 14px;
+/* The reef: brightness 0.81 and blur 1.25 px (screen pixels), a little past the edges so the blur has none. */
+.loading-reef {
+  position: absolute;
+  inset: calc(-8 * var(--u));
+  filter: brightness(0.81) blur(calc(1.25 * var(--u)));
+}
+.loading-reef picture {
+  display: contents;
+}
+.loading-reef-small,
+.loading-reef-sharp {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+/* The small reef (about 40 px wide, in loading-reef.css), stretched. */
+.loading-reef-small {
+  background: var(--loading-reef-small-upright) center / cover no-repeat;
+}
+@media (min-aspect-ratio: 1/1) {
+  .loading-reef-small {
+    background-image: var(--loading-reef-small-wide);
+  }
+}
+.loading-reef-sharp {
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 0.7s ease-out;
+}
+.loading-reef-sharp[data-ready='true'] {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .loading-reef-sharp {
+    transition: none;
+  }
+}
+/* From the top: rgb(4 28 42) at 17.5 %, at 27.5 % 45 % down, then rgb(4 24 36) at 88 % at the bottom. */
+.loading-overlay {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgb(4 28 42 / 17.5%) 0%,
+    rgb(4 28 42 / 27.5%) 45%,
+    rgb(4 24 36 / 88%) 100%
+  );
+}
+/* 62 % of the window's width, centred on it, its middle at 45 % of the height. On a wide window it
+   stops at 40 % of the height. */
+.loading-icon {
+  position: absolute;
+  left: 50%;
+  top: 45%;
+  width: calc(min(62dvw, 40dvh) / var(--stage-fit, 1));
+  height: auto;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  filter: drop-shadow(0 calc(6 * var(--u)) calc(16 * var(--u)) rgb(0 16 26 / 0.4));
+}
+/* A short window (a phone on its side): the icon rises and shrinks, so the words fit under it. */
+@media (max-height: 520px) {
+  .loading-icon {
+    top: 36%;
+    width: calc(min(62dvw, 36dvh) / var(--stage-fit, 1));
+  }
+}
+/* The words, the button and the bar sit at the bottom, above the links and the home indicator. */
+.loading-foot {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--safe-bottom) / var(--stage-fit, 1) + 60 * var(--u));
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(14 * var(--u));
+  padding: 0 calc(max(var(--safe-right), var(--safe-left)) / var(--stage-fit, 1) + 24 * var(--u));
+  text-align: center;
 }
 .play-button {
-  margin-top: 12px;
-  font-size: 10px;
-  color: #a4cfda;
-  padding: 7px 8px;
+  min-height: calc(48 * var(--u));
+  padding: 0 calc(36 * var(--u));
+  border-radius: 999px;
+  background: #eafcff;
+  color: #06303f;
+  font: inherit;
+  font-size: calc(17 * var(--u));
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  box-shadow: 0 calc(4 * var(--u)) calc(18 * var(--u)) rgb(0 16 26 / 0.45);
 }
-.play-button:hover {
-  color: #e5faff;
+/* The page's hover colour for a button is white: on these pale buttons the words keep their dark colour. */
+.play-button:hover:not(:disabled),
+.try-again-button:hover:not(:disabled) {
+  color: #06303f;
+}
+.play-button:hover:not(:disabled) {
+  background: #fff;
 }
 .play-button span {
-  padding-left: 9px;
-}
-.gate-bubbles i {
-  position: absolute;
-  border-radius: 50%;
-  background: radial-gradient(circle at 35% 25%, #d5fbff22, #69d8f811 60%, #bbfaff22);
-  box-shadow: inset -2px -2px 13px #bfeeff0a;
-  width: 130px;
-  height: 130px;
-  left: -65px;
-  top: 280px;
-}
-.gate-bubbles i:nth-child(2) {
-  width: 90px;
-  height: 90px;
-  left: 490px;
-  top: 80px;
-}
-.gate-bubbles i:nth-child(3) {
-  width: 230px;
-  height: 230px;
-  left: 390px;
-  top: 350px;
-}
-.asset-progress {
-  height: 118px;
-  display: flex;
-  align-items: center;
-  flex-direction: column;
-  justify-content: center;
-}
-.loading-bubble {
-  width: 65px;
-  height: 65px;
-  display: grid;
-  place-content: center;
-  background: radial-gradient(circle at 30% 20%, #edffff44, #8cdded22);
-  border: 1px solid #d9faff66;
-  border-radius: 50%;
-  font-size: 25px;
-  color: #e8fcff;
-  position: relative;
-}
-.loading-bubble small {
-  position: absolute;
-  right: 10px;
-  bottom: 14px;
-  font-size: 9px;
-}
-.asset-progress p {
-  font-size: 9px;
-  color: #b9e5ef;
-  margin: 9px 0;
-}
-.asset-progress progress {
-  width: 100%;
-  height: 3px;
-  accent-color: #a6edff;
+  padding-left: calc(8 * var(--u));
 }
 /* The loading screen's states (core/loading-state.ts): waiting for a connection, and "cannot start". */
-.asset-progress.loading-screen {
-  height: auto;
-  min-height: 118px;
-}
-.loading-screen[data-dimmed='true'] .loading-bubble,
-.loading-screen[data-dimmed='true'] progress {
-  opacity: 0.45;
-}
-.loading-screen[data-warning='true'] progress {
-  accent-color: #ffb27a;
+.loading-screen {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(14 * var(--u));
 }
 .loading-screen .loading-words {
-  font-size: 10px;
-  line-height: 1.6;
-  color: #d7eef5;
-  margin: 4px 0 9px;
+  max-width: calc(300 * var(--u));
+  margin: 0;
+  font-size: calc(15 * var(--u));
+  line-height: 1.45;
+  color: #fff;
+  text-shadow: 0 calc(1 * var(--u)) calc(6 * var(--u)) rgb(0 16 26 / 0.7);
 }
-.loading-screen[data-warning='true'] .loading-words {
-  color: #ffd1ba;
+.loading-screen progress {
+  appearance: none;
+  width: min(72%, calc(320 * var(--u)));
+  height: calc(6 * var(--u));
+  border: 0;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgb(255 255 255 / 0.24);
+  color: #eafcff;
+}
+.loading-screen progress::-webkit-progress-bar {
+  background: rgb(255 255 255 / 0.24);
+}
+.loading-screen progress::-webkit-progress-value {
+  background: #eafcff;
+  border-radius: 999px;
+}
+.loading-screen progress::-moz-progress-bar {
+  background: #eafcff;
+  border-radius: 999px;
+}
+.loading-screen[data-dimmed='true'] progress {
+  opacity: 0.55;
+}
+/* "Cannot start": the bar never moves and shows as one warm line. */
+.loading-screen[data-warning='true'] progress,
+.loading-screen[data-warning='true'] progress::-webkit-progress-bar {
+  background: #ffa05c;
 }
 .try-again-button {
-  margin-top: 12px;
-  font-size: 10px;
-  padding: 7px 18px;
+  min-height: calc(48 * var(--u));
+  padding: 0 calc(36 * var(--u));
   border-radius: 999px;
-  background: #e5faff;
-  color: #0c3f52;
+  background: #eafcff;
+  color: #06303f;
+  font: inherit;
+  font-size: calc(17 * var(--u));
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  box-shadow: 0 calc(4 * var(--u)) calc(18 * var(--u)) rgb(0 16 26 / 0.45);
 }
 .try-again-button[aria-disabled='true'] {
   opacity: 0.6;
@@ -634,6 +684,13 @@ p {
   color: #ffd1ba !important;
   line-height: 1.6 !important;
   margin: 12px 0 0 !important;
+}
+.loading-foot .form-error {
+  font-size: calc(13 * var(--u)) !important;
+  color: #ffd9c2 !important;
+  line-height: 1.45 !important;
+  margin: 0 !important;
+  max-width: calc(300 * var(--u));
 }
 .main-menu {
   color: #fff;
@@ -2771,19 +2828,15 @@ html[data-reduced-motion='on'] *:after {
   width: 100%;
   height: 100%;
 }
-/* The start screen and the menu show the background itself: nothing of their own behind them. */
-.main-menu.stage-background,
-.asset-gate.stage-background {
+/* The menu shows the background itself: nothing of its own behind it. (The start screen has its own reef.) */
+.main-menu.stage-background {
   background: transparent;
 }
 .main-menu.stage-background:after,
 .asset-gate.stage-background:after {
   display: none;
 }
-/*
- * Not clipped to the box: the version label sits in the window's corner, and the start screen's
- * bubbles cross the box's edge (they are drawn past it) instead of being cut off at it.
- */
+/* Not clipped to the box: the version label sits in the window's corner. */
 .main-menu.stage-background,
 .asset-gate.stage-background {
   overflow: visible;
@@ -2809,7 +2862,7 @@ html[data-reduced-motion='on'] *:after {
 }
 
 /*
- * Settings, tank information and the start screen on a phone held upright (see `--upright-wide`
+ * Settings and tank information on a phone held upright (see `--upright-wide`
  * near the top). Their pieces come from the 550x450 layout and move sideways into its middle 360
  * stage pixels: 95 to 455. At the end of the file so these rules win over the ones they adjust.
  * `translate` adds to the `transform` a piece already has, its motion included.
@@ -2960,46 +3013,27 @@ html[data-reduced-motion='on'] *:after {
   .pause-screen [data-info-piece='btnBack_mc'] {
     translate: 76px 0;
   }
-
-  /* The start screen: a narrower panel, where a slot's actions wrap below its name. The screen
-     is as tall as the box, or as its content where that is more (every slot in use), and stays
-     centred on the box. */
-  .asset-gate.stage-background {
-    inset: 50% 0 auto;
-    min-height: 100%;
-    translate: 0 -50%;
-    overflow: visible;
-  }
-  .asset-panel {
-    width: 340px;
-    padding: 12px 10px 8px;
-  }
 }
 
-/* The start screen's links to the terms and privacy pages, under the panel. */
+/* The start screen's links to the terms and privacy pages, at the bottom, above the home indicator. */
 .gate-legal {
-  position: relative;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--safe-bottom) / var(--stage-fit, 1) + 8 * var(--u, 1px));
   z-index: 1;
   display: flex;
-  gap: 18px;
-  /* No height of its own: the links hang below the panel and never grow the start screen, which
-     is as tall as its content where every slot is in use. */
-  height: 0;
-  margin-top: 6px;
-  /* At least 10 screen pixels where the stage is shrunk (a phone). */
-  font-size: max(6px, calc(10px / var(--stage-fit, 1)));
+  justify-content: center;
+  gap: calc(18 * var(--u, 1px));
+  font-size: calc(12 * var(--u, 1px));
   letter-spacing: 1px;
 }
-@media (pointer: coarse) {
-  .gate-legal a {
-    display: inline-flex;
-    align-items: center;
-    min-height: calc(44px / var(--stage-fit, 1));
-  }
-}
 .gate-legal a {
-  padding: 8px 6px;
-  color: #9ccad6;
+  display: inline-flex;
+  align-items: center;
+  min-height: calc(44 * var(--u, 1px));
+  padding: 0 calc(8 * var(--u, 1px));
+  color: #d3edf3;
   text-decoration: underline;
   text-underline-offset: 3px;
 }

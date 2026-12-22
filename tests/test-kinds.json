@@ -168,6 +168,7 @@
     "live-actor-behaviors.test.ts": "engine",
     "look-compare.test.ts": "presentation",
     "load-memory.test.ts": "presentation",
+    "loading-look.test.ts": "presentation",
     "loading-state.test.ts": "engine",
     "device-check.test.ts": "presentation",
     "main-background.test.ts": "presentation",

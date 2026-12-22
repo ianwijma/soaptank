@@ -4,12 +4,13 @@
  *   src/app/apple-icon.png                              the iPhone icon (180)
  *   src/app/favicon.ico                                 the tab icon (16, 32, 48)
  *   src/app/startup/tank.png                            the icon on the startup images
+ *   public/loading/icon-1.webp                          the icon on the loading screen
  * Sources: assets/branding/soaptank-icon.png (with background) and
  * assets/branding/soaptank-icon-transparent.png (transparent).
  *   bun tools/app-icons.ts
  * Rerun after changing the branding art, and give the manifest icons new file names then (cache).
  */
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import sharp, { type Sharp } from 'sharp';
 
@@ -160,3 +161,13 @@ await save(await maskable(512), 'src/app/icons/soaptank-maskable-512.png');
 await save(resizeBg(180), 'src/app/apple-icon.png');
 writeFileSync(join(root, 'src/app/favicon.ico'), await favicon());
 await save(sharp(TR).resize(320, 320, { kernel: 'lanczos3' }), 'src/app/startup/tank.png');
+// The loading screen's icon: transparent, 768 px (62 % of a 430 px screen at 3 pixels per point is
+// 800). The `-1` is the version: new art gets a new name, so the service worker and caches fetch it.
+mkdirSync(join(root, 'public/loading'), { recursive: true });
+writeFileSync(
+  join(root, 'public/loading/icon-1.webp'),
+  await sharp(TR)
+    .resize(768, 768, { kernel: 'lanczos3' })
+    .webp({ quality: 86, alphaQuality: 92, effort: 6 })
+    .toBuffer(),
+);
