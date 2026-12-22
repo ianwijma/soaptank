@@ -1,9 +1,14 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AssetPack } from '@/game/assets/asset-pack';
-import { loadingFraction, loadingView, type LoadingPhase } from '@/game/core/loading-state';
+import {
+  LOADING_WORDS,
+  loadingFraction,
+  loadingView,
+  type LoadingPhase,
+} from '@/game/core/loading-state';
 import { BubbleText } from './ui';
-import { LoadingScreen } from './loading-screen';
+import { LoadingAnnouncer, LoadingScreen } from './loading-screen';
 import { photorealFiles, photorealRetryDelay } from '@/game/services/photoreal-files';
 import { expirePreviewStorage } from '@/game/services/preview-expiry';
 import { PROFILE_CHANGED, startOneProfile, type PlayChoice } from '@/game/services/profile-slots';
@@ -14,13 +19,32 @@ const TRY_AGAIN_MIN_MS = 500;
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-/** The device check lives in the photoreal code; a chunk that does not load is asked for again. */
-async function loadDeviceCheck() {
+/** Resolves after `ms`, or at once when the browser reports `online`. */
+function sleepUntilOnline(ms: number) {
+  return new Promise<void>((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      window.removeEventListener('online', done);
+      resolve();
+    };
+    const timer = setTimeout(done, ms);
+    window.addEventListener('online', done);
+  });
+}
+
+/**
+ * The device check lives in the photoreal code; a chunk that does not load is asked for again, as
+ * the files are (1, 2, 4, 8, 16, then every 30 s, and at once when the connection is back). Every
+ * failure is told to `onFailure` (how many so far), so the screen can say what is wrong: a chunk
+ * that never loads (a 404) is not a silent loop.
+ */
+async function loadDeviceCheck(onFailure: (failures: number) => void) {
   for (let failed = 0; ; failed++) {
     try {
       return await import('@/game/render/photoreal/device-check');
     } catch {
-      await sleep(photorealRetryDelay(failed));
+      onFailure(failed + 1);
+      await sleepUntilOnline(photorealRetryDelay(failed));
     }
   }
 }
@@ -57,14 +81,22 @@ export function AssetGate({
     [retried, setRetried] = useState(false),
     [filesFraction, setFilesFraction] = useState(0),
     [artworkFraction, setArtworkFraction] = useState(0),
-    [failedAttempts, setFailedAttempts] = useState(0),
+    [failedRounds, setFailedRounds] = useState(0),
+    [looked, setLooked] = useState(false),
+    // Failed loads of the device check's own chunk, and failed starts (also the same one again):
+    // the second is what makes a screen reader say "cannot start" once more.
+    [chunkFailures, setChunkFailures] = useState(0),
+    [startFailures, setStartFailures] = useState(0),
     [online, setOnline] = useState(true),
     [elapsedMs, setElapsedMs] = useState(0),
     [busy, setBusy] = useState(false),
     [error, setError] = useState('');
   const pack = useRef<AssetPack | null>(null),
     running = useRef(false),
-    startedAt = useRef(0);
+    startedAt = useRef(0),
+    playButton = useRef<HTMLButtonElement>(null),
+    // Why the last attempt failed, for the report that step 3 adds. Kept until an attempt works.
+    startError = useRef<unknown>(null);
 
   /** One opening attempt: device check, files, artwork. Never two at once. */
   const attempt = useCallback(async (retrying: boolean) => {
@@ -74,8 +106,10 @@ export function AssetGate({
     setElapsedMs(0);
     // A press of Try again keeps the cannot-start screen (and its busy button) until it is decided.
     if (!retrying) setPhase('checking');
+    setChunkFailures(0);
     try {
-      const { checkDevice } = await loadDeviceCheck();
+      const { checkDevice } = await loadDeviceCheck(setChunkFailures);
+      setChunkFailures(0);
       let result = checkDevice();
       // A page that was hidden meanwhile is not a failed attempt: it runs again on return.
       while (!result.ok && document.visibilityState === 'hidden') {
@@ -85,6 +119,7 @@ export function AssetGate({
       if (!result.ok) {
         // The files are not downloaded for a device that cannot start.
         setRetried(startFailureMark.recordFailure('device'));
+        setStartFailures((n) => n + 1);
         setPhase('cannot-start');
         return;
       }
@@ -93,10 +128,15 @@ export function AssetGate({
       setPhase('artwork');
       pack.current ??= await AssetPack.build((n) => setArtworkFraction(n));
       startFailureMark.recordSuccess('device');
+      startError.current = null;
       setPhase('ready');
-    } catch {
-      // The artwork could not be made: the same screen as a device that cannot start.
+    } catch (error) {
+      // The artwork could not be made: the same screen as a device that cannot start. The error is
+      // kept (for the report) and logged (the feedback details list the console's errors).
+      startError.current = error;
+      console.error('The game could not start.', error);
       setRetried(startFailureMark.recordFailure('device'));
+      setStartFailures((n) => n + 1);
       setPhase('cannot-start');
     } finally {
       running.current = false;
@@ -107,7 +147,10 @@ export function AssetGate({
     const show = () => {
       const progress = photorealFiles.progress;
       setFilesFraction(progress.totalBytes ? progress.loadedBytes / progress.totalBytes : 1);
-      setFailedAttempts(progress.failedAttempts);
+      setFailedRounds(progress.failedRounds);
+      // Every file in memory is "looked at" too, but then nothing needs the network: the loader is
+      // only tidying its storage, and the screen is about to leave the files.
+      setLooked(progress.looked && !progress.done);
     };
     show();
     const stop = photorealFiles.subscribe(show);
@@ -168,7 +211,26 @@ export function AssetGate({
     }
   }
 
-  const view = loadingView({ phase, elapsedMs, online, failedAttempts, retried });
+  // Keyboard focus: Try again keeps it while busy (it is not disabled). When it goes (the attempt
+  // worked and Play takes its place) the focus moves to Play, so a keyboard player can press it.
+  useEffect(() => {
+    if (phase !== 'ready') return;
+    const active = document.activeElement;
+    if (!active || active === document.body) playButton.current?.focus();
+  }, [phase]);
+
+  // While the device check's own chunk loads, its failures stand in for the files'.
+  const checking = phase === 'checking';
+  const view = loadingView({
+    phase,
+    elapsedMs,
+    online,
+    failedRounds: checking ? chunkFailures : failedRounds,
+    looked: checking ? chunkFailures > 0 : looked,
+    retried,
+  });
+  // What a screen reader says: the words, or that Play is ready.
+  const spoken = phase === 'ready' ? LOADING_WORDS.ready : view.words;
   return (
     <div className="asset-gate stage-background">
       <div className="gate-bubbles" aria-hidden="true">
@@ -182,8 +244,9 @@ export function AssetGate({
       <div className="asset-panel">
         <div className="eyebrow">ARENA SHOOTER</div>
         <h1>Build a tank out of bubbles.</h1>
+        <LoadingAnnouncer message={spoken} repeat={startFailures} />
         {phase === 'ready' ? (
-          <button className="play-button" onClick={play}>
+          <button className="play-button" ref={playButton} onClick={play}>
             Play <span aria-hidden="true">→</span>
           </button>
         ) : (

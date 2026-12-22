@@ -147,6 +147,8 @@ test('after one failed retry the state allows a report; a reload in the tab keep
   await tryAgain(page).click();
   await expect(play(page)).toBeVisible({ timeout: 90000 });
   expect(await page.evaluate(() => sessionStorage.getItem('soaptank.start-failed'))).toBeNull();
+  // The button that had the focus is gone: the focus moves to Play, so the keyboard goes on there.
+  await expect(play(page)).toBeFocused();
 });
 
 test('Try again is busy for a moment, so a quick second failure is seen as a new try', async ({
@@ -159,4 +161,147 @@ test('Try again is busy for a moment, so a quick second failure is seen as a new
   await expect(tryAgain(page)).toBeDisabled();
   await expect(tryAgain(page)).toHaveAttribute('aria-busy', 'true');
   await expect(tryAgain(page)).toBeEnabled();
+});
+
+test('Try again keeps the keyboard focus while it is busy', async ({ page }) => {
+  await blockWebgl2(page);
+  await page.goto('/');
+  await expect(tryAgain(page)).toBeEnabled();
+  await tryAgain(page).focus();
+  await page.keyboard.press('Enter');
+  await expect(tryAgain(page)).toHaveAttribute('aria-busy', 'true');
+  // Busy, not disabled for the browser: the focus is still on the button.
+  await expect(tryAgain(page)).toBeFocused();
+  // A second press while busy starts nothing.
+  await page.keyboard.press('Enter');
+  await expect(tryAgain(page)).toHaveAttribute('aria-busy', 'false');
+  await expect(tryAgain(page)).toBeFocused();
+});
+
+/** Records what the screen reader region says, in order (its text at every change). */
+async function recordSpoken(page: Page) {
+  await page.evaluate(() => {
+    const region = document.querySelector('.loading-announcer')!;
+    const spoken: string[] = [];
+    (window as unknown as { __spoken: string[] }).__spoken = spoken;
+    new MutationObserver(() => spoken.push(region.textContent ?? '')).observe(region, {
+      childList: true,
+      characterData: true,
+      subtree: true,
+    });
+  });
+}
+const spokenSoFar = (page: Page) =>
+  page.evaluate(() => (window as unknown as { __spoken: string[] }).__spoken.slice());
+
+test('screen readers: one region on the page from the start; a repeated failure and Play are said', async ({
+  page,
+}) => {
+  test.setTimeout(150000);
+  await blockWebgl2(page);
+  await page.goto('/');
+  // Already there while loading, with no text: it does not mount together with its words.
+  const region = page.locator('.loading-announcer');
+  await expect(region).toHaveCount(1);
+  await expect(region).toHaveAttribute('role', 'status');
+  await expect(screen(page)).toHaveAttribute('data-loading-state', 'cannot-start');
+  await expect(region).toHaveText('The game cannot start.');
+  // The same failure again: the text is the same, but it is said again (emptied, then filled).
+  await recordSpoken(page);
+  await tryAgain(page).click();
+  await expect.poll(async () => (await spokenSoFar(page)).includes('')).toBe(true);
+  await expect(region).toHaveText('The game cannot start.');
+  const spoken = await spokenSoFar(page);
+  expect(spoken[spoken.length - 1]).toBe('The game cannot start.');
+  expect(spoken.indexOf('')).toBeLessThan(spoken.lastIndexOf('The game cannot start.'));
+  // The device works: Play is announced when it appears.
+  await page.evaluate(() => ((window as unknown as { __noWebgl2: boolean }).__noWebgl2 = false));
+  await expect(tryAgain(page)).toBeEnabled();
+  await tryAgain(page).click();
+  await expect(play(page)).toBeVisible({ timeout: 90000 });
+  await expect(region).toHaveText('Ready. Press Play.');
+});
+
+/**
+ * The device check's own chunk is made to fail to load while `state.blocked` is true: any script
+ * that holds the check's code (it reads the graphics chip's name) is refused.
+ */
+async function blockDeviceCheckChunk(page: Page) {
+  const state = { blocked: true, hits: 0, url: '', askedAfter: 0 };
+  await page.route('**/_next/static/**/*.js', async (route) => {
+    if (!state.blocked) {
+      // Counts the asks for the chunk once it is let through.
+      if (route.request().url() === state.url) state.askedAfter++;
+      return route.continue();
+    }
+    const response = await route.fetch();
+    const body = await response.text();
+    if (body.includes('WEBGL_debug_renderer_info')) {
+      state.hits++;
+      state.url = route.request().url();
+      return route.abort('failed');
+    }
+    return route.fulfill({ response, body });
+  });
+  return state;
+}
+
+test('the device check chunk that does not load while online: the screen says so and keeps trying', async ({
+  page,
+}) => {
+  test.setTimeout(150000);
+  const chunk = await blockDeviceCheckChunk(page);
+  await page.goto('/');
+  // Not a silent loop at 0 %: after 3 failed rounds the screen says that files do not load.
+  await expect(screen(page)).toHaveAttribute('data-loading-state', 'files-failing', {
+    timeout: 30000,
+  });
+  await expect(screen(page)).toContainText('Some files do not load. Still trying.');
+  expect(chunk.hits).toBeGreaterThanOrEqual(3);
+  await expect(play(page)).toHaveCount(0);
+  chunk.blocked = false;
+  await expect(play(page)).toBeVisible({ timeout: 90000 });
+});
+
+test('the device check chunk that does not load offline: no connection is said, and online asks again at once', async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(150000);
+  const chunk = await blockDeviceCheckChunk(page);
+  await page.goto('/');
+  await expect.poll(() => chunk.hits, { timeout: 30000 }).toBeGreaterThan(0);
+  await context.setOffline(true);
+  await expect(screen(page)).toHaveAttribute('data-loading-state', 'no-connection');
+  await expect(screen(page)).toContainText(
+    'No connection. Loading goes on when you are back online.',
+  );
+  // Let the waits grow (1, 2, 4 s): the next one is 8 s. The connection coming back must not wait.
+  await expect.poll(() => chunk.hits, { timeout: 30000 }).toBeGreaterThanOrEqual(4);
+  chunk.blocked = false;
+  await context.setOffline(false);
+  // Asked again within 3 s, not when the 8 s wait is over.
+  await expect.poll(() => chunk.askedAfter, { timeout: 3000 }).toBeGreaterThan(0);
+  await expect(play(page)).toBeVisible({ timeout: 90000 });
+});
+
+test('an offline start with every file stored never says "no connection"', async ({ page }) => {
+  test.setTimeout(240000);
+  await page.goto('/');
+  await expect(play(page)).toBeVisible({ timeout: 90000 });
+  // From now on this page believes it is offline: the network answers nothing for the files and
+  // the browser says so. Everything is in Cache Storage from the visit above.
+  await page.addInitScript(() => {
+    Object.defineProperty(Navigator.prototype, 'onLine', { get: () => false });
+    const seen: string[] = ((window as unknown as { __states: string[] }).__states = []);
+    new MutationObserver(() => {
+      const state = document.querySelector('.loading-screen')?.getAttribute('data-loading-state');
+      if (state && seen[seen.length - 1] !== state) seen.push(state);
+    }).observe(document, { subtree: true, childList: true, attributes: true });
+  });
+  await page.route('**/photoreal/**', (route) => route.abort('internetdisconnected'));
+  await page.reload();
+  await expect(play(page)).toBeVisible({ timeout: 90000 });
+  const states = await page.evaluate(() => (window as unknown as { __states: string[] }).__states);
+  expect(states).not.toContain('no-connection');
 });

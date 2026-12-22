@@ -78,6 +78,18 @@ export interface PhotorealProgress {
   fileCount: number;
   /** Failed downloads since the last file that came in (a stall counts). 0 when all goes well. */
   failedAttempts: number;
+  /**
+   * Rounds that failed: the most failed tries in a row of any one file that is not in yet. A blip
+   * that fails six parallel downloads once is one round, not six (`failedAttempts` counts those).
+   * It drops back when those files come in.
+   */
+  failedRounds: number;
+  /**
+   * Every file that is not in memory has been looked for in the storage and is not there (a file
+   * that was found is about to be in memory). Until then "no connection" is not known: the files may
+   * all be stored. False before `start()` (nothing has been looked at).
+   */
+  looked: boolean;
   /** What the browser says: false means "no connection". */
   online: boolean;
   /** Every file is in memory. */
@@ -159,7 +171,7 @@ interface Job {
   urgent: boolean;
   /** Failed downloads so far; the wait before the next try comes from it. */
   failures: number;
-  /** The shared cache was looked at (it is looked at once, not again for every try). */
+  /** The shared cache was looked at and had no good copy (it is looked at once, not for every try). */
   looked: boolean;
 }
 
@@ -208,12 +220,19 @@ export class PhotorealFiles {
       loaded += Math.min(bytes, this.entries.get(path)!.size);
     // A failed download starts again from 0 bytes; the bar stays where it was until it is passed.
     loaded = this.peak = Math.min(Math.max(this.peak, loaded), this.totalBytes);
+    let rounds = 0;
+    for (const job of this.jobs.values()) rounds = Math.max(rounds, job.failures);
+    let looked = true;
+    for (const path of this.entries.keys())
+      if (!this.memory.has(path) && !this.jobs.get(path)?.looked) looked = false;
     return {
       loadedBytes: loaded,
       totalBytes: this.totalBytes,
       filesDone: this.memory.size,
       fileCount: this.entries.size,
       failedAttempts: this.failed,
+      failedRounds: rounds,
+      looked,
       online: this.env.isOnline(),
       done: this.memory.size === this.entries.size,
     };
@@ -292,7 +311,7 @@ export class PhotorealFiles {
     const job = this.jobs.get(entry.path)!;
     const blob = await this.load(entry, job);
     if (!blob) {
-      void this.wait(photorealRetryDelay(job.failures++)).then(() => {
+      void this.wait(photorealRetryDelay(job.failures - 1)).then(() => {
         job.queued = true;
         if (job.urgent) this.queue.unshift(entry.path);
         else this.queue.push(entry.path);
@@ -312,9 +331,12 @@ export class PhotorealFiles {
   /** The file, or null when this try failed. */
   private async load(entry: PhotorealFileEntry, job: Job): Promise<Blob | null> {
     if (!job.looked) {
-      job.looked = true;
       const stored = await this.fromCache(entry);
+      // A hit is about to be in memory: only a miss is known to need the network.
       if (stored) return stored;
+      job.looked = true;
+      // The screen waits for every file's look at the storage before it says "no connection".
+      this.changed();
     }
     try {
       const blob = await this.download(entry);
@@ -323,6 +345,7 @@ export class PhotorealFiles {
     } catch {
       this.partial.delete(entry.path);
       this.failed++;
+      job.failures++;
       this.changed();
       return null;
     }
@@ -511,7 +534,7 @@ export class PhotorealFiles {
   private changed() {
     const progress = this.progress;
     // New bytes, a file in, or a failure: told once each.
-    const key = `${progress.loadedBytes}/${progress.filesDone}/${progress.failedAttempts}`;
+    const key = `${progress.loadedBytes}/${progress.filesDone}/${progress.failedAttempts}/${progress.failedRounds}/${progress.looked}`;
     if (key === this.last) return;
     this.last = key;
     for (const listener of [...this.listeners]) listener(progress);

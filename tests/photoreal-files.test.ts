@@ -510,7 +510,8 @@ test('progress counts bytes as they arrive, against the sizes in the list', asyn
   end();
   expect(await text(done)).toBe('aaaaaa');
   expect(loader.files.progress).toMatchObject({ loadedBytes: 6, filesDone: 1, done: true });
-  expect(seen).toEqual([2, 6, 6]);
+  // The first 0 is the look at the storage ending (nothing stored); then the bytes, then the file.
+  expect(seen).toEqual([0, 2, 6, 6]);
 });
 
 test('a cut-off file is thrown away and fetched again', async () => {
@@ -693,4 +694,84 @@ test('the bytes of a file in memory do not depend on the network again', async (
 test('the progress says when the browser reports no connection', () => {
   expect(loaderWith({ online: false }).files.progress.online).toBe(false);
   expect(loaderWith().files.progress.online).toBe(true);
+});
+
+test('failed rounds: one blip that fails six parallel downloads is one round, not six', async () => {
+  const many = Array.from({ length: 6 }, (_, i) => entry(`f${i}.webp`, `x${i}`));
+  let blip = true;
+  const loader = loaderWith(
+    {
+      respond: (address) => {
+        if (blip) throw new TypeError('offline');
+        return new Response(`x${address.slice('/photoreal/f'.length, '/photoreal/f'.length + 1)}`);
+      },
+    },
+    many,
+  );
+  const started = loader.files.start();
+  await flush();
+  expect(loader.files.progress).toMatchObject({ failedAttempts: 6, failedRounds: 1 });
+  blip = false;
+  for (let i = 0; i < many.length; i++) loader.timers.fire(1000);
+  await started;
+  // Everything came in: nothing is failing any more.
+  expect(loader.files.progress).toMatchObject({ failedAttempts: 0, failedRounds: 0, done: true });
+});
+
+test('failed rounds count the tries of the file that fails most, also while others come in', async () => {
+  let broken = true;
+  const loader = loaderWith(
+    {
+      respond: (address) => {
+        if (broken && address.includes('b.json')) throw new TypeError('offline');
+        const path = address.slice('/photoreal/'.length).split('?')[0]!;
+        return new Response(bodies[path]);
+      },
+    },
+    list,
+  );
+  void loader.files.start();
+  await flush();
+  // The other two files are in; b.json failed once.
+  expect(loader.files.progress).toMatchObject({ filesDone: 2, failedRounds: 1 });
+  for (const [round, wait] of [
+    [2, 1000],
+    [3, 2000],
+  ] as const) {
+    loader.timers.fire(wait);
+    await flush();
+    expect(loader.files.progress.failedRounds).toBe(round);
+  }
+  broken = false;
+  loader.timers.fire(4000);
+  await flush();
+  expect(loader.files.progress).toMatchObject({ failedRounds: 0, done: true });
+});
+
+test('looked: false until every file that is not in was looked for in the storage', async () => {
+  const { entries, cache } = fakeCache();
+  for (const file of list) entries.set(photorealAddress(file), new Blob([bodies[file.path]!]));
+  const loader = loaderWith({ cache, online: false });
+  // Nothing has been looked at before the start.
+  expect(loader.files.progress.looked).toBe(false);
+  const events: { looked: boolean; done: boolean }[] = [];
+  loader.files.subscribe((progress) => events.push(progress));
+  await loader.files.start();
+  // Everything was stored: it is in without a request, offline or not. A file that is found is not
+  // "looked at and missing", so "no connection" is never known on the way.
+  expect(loader.requests).toEqual([]);
+  expect(events.filter((event) => event.looked && !event.done)).toEqual([]);
+  expect(loader.files.progress).toMatchObject({ looked: true, done: true });
+});
+
+test('looked: files that are not stored are known after one look, so "no connection" can show', async () => {
+  const loader = loaderWith({
+    online: false,
+    respond: () => {
+      throw new TypeError('offline');
+    },
+  });
+  void loader.files.start();
+  await flush();
+  expect(loader.files.progress).toMatchObject({ looked: true, done: false, online: false });
 });

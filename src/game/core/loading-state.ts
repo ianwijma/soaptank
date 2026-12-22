@@ -36,8 +36,18 @@ export interface LoadingInput {
   elapsedMs: number;
   /** What the browser says about the connection. */
   online: boolean;
-  /** Failed downloads since the last file that came in (`PhotorealProgress.failedAttempts`). */
-  failedAttempts: number;
+  /**
+   * Rounds that failed (`PhotorealProgress.failedRounds`): the failed tries in a row of the file
+   * that failed most, not the number of downloads. While the device check's own chunk does not
+   * load, its failed tries count the same way.
+   */
+  failedRounds: number;
+  /**
+   * Whether "no connection" is known. While the files load: every file that is not in yet was
+   * looked for in the storage (`PhotorealProgress.looked`), because an offline start with
+   * everything stored is no problem. While the device check loads: its chunk failed to load.
+   */
+  looked: boolean;
   /** In "cannot start": the attempt ran again after a first failure and failed again. */
   retried: boolean;
 }
@@ -63,7 +73,7 @@ export interface LoadingView {
 
 /** The loading has taken long after this (ms): the report is offered (section 2). */
 export const TAKING_LONG_MS = 15000;
-/** This many failed downloads in a row while online: "some files do not load". */
+/** This many failed rounds while online (decision 278's "3 rounds"): "some files do not load". */
 export const FILES_FAILING_AFTER = 3;
 /** The share of the bar that the files take; the artwork takes the rest. */
 export const FILES_BAR_SHARE = 0.9;
@@ -73,6 +83,8 @@ export const LOADING_WORDS = {
   noConnection: 'No connection. Loading goes on when you are back online.',
   filesFailing: 'Some files do not load. Still trying.',
   cannotStart: 'The game cannot start.',
+  /** Only spoken (screen readers): the Play button takes the place of the bar. */
+  ready: 'Ready. Press Play.',
   tryAgain: 'Try again',
   report: 'Report a problem',
 } as const;
@@ -92,8 +104,9 @@ export function loadingView(input: LoadingInput): LoadingView {
   }
   if (input.phase === 'ready') return { ...none, state: 'ready', words: '' };
   const long = input.elapsedMs >= TAKING_LONG_MS;
-  if (input.phase === 'files') {
-    if (!input.online)
+  // The device check's chunk is a file too: it can fail to load, and then the screen says so.
+  if (input.phase === 'files' || input.phase === 'checking') {
+    if (!input.online && input.looked)
       return {
         ...none,
         state: 'no-connection',
@@ -101,7 +114,7 @@ export function loadingView(input: LoadingInput): LoadingView {
         report: true,
         words: LOADING_WORDS.noConnection,
       };
-    if (input.failedAttempts >= FILES_FAILING_AFTER)
+    if (input.online && input.failedRounds >= FILES_FAILING_AFTER)
       return {
         ...none,
         state: 'files-failing',

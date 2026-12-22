@@ -59,6 +59,22 @@ function rendererName(gl: WebGL2RenderingContext): string {
   }
 }
 
+function contextLost(gl: WebGL2RenderingContext): boolean {
+  try {
+    return typeof gl.isContextLost === 'function' && gl.isContextLost();
+  } catch {
+    return false;
+  }
+}
+
+function releaseQuietly(made: { release(): void }) {
+  try {
+    made.release();
+  } catch {
+    // Released by the browser later.
+  }
+}
+
 export function checkDevice(env: DeviceCheckEnv = browserDeviceEnv): DeviceCheckResult {
   for (let attempt = 0; attempt < DEVICE_CHECK_TRIES; attempt++) {
     let made: ReturnType<DeviceCheckEnv['makeContext']> = null;
@@ -68,6 +84,11 @@ export function checkDevice(env: DeviceCheckEnv = browserDeviceEnv): DeviceCheck
       made = null;
     }
     if (!made) continue;
+    // A context that arrives already lost is no context: the next try may get a good one.
+    if (contextLost(made.gl)) {
+      releaseQuietly(made);
+      continue;
+    }
     let shader: { ok: boolean; log: string };
     let renderer = '';
     try {
@@ -76,11 +97,10 @@ export function checkDevice(env: DeviceCheckEnv = browserDeviceEnv): DeviceCheck
     } catch (error) {
       shader = { ok: false, log: error instanceof Error ? error.message : String(error) };
     }
-    try {
-      made.release();
-    } catch {
-      // Released by the browser later.
-    }
+    // Lost while the shader was tried: its failure says nothing about the shader.
+    const lostMeanwhile = !shader.ok && contextLost(made.gl);
+    releaseQuietly(made);
+    if (lostMeanwhile) continue;
     return {
       ok: shader.ok,
       webgl2: true,

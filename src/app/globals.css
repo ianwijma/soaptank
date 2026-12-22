@@ -626,7 +626,7 @@ p {
   background: #e5faff;
   color: #0c3f52;
 }
-.try-again-button:disabled {
+.try-again-button[aria-disabled='true'] {
   opacity: 0.6;
 }
 .form-error {

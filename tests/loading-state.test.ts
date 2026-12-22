@@ -16,7 +16,8 @@ const input = (extra: Partial<LoadingInput> = {}): LoadingInput => ({
   phase: 'files',
   elapsedMs: 0,
   online: true,
-  failedAttempts: 0,
+  failedRounds: 0,
+  looked: true,
   retried: false,
   ...extra,
 });
@@ -68,12 +69,43 @@ test('no connection: the bar stands still and is dimmed, the report is allowed',
     words: LOADING_WORDS.noConnection,
   });
   // No connection wins over failed downloads: they are the same thing then.
-  expect(loadingView(input({ online: false, failedAttempts: 9 })).state).toBe('no-connection');
+  expect(loadingView(input({ online: false, failedRounds: 9 })).state).toBe('no-connection');
 });
 
-test('files keep failing while online (3 in a row): still, dimmed, report allowed', () => {
-  expect(loadingView(input({ failedAttempts: FILES_FAILING_AFTER - 1 })).state).toBe('loading');
-  expect(loadingView(input({ failedAttempts: FILES_FAILING_AFTER }))).toEqual({
+test('offline, "no connection" waits until the stored files were looked at', () => {
+  // An offline start with everything stored is no problem: no words while the storage is read.
+  expect(loadingView(input({ online: false, looked: false }))).toMatchObject({
+    state: 'loading',
+    barMoves: true,
+    words: '',
+  });
+  expect(loadingView(input({ online: false, looked: true })).state).toBe('no-connection');
+  // Nor does the failure message come early while offline.
+  expect(loadingView(input({ online: false, looked: false, failedRounds: 9 })).state).toBe(
+    'loading',
+  );
+});
+
+test('the device check chunk that does not load: no connection offline, "files do not load" online', () => {
+  // `looked` is "its chunk failed once" while the device check is loading.
+  expect(loadingView(input({ phase: 'checking', online: false, looked: false })).state).toBe(
+    'loading',
+  );
+  expect(loadingView(input({ phase: 'checking', online: false, looked: true }))).toMatchObject({
+    state: 'no-connection',
+    words: LOADING_WORDS.noConnection,
+  });
+  expect(
+    loadingView(input({ phase: 'checking', failedRounds: FILES_FAILING_AFTER })),
+  ).toMatchObject({ state: 'files-failing', words: LOADING_WORDS.filesFailing, report: true });
+  expect(
+    loadingView(input({ phase: 'checking', failedRounds: FILES_FAILING_AFTER - 1 })).state,
+  ).toBe('loading');
+});
+
+test('files keep failing while online (3 rounds): still, dimmed, report allowed', () => {
+  expect(loadingView(input({ failedRounds: FILES_FAILING_AFTER - 1 })).state).toBe('loading');
+  expect(loadingView(input({ failedRounds: FILES_FAILING_AFTER }))).toEqual({
     state: 'files-failing',
     barMoves: false,
     dimmed: true,
@@ -85,10 +117,9 @@ test('files keep failing while online (3 in a row): still, dimmed, report allowe
 });
 
 test('failed downloads and a lost connection only count while the files load', () => {
-  expect(loadingView(input({ phase: 'artwork', online: false, failedAttempts: 5 })).state).toBe(
+  expect(loadingView(input({ phase: 'artwork', online: false, failedRounds: 5 })).state).toBe(
     'preparing',
   );
-  expect(loadingView(input({ phase: 'checking', online: false })).state).toBe('loading');
 });
 
 test('cannot start, first time: the bar stands still in the warning colour, only Try again', () => {
@@ -118,9 +149,7 @@ test('cannot start after a failed retry: Try again and a report', () => {
 test('cannot start never depends on time, connection or failed downloads', () => {
   const first = loadingView(input({ phase: 'cannot-start' }));
   expect(
-    loadingView(
-      input({ phase: 'cannot-start', elapsedMs: 1e9, online: false, failedAttempts: 50 }),
-    ),
+    loadingView(input({ phase: 'cannot-start', elapsedMs: 1e9, online: false, failedRounds: 50 })),
   ).toEqual(first);
 });
 
@@ -141,6 +170,7 @@ test('the words are the table of the spec', () => {
     noConnection: 'No connection. Loading goes on when you are back online.',
     filesFailing: 'Some files do not load. Still trying.',
     cannotStart: 'The game cannot start.',
+    ready: 'Ready. Press Play.',
     tryAgain: 'Try again',
     report: 'Report a problem',
   });

@@ -6,7 +6,11 @@ import { waitForMainMenu } from './helpers/main-menu';
 import { stageScale } from './helpers/stage-scale';
 
 // Each test is its own group, so CI's slices (cut by group) can cut inside this file.
-test.describe.configure({ mode: 'parallel' });
+test.describe.configure({ mode: 'parallel', timeout: 120000 });
+
+// Play shows when all of the loading is done (device check, every photoreal file, the artwork),
+// which software graphics make slow: not the default 5 s of an expectation.
+const PLAY_READY_MS = 90000;
 
 // The page is the game frame (docs/v2-plan.md, section 2, "Decided on 2026-12-03, for step 7"): it
 // covers the window exactly, and the 550x450 stage sits in the middle at min(draw size, the scale
@@ -46,7 +50,9 @@ test.describe('1201x1101, an odd window', () => {
 
   test('the stage sits on whole pixels, centred', async ({ page }) => {
     await page.goto('/');
-    await expect(page.getByRole('button', { name: 'Play' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Play' })).toBeVisible({
+      timeout: PLAY_READY_MS,
+    });
     const rect = await stageRect(page);
     expect(Number.isInteger(rect.x), `left ${rect.x}`).toBe(true);
     expect(Number.isInteger(rect.y), `top ${rect.y}`).toBe(true);
@@ -116,7 +122,9 @@ test.describe('a chosen draw size at 1920x1080', () => {
     // Back at the start screen (a reload, now that the menu has no way back): the default again,
     // until Play loads the profile and its chosen size.
     await page.reload();
-    await expect(page.getByRole('button', { name: 'Play' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Play' })).toBeVisible({
+      timeout: PLAY_READY_MS,
+    });
     await expect.poll(() => stageScale(page)).toBeCloseTo(2, 5);
     expect(await inlineSize(page)).toBe('');
     await page.getByRole('button', { name: 'Play' }).click();
@@ -230,7 +238,9 @@ for (const device of devices) {
 
     test('the frame covers the window exactly, with nothing to scroll', async ({ page }) => {
       await page.goto('/');
-      await expect(page.getByRole('button', { name: 'Play' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Play' })).toBeVisible({
+        timeout: PLAY_READY_MS,
+      });
       const geometry = await page.evaluate(() => {
         const box = (selector: string) => {
           const { x, y, width, height } = document.querySelector(selector)!.getBoundingClientRect();
@@ -271,7 +281,9 @@ for (const device of devices) {
       page,
     }) => {
       await page.goto('/');
-      await expect(page.getByRole('button', { name: 'Play' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Play' })).toBeVisible({
+        timeout: PLAY_READY_MS,
+      });
       const scale = await stageScale(page);
       expect(Math.abs(scale - expectedScale)).toBeLessThan(0.01);
       if (device.scale) expect(scale).toBeCloseTo(device.scale, 3);
@@ -306,7 +318,9 @@ for (const device of devices) {
         requestAnimationFrame(look);
       });
       await page.goto('/');
-      await expect(page.getByRole('button', { name: 'Play' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Play' })).toBeVisible({
+        timeout: PLAY_READY_MS,
+      });
       await page.waitForTimeout(500);
       const first = (await page.evaluate(() => (window as any).firstPaintStage)) as Rect;
       const later = await stageRect(page);
@@ -347,7 +361,9 @@ for (const device of devices) {
         };
       });
       await page.goto('/');
-      await expect(page.getByRole('button', { name: 'Play' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Play' })).toBeVisible({
+        timeout: PLAY_READY_MS,
+      });
       const before = await stageRect(page);
       await page.evaluate(() => ((window as any).quota = true));
       await page.getByRole('button', { name: 'Play' }).click();
