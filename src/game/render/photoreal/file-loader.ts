@@ -122,6 +122,24 @@ export interface PhotorealBuildRecord {
 export const WORKER_CACHE_PREFIX = 'soaptank-';
 export const WORKER_FILES_RECORD = '/photoreal-urls';
 
+/**
+ * True when a failed `cache.put` says the storage is full. Chromium and WebKit throw a
+ * `QuotaExceededError` (code 22); Firefox's own names are `NS_ERROR_DOM_QUOTA_REACHED` and
+ * `NS_ERROR_FILE_NO_DEVICE_SPACE`. WebKit's Cache API is believed to report a write that fails on
+ * a full disk as a TypeError with a message about it (not checked on a device), so a message about
+ * the quota, the disk or the space counts too. Anything else (a closed cache, a bad response) is no reason to remove stored files.
+ */
+export function isQuotaError(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false;
+  const { name, code, message } = error as { name?: unknown; code?: unknown; message?: unknown };
+  if (name === 'QuotaExceededError' || code === 22) return true;
+  if (typeof name === 'string' && /^NS_ERROR_(DOM_QUOTA_REACHED|FILE_NO_DEVICE_SPACE)$/.test(name))
+    return true;
+  return (
+    typeof message === 'string' && /quota|no space|disk (is )?full|out of space/i.test(message)
+  );
+}
+
 /** The first 16 hex digits of the SHA-256 of `blob`, or null where `crypto.subtle` is missing. */
 export async function photorealHash(blob: Blob): Promise<string | null> {
   const subtle = typeof crypto === 'undefined' ? undefined : crypto.subtle;
@@ -171,6 +189,10 @@ interface Job {
   urgent: boolean;
   /** Failed downloads so far; the wait before the next try comes from it. */
   failures: number;
+  /** Failed tries that count for "files keep failing": reset when a try that began later worked. */
+  rounds: number;
+  /** The number of tries started when it last failed. */
+  failedAt: number;
   /** The shared cache was looked at and had no good copy (it is looked at once, not for every try). */
   looked: boolean;
 }
@@ -200,6 +222,13 @@ export class PhotorealFiles {
   private readonly stored = new Set<string>();
   private starting: Promise<void> | null = null;
   private totalBytes = 0;
+  /** The last store in the line (stores go one at a time), and the ones not finished. */
+  private storing: Promise<void> = Promise.resolve();
+  private readonly stores = new Set<Promise<void>>();
+  /** Tries started so far; a failure notes the number it came at. */
+  private tries = 0;
+  /** Making room did not help once: no more files of older builds go for the rest of the session. */
+  private roomUseless = false;
 
   constructor(
     files: readonly PhotorealFileEntry[] = PHOTOREAL_FILE_LIST,
@@ -221,7 +250,7 @@ export class PhotorealFiles {
     // A failed download starts again from 0 bytes; the bar stays where it was until it is passed.
     loaded = this.peak = Math.min(Math.max(this.peak, loaded), this.totalBytes);
     let rounds = 0;
-    for (const job of this.jobs.values()) rounds = Math.max(rounds, job.failures);
+    for (const job of this.jobs.values()) rounds = Math.max(rounds, job.rounds);
     let looked = true;
     for (const path of this.entries.keys())
       if (!this.memory.has(path) && !this.jobs.get(path)?.looked) looked = false;
@@ -267,6 +296,7 @@ export class PhotorealFiles {
   start(): Promise<void> {
     return (this.starting ??= (async () => {
       await Promise.all([...this.entries.keys()].map((path) => this.want(path, false)));
+      await Promise.all([...this.stores]);
       await this.tidy();
     })());
   }
@@ -278,7 +308,16 @@ export class PhotorealFiles {
     if (!job) {
       let resolve!: (blob: Blob) => void;
       const promise = new Promise<Blob>((done) => (resolve = done));
-      job = { promise, resolve, queued: true, urgent, failures: 0, looked: false };
+      job = {
+        promise,
+        resolve,
+        queued: true,
+        urgent,
+        failures: 0,
+        rounds: 0,
+        failedAt: 0,
+        looked: false,
+      };
       this.jobs.set(path, job);
       if (urgent) this.queue.unshift(path);
       else this.queue.push(path);
@@ -338,14 +377,19 @@ export class PhotorealFiles {
       // The screen waits for every file's look at the storage before it says "no connection".
       this.changed();
     }
+    const tryNo = ++this.tries;
     try {
       const blob = await this.download(entry);
-      await this.keep(entry, blob);
+      // The network works: the failures of files that failed before this try began are old news.
+      for (const other of this.jobs.values()) if (other.failedAt < tryNo) other.rounds = 0;
+      this.store(entry, blob);
       return blob;
     } catch {
       this.partial.delete(entry.path);
       this.failed++;
       job.failures++;
+      job.rounds++;
+      job.failedAt = this.tries;
       this.changed();
       return null;
     }
@@ -479,8 +523,9 @@ export class PhotorealFiles {
           );
           this.stored.add(entry.path);
           return;
-        } catch {
-          // Over the quota: room is made below.
+        } catch (error) {
+          // Any other fault is no reason to remove what is stored: the file stays in memory.
+          if (!isQuotaError(error)) return;
         }
         room ??= (await this.removable(cache)) ?? { free: [], older: [] };
         const garbage = room.free.shift();
@@ -488,8 +533,13 @@ export class PhotorealFiles {
           await cache.delete(garbage);
           continue;
         }
-        // Enough was freed and it still does not fit: no more of the older builds' files go.
-        if (freed >= blob.size) return;
+        if (this.roomUseless) return;
+        // Enough was freed and it still does not fit: the disk is full of something else. No more of
+        // the older builds' files go, for this file or for the ones after it.
+        if (freed >= blob.size) {
+          this.roomUseless = true;
+          return;
+        }
         const old = room.older.shift();
         if (!old) return;
         freed += (await (await cache.match(old))?.blob())?.size ?? 0;
@@ -498,6 +548,17 @@ export class PhotorealFiles {
     } catch {
       // It stays in memory.
     }
+  }
+
+  /**
+   * Stores a downloaded file, one at a time: two stores that make room together would count the same
+   * freed bytes. The download's slot is not held, and `start()` waits for every store.
+   */
+  private store(entry: PhotorealFileEntry, blob: Blob) {
+    const turn = this.storing.then(() => this.keep(entry, blob));
+    this.storing = turn;
+    this.stores.add(turn);
+    void turn.finally(() => this.stores.delete(turn));
   }
 
   /** Removes the entries that no build lists, once the whole set is stored. */

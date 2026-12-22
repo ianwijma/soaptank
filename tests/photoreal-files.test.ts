@@ -8,6 +8,7 @@ import {
   PHOTOREAL_RETRY_MS,
   PHOTOREAL_STALL_MS,
   PhotorealFiles,
+  isQuotaError,
   photorealAddress,
   photorealHash,
   photorealPathOf,
@@ -114,7 +115,14 @@ function fakeTimers() {
 }
 
 /** A Cache in memory: the body of each address. */
-function fakeCache(options: { putFails?: boolean; capacity?: number } = {}) {
+const quotaError = () => new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+
+function fakeCache(
+  options: { putFails?: boolean; capacity?: number; error?: () => Error; slow?: boolean } = {},
+) {
+  // A real cache answers later than it reads its entries: stores that ask together see the same state.
+  const later = () =>
+    options.slow ? new Promise<void>((resolve) => setTimeout(resolve, 0)) : undefined;
   const entries = new Map<string, Blob>();
   /** Entries whose body fails to read. */
   const broken = new Set<string>();
@@ -129,6 +137,7 @@ function fakeCache(options: { putFails?: boolean; capacity?: number } = {}) {
     match: async (request: string | { url: string }) => {
       const key = keyOf(request);
       const blob = entries.get(key);
+      await later();
       if (!blob) return undefined;
       const response = new Response(blob);
       // An entry whose body cannot be read (a damaged disk).
@@ -139,17 +148,18 @@ function fakeCache(options: { putFails?: boolean; capacity?: number } = {}) {
       return response;
     },
     put: async (address: string, response: Response) => {
-      if (options.putFails) throw new Error('QuotaExceededError');
+      if (options.putFails) throw options.error?.() ?? quotaError();
       const blob = await response.blob();
       // A disk with room for `capacity` bytes in all.
       if (options.capacity !== undefined) {
         const others = [...entries].filter(([key]) => key !== address);
         const used = others.reduce((sum, [, other]) => sum + other.size, 0);
-        if (used + blob.size > options.capacity) throw new Error('QuotaExceededError');
+        if (used + blob.size > options.capacity) throw options.error?.() ?? quotaError();
       }
       entries.set(address, blob);
     },
     delete: async (request: string | { url: string }) => {
+      await later();
       const { pathname, search } = new URL(
         typeof request === 'string' ? request : request.url,
         'https://game.example',
@@ -157,8 +167,13 @@ function fakeCache(options: { putFails?: boolean; capacity?: number } = {}) {
       broken.delete(pathname + search);
       return entries.delete(pathname + search);
     },
-    keys: async () =>
-      [...entries.keys()].map((address) => ({ url: `https://game.example${address}` })),
+    keys: async () => {
+      const found = [...entries.keys()].map((address) => ({
+        url: `https://game.example${address}`,
+      }));
+      await later();
+      return found;
+    },
   };
   return { entries, broken, cache: cache as unknown as Cache };
 }
@@ -437,6 +452,135 @@ test('making room never touches the files of this build or of a newer one', asyn
   expect(next.files.progress.done).toBe(true);
   expect(small.entries.has(photorealAddress(list[1]!))).toBe(true);
   expect(small.entries.has(photorealAddress(list[2]!))).toBe(true);
+});
+
+test('making room never touches the files of a newer build that waits', async () => {
+  const first = fakeCache();
+  await loaderWith({ cache: first.cache }).files.start();
+  const total = [...first.entries.values()].reduce((sum, blob) => sum + blob.size, 0);
+  // The disk is full. This (middle) build needs a bigger a.webp. Its old b.json is listed by an
+  // older build only; the newer build that waits lists b.json as it is now and a bigger a.webp.
+  const small = fakeCache({ capacity: total + 8 });
+  for (const [key, blob] of first.entries) small.entries.set(key, blob);
+  const middle = list.map((file) => (file.path === 'a.webp' ? entry('a.webp', 'mmmmmm') : file));
+  const newer = list.map((file) => (file.path === 'a.webp' ? entry('a.webp', 'nnnnnnnn') : file));
+  // The newer build's files are in the cache already (so the disk holds more than `total`).
+  const newerA = photorealAddress(newer[0]!);
+  small.entries.set(newerA, new Blob(['nnnnnnnn']));
+  const oldA = photorealAddress(list[0]!);
+  const records = [
+    recordOf('soaptank-old', list),
+    recordOf('soaptank-middle', middle),
+    recordOf('soaptank-newer', newer),
+  ];
+  const loader = loaderWith(
+    { cache: small.cache, records, served: { 'a.webp': 'mmmmmm' } },
+    middle,
+  );
+  await loader.files.start();
+  expect(loader.files.progress.done).toBe(true);
+  // The older build's a.webp went for room; the newer build's file stayed, and so did the shared ones.
+  expect(small.entries.has(oldA)).toBe(false);
+  expect(small.entries.has(newerA)).toBe(true);
+  expect(small.entries.has(photorealAddress(list[1]!))).toBe(true);
+  expect(small.entries.has(photorealAddress(list[2]!))).toBe(true);
+});
+
+/** Six files that a new build changes: same sizes, so each store needs one old file gone. */
+const sixOld = Array.from({ length: 6 }, (_, i) => entry(`f${i}.webp`, `old${i}`));
+const sixNew = Array.from({ length: 6 }, (_, i) => entry(`f${i}.webp`, `new${i}`));
+const sixServed = Object.fromEntries(sixNew.map((_, i) => [`f${i}.webp`, `new${i}`]));
+
+async function fullDiskWith(options: { error?: () => Error } = {}) {
+  const first = fakeCache();
+  await loaderWith(
+    {
+      cache: first.cache,
+      served: Object.fromEntries(sixOld.map((_, i) => [`f${i}.webp`, `old${i}`])),
+    },
+    sixOld,
+  ).files.start();
+  const total = [...first.entries.values()].reduce((sum, blob) => sum + blob.size, 0);
+  const disk = fakeCache({ capacity: total, slow: true, ...options });
+  for (const [key, blob] of first.entries) disk.entries.set(key, blob);
+  return disk;
+}
+
+test('a full disk and six changed files: every one is stored, each makes its own room', async () => {
+  const disk = await fullDiskWith();
+  const records = [recordOf('soaptank-old', sixOld), recordOf('soaptank-new', sixNew)];
+  // All six downloads end at the same moment, so their stores meet.
+  const waiting: (() => void)[] = [];
+  const loader = loaderWith(
+    {
+      cache: disk.cache,
+      records,
+      respond: (address) =>
+        new Promise<Response>((resolve) => {
+          const path = address.slice('/photoreal/'.length).split('?')[0]!;
+          waiting.push(() => resolve(new Response(sixServed[path])));
+          if (waiting.length === sixNew.length) waiting.forEach((release) => release());
+        }),
+    },
+    sixNew,
+  );
+  await loader.files.start();
+  expect(loader.files.progress.done).toBe(true);
+  // All six are stored, so the next start needs no download; the old ones are gone.
+  expect([...disk.entries.keys()].sort()).toEqual(sixNew.map(photorealAddress).sort());
+  const next = loaderWith({ cache: disk.cache, records, served: sixServed }, sixNew);
+  await next.files.start();
+  expect(next.requests).toEqual([]);
+});
+
+test('a store that fails for another reason than a full disk removes nothing', async () => {
+  const disk = await fullDiskWith({ error: () => new TypeError('Internal error') });
+  const records = [recordOf('soaptank-old', sixOld), recordOf('soaptank-new', sixNew)];
+  const loader = loaderWith({ cache: disk.cache, records, served: sixServed }, sixNew);
+  await loader.files.start();
+  // The files are in memory and the old ones still stored: nothing was deleted for nothing.
+  expect(loader.files.progress.done).toBe(true);
+  expect([...disk.entries.keys()].sort()).toEqual(sixOld.map(photorealAddress).sort());
+});
+
+test('the quota errors of the browsers are told from other faults', () => {
+  const named = (name: string, message = '') => Object.assign(new Error(message), { name });
+  expect(isQuotaError(new DOMException('full', 'QuotaExceededError'))).toBe(true);
+  expect(isQuotaError(Object.assign(new Error('full'), { code: 22 }))).toBe(true);
+  expect(isQuotaError(named('NS_ERROR_DOM_QUOTA_REACHED'))).toBe(true);
+  expect(isQuotaError(named('NS_ERROR_FILE_NO_DEVICE_SPACE'))).toBe(true);
+  // WebKit: a write that fails on a full disk.
+  expect(isQuotaError(new TypeError('Failed to write: disk full'))).toBe(true);
+  expect(isQuotaError(new TypeError('Internal error'))).toBe(false);
+  expect(isQuotaError(new DOMException('closed', 'InvalidStateError'))).toBe(false);
+  expect(isQuotaError('QuotaExceededError')).toBe(false);
+  expect(isQuotaError(null)).toBe(false);
+});
+
+test('when making room did not help, no more files of older builds go for the next ones', async () => {
+  const first = fakeCache();
+  await loaderWith({ cache: first.cache }).files.start();
+  // The disk refuses everything (full of other data). Two files changed; each of the old ones is
+  // at least as big as a new one, so one old file is enough room for either.
+  const full = fakeCache({ putFails: true });
+  for (const [key, blob] of first.entries) full.entries.set(key, blob);
+  const twice = list.map((file) =>
+    file.path === 'a.webp'
+      ? entry('a.webp', 'cccccc')
+      : file.path === 'b.json'
+        ? entry('b.json', 'ddddd')
+        : file,
+  );
+  const records = [recordOf('soaptank-old', list), recordOf('soaptank-new', twice)];
+  const loader = loaderWith(
+    { cache: full.cache, records, served: { 'a.webp': 'cccccc', 'b.json': 'ddddd' } },
+    twice,
+  );
+  await loader.files.start();
+  expect(loader.files.progress.done).toBe(true);
+  // One old file went (the first store); the second store did not delete another for nothing.
+  const left = [list[0]!, list[1]!].filter((file) => full.entries.has(photorealAddress(file)));
+  expect(left).toHaveLength(1);
 });
 
 test('the progress never shows less than before, also when a download fails and starts again', async () => {
@@ -746,6 +890,41 @@ test('failed rounds count the tries of the file that fails most, also while othe
   loader.timers.fire(4000);
   await flush();
   expect(loader.files.progress).toMatchObject({ failedRounds: 0, done: true });
+});
+
+test('failed rounds go when files load again, also for the files that have not been tried since', async () => {
+  const many = Array.from({ length: 8 }, (_, i) => entry(`f${i}.webp`, `x${i}`));
+  let offline = true;
+  const loader = loaderWith(
+    {
+      respond: (address) => {
+        if (offline) throw new TypeError('offline');
+        return new Response(`x${address.slice('/photoreal/f'.length, '/photoreal/f'.length + 1)}`);
+      },
+    },
+    many,
+  );
+  void loader.files.start();
+  await flush();
+  // Three rounds of every file failing.
+  for (const wait of [1000, 2000]) {
+    for (let i = 0; i < many.length; i++) loader.timers.fire(wait);
+    await flush();
+  }
+  expect(loader.files.progress.failedRounds).toBe(3);
+  // Back online: one file comes in, and the 7 others (still at 3 rounds, not tried since) are no
+  // reason for the warning any more.
+  offline = false;
+  loader.timers.fire(4000);
+  await flush();
+  expect(loader.files.progress).toMatchObject({ filesDone: 1, failedRounds: 0 });
+  // A file that truly keeps failing shows it again after real rounds.
+  offline = true;
+  for (const wait of [4000, 4000, 8000]) {
+    loader.timers.fire(wait);
+    await flush();
+  }
+  expect(loader.files.progress.failedRounds).toBeGreaterThanOrEqual(2);
 });
 
 test('looked: false until every file that is not in was looked for in the storage', async () => {

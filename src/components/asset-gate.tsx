@@ -11,7 +11,13 @@ import { LoadingAnnouncer, LoadingBackdrop, LoadingScreen } from './loading-scre
 import { photorealFiles, photorealRetryDelay } from '@/game/services/photoreal-files';
 import { expirePreviewStorage } from '@/game/services/preview-expiry';
 import { PROFILE_CHANGED, startOneProfile, type PlayChoice } from '@/game/services/profile-slots';
-import { startFailureMark } from '@/game/services/start-failure';
+import {
+  deviceStartError,
+  startFailureMark,
+  thrownStartError,
+  type DeviceCheckFacts,
+  type StartError,
+} from '@/game/services/start-failure';
 
 /** "Try again" stays busy at least this long (ms), so a quick second failure is seen as a new try. */
 const TRY_AGAIN_MIN_MS = 500;
@@ -95,7 +101,7 @@ export function AssetGate({
     startedAt = useRef(0),
     playButton = useRef<HTMLButtonElement>(null),
     // Why the last attempt failed, for the report that step 3 adds. Kept until an attempt works.
-    startError = useRef<unknown>(null);
+    startError = useRef<StartError | null>(null);
 
   /** One opening attempt: device check, files, artwork. Never two at once. */
   const attempt = useCallback(async (retrying: boolean) => {
@@ -106,6 +112,7 @@ export function AssetGate({
     // A press of Try again keeps the cannot-start screen (and its busy button) until it is decided.
     if (!retrying) setPhase('checking');
     setChunkFailures(0);
+    let device: DeviceCheckFacts | undefined;
     try {
       const { checkDevice } = await loadDeviceCheck(setChunkFailures);
       setChunkFailures(0);
@@ -115,8 +122,11 @@ export function AssetGate({
         await whenVisible();
         result = checkDevice();
       }
+      device = result;
       if (!result.ok) {
-        // The files are not downloaded for a device that cannot start.
+        // The files are not downloaded for a device that cannot start. Its shader log and chip name
+        // are kept for the report.
+        startError.current = deviceStartError(result);
         setRetried(startFailureMark.recordFailure('device'));
         setStartFailures((n) => n + 1);
         setPhase('cannot-start');
@@ -132,7 +142,7 @@ export function AssetGate({
     } catch (error) {
       // The artwork could not be made: the same screen as a device that cannot start. The error is
       // kept (for the report) and logged (the feedback details list the console's errors).
-      startError.current = error;
+      startError.current = thrownStartError(error, device);
       console.error('The game could not start.', error);
       setRetried(startFailureMark.recordFailure('device'));
       setStartFailures((n) => n + 1);

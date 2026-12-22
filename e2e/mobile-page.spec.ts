@@ -466,7 +466,8 @@ for (const phone of [
       const errors = watchForPageErrors(page);
       await emulateInsets(page, phone.insets);
       await page.goto('/');
-      await expect(page.getByRole('button', { name: 'Play' })).toBeVisible();
+      // The start screen now covers all loading (the files and the artwork).
+      await expect(page.getByRole('button', { name: 'Play' })).toBeVisible({ timeout: 60000 });
       // The wordmark, the heading, Play and the two links.
       expect(await expectLaidOut(page, phone, START_PIECES)).toBe(5);
       // At the draw size 1: the narrower panel is its 340 pixels, not shrunk with the box.

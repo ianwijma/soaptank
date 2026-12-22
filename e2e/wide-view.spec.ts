@@ -153,7 +153,8 @@ for (const device of devices) {
     }) => {
       const errors = watchForPageErrors(page);
       await page.goto('/');
-      await expect(page.getByRole('button', { name: 'Play' })).toBeVisible();
+      // The start screen now covers all loading (the files and the artwork).
+      await expect(page.getByRole('button', { name: 'Play' })).toBeVisible({ timeout: 60000 });
       await expectCornersAreBackground(page, width, height, menuScale, false, 16);
       await page.getByRole('button', { name: 'Play' }).click();
       await waitForMainMenu(page);

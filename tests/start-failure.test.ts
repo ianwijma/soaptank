@@ -2,7 +2,9 @@ import { expect, test } from 'bun:test';
 import {
   START_FAILED_KEY,
   StartFailureMark,
+  deviceStartError,
   startFailureMark,
+  thrownStartError,
 } from '../src/game/services/start-failure';
 
 // The mark of a failed start: what makes a failure a "failed retry" (step 2a, section 2).
@@ -93,4 +95,30 @@ test('storage that throws is memory only, and never throws out', () => {
 
 test('the tab mark is built on sessionStorage, which Bun does not have: memory only', () => {
   expect(startFailureMark.failed()).toBeNull();
+});
+
+// What a failed start keeps for the report (step 3).
+
+const facts = { webgl2: true, shaderLog: 'ERROR: 0:12: syntax', renderer: 'ANGLE (Apple M1)' };
+
+test('a failed device check keeps its shader log and graphics chip name', () => {
+  expect(deviceStartError(facts)).toEqual({ kind: 'device', error: null, ...facts });
+  // No context at all: nothing to keep but that fact.
+  expect(deviceStartError({ webgl2: false, shaderLog: '', renderer: '' })).toMatchObject({
+    kind: 'device',
+    webgl2: false,
+  });
+});
+
+test('a thrown error is kept as it is, with the chip the check read before it', () => {
+  const error = new Error('artwork failed');
+  expect(thrownStartError(error, facts)).toEqual({ kind: 'thrown', error, ...facts });
+  // Anything can be thrown, and the check may not have run.
+  expect(thrownStartError('text')).toEqual({
+    kind: 'thrown',
+    error: 'text',
+    webgl2: false,
+    shaderLog: '',
+    renderer: '',
+  });
 });
