@@ -599,7 +599,7 @@ test('hovering a photoreal picture in the All tanks list plays it in a canvas (d
 
 test.describe('on a touch screen', () => {
   test.use({ hasTouch: true });
-  test('a tap on a photoreal picture plays it, and the card is picked once after 0.5 s (decisions 272, 273)', async ({
+  test('a tap on a photoreal picture plays it, and the card is picked once, at once (decisions 272, 274)', async ({
     page,
   }) => {
     test.setTimeout(120000);
@@ -612,8 +612,7 @@ test.describe('on a touch screen', () => {
     await page.mouse.move(2, 2);
     await expect(holder).toHaveAttribute('data-playing', 'false');
     // Recorders in the page, so a slow machine cannot hide what happened between two polls. A pick
-    // is the click the picture forwards to the card: the only untrusted click that reaches the
-    // card's button (the tap's own click is trusted). A frame timeline notes, at every animation
+    // is a click that reaches the card's button (the tap's own click, at once). A frame timeline notes, at every animation
     // frame, whether the menu is open and the picture plays.
     await holder.evaluate((node) => {
       type Log = {
@@ -630,8 +629,8 @@ test.describe('on a touch screen', () => {
         },
         true,
       );
-      node.closest('.upgrade-pick')?.addEventListener('click', (e) => {
-        if (!e.isTrusted) log.picks.push(performance.now());
+      node.closest('.upgrade-pick')?.addEventListener('click', () => {
+        log.picks.push(performance.now());
       });
       const frame = () => {
         log.timeline.push({
@@ -644,8 +643,7 @@ test.describe('on a touch screen', () => {
       requestAnimationFrame(frame);
     });
     await holder.tap();
-    // A second real tap right away, while the first still waits (a double tap): one pick.
-    await holder.tap();
+    // The pick comes at once, with no wait: counted exactly once.
     await expect
       .poll(
         () =>
@@ -654,9 +652,9 @@ test.describe('on a touch screen', () => {
           ),
         { timeout: 5000 },
       )
-      .toBeGreaterThanOrEqual(1);
-    // Let a wrong second pick show up before counting.
-    await page.waitForTimeout(1000);
+      .toBe(1);
+    // Let a wrong second pick show up before counting again.
+    await page.waitForTimeout(500);
     const log = await page.evaluate(
       () =>
         (
@@ -670,11 +668,9 @@ test.describe('on a touch screen', () => {
         ).__tapLog,
     );
     expect(log.picks).toHaveLength(1);
-    // The card was picked about 0.5 s after the tap (slack for timer and frame jitter).
-    expect(log.picks[0] - log.tapAt).toBeGreaterThanOrEqual(400);
-    // The picture played while the menu was still open: the motion is seen before the pick.
-    expect(log.timeline.some((s) => s.playing && s.menuOpen && s.t < log.picks[0])).toBe(true);
-    // Then the menu closed.
+    // The tap played the picture too (it was playing at some frame), and picked the card.
+    expect(log.timeline.some((s) => s.playing)).toBe(true);
+    // The menu closed.
     await expect(menu).toBeHidden({ timeout: 2000 });
   });
 });
