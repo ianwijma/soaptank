@@ -1,6 +1,7 @@
 // The service worker of the built game, served as /sw.js. `route.ts` puts two constants above
-// this text: `VERSION`, which differs for every build, and `PRECACHE`, the paths of that build's
-// pages and files.
+// this text: `VERSION`, which differs for every build, `PRECACHE`, the paths of that build's
+// pages and files, and `CACHE_ON_FETCH`, the pattern of the files that are stored when the page
+// first asks for them (the photoreal look's, see `precache.ts`).
 
 const CACHE_PREFIX = 'soaptank-';
 const CACHE = CACHE_PREFIX + VERSION;
@@ -68,10 +69,33 @@ self.addEventListener('fetch', (event) => {
   // its place from the address, so the stored `/workshop` answers for all of them.
   const stored = request.mode === 'navigate' && path.startsWith('/workshop/') ? '/workshop' : path;
   if (FILES.has(stored)) event.respondWith(answer(request, stored, CACHE));
+  // The photoreal look's files are not stored at install (a Classic player never asks for them):
+  // the first time the page asks, they are kept for later, also offline.
+  else if (CACHE_ON_FETCH.test(path)) event.respondWith(answerAndKeep(event, request, path));
   // A file of an older build, asked for by a window that still runs it. Its name holds a hash
   // of its content, so any stored copy is the right one.
   else if (path.startsWith('/_next/static/')) event.respondWith(answer(request, path));
 });
+
+// The stored copy, else the network; a whole, successful answer from this origin is stored (not a
+// part of a file, as a range request gets). A hashed chunk is looked for in every build's cache
+// (a window of an older build may still ask for its own), a file under /photoreal/ only in this one.
+async function answerAndKeep(event, request, path) {
+  const cacheName = path.startsWith('/_next/static/') ? undefined : CACHE;
+  const stored = await caches.match(path, { cacheName, ignoreVary: true }).catch(() => undefined);
+  if (stored) return stored;
+  const response = await fetch(request);
+  if (response.status === 200 && response.type === 'basic' && !request.headers.has('range')) {
+    const copy = response.clone();
+    event.waitUntil(
+      caches
+        .open(CACHE)
+        .then((cache) => cache.put(path, copy))
+        .catch(() => undefined),
+    );
+  }
+  return response;
+}
 
 // The stored copy, or the network when the browser has cleared it.
 async function answer(request, path, cacheName) {

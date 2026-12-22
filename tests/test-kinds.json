@@ -198,6 +198,7 @@
     "photoreal-chooser-pictures.test.ts": "presentation",
     "photoreal-cleared-pulse.test.ts": "presentation",
     "photoreal-edge-bulge.test.ts": "presentation",
+    "photoreal-fallback.test.ts": "presentation",
     "photoreal-film.test.ts": "presentation",
     "photoreal-first-frame.test.ts": "presentation",
     "photoreal-gun-aim.test.ts": "presentation",

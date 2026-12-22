@@ -279,6 +279,11 @@ test('only the photoreal module asks for its pictures', () => {
     }
   };
   walk(src);
-  expect(askers.every((path) => path.startsWith('game/render/photoreal/'))).toBe(true);
+  // The service worker's cache-on-fetch rule names `/photoreal/` only to store what the page
+  // already asks for (decision 267, spec 12.2); it never asks for a picture itself.
+  const cacheOnFetchRule = 'app/sw.js/precache.ts';
+  expect(
+    askers.every((path) => path.startsWith('game/render/photoreal/') || path === cacheOnFetchRule),
+  ).toBe(true);
   expect(askers).toContain('game/render/photoreal/assets.ts');
 });

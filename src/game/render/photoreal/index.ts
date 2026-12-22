@@ -191,12 +191,14 @@ export function attachPhotoreal(
   renderer: WebGLRenderer,
   host: HTMLElement,
   filmChoice: PhotorealFilm = 'shader',
+  /** The readout and its depth buttons: test mode (`?photoreal=1`) only. */
+  showReadout = false,
 ): PhotorealHandle {
   window.__soaptankPhotoreal = true;
   const counter = new DrawCounter(renderer.gl);
   const stats = new FrameStats();
-  const readout = new Readout(host, requestDepthJump);
-  readout.hold(true);
+  const readout = showReadout ? new Readout(host, requestDepthJump) : null;
+  readout?.hold(true);
   const reef = new ReefView(renderer);
   const film = new ArenaFilm();
   const clearedPulse = new ClearedPulse();
@@ -253,12 +255,12 @@ export function attachPhotoreal(
   if (journey) walls.addChild(journey.root);
   let atlas: FilmAtlas | null = null;
   // What the first frame waits for (`readiness`).
-  let atlasSettled = false,
+  let atlasState: 'loading' | 'loaded' | 'failed' = 'loading',
     pictures: 'loading' | 'loaded' | 'failed' = webgl2 ? 'loading' : 'loaded';
   // The bubble atlas: the film sprites of route A, the gun collars of both routes.
   void loadFilmAtlas().then(
     (loaded) => {
-      atlasSettled = true;
+      atlasState = 'loaded';
       if (destroyed) {
         loaded.destroy();
         return;
@@ -268,7 +270,8 @@ export function attachPhotoreal(
       spriteFilm?.setAtlas(loaded);
     },
     (error: unknown) => {
-      atlasSettled = true;
+      // Route A's film sprites and both routes' gun collars need it: the look fails (drop-style stays).
+      atlasState = 'failed';
       console.warn('photoreal: bubble atlas not loaded', error);
     },
   );
@@ -454,20 +457,20 @@ export function attachPhotoreal(
       return shotLayer ? shotLayer.draw(transform, b, moved, light, extras) : false;
     },
     reveal() {
-      readout.hold(false);
+      readout?.hold(false);
     },
     readiness(world) {
       return firstFrameReadiness({
         loads: webgl2,
         pictures,
-        atlasSettled,
+        atlas: atlasState,
         reefReady: reef.ready,
         filmReady: film.ready,
         gunsPending: gunLive.pending(fieldWeapons(world)),
       });
     },
     frame(world) {
-      readout.hide(world.mapMode === 2);
+      readout?.hide(world.mapMode === 2);
       const now = performance.now();
       stats.push(now, now - last);
       last = now;
@@ -478,7 +481,7 @@ export function attachPhotoreal(
         // The weapons of every tank of the field, in view or not, are about to come: load their guns.
         gunLive.prefetch(fieldWeapons(world));
       }
-      if (now - textAt < TEXT_EVERY_MS) return;
+      if (!readout || now - textAt < TEXT_EVERY_MS) return;
       textAt = now;
       readout.show({
         fps: stats.fps(now),
@@ -524,7 +527,7 @@ export function attachPhotoreal(
       pinataGlow.destroy();
       film.destroy();
       counter.destroy();
-      readout.destroy();
+      readout?.destroy();
       delete window.__soaptankPhotoreal;
     },
   };

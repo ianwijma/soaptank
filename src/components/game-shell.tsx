@@ -136,8 +136,12 @@ import { account as accountApi } from '@/game/services/account-client';
 import { RunKeeper, runSaves, type RunSaves } from '@/game/services/run-saves';
 import { findSavedRun, savesForNewRun, type SavedRun } from '@/game/services/continue-run';
 import { restoreCheckpoint } from '@/game/simulation/checkpoint-restore';
-import { PHOTOREAL_DEPTH_EVENT, isPhotorealDepth } from '@/game/core/photoreal-switch';
-import { photorealSwitch } from '@/game/services/photoreal-store';
+import {
+  PHOTOREAL_DEPTH_EVENT,
+  isPhotorealDepth,
+  photorealWanted,
+} from '@/game/core/photoreal-switch';
+import { photorealFailed, photorealSwitch } from '@/game/services/photoreal-store';
 import {
   adoptInRunSave,
   gatedProfileUpdate,
@@ -525,13 +529,15 @@ export default function GameShell() {
   const [hudEnvironment] = useState(() => new HudEnvironmentSource());
   // Session-only: the page starts with a new allowance.
   const [profileClass] = useState(() => new ProfileClassAllowance());
-  // The hidden photoreal test switch, read once at boot (docs/photoreal-test-spec.md). Off, none of
-  // its code runs. On, every run is a test run: nothing of it is saved, and a depth in the address
-  // places the first run there.
+  // The photoreal switch, read once at boot (docs/photoreal-test-spec.md, section 12). Only the
+  // developer's test mode (`?photoreal=1`) makes every run a test run: nothing of it is saved, and a
+  // depth in the address places the first run there. In `auto` photoreal is just the New look.
   const [photoreal] = useState(photorealSwitch);
-  const pendingDepth = useRef(photoreal.on ? photoreal.depth : null);
-  // The world whose first photoreal frame is up: its HUD shows from then on, not before (with the
-  // switch on the player sees the menu, then photoreal with its HUD; never the HUD over the old look).
+  const testMode = photoreal.mode === 'test';
+  const pendingDepth = useRef(testMode ? photoreal.depth : null);
+  // The world whose first frame is up: where photoreal is wanted its HUD shows from then on, not
+  // before (the player sees the menu, then photoreal with its HUD; never the HUD over the old look).
+  // The viewport reports the first picture in every case, so a fallback releases the HUD too.
   const [framedWorld, setFramedWorld] = useState<World | null>(null);
   // Which Play the profile in state belongs to. Everything that changes the profile later (a tank
   // file read after a slow disk, a world's progression callback) remembers the session it started
@@ -872,9 +878,9 @@ export default function GameShell() {
    * to the profile, the device or the workshop is dropped while the switch is on. Settings and
    * changes the player makes on purpose outside a run (tanks, account, subscriptions) are not runs.
    */
-  const runProfileUpdate = gatedProfileUpdate(photoreal.on, (update) => updateProfile(update));
+  const runProfileUpdate = gatedProfileUpdate(testMode, (update) => updateProfile(update));
   /** Workshop use counts of a run (G9): sent normally, nothing while the switch is on. */
-  const runUses = gatedUses(photoreal.on, usesReporter);
+  const runUses = gatedUses(testMode, usesReporter);
   /** Saves the profile and shows whether the browser took it. */
   function persist(next: Profile): boolean {
     const saved = saveProfile(next);
@@ -1075,7 +1081,7 @@ export default function GameShell() {
     setRunUnsaved(false);
     const at = liveSession.current;
     const saves =
-      slot.current === null || photoreal.on
+      slot.current === null || testMode
         ? null
         : savesForNewRun(slot.current, profile.id, {
             replace,
@@ -1100,7 +1106,7 @@ export default function GameShell() {
         profile.secondaryHelpSeen,
         false,
         sources,
-        { journey: photoreal.on, testRun: photoreal.on },
+        { journey: testMode, testRun: testMode },
       );
     let run = make();
     // `?depth=` of the photoreal test: the first run starts at that depth, once. A jump that did
@@ -1159,8 +1165,8 @@ export default function GameShell() {
             mainEffects: stage.effects,
             profileClass,
             secondaryHelpSeen: profile.secondaryHelpSeen,
-            journey: photoreal.on,
-            testRun: photoreal.on,
+            journey: testMode,
+            testRun: testMode,
           })
         : null;
     if (restored?.ok) {
@@ -1174,8 +1180,8 @@ export default function GameShell() {
       stage.background.move(next.player.x, next.player.y);
       // Saving over the backup of a newer save would push that save out: nothing is written.
       // A test run of the photoreal switch writes nothing, so the saved run stays as it is.
-      const saves = found.status === 'older-backup' || photoreal.on ? null : runSaves;
-      setRunUnsaved(!saves && !photoreal.on);
+      const saves = found.status === 'older-backup' || testMode ? null : runSaves;
+      setRunUnsaved(!saves && !testMode);
       enterRun(next, saves);
     } else {
       // The save is gone, or cannot be continued any more: the menu shows what is there now.
@@ -1255,7 +1261,7 @@ export default function GameShell() {
    * shown and is never saved.
    */
   function startDepthRun(depth: number) {
-    if (!photoreal.on || !profile || !world || world.arena) return;
+    if (!testMode || !profile || !world || world.arena) return;
     const next = new World(
       world.localTanks,
       world.progression.history.slice(0, world.progression.level + 1),
@@ -1291,14 +1297,14 @@ export default function GameShell() {
   const depthRunner = useRef(startDepthRun);
   depthRunner.current = startDepthRun;
   useEffect(() => {
-    if (!photoreal.on) return;
+    if (!testMode) return;
     const onDepth = (event: Event) => {
       const depth = (event as CustomEvent<unknown>).detail;
       if (isPhotorealDepth(depth)) depthRunner.current(depth);
     };
     window.addEventListener(PHOTOREAL_DEPTH_EVENT, onDepth);
     return () => window.removeEventListener(PHOTOREAL_DEPTH_EVENT, onDepth);
-  }, [photoreal.on]);
+  }, [testMode]);
   /**
    * A World with the arena option, driving the chosen, the last-used or the basic tank. It has no
    * callbacks and no run keeper: nothing that happens in it reaches the profile or a run save.
@@ -2508,7 +2514,7 @@ export default function GameShell() {
     const reporter = usesReporter();
     // With the photoreal switch on nothing goes to the workshop, not even an earlier visit's uses.
     const send = () => {
-      if (!photoreal.on) void reporter.flush();
+      if (!testMode) void reporter.flush();
     };
     const hidden = () => {
       if (document.visibilityState === 'hidden') send();
@@ -2741,10 +2747,11 @@ export default function GameShell() {
                   }}
                   // The HUD comes with the first picture (the viewport shows it with the flash).
                   onShown={() => {
-                    if (photoreal.on) setFramedWorld(world);
+                    setFramedWorld(world);
                   }}
                 />
-                {photoreal.on && framedWorld !== world ? null : (
+                {photorealWanted(photoreal.mode, profile.settings.look, photorealFailed()) &&
+                framedWorld !== world ? null : (
                   <GameHud
                     world={world}
                     layout={hudPlacement}

@@ -2,12 +2,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { TankDesign } from '@/game/core/types';
 import { cardPictureScale } from '@/game/render/sharpness';
-import { photorealSwitch } from '@/game/services/photoreal-store';
+import { photorealWantedNow } from '@/game/services/photoreal-store';
 import { askPhotorealPicture, type PhotorealPictures } from './photoreal-pictures';
 import { cardKey, cardRenderer } from './tank-card-renderer';
 
-const photorealOn = () => photorealSwitch().on;
-// The photoreal picture maker brings in the GL code: fetched only with the switch on, at the first ask.
+// Photoreal for the look on the page: New only (not failed in this tab, or the test mode).
+const photorealOn = photorealWantedNow;
+// The photoreal picture maker brings in the GL code: fetched only where photoreal is wanted (never
+// in the Classic look), at the first ask.
 let loadedPictures: PhotorealPictures | null = null;
 const loadPictures = async () =>
   (loadedPictures ??= (await import('./photoreal-pictures-live')).livePictures);
@@ -89,7 +91,8 @@ export function TankPreview({
     if (made || !photorealOn()) return;
     let current = true;
     void askPhotorealPicture(true, loadPictures, tank, size, scale).then((src) => {
-      if (current && src) {
+      // Rechecked: photoreal may have failed in this tab while the picture was drawn.
+      if (current && src && photorealOn()) {
         photo.current = true;
         // An old-look play that began while this was drawn ends: the photoreal picture stays.
         stopPlay.current?.();

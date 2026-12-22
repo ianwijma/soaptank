@@ -6,7 +6,8 @@ import {
   type PictureMaker,
   type PictureTimers,
 } from '../src/components/photoreal-pictures';
-import type { TankDesign } from '../src/game/core/types';
+import { photorealWanted, type PhotorealMode } from '../src/game/core/photoreal-switch';
+import type { Look, TankDesign } from '../src/game/core/types';
 import { AVATARS } from '../src/game/data/catalog';
 import { tankBubbles, tankShapes } from '../src/game/render/tank-shapes';
 
@@ -61,7 +62,7 @@ function fixture(options: { fail?: (design: TankDesign) => boolean; hang?: boole
       await tick();
       running--;
       if (options.hang) return new Promise<string>(() => {});
-      if (options.fail?.(design)) throw new Error('context lost');
+      if (options.fail?.(design)) throw new Error('draw failed');
       return `data:${design.id}@${size}x${scale}#${++made}`;
     },
     release() {
@@ -148,6 +149,150 @@ test('a renderer that cannot start gives null for every ask without trying again
   expect(pictures.holding).toBe(false);
 });
 
+/** An error as the maker throws it for a device that cannot draw. */
+const deviceError = (message: string) => Object.assign(new Error(message), { device: true });
+
+test('no WebGL2 or a lost context tells the tab photoreal failed; a slow picture does not', async () => {
+  let told = 0;
+  const noGl = new PhotorealPictures(
+    async () => {
+      throw deviceError('no WebGL2');
+    },
+    5000,
+    10000,
+    undefined,
+    () => told++,
+  );
+  expect(await noGl.request(one, 72, 2)).toBeNull();
+  expect(await noGl.request(two, 72, 2)).toBeNull();
+  expect(told).toBe(1);
+  const lost = fixture({ fail: () => true }),
+    losing = new PhotorealPictures(
+      async () => ({
+        render: async () => {
+          throw deviceError('GL context lost');
+        },
+        release() {},
+      }),
+      5000,
+      10000,
+      lost.t.api,
+      () => told++,
+    );
+  expect(await losing.request(one, 72, 2)).toBeNull();
+  expect(told).toBe(2);
+  const other = new PhotorealPictures(
+    async () => ({
+      render: async () => {
+        throw new Error('some other error');
+      },
+      release() {},
+    }),
+    5000,
+    10000,
+    lost.t.api,
+    () => told++,
+  );
+  expect(await other.request(one, 72, 2)).toBeNull();
+  expect(told).toBe(2);
+});
+
+test('a shader that does not compile does not tell the tab photoreal failed', async () => {
+  let told = 0;
+  const pictures = new PhotorealPictures(
+    async () => {
+      throw new Error('film shader failed: compile error');
+    },
+    5000,
+    10000,
+    undefined,
+    () => told++,
+  );
+  expect(await pictures.request(one, 72, 2)).toBeNull();
+  expect(await pictures.request(two, 72, 2)).toBeNull();
+  expect(told).toBe(0);
+});
+
+test('a maker that takes too long to start does not tell the tab photoreal failed', async () => {
+  let told = 0;
+  const t = timers(),
+    pictures = new PhotorealPictures(
+      () => new Promise<PictureMaker>(() => {}),
+      5000,
+      10000,
+      t.api,
+      () => told++,
+    );
+  const asked = pictures.request(one, 72, 2);
+  await tick();
+  t.fire(5000);
+  expect(await asked).toBeNull();
+  expect(told).toBe(0);
+});
+
+test('a lost context: told once, the queued pictures get null, no new renderer is made', async () => {
+  let told = 0,
+    makers = 0,
+    released = 0;
+  const pictures = new PhotorealPictures(
+    async () => {
+      makers++;
+      return {
+        render: async () => {
+          throw deviceError('GL context lost');
+        },
+        release: () => void released++,
+      };
+    },
+    5000,
+    10000,
+    timers().api,
+    () => told++,
+  );
+  const out = await Promise.all([pictures.request(one, 72, 2), pictures.request(two, 72, 2)]);
+  expect(out).toEqual([null, null]);
+  expect(told).toBe(1);
+  expect(makers).toBe(1);
+  expect(released).toBe(1);
+  // Later asks are answered at once, without a renderer.
+  expect(await pictures.request(three, 72, 2)).toBeNull();
+  expect(makers).toBe(1);
+  expect(told).toBe(1);
+});
+
+test('the chooser gate follows the look: Classic never asks, so never loads the live module', async () => {
+  let loaded = 0;
+  const load = async () => {
+    loaded++;
+    return fixture().pictures;
+  };
+  const rows: [PhotorealMode, Look, boolean, boolean][] = [
+    ['auto', 'classic', false, false],
+    ['auto', 'new', false, true],
+    ['auto', 'new', true, false],
+    ['off', 'new', false, false],
+    ['test', 'classic', false, false],
+    ['test', 'new', false, true],
+  ];
+  for (const [mode, look, failed, expected] of rows) {
+    const before = loaded;
+    const picture = await askPhotorealPicture(
+      photorealWanted(mode, look, failed),
+      load,
+      one,
+      72,
+      2,
+    );
+    expect([mode, look, failed, loaded - before, picture !== null]).toEqual([
+      mode,
+      look,
+      failed,
+      expected ? 1 : 0,
+      expected,
+    ]);
+  }
+});
+
 test('a picture that takes too long gives null and drops the renderer', async () => {
   const f = fixture({ hang: true });
   const asked = f.pictures.request(one, 72, 2);
@@ -228,7 +373,12 @@ test('the bubbles of a tank are those of its drawn leaves, part by part', () => 
 });
 
 test('polish 1: thickenPixels lifts a faint film and leaves empty and solid pixels alone', async () => {
-  const { thickenPixels } = await import('../src/game/render/photoreal/thumbnail');
+  const { thickenPixels, isDeviceFailure, DeviceFailureError } =
+    await import('../src/game/render/photoreal/thumbnail');
+  // The maker's device errors carry the flag the queue reads; others do not.
+  expect(isDeviceFailure(new DeviceFailureError('no WebGL2'))).toBe(true);
+  expect(isDeviceFailure(new Error('film shader failed: x'))).toBe(false);
+  expect(isDeviceFailure(deviceError('x'))).toBe(true);
   const out = thickenPixels(
     new Uint8ClampedArray([100, 150, 255, 40, 9, 9, 9, 0, 20, 30, 40, 255]),
   );

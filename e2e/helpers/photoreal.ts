@@ -2,6 +2,22 @@ import { expect, type Page } from '@playwright/test';
 import { waitForMainMenu } from './main-menu';
 
 /**
+ * Keeps the New look at the drop-style picture for specs that read pixels, take screenshots or time
+ * the first frame: the developer override `?photoreal=0`, set in the tab's storage before the page
+ * loads (the same as opening `/?photoreal=0`, and it survives in-app navigation). The look stays
+ * the one the profile holds. Without it a New-look run is the photoreal one (decision 267).
+ */
+export async function useDropLook(page: Page) {
+  await page.addInitScript(() => {
+    try {
+      sessionStorage.setItem('soaptank.photoreal', '0');
+    } catch {
+      // No storage: the page is then in its default mode.
+    }
+  });
+}
+
+/**
  * Opens an address, goes through the landing page and the menu as a new visitor does, and presses
  * PLAY: the run is on screen when this returns. `url` is where the page is opened, with or
  * without the photoreal switch.

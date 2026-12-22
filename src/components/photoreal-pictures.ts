@@ -35,6 +35,15 @@ export const PICTURE_IDLE_MS = 10000;
 export const pictureKey = (design: Pick<TankDesign, 'parts'>, size: number, scale: number) =>
   `${cardKey(design, size)}x${scale}`;
 
+/**
+ * True when the error says the device cannot draw (no WebGL2, no context, a lost context). The
+ * maker marks these with a `device` flag (`DeviceFailureError` in `game/render/photoreal/thumbnail.ts`),
+ * read here by shape so this file does not load the GL code.
+ */
+export const isDeviceFailure = (error: unknown): boolean =>
+  error instanceof Error &&
+  ((error as { device?: unknown }).device === true || /context lost/i.test(error.message));
+
 interface Job {
   key: string;
   design: TankDesign;
@@ -49,7 +58,7 @@ export class PhotorealPictures {
   /** How many pictures the maker was asked for (not found in the cache or already asked). */
   made = 0;
   private maker: PictureMaker | null = null;
-  /** Set when the maker could not be made at all (no WebGL2, shader, atlas): nothing is retried. */
+  /** Set when the maker could not be made at all (no WebGL2, shader, atlas) or the device failed: nothing is retried. */
   private broken = false;
   private readonly failed = new Set<string>();
   private readonly asked = new Map<string, Promise<string | null>>();
@@ -62,6 +71,8 @@ export class PhotorealPictures {
     private readonly timeoutMs = PICTURE_TIMEOUT_MS,
     private readonly idleMs = PICTURE_IDLE_MS,
     private readonly timers: PictureTimers = browserTimers,
+    /** Told when photoreal is out for this tab: the maker cannot start, or its context is lost. */
+    private readonly onFailed?: () => void,
   ) {}
 
   /** The picture if it is already made, else undefined. Never starts anything. */
@@ -139,19 +150,29 @@ export class PhotorealPictures {
     let maker: PictureMaker;
     try {
       maker = this.maker ??= await this.timed(this.load(), (late) => late.release());
-    } catch {
+    } catch (error) {
       // The renderer cannot start here: every later ask is answered at once with the old picture.
       this.broken = true;
       this.maker = null;
+      // Only the device (no WebGL2, no context) takes photoreal out of the tab; a shader that does
+      // not compile or a slow start keeps the old pictures here only.
+      if (isDeviceFailure(error)) this.onFailed?.();
       this.drain();
       return null;
     }
     this.made++;
     try {
       return await this.timed(maker.render(job.design, job.size, job.scale));
-    } catch {
-      // A lost context or a timeout: this renderer is dropped, the next ask makes a new one.
+    } catch (error) {
+      // A lost context or a timeout: this renderer is dropped.
       this.release();
+      if (isDeviceFailure(error)) {
+        // The tab is out of photoreal: no new renderer, and what is queued gets the old picture.
+        this.broken = true;
+        this.onFailed?.();
+        this.drain();
+      }
+      // A timeout alone: the next ask makes a new renderer.
       return null;
     }
   }

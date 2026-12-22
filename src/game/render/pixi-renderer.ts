@@ -255,6 +255,10 @@ export class GameRenderer {
       this.photorealStartedAt = performance.now();
       // A failure here (the module will not load, the effect will not start) leaves the normal look.
       try {
+        // Outside the test mode a context without WebGL2 does not attach (and does not even fetch
+        // the module): the drop-style New look stays (decision 268).
+        const webgl2 = (this.app.renderer as WebGLRenderer).context?.webGLVersion === 2;
+        if (!this.photorealTest && !webgl2) throw new Error('WebGL2 is not available');
         const loaded = await withDeadline(
           import(/* webpackChunkName: "photoreal" */ './photoreal/index'),
           FIRST_FRAME_TIMEOUT_MS,
@@ -267,10 +271,14 @@ export class GameRenderer {
             this.app.renderer as WebGLRenderer,
             host,
             this.photorealFilm,
+            this.photorealTest,
           );
       } catch (error) {
         this.photorealHandle = undefined;
+        this.photoreal = false;
+        delete window.__soaptankPhotoreal;
         console.warn('Photoreal look could not start; using the normal look.', error);
+        this.onPhotorealFailed?.();
       }
     }
     this.appliedResolution = resolution;
@@ -390,11 +398,20 @@ export class GameRenderer {
    */
   photoreal = false;
   /**
+   * The developer's test mode (`?photoreal=1`, New look only): photoreal with the readout and
+   * depth buttons, and today's route A (no fallback to the normal look) on a context without WebGL2.
+   * Every other mode is the New look's photoreal, which falls back to the drop-style look.
+   */
+  photorealTest = false;
+  /** Called when photoreal could not start or broke (the viewport marks the tab as failed). */
+  onPhotorealFailed?: () => void;
+  /**
    * With the photoreal switch on: keeps the canvas hidden, drawing the world unseen, until the
    * photoreal look can be the first frame (its reef, film, atlas and the field's guns are in), has
    * failed, or `FIRST_FRAME_TIMEOUT_MS` has passed; then it returns and `showPhotoreal` shows the canvas.
-   * So the player never sees the normal look first. The world is not stepped here. A failure or a timeout leaves the normal
-   * look (a late arrival of the pictures still replaces it), also when the wait itself throws.
+   * So the player never sees the normal look first. The world is not stepped here. A failure or a
+   * timeout detaches photoreal for good (the drop-style look stays, late pictures change nothing)
+   * and tells `onPhotorealFailed`, also when the wait itself throws.
    * Switch off: nothing happens at all.
    */
   async awaitPhotoreal(world: World, settings: Settings): Promise<void> {
@@ -402,7 +419,7 @@ export class GameRenderer {
     try {
       // The canvas and the readout are held since `init`; `showPhotoreal` lets them go.
       if (!handle) return;
-      await waitForFirstFrame({
+      const ready = await waitForFirstFrame({
         startedAt: this.photorealStartedAt,
         check: () => handle.readiness(world),
         draw: () => this.draw(world, settings),
@@ -416,10 +433,14 @@ export class GameRenderer {
         now: () => performance.now(),
         cancelled: () => this.destroyed || this.photorealHandle !== handle,
       });
+      // Not ready, and not because the renderer is gone or photoreal went already: it failed or
+      // the time ran out.
+      if (!ready && !this.destroyed && this.photorealHandle === handle)
+        this.disablePhotoreal(new Error('photoreal was not ready in time'), true);
     } catch (error) {
       // Never leave the game hidden: a wait that broke shows what there is (the normal look),
-      // not "Graphics could not start". The switch is a test, so a warning is enough.
-      console.warn('photoreal: the wait for the first frame broke, the normal look stays', error);
+      // not "Graphics could not start".
+      this.disablePhotoreal(error, true);
       this.showPhotoreal();
     }
   }
@@ -438,13 +459,15 @@ export class GameRenderer {
   private photorealStartedAt?: number;
   private photorealDrawFailures = new DrawFailures();
   /**
-   * Switches the photoreal layer off for good: its layers leave the stage and the normal look draws
-   * from the next frame. For a layer whose draw keeps throwing.
+   * Switches the photoreal layer off for good: its layers leave the stage and the drop-style look
+   * draws from the next frame. `failed`: photoreal broke (a draw that keeps throwing, a timeout),
+   * so the tab is told (`onPhotorealFailed`); not failed: the player chose the Classic look.
    */
-  private disablePhotoreal(error: unknown) {
+  private disablePhotoreal(error: unknown, failed: boolean) {
     const handle = this.photorealHandle;
     if (!handle) return;
-    console.warn('photoreal: the draw keeps failing, the normal look takes over.', error);
+    if (failed) console.warn('photoreal: it failed, the normal look takes over.', error);
+    this.photoreal = false;
     this.photorealHandle = undefined;
     this.drawnWorld = undefined;
     for (const layer of [
@@ -462,7 +485,8 @@ export class GameRenderer {
     }
     this.gates.root.visible = true;
     for (const node of this.fieldNodes.values()) node.visible = true;
-    this.showPhotoreal();
+    // The canvas is shown with the start flash (`showPhotoreal`), or already is.
+    if (failed) this.onPhotorealFailed?.();
   }
   private drawnWorld?: World;
   /**
@@ -727,6 +751,9 @@ export class GameRenderer {
    * draws the latest state.
    */
   draw(world: World, settings: Settings, alpha = 1) {
+    // The Classic look never draws photoreal, not even in the test mode: a look changed mid-run
+    // detaches it at once. Not a failure. Classic -> New attaches at the next `init`.
+    if (this.photorealHandle && settings.look === 'classic') this.disablePhotoreal(null, false);
     if (!this.photorealHandle) return this.drawFrame(world, settings, alpha);
     // A photoreal draw that throws repeatedly switches the photoreal layer off, then the normal
     // look is drawn: the same failing handle is never tried again.
@@ -738,7 +765,7 @@ export class GameRenderer {
         console.warn('photoreal: a draw failed', error);
         return;
       }
-      this.disablePhotoreal(error);
+      this.disablePhotoreal(error, true);
       this.drawFrame(world, settings, alpha);
     }
   }
@@ -800,6 +827,10 @@ export class GameRenderer {
         this.hudLayouts,
         width,
         height,
+        // Photoreal leaving (or arriving) and a look change rebuild a held picture: it must not
+        // keep the film's picture, with the tanks and the field hidden for it.
+        this.photorealHandle ? 1 : 0,
+        this.appliedLook === 'new' ? 1 : 0,
       ],
       this.textureSwaps,
     );

@@ -15,8 +15,8 @@ export interface FirstFrameParts {
   loads: boolean;
   /** The reef and arena pictures: loaded, still loading, or failed. */
   pictures: 'loading' | 'loaded' | 'failed';
-  /** The bubble atlas settled (loaded or failed: a failed atlas only costs the film sprites). */
-  atlasSettled: boolean;
+  /** The bubble atlas: both film routes draw from it (sprites, gun collars), so a failed one fails the look. */
+  atlas: 'loading' | 'loaded' | 'failed';
   /** The reef and the arena film hold their pictures. */
   reefReady: boolean;
   filmReady: boolean;
@@ -26,9 +26,9 @@ export interface FirstFrameParts {
 
 export function firstFrameReadiness(parts: FirstFrameParts): Readiness {
   if (!parts.loads) return 'ready';
-  if (parts.pictures === 'failed') return 'failed';
+  if (parts.pictures === 'failed' || parts.atlas === 'failed') return 'failed';
   if (parts.pictures === 'loading' || !parts.reefReady || !parts.filmReady) return 'wait';
-  if (!parts.atlasSettled || parts.gunsPending) return 'wait';
+  if (parts.atlas === 'loading' || parts.gunsPending) return 'wait';
   return 'ready';
 }
 
@@ -55,9 +55,11 @@ export async function waitForFirstFrame(wait: FirstFrameWait): Promise<boolean> 
     limit = wait.timeoutMs ?? FIRST_FRAME_TIMEOUT_MS;
   for (;;) {
     if (wait.cancelled?.()) return false;
+    // The time limit counts first: a poll that comes late and reports ready is too late.
+    if (wait.now() - started >= limit) return false;
     const state = wait.check();
     if (state === 'ready') return true;
-    if (state === 'failed' || wait.now() - started >= limit) return false;
+    if (state === 'failed') return false;
     wait.draw();
     await wait.nextFrame();
   }

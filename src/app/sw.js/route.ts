@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
-import { precacheList } from './precache';
+import { CACHE_ON_FETCH_PATTERN, precacheList } from './precache';
 
 // Written once, when the game is built: by then the build's files are in `.next/static`.
 export const dynamic = 'force-static';
@@ -56,7 +56,12 @@ async function script() {
     .update(JSON.stringify(precache) + worker)
     .digest('hex')
     .slice(0, 16);
-  return `const VERSION = '${version}';\nconst PRECACHE = ${JSON.stringify(precache)};\n${worker}`;
+  return [
+    `const VERSION = '${version}';`,
+    `const PRECACHE = ${JSON.stringify(precache)};`,
+    `const CACHE_ON_FETCH = new RegExp(${JSON.stringify(CACHE_ON_FETCH_PATTERN)});`,
+    worker,
+  ].join('\n');
 }
 
 export async function GET() {

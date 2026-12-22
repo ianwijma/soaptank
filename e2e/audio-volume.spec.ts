@@ -1,6 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
 import { waitForMainMenu } from './helpers/main-menu';
 import { watchAudio, audioState, loudness, resetLoudness } from './helpers/audio';
+import { useDropLook } from './helpers/photoreal';
+
+test.beforeEach(({ page }) => useDropLook(page));
 
 /** Press an end of a slider's track, so that the pointer has to reach it. */
 async function drag(page: Page, name: string, value: 0 | 100) {

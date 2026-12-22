@@ -130,19 +130,42 @@ function straightPicture(gl: WebGL2RenderingContext, width: number, height: numb
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
+/**
+ * The device cannot draw: no WebGL2, no context, or a lost one. Only this marks photoreal as failed
+ * in the tab (decision 268); a shader that does not compile or a slow start does not. The queue in
+ * `components/photoreal-pictures.ts` reads the `device` flag, so it need not load this file.
+ */
+export class DeviceFailureError extends Error {
+  readonly device = true;
+  constructor(message: string) {
+    super(message);
+    this.name = 'DeviceFailureError';
+  }
+}
+
+/** True for an error that says the device cannot draw (see `DeviceFailureError`). */
+export const isDeviceFailure = (error: unknown): boolean =>
+  error instanceof DeviceFailureError ||
+  (error instanceof Error && (error as { device?: unknown }).device === true);
+
 /** Makes the renderer, or throws when this browser cannot draw the photoreal film. */
 export async function createThumbnailMaker(): Promise<ThumbnailMaker> {
-  const renderer = (await autoDetectRenderer({
-    width: 64,
-    height: 64,
-    backgroundAlpha: 0,
-    resolution: THUMBNAIL_RENDERER_RESOLUTION,
-    antialias: true,
-    preference: 'webgl',
-    powerPreference: 'low-power',
-    // Read back at once after each draw, so the buffer need not be kept.
-    preserveDrawingBuffer: false,
-  })) as WebGLRenderer;
+  let renderer: WebGLRenderer;
+  try {
+    renderer = (await autoDetectRenderer({
+      width: 64,
+      height: 64,
+      backgroundAlpha: 0,
+      resolution: THUMBNAIL_RENDERER_RESOLUTION,
+      antialias: true,
+      preference: 'webgl',
+      powerPreference: 'low-power',
+      // Read back at once after each draw, so the buffer need not be kept.
+      preserveDrawingBuffer: false,
+    })) as WebGLRenderer;
+  } catch (error) {
+    throw new DeviceFailureError(`no GL context: ${String(error)}`);
+  }
   let atlas: FilmAtlas | null = null,
     film: ShaderFilm | null = null,
     guns: GunLive | null = null,
@@ -164,7 +187,7 @@ export async function createThumbnailMaker(): Promise<ThumbnailMaker> {
     }
   };
   try {
-    if (renderer.context.webGLVersion !== 2) throw new Error('no WebGL2');
+    if (renderer.context.webGLVersion !== 2) throw new DeviceFailureError('no WebGL2');
     const gl = renderer.gl as WebGL2RenderingContext,
       shader = filmShaderWorks(gl);
     if (!shader.ok) throw new Error(`film shader failed: ${shader.log}`);
@@ -196,7 +219,7 @@ export async function createThumbnailMaker(): Promise<ThumbnailMaker> {
     size: number,
     fit: number,
   ) => {
-    if (lost) throw new Error('GL context lost');
+    if (lost) throw new DeviceFailureError('GL context lost');
     // The layer's origin is the middle of the picture.
     stage.position.set(size / 2, size / 2);
     filmNow.setScene({
