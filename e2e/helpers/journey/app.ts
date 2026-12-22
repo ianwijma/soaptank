@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import { waitForMainMenu } from '../main-menu';
+import { useDropLook } from '../photoreal';
 import { DEFAULT_SETTINGS } from '../../../src/game/core/constants';
 import { PROFILE_VERSION } from '../../../src/game/core/profile-version';
 
@@ -34,8 +35,13 @@ export function watchForPageErrors(page: Page) {
   return errors;
 }
 
-/** Open the site and press Play on the landing page, as a new visitor does. */
-export async function openGame(page: Page) {
+/**
+ * Open the site and press Play on the landing page, as a new visitor does. The run is the quiet
+ * drop-style picture (`useDropLook`): the photoreal start is slow on software GL and these journeys
+ * are not about it. A spec about the photoreal look passes `{ photoreal: true }`.
+ */
+export async function openGame(page: Page, options: { photoreal?: boolean } = {}) {
+  if (!options.photoreal) await useDropLook(page);
   await page.goto('/');
   await enterMainMenu(page);
 }

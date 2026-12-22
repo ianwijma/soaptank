@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { waitForMainMenu } from './helpers/main-menu';
 import { leaveEditor, openEditor } from './helpers/journey/editor';
 import { watchAudio, musicState } from './helpers/audio';
+import { useDropLook } from './helpers/photoreal';
 
 test(`music distinguishes new menus from retained settings and creator visits`, async ({
   page,
@@ -56,6 +57,7 @@ test('music completes actual media playback and restarts at its starting volume'
 test('muted game entry does not replace the menu track remembered by paused Settings', async ({
   page,
 }) => {
+  await useDropLook(page);
   await watchAudio(page);
   await page.goto('/');
   await page.getByRole('button', { name: 'Play' }).click();

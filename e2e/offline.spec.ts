@@ -91,7 +91,7 @@ test('with the worker and its files gone the game starts and stores itself again
   page,
 }) => {
   const errors = watchForPageErrors(page);
-  await openGame(page);
+  await openGame(page, { photoreal: true });
   await workerReady(page);
 
   await clearCaches(page);

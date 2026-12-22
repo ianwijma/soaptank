@@ -1,5 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import { waitForMainMenu } from './helpers/main-menu';
+import { useDropLook } from './helpers/photoreal';
+
+test.beforeEach(({ page }) => useDropLook(page));
 
 test('real keyboard events preserve logical aliases, direction priority and Space latches', async ({
   page,
