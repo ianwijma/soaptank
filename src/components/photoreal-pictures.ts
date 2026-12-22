@@ -21,7 +21,7 @@ export interface PictureMaker {
   /** A PNG data URL of the design in a square of `size` card pixels at `scale` pixels per pixel. */
   render(design: TankDesign, size: number, scale: number): Promise<string>;
   /**
-   * One frame of the animation (decision 270) with the pose's bubbles, drawn at once; null when it
+   * One frame of the animation (decision 272) with the pose's bubbles, drawn at once; null when it
    * cannot be drawn this time (gun models still loading). Optional: a maker without it cannot play.
    */
   frame?(design: TankDesign, size: number, scale: number, bubbles: TankBubble[]): ImageData | null;
@@ -124,7 +124,7 @@ export class PhotorealPictures {
   }
 
   /**
-   * Plays a tank (decision 270), as `TankCardRenderer.play` does with the old look: `onFrame` gets
+   * Plays a tank (decision 272), as `TankCardRenderer.play` does with the old look: `onFrame` gets
    * the photoreal frame of every step the art moves on, from the second frame (the first is the
    * still picture). One tank plays at a time: a new play stops the one before. `onEnd` is called
    * once when this one stops, however it stops, also when the renderer cannot be made. It draws on

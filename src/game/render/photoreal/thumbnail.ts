@@ -39,7 +39,7 @@ const POLL_MS = 16;
 const PICTURE_MARGIN = 5;
 
 /**
- * Where a tank sits in a square of `size` pixels (decision 268): the scale and the centre of its
+ * Where a tank sits in a square of `size` pixels (decision 270): the scale and the centre of its
  * real bounds (its bubbles, not its parts' reach from the origin), so it fills the box and is
  * centred in it, whatever its shape.
  */
@@ -70,7 +70,7 @@ export function pictureFrame(
 export interface ThumbnailMaker {
   render(design: TankDesign, size: number, scale: number): Promise<string>;
   /**
-   * One frame of the tank's animation (decision 270), drawn at once: `bubbles` are the pose's
+   * One frame of the tank's animation (decision 272), drawn at once: `bubbles` are the pose's
    * bubbles at that frame. Framed like the still. Null while the gun models are still loading, or
    * when the context is lost or released.
    */

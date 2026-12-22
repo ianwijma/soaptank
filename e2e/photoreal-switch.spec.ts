@@ -558,7 +558,7 @@ async function openUpgradeMenu(page: Page) {
   return menu;
 }
 
-test('hovering a photoreal picture in the All tanks list plays it in a canvas (decision 270)', async ({
+test('hovering a photoreal picture in the All tanks list plays it in a canvas (decision 272)', async ({
   page,
 }) => {
   test.setTimeout(120000);
@@ -599,7 +599,7 @@ test('hovering a photoreal picture in the All tanks list plays it in a canvas (d
 
 test.describe('on a touch screen', () => {
   test.use({ hasTouch: true });
-  test('a tap on a photoreal picture plays it and also reaches the card (decision 270)', async ({
+  test('a tap on a photoreal picture plays it and also reaches the card (decision 272)', async ({
     page,
   }) => {
     test.setTimeout(120000);

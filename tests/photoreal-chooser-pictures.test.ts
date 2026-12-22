@@ -388,7 +388,7 @@ test('polish 1: thickenPixels lifts a faint film and leaves empty and solid pixe
   expect([out[8], out[9], out[10], out[11]]).toEqual([20, 30, 40, 255]);
 });
 
-test('decision 268: a picture is fitted and centred on the real bounds of its bubbles', async () => {
+test('decision 270: a picture is fitted and centred on the real bounds of its bubbles', async () => {
   const { pictureFrame } = await import('../src/game/render/photoreal/thumbnail');
   for (const avatar of AVATARS.slice(0, 8)) {
     const design = { parts: avatar.parts } as Pick<TankDesign, 'parts'>;
@@ -419,7 +419,7 @@ test('decision 268: a picture is fitted and centred on the real bounds of its bu
   }
 });
 
-test('decision 270: the pose gives the bubbles of the still at frame 1, and others once it moves', () => {
+test('decision 272: the pose gives the bubbles of the still at frame 1, and others once it moves', () => {
   let moved = 0;
   for (const design of AVATARS) {
     const pose = new TankPose(design),
@@ -488,7 +488,7 @@ function playFixture() {
   return { pictures, t, frames, released: () => released };
 }
 
-test('decision 270: a play delivers frames at 30 fps from the second frame', async () => {
+test('decision 272: a play delivers frames at 30 fps from the second frame', async () => {
   const f = playFixture(),
     c = fakeClock(),
     got: ImageData[] = [];
@@ -516,7 +516,7 @@ test('decision 270: a play delivers frames at 30 fps from the second frame', asy
   expect(f.frames.every((n) => n > 0)).toBe(true);
 });
 
-test('decision 270: a second play stops the first; each ends once; stop ends once', async () => {
+test('decision 272: a second play stops the first; each ends once; stop ends once', async () => {
   const f = playFixture(),
     c = fakeClock(),
     ends: string[] = [];
@@ -549,7 +549,7 @@ test('decision 270: a second play stops the first; each ends once; stop ends onc
   expect(c.live()).toBe(0);
 });
 
-test('decision 270: no idle release while playing; the idle timer is armed again after', async () => {
+test('decision 272: no idle release while playing; the idle timer is armed again after', async () => {
   const f = playFixture(),
     c = fakeClock();
   await f.pictures.request(one, 72, 2);
@@ -571,7 +571,7 @@ test('decision 270: no idle release while playing; the idle timer is armed again
   expect(f.pictures.holding).toBe(false);
 });
 
-test('decision 270: a renderer that cannot start ends the play with no frame', async () => {
+test('decision 272: a renderer that cannot start ends the play with no frame', async () => {
   const pictures = new PhotorealPictures(async () => {
       throw new Error('no WebGL2');
     }),
@@ -602,7 +602,7 @@ test('decision 270: a renderer that cannot start ends the play with no frame', a
   expect(frames).toBe(0);
 });
 
-test('decision 270: hiding the page (release) ends the play', async () => {
+test('decision 272: hiding the page (release) ends the play', async () => {
   const f = playFixture(),
     c = fakeClock();
   let ends = 0;

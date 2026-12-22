@@ -20,7 +20,7 @@ const loadPictures = async () =>
  * is a still picture. It plays while the pointer is over it, and on a touch screen a tap on it
  * plays it (a second tap, or a tap on another card, stops it), so a tap on the old picture does not
  * press the card's own button there. A photoreal picture plays the same way in the photoreal film
- * (frames painted into this card's canvas), and its tap also reaches the card (decision 270). A
+ * (frames painted into this card's canvas), and its tap also reaches the card (decision 272). A
  * card whose whole face opens something (the workshop's) sets `tapPlays` to false: a tap goes on to
  * the card, and the picture plays under the pointer only.
  */
@@ -135,7 +135,7 @@ export function TankPreview({
       setPainted(false);
     };
     // A photoreal picture plays in the photoreal film, painted into this card's canvas (decision
-    // 270); the old picture plays as the old look. `loadedPictures` is set once `photo` is.
+    // 272); the old picture plays as the old look. `loadedPictures` is set once `photo` is.
     // The two renderers each stop their own previous play, not each other's: one tank plays at a time.
     stopOther?.();
     const stopNow =
@@ -195,7 +195,7 @@ export function TankPreview({
         if (!touched.current) return;
         touched.current = false;
         // A tap on the old picture plays the card; it does not also press the button the picture
-        // sits in. A photoreal tap plays it and reaches the card too (decision 270).
+        // sits in. A photoreal tap plays it and reaches the card too (decision 272).
         if (!photo.current) e.stopPropagation();
         if (wanted.current) stop();
         else play();
