@@ -14,6 +14,9 @@ const SCREENS = [
   { width: 440, height: 956, ratio: 3 }, // 16 Pro Max, 17 Pro Max
 ];
 
+/** The launch pictures' version, part of their address: raise it when the art changes. */
+const STARTUP_VERSION = 2;
+
 /**
  * Each startup image: its file name, pixel size and the media query that picks it. A landscape
  * image has the sides swapped, but its query names the same device size: iOS reports
@@ -29,7 +32,10 @@ export const STARTUP_IMAGES = SCREENS.flatMap(({ width, height, ratio }) =>
       ...pixels,
       ratio,
       orientation,
-      file: `${pixels.width}x${pixels.height}.png`,
+      // New art gets a new address: v0.6.0's pictures were cached "immutable" for a year, so a
+      // device that has them would never ask again. The old address still answers (`legacyFile`).
+      file: `${pixels.width}x${pixels.height}-${STARTUP_VERSION}.png`,
+      legacyFile: `${pixels.width}x${pixels.height}.png`,
       media:
         `(device-width: ${width}px) and (device-height: ${height}px) and ` +
         `(-webkit-device-pixel-ratio: ${ratio}) and (orientation: ${orientation})`,

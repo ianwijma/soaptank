@@ -8,6 +8,7 @@ import {
   LOADING_REEF_UPRIGHT,
   LOADING_REEF_WIDE,
 } from '../src/components/loading-pictures';
+import { STARTUP_IMAGES } from '../src/app/startup-images';
 
 // The loading screen's look (decisions 278 and 289, step 2b of docs/photoreal-only-spec.md): its
 // pictures stay small, are in the service worker's list, and the values are in the stylesheet.
@@ -83,9 +84,26 @@ test('the stylesheet holds the values of decisions 278 and 289', () => {
     );
   const [tall, short] = css.split('@media (max-height: 520px) {\n  ');
   expect(tall).toMatch(gradient(overlay.tall));
+  // An upright window at most 780 px high has its own strip, and the launch pictures of those
+  // phones (667 and 736 px high) draw it.
+  expect(tall).toContain('@media (max-height: 780px) and (orientation: portrait) {');
+  expect(tall.slice(tall.indexOf('max-height: 780px'))).toMatch(gradient(overlay.low));
   expect(short).toMatch(gradient(overlay.short));
   // Icon: 62 % of the width, middle at 45 % of the height, at most 40 % of the height.
   expect(css).toMatch(/\.loading-icon \{[^}]*top: 45%;[^}]*min\(62dvw, 40dvh\)/);
+});
+
+test('the launch pictures have new addresses, and the old ones still answer', () => {
+  for (const image of STARTUP_IMAGES) {
+    // v0.6.0's address (cached "immutable" for a year on devices) is kept as `legacyFile`.
+    expect(image.legacyFile).toBe(`${image.width}x${image.height}.png`);
+    expect(image.file).toBe(`${image.width}x${image.height}-2.png`);
+    expect(image.file).not.toBe(image.legacyFile);
+  }
+  // Both addresses are built, and the old one is not cached for a year.
+  const route = text('src/app/startup/[file]/route.ts');
+  expect(route).toContain('{ file: legacyFile }');
+  expect(route).toContain("'public, no-transform, max-age=3600'");
 });
 
 test('the launch pictures draw the look of the stylesheet', () => {
@@ -94,6 +112,10 @@ test('the launch pictures draw the look of the stylesheet', () => {
   // The icon: the same 62 % and 45 %, and the short window's 36 % and 36 %.
   expect(route).toContain('{ width: 0.62, height: 0.4, centreY: 0.45 }');
   expect(route).toContain('{ height: 0.36, centreY: 0.36 }');
+  // The overlay picks its strip by the same heights as the stylesheet: 520, then 780 upright.
+  expect(route).toContain('screenHeight <= 520');
+  expect(route).toContain('screenHeight <= 780');
+  expect(route).toContain('OVERLAY.low');
 });
 
 // The game's starting area, measured on the real photoreal game right after a new run starts (a

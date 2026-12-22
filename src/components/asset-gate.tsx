@@ -8,6 +8,7 @@ import {
   type LoadingPhase,
 } from '@/game/core/loading-state';
 import type { LoadingReportFacts } from '@/game/core/loading-report';
+import { FOCUS_FALLBACK_ATTRIBUTE } from './focus-return';
 import { LoadingAnnouncer, LoadingBackdrop, LoadingScreen } from './loading-screen';
 import { photorealFiles, photorealRetryDelay } from '@/game/services/photoreal-files';
 import { expirePreviewStorage } from '@/game/services/preview-expiry';
@@ -109,6 +110,8 @@ export function AssetGate({
     playButton = useRef<HTMLButtonElement>(null),
     // Why the last attempt failed, for the report. Kept until an attempt works.
     startError = useRef<StartError | null>(null),
+    // What the last device check read (null until one has run), for the report.
+    deviceFacts = useRef<DeviceCheckFacts | null>(null),
     // Attempts that failed again after a first failure, on this page (a reload starts at 0).
     failedRetries = useRef(0);
 
@@ -142,6 +145,8 @@ export function AssetGate({
           result = checkDevice();
         }
         device = result;
+        // Kept whenever the check has run, so a slow load reports what it read too.
+        deviceFacts.current = result;
         if (!result.ok) {
           // The files are not downloaded for a device that cannot start. Its shader log and chip name
           // are kept for the report.
@@ -224,6 +229,12 @@ export function AssetGate({
       online: navigator.onLine !== false,
       storage: photorealFiles.storage,
       startError: startError.current,
+      device: deviceFacts.current && {
+        webgl2: deviceFacts.current.webgl2,
+        shader: deviceFacts.current.shader,
+        shaderLog: deviceFacts.current.shaderLog,
+        renderer: deviceFacts.current.renderer,
+      },
     });
   }
 
@@ -283,7 +294,14 @@ export function AssetGate({
       <LoadingAnnouncer message={spoken} repeat={startFailures} />
       <div className="loading-foot">
         {phase === 'ready' ? (
-          <button className="play-button" ref={playButton} onClick={play}>
+          // Play takes the focus when a dialog closes over a button that is gone (the report
+          // button, when loading ended under the open report).
+          <button
+            className="play-button"
+            ref={playButton}
+            onClick={play}
+            {...{ [FOCUS_FALLBACK_ATTRIBUTE]: '' }}
+          >
             Play <span aria-hidden="true">→</span>
           </button>
         ) : (

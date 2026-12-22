@@ -54,6 +54,10 @@ function fakeCaches(store: Store, options: { putFails?: boolean; capacity?: numb
       },
       keys: async () => [...entries.keys()].map((key) => ({ url: `${ORIGIN}${key}` })),
       delete: async (request: string | { url: string }) => entries.delete(keyOf(request)),
+      match: async (request: string | { url: string }) => {
+        const body = entries.get(keyOf(request));
+        return body === undefined ? undefined : new Response(body);
+      },
     };
   };
   return {
@@ -249,6 +253,101 @@ test('an update with nothing stored, and a first visit, fetch no picture', async
     try {
       await w.install();
       expect(w.requested).toEqual([]);
+    } finally {
+      w.done();
+    }
+  }
+});
+
+// v0.6.0 had no shared cache: its own per-build cache held the files the player had used, under
+// their plain path, and wrote no list of addresses (`/photoreal-urls`).
+const v060 = (files: Record<string, string>): Store =>
+  new Map([['soaptank-v060', new Map(Object.entries(files))]]);
+
+test('an update from v0.6.0 fetches the whole list at its first install, reusing what v0.6.0 stored', async () => {
+  const w = startWorker({
+    // a.webp is the very file; b.json has the right size but another content; guns/1.glb is missing.
+    store: v060({ '/photoreal/a.webp': 'new', '/photoreal/b.json': 'old' }),
+    files,
+    network: () => 'new',
+  });
+  try {
+    await w.install();
+    // Nothing is downloaded twice: the file v0.6.0 has is taken from its cache.
+    expect(w.requested.sort()).toEqual([B, C]);
+    const cache = w.store.get(PHOTOREAL_CACHE)!;
+    expect([...cache.keys()].sort()).toEqual([A, B, C]);
+    expect(cache.get(A)).toBe('new');
+    // Offline after the takeover, the page's loader finds every file in the shared cache.
+    w.done();
+    const next = startWorker({ store: w.store, files, network: () => null });
+    try {
+      expect(await next.fetch(B)).toBe('new');
+      expect(await next.fetch(A)).toBe('new');
+    } finally {
+      next.done();
+    }
+  } finally {
+    w.done();
+  }
+});
+
+test('an update from v0.6.0 with nothing usable stored downloads every file once', async () => {
+  const w = startWorker({ store: v060({}), files, network: () => 'new' });
+  try {
+    await w.install();
+    expect(w.requested.sort()).toEqual([A, B, C]);
+    expect(w.store.get(PHOTOREAL_CACHE)!.size).toBe(3);
+  } finally {
+    w.done();
+  }
+});
+
+test('a file already in the shared cache is not downloaded again by the migration', async () => {
+  const store = v060({});
+  store.set(PHOTOREAL_CACHE, new Map([[C, 'new']]));
+  const w = startWorker({ store, files, network: () => 'new' });
+  try {
+    await w.install();
+    expect(w.requested.sort()).toEqual([A, B]);
+  } finally {
+    w.done();
+  }
+});
+
+test('an update from v0.6.0 that keeps failing on the network goes through on the third try, never blocks for ever', async () => {
+  const store = v060({ '/photoreal/a.webp': 'new' });
+  for (const attempt of [1, 2, 3]) {
+    const w = startWorker({ store, files, network: () => null });
+    try {
+      if (attempt < 3) await expect(w.install()).rejects.toThrow();
+      else await w.install();
+    } finally {
+      w.done();
+    }
+  }
+  // The old build stayed usable offline for the failed tries; the files that came were kept.
+  expect(store.get(PHOTOREAL_CACHE)?.get(A)).toBe('new');
+});
+
+test('an update from v0.6.0 on a full disk does not fail the install', async () => {
+  const w = startWorker({ store: v060({}), files, putFails: true, network: () => 'new' });
+  try {
+    await w.install();
+  } finally {
+    w.done();
+  }
+});
+
+test('an update from a build that has the shared cache is not a migration: failures fail it every time', async () => {
+  const store: Store = new Map([
+    ['soaptank-v070', new Map([['/photoreal-urls', '[]']])],
+    [PHOTOREAL_CACHE, new Map([['/photoreal/a.webp?v=old', 'old']])],
+  ]);
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const w = startWorker({ store, files, network: () => null });
+    try {
+      await expect(w.install()).rejects.toThrow();
     } finally {
       w.done();
     }

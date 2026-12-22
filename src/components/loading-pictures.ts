@@ -23,6 +23,8 @@ export const LOADING_LOOK = {
     alpha: 0.55,
     /** Clear down to `from` of the height, full `alpha` from `to` on. */
     tall: { from: 0.56, to: 0.8 },
+    /** An upright window at most 780 screen pixels high (an iPhone SE or 8 Plus): both buttons push the words up. */
+    low: { from: 0.38, to: 0.58 },
     /** A window at most 520 screen pixels high (a phone on its side): the words sit higher. */
     short: { from: 0.36, to: 0.58 },
   },

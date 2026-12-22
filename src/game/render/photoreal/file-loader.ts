@@ -41,6 +41,11 @@ export const PHOTOREAL_CACHE = 'photoreal-files-1';
 export const PHOTOREAL_PARALLEL = 6;
 /** A download that gets no bytes for this long (ms) is dropped and tried again. */
 export const PHOTOREAL_STALL_MS = 20000;
+/**
+ * Once every file is in memory, `start()` waits at most this long (ms) for the files to be stored
+ * and tidied: a Cache Storage that never answers does not hold Play back.
+ */
+export const PHOTOREAL_STORE_WAIT_MS = 10000;
 /** The waits (ms) before the first tries again; after these, `PHOTOREAL_RETRY_LAST_MS` each time. */
 export const PHOTOREAL_RETRY_MS = [1000, 2000, 4000, 8000, 16000];
 export const PHOTOREAL_RETRY_LAST_MS = 30000;
@@ -311,9 +316,31 @@ export class PhotorealFiles {
   start(): Promise<void> {
     return (this.starting ??= (async () => {
       await Promise.all([...this.entries.keys()].map((path) => this.want(path, false)));
-      await Promise.all([...this.stores]);
-      await this.tidy();
+      // Every file is in memory now: Play must not wait for the storage for ever. A Cache Storage
+      // that hangs (a write that never answers) is left behind after `PHOTOREAL_STORE_WAIT_MS`; the
+      // stores go on in the background, the tidy-up is for the next start.
+      await this.within(PHOTOREAL_STORE_WAIT_MS, async () => {
+        await Promise.all([...this.stores]);
+        await this.tidy();
+      });
     })());
+  }
+
+  /** Runs `work` and answers when it is done, or after `ms`, whichever is first. Never throws. */
+  private within(ms: number, work: () => Promise<void>): Promise<void> {
+    return new Promise((resolve) => {
+      const timer = this.env.setTimeout(resolve, ms);
+      work().then(
+        () => {
+          this.env.clearTimeout(timer);
+          resolve();
+        },
+        () => {
+          this.env.clearTimeout(timer);
+          resolve();
+        },
+      );
+    });
   }
 
   private want(path: string, urgent: boolean): Promise<Blob> {

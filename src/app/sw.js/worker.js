@@ -44,23 +44,87 @@ const keyOf = (request) => {
 // build fetches the files that are not in it yet, so the page finds them without the network. Only
 // for an update, and only when files are stored: on a first visit the page loads them itself. A
 // failed download fails the install (the old build stays, and works offline); a full disk does not.
+//
+// An update from a build that had no shared cache (v0.6.0 kept the files in its own, per build, and
+// only the ones the player had used) must not take a working offline game away: its first install
+// fetches the whole list, and takes what the old caches hold instead of downloading it again. That
+// can end in two ways other than "all stored": a full disk does not fail the install, and after
+// `PHOTOREAL_MIGRATION_TRIES` installs that failed on the network the update goes through without
+// the files (the page then loads them), so a bad connection or a broken file never stops updating.
 async function updatePhotorealFiles() {
-  if (!self.registration?.active || !(await caches.has(PHOTOREAL_CACHE))) return;
+  if (!self.registration?.active) return;
+  const legacy = await legacyCacheNames();
+  const shared = await caches.has(PHOTOREAL_CACHE);
+  if (!shared && !legacy.length) return;
   const cache = await caches.open(PHOTOREAL_CACHE);
   const stored = new Set((await cache.keys()).map(keyOf));
-  if (!stored.size) return;
+  // Without an old build of that kind, only when files are stored already: on a first visit, and
+  // while the page still loads its first files, the page does that itself (no file twice).
+  if (!stored.size && !legacy.length) return;
   const missing = PHOTOREAL_FILES.filter((file) => !stored.has(file.url));
-  let next = 0;
-  const worker = async () => {
-    while (next < missing.length) await storePhotorealFile(cache, missing[next++]);
-  };
-  await Promise.all(Array.from({ length: Math.min(PHOTOREAL_PARALLEL, missing.length) }, worker));
+  if (!missing.length) return;
+  const tries = legacy.length ? await countMigrationTry() : 0;
+  try {
+    let next = 0;
+    const worker = async () => {
+      while (next < missing.length) await storePhotorealFile(cache, missing[next++], legacy);
+    };
+    await Promise.all(Array.from({ length: Math.min(PHOTOREAL_PARALLEL, missing.length) }, worker));
+  } catch (error) {
+    if (!legacy.length || tries < PHOTOREAL_MIGRATION_TRIES) throw error;
+  }
 }
 
-async function storePhotorealFile(cache, file) {
-  const response = await fetch(file.url, { cache: 'no-cache' });
-  if (!response.ok) throw new Error(`${file.url} answered ${response.status}`);
-  const blob = await response.blob();
+// Failed installs of a migration are counted in this build's own cache (the cache of a failed
+// install stays), so the third one lets the update through.
+const PHOTOREAL_MIGRATION_TRIES = 3;
+const PHOTOREAL_TRIES_RECORD = '/photoreal-tries';
+// One download that gets no end in this time is a failed one.
+const PHOTOREAL_FETCH_MS = 120000;
+
+async function countMigrationTry() {
+  try {
+    const cache = await caches.open(CACHE);
+    const record = await cache.match(PHOTOREAL_TRIES_RECORD);
+    const tries = (record ? Number(await record.text()) || 0 : 0) + 1;
+    await cache.put(PHOTOREAL_TRIES_RECORD, new Response(String(tries)));
+    return tries;
+  } catch {
+    // Cannot count: never lock the update, so this counts as the last try.
+    return PHOTOREAL_MIGRATION_TRIES;
+  }
+}
+
+// The caches of older builds that kept no list of photoreal files: builds from before the shared
+// cache. They hold the files the player used, under their plain path.
+async function legacyCacheNames() {
+  const legacy = [];
+  for (const name of await caches.keys()) {
+    if (!name.startsWith(CACHE_PREFIX) || name === CACHE) continue;
+    if (!(await caches.match(PHOTOREAL_RECORD, { cacheName: name }))) legacy.push(name);
+  }
+  return legacy;
+}
+
+// A file of the list that an older build stored, when it is the very file (size and hash).
+async function legacyPhotorealFile(file, legacy) {
+  const path = new URL(file.url, 'https://game.invalid').pathname;
+  for (const cacheName of legacy) {
+    try {
+      const old = await caches.match(path, { cacheName, ignoreVary: true });
+      if (!old || !old.ok) continue;
+      const blob = await old.blob();
+      await checkPhotorealFile(blob, file);
+      return blob;
+    } catch {
+      // Another version of the file, or damaged: the network has it.
+    }
+  }
+  return null;
+}
+
+// Throws unless the blob is the file the address names.
+async function checkPhotorealFile(blob, file) {
   // A cut-off file is no file.
   if (blob.size !== file.size)
     throw new Error(`${file.url} is ${blob.size} bytes, not ${file.size}`);
@@ -74,6 +138,21 @@ async function storePhotorealFile(cache, file) {
     );
     const hash = Array.from(digest.subarray(0, 8), (b) => b.toString(16).padStart(2, '0')).join('');
     if (hash !== wanted) throw new Error(`${file.url} has hash ${hash}`);
+  }
+}
+
+async function storePhotorealFile(cache, file, legacy = []) {
+  // Stored meanwhile (by the page's loader, or an earlier try): not again.
+  if (await caches.match(file.url, { cacheName: PHOTOREAL_CACHE, ignoreVary: true })) return;
+  let blob = legacy.length ? await legacyPhotorealFile(file, legacy) : null;
+  if (!blob) {
+    const response = await fetch(file.url, {
+      cache: 'no-cache',
+      signal: AbortSignal.timeout(PHOTOREAL_FETCH_MS),
+    });
+    if (!response.ok) throw new Error(`${file.url} answered ${response.status}`);
+    blob = await response.blob();
+    await checkPhotorealFile(blob, file);
   }
   const put = () =>
     cache.put(file.url, new Response(blob, { headers: { 'Content-Type': blob.type } }));

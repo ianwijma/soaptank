@@ -61,6 +61,19 @@ export interface LoadingReportFacts {
   storage: 'cache' | 'memory';
   /** The kept start error; null when the start has not failed. */
   startError: LoadingStartError | null;
+  /**
+   * What the device check read (WebGL2, the film shader, the chip), whenever it has run, also when
+   * it passed and the load is only slow. Null while it has not run yet (a chunk that does not load).
+   */
+  device: LoadingDeviceFacts | null;
+}
+
+/** The device check's facts (`DeviceCheckFacts` in `services/start-failure.ts`). */
+export interface LoadingDeviceFacts {
+  webgl2: boolean;
+  shader: boolean;
+  shaderLog: string;
+  renderer: string;
 }
 
 /** Why the report is offered, in one word. */
@@ -87,14 +100,34 @@ export function loadingGroup(facts: LoadingReportFacts): FeedbackLoading {
     online: facts.online,
     storage: facts.storage,
   };
-  if (start) {
-    group.webgl2 = start.webgl2;
-    if (start.shader !== undefined) group.shader = start.shader;
-    if (start.shaderLog) group.shaderLog = clipErrorMessage(start.shaderLog);
-    if (start.kind === 'thrown')
-      group.error = clipErrorMessage(errorText(start.error), FEEDBACK_ERROR_MAX_CHARACTERS);
+  // The device facts whenever the check has run (decision 280): a slow load reports them too.
+  const check = deviceFactsOf(facts);
+  group.deviceChecked = check !== null;
+  if (check) {
+    group.webgl2 = check.webgl2;
+    group.shader = check.shader;
+    if (check.shaderLog) group.shaderLog = clipErrorMessage(check.shaderLog);
   }
+  if (start?.kind === 'thrown')
+    group.error = clipErrorMessage(errorText(start.error), FEEDBACK_ERROR_MAX_CHARACTERS);
   return group;
+}
+
+/**
+ * What the device check read: its own facts, else what a device start error kept of them (a check
+ * that failed), else nothing (it has not run).
+ */
+function deviceFactsOf(facts: LoadingReportFacts): LoadingDeviceFacts | null {
+  if (facts.device) return facts.device;
+  const start = facts.startError;
+  if (start?.kind === 'device')
+    return {
+      webgl2: start.webgl2,
+      shader: start.shader ?? false,
+      shaderLog: start.shaderLog,
+      renderer: start.renderer,
+    };
+  return null;
 }
 
 /** The browser's and the game's part of the details, read by the caller. */
@@ -118,7 +151,7 @@ export function buildLoadingReport(
   facts: LoadingReportFacts,
   base: LoadingReportBase,
 ): FeedbackDetailsInput {
-  const renderer = facts.startError?.renderer.trim();
+  const renderer = deviceFactsOf(facts)?.renderer.trim();
   return {
     build: base.build,
     page: { address: base.address, area: 'start' },

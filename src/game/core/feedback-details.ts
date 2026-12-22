@@ -122,6 +122,8 @@ export interface FeedbackLoading {
   online?: boolean;
   /** Where the files are kept: the browser's cache, or only in memory. */
   storage?: 'cache' | 'memory';
+  /** Whether the device check had run when the report was made; false: no WebGL facts below. */
+  deviceChecked?: boolean;
   webgl2?: boolean;
   /** The film shader compiled and linked. */
   shader?: boolean;
@@ -285,7 +287,7 @@ const LOADING_NUMBER_KEYS = [
   'failedRetries',
   'secondsWaited',
 ] as const;
-const LOADING_FLAG_KEYS = ['online', 'webgl2', 'shader'] as const;
+const LOADING_FLAG_KEYS = ['online', 'deviceChecked', 'webgl2', 'shader'] as const;
 /** The text fields that hold what the browser said: cut, never cleaned (decision 133). */
 const LOADING_LOG_KEYS = ['shaderLog', 'error'] as const;
 

@@ -50,6 +50,8 @@ Two faults in the current storage must go:
   - The photoreal **code** joins the normal install list; the reason to leave it out (Classic players) is gone.
   - `/photoreal/` requests are answered from the shared cache. The worker no longer stores them itself.
   - Installing an **update** also fetches changed photoreal files, but only when the shared cache already has files. A network failure fails that install, so the old build stays usable offline. A full disk does not fail it.
+  - **An update from a build with no shared cache** (v0.6.0 kept the files it had used in its own cache, under their plain path, and wrote no list): its first install fetches the **whole** list, so the game still opens offline after the takeover. A file that the old cache holds (same size and hash) is copied, not downloaded; a file already in the shared cache is skipped; one download that gets no end in 2 minutes counts as failed. A network failure fails the install (the old build keeps working offline), but only for the first 2 tries: the third goes through without the missing files, and the page loads them. A full disk does not fail it.
+  - Once every file is in memory, Play waits at most 10 s [value] for the files to be stored and tidied: a Cache Storage that never answers does not hold the start back.
 - This is a cache of static files, not player data. No database and no schema.
 
 ### Cases
@@ -104,7 +106,7 @@ One component, `C/loading-screen.tsx`, used by `AssetGate` and over a run that i
 - **Small reef first**: about 40 px wide, at most 3 KB [value], written into the page's own HTML/CSS, shown stretched and blurred. It is there in the first paint, without a request or JavaScript.
 - **Sharp reef**: one upright and one wide file, at most 150 KB each [value], new names under `public/loading/`, in the worker's install list. It loads before the 14.5 MB and fades in over the small one (no fade with reduced motion). If it fails, the small one stays.
 - `tools/loading-reef.ts` makes all reef versions from the reef pieces in `public/photoreal/`, so they can be made again. The overlay is CSS, so it can be tuned without new files.
-- iOS launch pictures get the same reef, brightness, overlay and icon (size, place and shadow as on the screen; `route.ts` draws them with `sharp` when the game is built, the numbers are `LOADING_LOOK` in `loading-pictures.ts`). So one flows into the other. `background_color` in the manifest is the loading screen's average colour on a phone, `#747f78` (289); `theme_color` keeps the page's dark colour. There are 24 launch pictures [read], made as PNG: a sharp reef would make them heavy, so the reef is made at a third of the size and stretched, with a 256-colour palette, and each is at most 400 KB [value] (largest 346 KB). An already installed app may keep its old launch picture [inferred].
+- iOS launch pictures get the same reef, brightness, overlay and icon (size, place and shadow as on the screen; `route.ts` draws them with `sharp` when the game is built, the numbers are `LOADING_LOOK` in `loading-pictures.ts`). So one flows into the other. `background_color` in the manifest is the loading screen's average colour on a phone, `#747f78` (289); `theme_color` keeps the page's dark colour. There are 24 launch pictures [read], made as PNG: a sharp reef would make them heavy, so the reef is made at a third of the size and stretched, with a 256-colour palette, and each is at most 400 KB [value] (largest 346 KB). The pictures have versioned addresses (`<w>x<h>-2.png`, cached for a year); v0.6.0's addresses (`<w>x<h>.png`) still answer with the new picture, cached for an hour only, so an installed app that kept an old picture can get the new one. A phone at most 780 px high (iPhone SE, 8 Plus) gets the same shorter overlay as the page (`LOADING_LOOK.overlay.low`).
 
 ### Order when the game opens
 
@@ -144,7 +146,7 @@ It opens the existing `FeedbackDialog`. The player can change the text and press
 | `screen` | window and screen size, pixel ratio, orientation | no | device data |
 | `settings` | sound, efficiency, key bindings and so on | no | no |
 | `errors` | last 20 errors, sent as they are (decisions 132, 133) | no | **can hold an address or file path** |
-| `loading` | state, reason, bytes and files done and total, up to 5 failed file names, failed retries, seconds waited, online or not, cache or memory, WebGL2 yes or no, shader yes or no, shader log cut at 500 characters | **new group** | technical device data |
+| `loading` | state, reason, bytes and files done and total, up to 5 failed file names, failed retries, seconds waited, online or not, cache or memory, whether the device check had run, WebGL2 yes or no, shader yes or no, shader log cut at 500 characters (the device facts and the chip are in every report once the check has run, also a slow load that passed it; before it ran the report says `deviceChecked: false` and the list says "not checked yet") | **new group** | technical device data |
 | `graphics.renderer` | name of the graphics chip | field exists, **never filled at the base** | **device data that helps to recognise a device** |
 | Left out | screenshot, save, run | | the save holds the player's tanks and names |
 

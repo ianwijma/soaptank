@@ -7,6 +7,7 @@ import {
   PHOTOREAL_RETRY_LAST_MS,
   PHOTOREAL_RETRY_MS,
   PHOTOREAL_STALL_MS,
+  PHOTOREAL_STORE_WAIT_MS,
   PhotorealFiles,
   isQuotaError,
   photorealAddress,
@@ -988,4 +989,32 @@ test('looked: files that are not stored are known after one look, so "no connect
   void loader.files.start();
   await flush();
   expect(loader.files.progress).toMatchObject({ looked: true, done: false, online: false });
+});
+
+test('a Cache Storage that never answers a write does not hold Play back for ever', async () => {
+  const { cache } = fakeCache();
+  // Every write hangs: the file is in memory, but its store never ends.
+  (cache as unknown as { put: () => Promise<void> }).put = () => new Promise<void>(() => {});
+  const loader = loaderWith({ cache });
+  let started = false;
+  void loader.files.start().then(() => (started = true));
+  await flush();
+  // Every file is in memory, and the start waits for the storage, but only so long.
+  expect(loader.files.progress.done).toBe(true);
+  expect(started).toBe(false);
+  loader.timers.fire(PHOTOREAL_STORE_WAIT_MS);
+  await flush();
+  expect(started).toBe(true);
+  expect(loader.files.has('a.webp')).toBe(true);
+});
+
+test('a storage that answers in time is waited for, and the wait is not left running', async () => {
+  const { cache, entries } = fakeCache({ slow: true });
+  const loader = loaderWith({ cache });
+  await loader.files.start();
+  // Every file is stored when the start answers, with no timer fired by hand.
+  expect(entries.size).toBe(list.length);
+  expect(
+    [...loader.timers.pending.values()].filter((timer) => timer.ms === PHOTOREAL_STORE_WAIT_MS),
+  ).toEqual([]);
 });

@@ -276,7 +276,9 @@ export function feedbackSentItems(
     items.push({
       id: 'graphics-chip',
       title: 'Graphics chip',
-      text: details.graphics?.renderer || 'not available',
+      text:
+        details.graphics?.renderer ||
+        (details.loading.deviceChecked === false ? 'not checked yet' : 'not available'),
     });
     const browser = [details.device?.browser, details.device?.browserVersion].filter(Boolean);
     items.push({ id: 'browser', title: 'Browser', text: browser.join(' ') || 'unknown' });

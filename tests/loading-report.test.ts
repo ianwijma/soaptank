@@ -82,6 +82,7 @@ const facts = (extra: Partial<LoadingReportFacts> = {}): LoadingReportFacts => (
     shaderLog: 'ERROR: 0:12: syntax',
     renderer: 'ANGLE (Apple, Apple M1, OpenGL 4.1)',
   },
+  device: null,
   ...extra,
 });
 
@@ -121,6 +122,7 @@ test('a report holds the loading group, the graphics chip, the build, the device
       secondsWaited: 16,
       online: true,
       storage: 'memory',
+      deviceChecked: true,
       webgl2: true,
       shader: false,
       shaderLog: 'ERROR: 0:12: syntax',
@@ -145,13 +147,67 @@ test('without a chip name nothing is claimed about one', () => {
   expect(details.loading?.webgl2).toBe(false);
   expect(details.loading?.reason).toBe('no-webgl2');
   expect(details.loading).not.toHaveProperty('shaderLog');
-  // A slow load has no start error at all: no webgl facts, no chip.
-  const slow = buildFeedbackDetails(
+  // A slow load before the device check has run: no webgl facts, no chip, and the report says so.
+  const early = buildFeedbackDetails(
     buildLoadingReport(facts({ state: 'taking-long', startError: null }), base()),
   );
-  expect(slow.graphics).toBeUndefined();
-  expect(slow.loading).not.toHaveProperty('webgl2');
-  expect(slow.loading?.reason).toBe('taking-long');
+  expect(early.graphics).toBeUndefined();
+  expect(early.loading).not.toHaveProperty('webgl2');
+  expect(early.loading?.deviceChecked).toBe(false);
+  expect(early.loading?.reason).toBe('taking-long');
+  expect(feedbackSentItems(early).find((item) => item.id === 'graphics-chip')?.text).toBe(
+    'not checked yet',
+  );
+});
+
+test('a slow load after a passed device check still reports the WebGL2, shader and chip facts (280)', () => {
+  const slow = buildFeedbackDetails(
+    buildLoadingReport(
+      facts({
+        state: 'taking-long',
+        startError: null,
+        device: {
+          webgl2: true,
+          shader: true,
+          shaderLog: '',
+          renderer: 'ANGLE (Apple, Apple M1, OpenGL 4.1)',
+        },
+      }),
+      base(),
+    ),
+  );
+  expect(slow.graphics).toEqual({ renderer: 'ANGLE (Apple, Apple M1, OpenGL 4.1)' });
+  expect(slow.loading).toMatchObject({
+    reason: 'taking-long',
+    deviceChecked: true,
+    webgl2: true,
+    shader: true,
+  });
+  expect(slow.loading).not.toHaveProperty('shaderLog');
+  expect(slow.loading).not.toHaveProperty('error');
+  expect(feedbackSentItems(slow).find((item) => item.id === 'graphics-chip')?.text).toBe(
+    'ANGLE (Apple, Apple M1, OpenGL 4.1)',
+  );
+});
+
+test("an artwork error after a passed check keeps the check's facts beside the error", () => {
+  const details = buildFeedbackDetails(
+    buildLoadingReport(
+      facts({
+        startError: {
+          kind: 'thrown',
+          error: new Error('no artwork'),
+          webgl2: false,
+          shaderLog: '',
+          renderer: '',
+        },
+        device: { webgl2: true, shader: true, shaderLog: '', renderer: 'GPU X' },
+      }),
+      base(),
+    ),
+  );
+  expect(details.loading).toMatchObject({ webgl2: true, shader: true, error: 'Error: no artwork' });
+  expect(details.graphics).toEqual({ renderer: 'GPU X' });
 });
 
 test('the reason says why the report is offered', () => {
@@ -235,6 +291,13 @@ test('the sent list names the error, the chip, the browser and the version, each
     buildLoadingReport(
       facts({
         startError: { ...facts().startError!, kind: 'thrown', error: new Error('no artwork') },
+        // The check passed before the artwork failed: its facts come from the screen.
+        device: {
+          webgl2: true,
+          shader: true,
+          shaderLog: '',
+          renderer: 'ANGLE (Apple, Apple M1, OpenGL 4.1)',
+        },
       }),
       base(),
     ),

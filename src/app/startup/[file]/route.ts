@@ -45,7 +45,16 @@ async function launchPicture(width: number, height: number, ratio: number, lands
   const reef = await publicFile(landscape ? LOADING_REEF_WIDE : LOADING_REEF_UPRIGHT);
   // The reef is soft anyway: it is made at a third of the size and stretched, which keeps the PNG
   // small (400 KB at most). Only the icon is drawn at full size.
-  const stops = landscape ? OVERLAY.short : OVERLAY.tall;
+  // The page's rules (globals.css): a window at most 520 px high, else an upright one at most
+  // 780 px high (the SE and the 8 Plus), else the tall one. A launch picture is shown upright or on
+  // its side at the device's own size, so its height in screen pixels is `height / ratio`.
+  const screenHeight = height / ratio;
+  const stops =
+    landscape || screenHeight <= 520
+      ? OVERLAY.short
+      : screenHeight <= 780
+        ? OVERLAY.low
+        : OVERLAY.tall;
   const colour = `rgb(${OVERLAY.colour.join(',')})`;
   const halfWidth = Math.round(width / SOFT),
     halfHeight = Math.round(height / SOFT);
@@ -126,19 +135,27 @@ export const dynamic = 'force-static';
 export const dynamicParams = false;
 
 export function generateStaticParams() {
-  return STARTUP_IMAGES.map(({ file }) => ({ file }));
+  return STARTUP_IMAGES.flatMap(({ file, legacyFile }) => [{ file }, { file: legacyFile }]);
 }
 
 export async function GET(_request: Request, { params }: { params: Promise<{ file: string }> }) {
   const { file } = await params;
-  const { width, height, ratio, orientation } = STARTUP_IMAGES.find(
-    (image) => image.file === file,
-  )!;
-  const png = await launchPicture(width, height, ratio, orientation === 'landscape');
+  const image = STARTUP_IMAGES.find((one) => one.file === file || one.legacyFile === file)!;
+  const png = await launchPicture(
+    image.width,
+    image.height,
+    image.ratio,
+    image.orientation === 'landscape',
+  );
   return new Response(new Uint8Array(png), {
     headers: {
       'content-type': 'image/png',
-      'cache-control': 'public, immutable, no-transform, max-age=31536000',
+      // The versioned address never changes its picture. The old address (v0.6.0's) answers with
+      // the new picture too, but a device that asks again may get newer art, so no year.
+      'cache-control':
+        file === image.file
+          ? 'public, immutable, no-transform, max-age=31536000'
+          : 'public, no-transform, max-age=3600',
     },
   });
 }

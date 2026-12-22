@@ -77,14 +77,26 @@ test('a fresh browser has nothing to choose: Play is one click and makes the one
   await expect(
     page.getByRole('button', { name: /Upload|Download|Rename|Duplicate|Delete/ }),
   ).toHaveCount(0);
-  // The panel is small again: the title and Play, inside the 550 x 450 stage.
+  // Play shows when every file and the artwork are in (software graphics make that slow).
+  await expect(playButton(page)).toBeVisible({ timeout: 60000 });
+  // Play stands inside the start screen (the loading screen covers the window): nothing of the
+  // foot, Play included, sticks out of it.
   const fit = await page.evaluate(() => {
-    const gate = document.querySelector<HTMLElement>('.asset-gate')!;
-    const panel = document.querySelector<HTMLElement>('.asset-panel')!;
-    return { bottom: panel.offsetTop + panel.offsetHeight, height: gate.clientHeight };
+    const gate = document.querySelector<HTMLElement>('.asset-gate')!.getBoundingClientRect();
+    const foot = document.querySelector<HTMLElement>('.loading-foot')!.getBoundingClientRect();
+    const play = document.querySelector<HTMLElement>('.play-button')!.getBoundingClientRect();
+    return {
+      gate: [gate.left, gate.top, gate.right, gate.bottom],
+      foot: [foot.left, foot.top, foot.right, foot.bottom],
+      play: [play.left, play.top, play.right, play.bottom],
+    };
   });
-  expect(fit.height).toBe(450);
-  expect(fit.bottom).toBeLessThanOrEqual(450);
+  for (const box of [fit.foot, fit.play]) {
+    expect(box[0]).toBeGreaterThanOrEqual(fit.gate[0]! - 0.5);
+    expect(box[1]).toBeGreaterThanOrEqual(fit.gate[1]! - 0.5);
+    expect(box[2]).toBeLessThanOrEqual(fit.gate[2]! + 0.5);
+    expect(box[3]).toBeLessThanOrEqual(fit.gate[3]! + 0.5);
+  }
   await play(page);
   expect(JSON.parse((await stored(page, 1))!)).toMatchObject({ version: 13, name: 'Player' });
   expect(await item(page, SELECTED)).toBe('1');
@@ -230,7 +242,7 @@ test('Play never opens a profile that replaced the one it was pressed on', async
   await page.evaluate(() => ((window as any).otherTab = true));
   await playButton(page).click();
   // The player is back at Play with one line, and nothing of Bob was opened, stamped or saved.
-  await expect(page.locator('.asset-panel').getByRole('alert')).toHaveText(
+  await expect(page.locator('.asset-gate .loading-foot').getByRole('alert')).toHaveText(
     'The profile changed in another tab. Press Play again.',
   );
   await expect(playButton(page)).toBeVisible();
