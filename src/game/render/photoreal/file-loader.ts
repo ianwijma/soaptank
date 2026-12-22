@@ -267,6 +267,21 @@ export class PhotorealFiles {
     };
   }
 
+  /** The paths of up to `limit` files that failed to load and are not in yet (for a report). */
+  failingFiles(limit = 5): string[] {
+    const paths: string[] = [];
+    for (const [path, job] of this.jobs) {
+      if (job.failures > 0 && !this.memory.has(path)) paths.push(path);
+      if (paths.length >= limit) break;
+    }
+    return paths;
+  }
+
+  /** Where the files are kept: the shared cache once one is in it, else only in memory. */
+  get storage(): 'cache' | 'memory' {
+    return this.stored.size > 0 ? 'cache' : 'memory';
+  }
+
   /** Calls `listener` whenever the progress changes; returns the way to stop. */
   subscribe(listener: (progress: PhotorealProgress) => void): () => void {
     this.listeners.add(listener);

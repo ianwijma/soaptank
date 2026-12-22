@@ -7,6 +7,7 @@ import {
   loadingView,
   type LoadingPhase,
 } from '@/game/core/loading-state';
+import type { LoadingReportFacts } from '@/game/core/loading-report';
 import { LoadingAnnouncer, LoadingBackdrop, LoadingScreen } from './loading-screen';
 import { photorealFiles, photorealRetryDelay } from '@/game/services/photoreal-files';
 import { expirePreviewStorage } from '@/game/services/preview-expiry';
@@ -79,8 +80,14 @@ function whenVisible() {
  */
 export function AssetGate({
   onReady,
+  onReport,
 }: {
   onReady: (pack: AssetPack, choice: PlayChoice) => string | null;
+  /**
+   * "Report a problem" was pressed: what the screen knows, for the report form. The form is the
+   * shell's (it opens over the stage, as the game's own Feedback form does).
+   */
+  onReport: (facts: LoadingReportFacts) => void;
 }) {
   const [phase, setPhase] = useState<LoadingPhase>('checking'),
     [retried, setRetried] = useState(false),
@@ -100,57 +107,67 @@ export function AssetGate({
     running = useRef(false),
     startedAt = useRef(0),
     playButton = useRef<HTMLButtonElement>(null),
-    // Why the last attempt failed, for the report that step 3 adds. Kept until an attempt works.
-    startError = useRef<StartError | null>(null);
+    // Why the last attempt failed, for the report. Kept until an attempt works.
+    startError = useRef<StartError | null>(null),
+    // Attempts that failed again after a first failure, on this page (a reload starts at 0).
+    failedRetries = useRef(0);
+
+  /** One failed attempt: the mark, the screen's words and the count the report holds. */
+  const failed = useCallback(() => {
+    const again = startFailureMark.recordFailure('device');
+    if (again) failedRetries.current++;
+    setRetried(again);
+    setStartFailures((n) => n + 1);
+    setPhase('cannot-start');
+  }, []);
 
   /** One opening attempt: device check, files, artwork. Never two at once. */
-  const attempt = useCallback(async (retrying: boolean) => {
-    if (running.current) return;
-    running.current = true;
-    startedAt.current = Date.now();
-    setElapsedMs(0);
-    // A press of Try again keeps the cannot-start screen (and its busy button) until it is decided.
-    if (!retrying) setPhase('checking');
-    setChunkFailures(0);
-    let device: DeviceCheckFacts | undefined;
-    try {
-      const { checkDevice } = await loadDeviceCheck(setChunkFailures);
+  const attempt = useCallback(
+    async (retrying: boolean) => {
+      if (running.current) return;
+      running.current = true;
+      startedAt.current = Date.now();
+      setElapsedMs(0);
+      // A press of Try again keeps the cannot-start screen (and its busy button) until it is decided.
+      if (!retrying) setPhase('checking');
       setChunkFailures(0);
-      let result = checkDevice();
-      // A page that was hidden meanwhile is not a failed attempt: it runs again on return.
-      while (!result.ok && document.visibilityState === 'hidden') {
-        await whenVisible();
-        result = checkDevice();
+      let device: DeviceCheckFacts | undefined;
+      try {
+        const { checkDevice } = await loadDeviceCheck(setChunkFailures);
+        setChunkFailures(0);
+        let result = checkDevice();
+        // A page that was hidden meanwhile is not a failed attempt: it runs again on return.
+        while (!result.ok && document.visibilityState === 'hidden') {
+          await whenVisible();
+          result = checkDevice();
+        }
+        device = result;
+        if (!result.ok) {
+          // The files are not downloaded for a device that cannot start. Its shader log and chip name
+          // are kept for the report.
+          startError.current = deviceStartError(result);
+          failed();
+          return;
+        }
+        setPhase('files');
+        await photorealFiles.start();
+        setPhase('artwork');
+        pack.current ??= await AssetPack.build((n) => setArtworkFraction(n));
+        startFailureMark.recordSuccess('device');
+        startError.current = null;
+        setPhase('ready');
+      } catch (error) {
+        // The artwork could not be made: the same screen as a device that cannot start. The error is
+        // kept (for the report) and logged (the feedback details list the console's errors).
+        startError.current = thrownStartError(error, device);
+        console.error('The game could not start.', error);
+        failed();
+      } finally {
+        running.current = false;
       }
-      device = result;
-      if (!result.ok) {
-        // The files are not downloaded for a device that cannot start. Its shader log and chip name
-        // are kept for the report.
-        startError.current = deviceStartError(result);
-        setRetried(startFailureMark.recordFailure('device'));
-        setStartFailures((n) => n + 1);
-        setPhase('cannot-start');
-        return;
-      }
-      setPhase('files');
-      await photorealFiles.start();
-      setPhase('artwork');
-      pack.current ??= await AssetPack.build((n) => setArtworkFraction(n));
-      startFailureMark.recordSuccess('device');
-      startError.current = null;
-      setPhase('ready');
-    } catch (error) {
-      // The artwork could not be made: the same screen as a device that cannot start. The error is
-      // kept (for the report) and logged (the feedback details list the console's errors).
-      startError.current = thrownStartError(error, device);
-      console.error('The game could not start.', error);
-      setRetried(startFailureMark.recordFailure('device'));
-      setStartFailures((n) => n + 1);
-      setPhase('cannot-start');
-    } finally {
-      running.current = false;
-    }
-  }, []);
+    },
+    [failed],
+  );
 
   useEffect(() => {
     const show = () => {
@@ -190,6 +207,24 @@ export function AssetGate({
     await attempt(true);
     await sleep(Math.max(0, TRY_AGAIN_MIN_MS - (Date.now() - pressed)));
     setBusy(false);
+  }
+
+  /** What the screen knows now: the report form's `loading` group is made from it. */
+  function report() {
+    const progress = photorealFiles.progress;
+    onReport({
+      state: view.state,
+      loadedBytes: progress.loadedBytes,
+      totalBytes: progress.totalBytes,
+      filesDone: progress.filesDone,
+      fileCount: progress.fileCount,
+      failedFiles: photorealFiles.failingFiles(),
+      failedRetries: retried ? Math.max(1, failedRetries.current) : 0,
+      elapsedMs: Date.now() - startedAt.current,
+      online: navigator.onLine !== false,
+      storage: photorealFiles.storage,
+      startError: startError.current,
+    });
   }
 
   function play() {
@@ -257,6 +292,7 @@ export function AssetGate({
             fraction={loadingFraction(phase, filesFraction, artworkFraction)}
             busy={busy}
             onTryAgain={() => void tryAgain()}
+            onReport={report}
           />
         )}
         {error ? (

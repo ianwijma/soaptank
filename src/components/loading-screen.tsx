@@ -79,14 +79,16 @@ export function LoadingBackdrop() {
  * what to draw.
  *
  * The bar is a real `<progress>` while it moves or waits, so a screen reader hears the amount. In
- * "cannot start" it is only decoration and is hidden from them. The "Report a problem" button
- * (`view.report`) is step 3's: the state allows it, but nothing is drawn for it yet.
+ * "cannot start" it is only decoration and is hidden from them. The outlined "Report a problem"
+ * button shows when the state allows it (`view.report`); it opens the report form, and nothing is
+ * sent until the player presses Send there.
  */
 export function LoadingScreen({
   view,
   fraction,
   busy,
   onTryAgain,
+  onReport,
 }: {
   view: LoadingView;
   /** How far the bar is, 0 to 1. */
@@ -94,6 +96,8 @@ export function LoadingScreen({
   /** "Try again" was pressed and the attempt runs: the button is busy. */
   busy: boolean;
   onTryAgain: () => void;
+  /** "Report a problem" was pressed. */
+  onReport: () => void;
 }) {
   return (
     <div
@@ -104,18 +108,27 @@ export function LoadingScreen({
     >
       {/* Spoken by the `LoadingAnnouncer` of the start screen, not by a region that mounts with its text. */}
       {view.words ? <p className="loading-words">{view.words}</p> : null}
-      {view.tryAgain ? (
-        <button
-          type="button"
-          className="try-again-button"
-          // Not `disabled`: a disabled button that has the focus drops it, and a keyboard player
-          // would start again from the top of the page. A press while busy does nothing.
-          aria-disabled={busy}
-          aria-busy={busy}
-          onClick={busy ? undefined : onTryAgain}
-        >
-          {LOADING_WORDS.tryAgain}
-        </button>
+      {view.tryAgain || view.report ? (
+        <div className="loading-buttons">
+          {view.tryAgain ? (
+            <button
+              type="button"
+              className="try-again-button"
+              // Not `disabled`: a disabled button that has the focus drops it, and a keyboard
+              // player would start again from the top of the page. A press while busy does nothing.
+              aria-disabled={busy}
+              aria-busy={busy}
+              onClick={busy ? undefined : onTryAgain}
+            >
+              {LOADING_WORDS.tryAgain}
+            </button>
+          ) : null}
+          {view.report ? (
+            <button type="button" className="report-button" onClick={onReport}>
+              {LOADING_WORDS.report}
+            </button>
+          ) : null}
+        </div>
       ) : null}
       {view.warning ? (
         <progress max="1" value={fraction} aria-hidden="true" />

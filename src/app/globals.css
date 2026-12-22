@@ -564,6 +564,19 @@ p {
     rgb(4 24 36 / 55%) 100%
   );
 }
+/* An upright window under 780 px: with both buttons the words sit higher, so the strip starts higher
+   and the words keep their contrast (4.5:1 needed). */
+@media (max-height: 780px) and (orientation: portrait) {
+  .loading-overlay {
+    background: linear-gradient(
+      180deg,
+      rgb(4 24 36 / 0%) 0%,
+      rgb(4 24 36 / 0%) 38%,
+      rgb(4 24 36 / 55%) 58%,
+      rgb(4 24 36 / 55%) 100%
+    );
+  }
+}
 /* A short window (a phone on its side): the words sit higher, so the strip starts higher. */
 @media (max-height: 520px) {
   .loading-overlay {
@@ -691,6 +704,49 @@ p {
 }
 .try-again-button[aria-disabled='true'] {
   opacity: 0.6;
+}
+/* The buttons of the loading screen: stacked ("Try again", under it "Report a problem"); side by side in a short window. */
+.loading-buttons {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(12 * var(--u));
+  max-width: 100%;
+}
+/* "Report a problem": only an outline, so "Try again" stays the main button. */
+.report-button {
+  min-height: calc(44 * var(--u));
+  max-width: 100%;
+  padding: 0 calc(28 * var(--u));
+  border: calc(2 * var(--u)) solid #eafcff;
+  border-radius: 999px;
+  background: transparent;
+  color: #fff;
+  font: inherit;
+  font-size: calc(16 * var(--u));
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  text-shadow: 0 calc(1 * var(--u)) calc(6 * var(--u)) rgb(0 16 26 / 0.7);
+}
+.report-button:hover {
+  background: rgb(234 252 255 / 0.16);
+  color: #fff;
+}
+@media (max-height: 520px) {
+  .loading-buttons {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+}
+/* A small upright phone: the stack is a little tighter, so the words stay clear of the icon. */
+@media (max-height: 640px) and (orientation: portrait) {
+  .loading-screen {
+    gap: calc(10 * var(--u));
+  }
+  .loading-buttons {
+    gap: calc(8 * var(--u));
+  }
 }
 .form-error {
   font-size: 10px !important;

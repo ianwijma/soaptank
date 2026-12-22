@@ -99,12 +99,19 @@ test('the tab mark is built on sessionStorage, which Bun does not have: memory o
 
 // What a failed start keeps for the report (step 3).
 
-const facts = { webgl2: true, shaderLog: 'ERROR: 0:12: syntax', renderer: 'ANGLE (Apple M1)' };
+const facts = {
+  webgl2: true,
+  shader: false,
+  shaderLog: 'ERROR: 0:12: syntax',
+  renderer: 'ANGLE (Apple M1)',
+};
 
 test('a failed device check keeps its shader log and graphics chip name', () => {
   expect(deviceStartError(facts)).toEqual({ kind: 'device', error: null, ...facts });
   // No context at all: nothing to keep but that fact.
-  expect(deviceStartError({ webgl2: false, shaderLog: '', renderer: '' })).toMatchObject({
+  expect(
+    deviceStartError({ webgl2: false, shader: false, shaderLog: '', renderer: '' }),
+  ).toMatchObject({
     kind: 'device',
     webgl2: false,
   });

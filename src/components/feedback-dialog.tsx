@@ -5,6 +5,7 @@ import {
   addLeftOut,
   canSendFeedback,
   clipFeedback,
+  detailsJson,
   FEEDBACK_CATEGORIES,
   feedbackCounter,
   feedbackSentItems,
@@ -46,6 +47,8 @@ export function FeedbackDialog({
   onClose,
   client: given,
   performance,
+  prefill,
+  showEverything = false,
 }: {
   /** The game details as they are when the dialog opens. */
   details: FeedbackDetailsInput;
@@ -61,14 +64,27 @@ export function FeedbackDialog({
    * Performance, the generated summary as the (editable) message, and the recording attached.
    */
   performance?: { message: string; file: Blob };
+  /**
+   * A report the game opens for the player (the loading screen's): the message it opens with, which
+   * stays editable, and the category it is filed under. Nothing is sent before the player presses
+   * Send.
+   */
+  prefill?: { message: string; category: FeedbackCategory | null };
+  /** Offers "Show everything": the exact details text that goes with the report. */
+  showEverything?: boolean;
 }) {
   const client = useMemo(() => given ?? browserFeedbackClient(), [given]);
   const report = useMemo(() => buildFeedbackDetails(details), [details]);
   // The files once made, and the picture's address for its preview. Until then, and for a file
   // that could not be made, the column lists nothing it does not send.
-  const [attached, setAttached] = useState<{ files: FeedbackFiles; picture: string | null }>({
+  const [attached, setAttached] = useState<{
+    files: FeedbackFiles;
+    picture: string | null;
+    leftOut: FeedbackFileSet['leftOut'];
+  }>({
     files: {},
     picture: null,
+    leftOut: [],
   });
   useEffect(() => {
     let live = true;
@@ -76,7 +92,7 @@ export function FeedbackDialog({
     void files.then((ready) => {
       if (!live) return;
       picture = ready.files.screenshot ? URL.createObjectURL(ready.files.screenshot) : null;
-      setAttached({ files: ready.files, picture });
+      setAttached({ files: ready.files, picture, leftOut: ready.leftOut });
     });
     return () => {
       live = false;
@@ -87,9 +103,23 @@ export function FeedbackDialog({
     () => feedbackSentItems(report, { ...filesSent(attached.files), performance: !!performance }),
     [report, attached.files, performance],
   );
-  const [message, setMessage] = useState(() => clipFeedback(performance?.message ?? ''));
+  // What the details say once the files are made: the text a send carries (the backend's own limit
+  // applies to it, as to the send), shown as it is when the player asks for everything.
+  const [everything, setEverything] = useState(false);
+  const everythingText = useMemo(() => {
+    if (!showEverything) return '';
+    const sent = detailsJson(addLeftOut(report, attached.leftOut));
+    try {
+      return JSON.stringify(JSON.parse(sent), null, 2);
+    } catch {
+      return sent;
+    }
+  }, [showEverything, report, attached.leftOut]);
+  const [message, setMessage] = useState(() =>
+    clipFeedback(performance?.message ?? prefill?.message ?? ''),
+  );
   const [category, setCategory] = useState<FeedbackCategory | null>(
-    performance ? 'performance' : null,
+    performance ? 'performance' : (prefill?.category ?? null),
   );
   const [phase, setPhase] = useState<Phase>({ kind: 'form' });
   // The bot check, started as soon as the site key is known; null when there is no key.
@@ -243,10 +273,36 @@ export function FeedbackDialog({
                           />
                         ) : null}
                         {item.text}
+                        {item.note ? <span className="feedback-note">{item.note}</span> : null}
                       </span>
                     </li>
                   ))}
                 </ul>
+                {showEverything ? (
+                  <div className="feedback-everything">
+                    <button
+                      type="button"
+                      className="text-button feedback-everything-toggle"
+                      aria-expanded={everything}
+                      aria-controls="feedback-everything-text"
+                      onClick={() => setEverything((now) => !now)}
+                    >
+                      {everything ? 'Hide everything' : 'Show everything'}
+                    </button>
+                    {everything ? (
+                      <pre
+                        id="feedback-everything-text"
+                        className="feedback-everything-text"
+                        data-testid="feedback-everything"
+                        // The text is long and can be scrolled; a keyboard player can reach it.
+                        tabIndex={0}
+                        aria-label="Everything that is sent with your message"
+                      >
+                        {everythingText}
+                      </pre>
+                    ) : null}
+                  </div>
+                ) : null}
               </div>
             </div>
             <p className="feedback-consent">

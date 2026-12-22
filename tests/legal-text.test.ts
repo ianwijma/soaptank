@@ -157,6 +157,19 @@ test('the privacy text says what feedback sends and keeps (decisions 86, 89, 108
   expect(text).toContain('a check that usually stays invisible');
 });
 
+test('the privacy text names the graphics chip and says error text is sent as it is (decisions 133, 280)', () => {
+  const text = wordsOf(LEGAL_PAGES.privacy.sections);
+  expect(text).toContain(
+    'The error texts are sent as they are, so they can hold web addresses, file names or something private.',
+  );
+  expect(text).toContain(
+    'A report about loading or a crash also holds the name of your graphics chip, what the game was doing just before, and technical details of the fault.',
+  );
+  expect(text).toContain(
+    'In a report about loading or a crash you can see all details before you send it. Nothing is sent until you press Send.',
+  );
+});
+
 test('the privacy text says what use counting keeps and for how long (decision 125)', () => {
   const text = wordsOf(LEGAL_PAGES.privacy.sections);
   expect(text).toContain(

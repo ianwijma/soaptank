@@ -862,6 +862,41 @@ test('failed rounds: one blip that fails six parallel downloads is one round, no
   expect(loader.files.progress).toMatchObject({ failedAttempts: 0, failedRounds: 0, done: true });
 });
 
+test('the failing files are named for the report: up to the limit, and not once they are in', async () => {
+  const many = Array.from({ length: 6 }, (_, i) => entry(`f${i}.webp`, `x${i}`));
+  let blip = true;
+  const loader = loaderWith(
+    {
+      respond: (address) => {
+        if (blip) throw new TypeError('offline');
+        return new Response(`x${address.slice('/photoreal/f'.length, '/photoreal/f'.length + 1)}`);
+      },
+    },
+    many,
+  );
+  expect(loader.files.failingFiles()).toEqual([]);
+  const started = loader.files.start();
+  await flush();
+  const failing = loader.files.failingFiles();
+  expect(failing).toHaveLength(5);
+  expect(failing.every((path) => many.some((file) => file.path === path))).toBe(true);
+  expect(loader.files.failingFiles(2)).toHaveLength(2);
+  blip = false;
+  for (let i = 0; i < many.length; i++) loader.timers.fire(1000);
+  await started;
+  expect(loader.files.failingFiles()).toEqual([]);
+});
+
+test('the files are kept in memory until one is stored in the cache', async () => {
+  const none = loaderWith();
+  await none.files.start();
+  expect(none.files.storage).toBe('memory');
+  const { cache } = fakeCache();
+  const stored = loaderWith({ cache });
+  await stored.files.start();
+  expect(stored.files.storage).toBe('cache');
+});
+
 test('failed rounds count the tries of the file that fails most, also while others come in', async () => {
   let broken = true;
   const loader = loaderWith(

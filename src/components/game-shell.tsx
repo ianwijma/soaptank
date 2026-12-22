@@ -162,6 +162,12 @@ import { FeedbackDialog, FeedbackPill } from './feedback-dialog';
 import { buildInfo } from './build-info';
 import type { FeedbackDetailsInput } from '@/game/core/feedback-details';
 import { feedbackSettings } from '@/game/core/feedback-form';
+import {
+  buildLoadingReport,
+  LOADING_REPORT_CATEGORY,
+  LOADING_REPORT_MESSAGE,
+  type LoadingReportFacts,
+} from '@/game/core/loading-report';
 import { profileToFile } from '@/game/core/profile-file';
 import { browserFeedbackDetails } from '@/game/services/feedback-client';
 import { capturedErrors, installErrorCapture } from '@/game/services/error-capture';
@@ -403,6 +409,11 @@ export default function GameShell() {
     files: Promise<FeedbackFileSet>;
     /** From the performance panel's Send (preview developer tools). */
     performance?: { message: string; file: Blob };
+    /**
+     * A report about loading, opened from the start screen (photoreal-only spec, section 3): it
+     * needs no profile and no game, and opens pre-filled with everything shown ("Show everything").
+     */
+    loading?: boolean;
   } | null>(null);
   // The errors a report carries are caught from the start, once per page (plan, section 5).
   useEffect(() => {
@@ -505,6 +516,28 @@ export default function GameShell() {
       errors: capturedErrors(),
     };
     setFeedback({ details, files, performance });
+  };
+  /**
+   * Opens the report form from the start screen's "Report a problem" (decision 280). The game has
+   * not started: there is no profile, picture or run, so the settings are read from the saved
+   * profile without starting it, and the files are listed as not sent. Nothing is sent here.
+   */
+  const openLoadingReport = (facts: LoadingReportFacts) => {
+    const browser = browserFeedbackDetails();
+    const details = buildLoadingReport(facts, {
+      build: buildInfo(),
+      address: browser.address,
+      device: browser.device,
+      screen: browser.screen,
+      settings: feedbackSettings(loadProfile().settings),
+      errors: capturedErrors(),
+    });
+    const files = collectFeedbackFiles({
+      picture: { leftOut: 'none' },
+      profile: { leftOut: 'none' },
+      run: { leftOut: 'none' },
+    });
+    setFeedback({ details, files, loading: true });
   };
   const [upgrade, setUpgrade] = useState<UpgradeContext | null>(null);
   const upgradeRef = useRef<UpgradeContext | null>(null);
@@ -2668,7 +2701,7 @@ export default function GameShell() {
       <div className="stage-frame">
         <div ref={stageSpace} className="stage-space">
           <MainStage runtime={stage} views={views}>
-            {!pack ? <AssetGate onReady={startProfile} /> : null}
+            {!pack ? <AssetGate onReady={startProfile} onReport={openLoadingReport} /> : null}
             {pack && profile && screen === 'menu' ? (
               <MainMenu
                 stage={stage}
@@ -3012,11 +3045,17 @@ export default function GameShell() {
       {pack && profile && screen === 'menu' && overlay === null ? (
         <FeedbackPill onOpen={() => openFeedback()} covered={feedback !== null || accountOpen} />
       ) : null}
-      {pack && profile && feedback ? (
+      {feedback && (feedback.loading || (pack && profile)) ? (
         <FeedbackDialog
           details={feedback.details}
           files={feedback.files}
           performance={feedback.performance}
+          prefill={
+            feedback.loading
+              ? { message: LOADING_REPORT_MESSAGE, category: LOADING_REPORT_CATEGORY }
+              : undefined
+          }
+          showEverything={feedback.loading}
           onClose={() => setFeedback(null)}
         />
       ) : null}

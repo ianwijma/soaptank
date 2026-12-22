@@ -119,6 +119,44 @@
 .feedback-item-body {
   min-width: 0;
   flex: 1;
+  /* A value can be a long error text or a file name: it wraps instead of cutting off. */
+  overflow-wrap: anywhere;
+}
+/* The line under a value that says what the value may hold (the Error row). */
+.feedback-note {
+  display: block;
+  margin-top: 4px;
+  font-size: 14px;
+  color: #ffd9a8;
+}
+/* "Show everything": the exact details that are sent, in a box that scrolls. */
+.feedback-everything {
+  margin-top: 10px;
+}
+.dialog.feedback-dialog .feedback-everything-toggle {
+  min-height: 44px;
+  padding: 0 4px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.feedback-everything-text {
+  max-height: 220px;
+  margin: 6px 0 0;
+  padding: 10px 12px;
+  overflow: auto;
+  font:
+    13px/1.45 ui-monospace,
+    Menlo,
+    Consolas,
+    monospace;
+  color: #d9eef3;
+  background: #04141c;
+  border: 1px solid #88bed333;
+  border-radius: 6px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
 }
 /* The picture that is sent (level 2): the larger preview of mockup B, whole and undistorted. */
 .feedback-picture {

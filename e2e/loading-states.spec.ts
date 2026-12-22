@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 // The loading states of the start screen (step 2a of "photoreal is the only look", decisions 277
 // to 279): loading starts when the game opens, no time limit, Play only when everything is in,
 // "Try again" when the game cannot start, and the state that after a failed retry also allows a
-// report (its button is step 3's).
+// report (the button and its form: `loading-report.spec.ts`).
 
 const screen = (page: Page) => page.locator('.loading-screen');
 const play = (page: Page) => page.getByRole('button', { name: 'Play', exact: true });
@@ -137,8 +137,8 @@ test('after one failed retry the state allows a report; a reload in the tab keep
   await tryAgain(page).click();
   await expect(screen(page)).toHaveAttribute('data-loading-state', 'cannot-start-retried');
   await expect(tryAgain(page)).toBeEnabled();
-  // The report button itself is step 3: no dead button is drawn.
-  await expect(report(page)).toHaveCount(0);
+  // The report button shows now (its form is tested in `loading-report.spec.ts`).
+  await expect(report(page)).toBeVisible();
   // A reload is a retry too: the failure finds its mark at once.
   await page.reload();
   await expect(screen(page)).toHaveAttribute('data-loading-state', 'cannot-start-retried');

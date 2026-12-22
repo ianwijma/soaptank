@@ -220,7 +220,13 @@ export interface FeedbackSentItem {
   id: string;
   title: string;
   text: string;
+  /** A line under the value that says what the value may hold. */
+  note?: string;
 }
+
+/** The line under the Error row of a loading report (photoreal-only spec, section 4b). */
+export const FEEDBACK_ERROR_NOTE =
+  'Error text is sent as it is. It can hold web addresses or file names.';
 
 const GROUP_WORDS: [keyof FeedbackDetails, string][] = [
   ['build', 'game version'],
@@ -233,6 +239,7 @@ const GROUP_WORDS: [keyof FeedbackDetails, string][] = [
   ['tank', 'tank'],
   ['run', 'run'],
   ['profile', 'profile'],
+  ['loading', 'loading'],
 ];
 
 const capitalised = (words: string[]) => {
@@ -254,6 +261,27 @@ export function feedbackSentItems(
   if (save.length > 0) items.push({ id: 'save', title: 'Save', text: capitalised(save) });
   if (files.performance)
     items.push({ id: 'performance', title: 'Performance recording', text: 'Frame times, memory' });
+  // A report from the loading screen names the values it is most likely to hold something private
+  // or personal in, each with its value (photoreal-only spec, sections 3 and 4b).
+  if (details.loading) {
+    // The error that ended the start, else the film shader's log, else the last error caught.
+    const error =
+      details.loading.error ?? (details.loading.shaderLog || details.errors?.at(-1)?.message) ?? '';
+    items.push({
+      id: 'error',
+      title: 'Error',
+      text: error || 'none caught',
+      note: FEEDBACK_ERROR_NOTE,
+    });
+    items.push({
+      id: 'graphics-chip',
+      title: 'Graphics chip',
+      text: details.graphics?.renderer || 'not available',
+    });
+    const browser = [details.device?.browser, details.device?.browserVersion].filter(Boolean);
+    items.push({ id: 'browser', title: 'Browser', text: browser.join(' ') || 'unknown' });
+    items.push({ id: 'version', title: 'Game version', text: details.build.version });
+  }
   const words = GROUP_WORDS.filter(([group]) => details[group] !== undefined).map(([, w]) => w);
   items.push({ id: 'details', title: 'Game details', text: capitalised(words) });
   return items;

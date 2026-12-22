@@ -7,14 +7,14 @@
  * is left out of the result. The Files group lists the files left out of the report and why
  * (decision 130); the Errors group the last console errors and unhandled errors.
  */
-import { reportableErrors, type FeedbackError } from './feedback-errors';
+import { clipErrorMessage, reportableErrors, type FeedbackError } from './feedback-errors';
 import {
   FEEDBACK_FILE_FIELDS,
   FEEDBACK_LEFT_OUT_REASONS,
   type FeedbackLeftOut,
 } from './feedback-form';
 
-export type FeedbackArea = 'menu' | 'game' | 'creator' | 'library' | 'viewer' | 'arena';
+export type FeedbackArea = 'start' | 'menu' | 'game' | 'creator' | 'library' | 'viewer' | 'arena';
 export type FeedbackInputDevice = 'keyboard-mouse' | 'touch' | 'gamepad';
 
 export interface FeedbackBuild {
@@ -102,6 +102,39 @@ export interface FeedbackProfile {
 export interface FeedbackFilesGroup {
   leftOut: FeedbackLeftOut[];
 }
+/**
+ * What the loading screen was doing when the player reported a problem (photoreal-only spec,
+ * section 3, the `loading` group): technical device and network facts, no account details.
+ */
+export interface FeedbackLoading {
+  /** The loading screen's state (`LoadingState`), for example `taking-long`. */
+  state?: string;
+  /** Why the report is allowed: a short word such as `no-webgl2` or `files-failing`. */
+  reason?: string;
+  bytesLoaded?: number;
+  bytesTotal?: number;
+  filesDone?: number;
+  filesTotal?: number;
+  /** The paths of up to 5 files that failed to load. */
+  failedFiles?: string[];
+  failedRetries?: number;
+  secondsWaited?: number;
+  online?: boolean;
+  /** Where the files are kept: the browser's cache, or only in memory. */
+  storage?: 'cache' | 'memory';
+  webgl2?: boolean;
+  /** The film shader compiled and linked. */
+  shader?: boolean;
+  /** The shader's log, cut at 500 characters. */
+  shaderLog?: string;
+  /** The error that ended the start, as text, cut at 500 characters and sent as it is (133). */
+  error?: string;
+}
+
+/** The most failed file names a report holds. */
+export const FEEDBACK_LOADING_FAILED_FILES = 5;
+/** The longest shader log, error text or file name a report holds. */
+export const FEEDBACK_LOADING_TEXT_MAX = 500;
 
 export interface FeedbackDetailsInput {
   build: FeedbackBuild;
@@ -115,6 +148,8 @@ export interface FeedbackDetailsInput {
   run?: FeedbackRun;
   profile?: FeedbackProfile;
   files?: FeedbackFilesGroup;
+  /** A report from the loading screen (photoreal-only spec, section 3). */
+  loading?: FeedbackLoading;
   /**
    * Plan section 5, Errors: the last 20 console errors and unhandled errors, oldest first, each
    * message cut at 500 characters (decision 132) and not scrubbed: unlike the page address, a
@@ -236,8 +271,46 @@ export function buildFeedbackDetails(input: FeedbackDetailsInput): FeedbackDetai
   }
   if (input.profile) details.profile = pick(input.profile, PROFILE_KEYS);
   if (input.files) details.files = { leftOut: leftOutOf(input.files.leftOut) };
+  if (input.loading) details.loading = loadingOf(input.loading);
   if (input.errors) details.errors = reportableErrors(input.errors);
   return details;
+}
+
+const LOADING_TEXT_KEYS = ['state', 'reason'] as const;
+const LOADING_NUMBER_KEYS = [
+  'bytesLoaded',
+  'bytesTotal',
+  'filesDone',
+  'filesTotal',
+  'failedRetries',
+  'secondsWaited',
+] as const;
+const LOADING_FLAG_KEYS = ['online', 'webgl2', 'shader'] as const;
+/** The text fields that hold what the browser said: cut, never cleaned (decision 133). */
+const LOADING_LOG_KEYS = ['shaderLog', 'error'] as const;
+
+/**
+ * The loading group: only the listed fields, each of the right kind. Text is cut to length and
+ * otherwise sent as it is; a field of another kind is dropped.
+ */
+function loadingOf(input: FeedbackLoading): FeedbackLoading {
+  const source = input as Record<string, unknown>;
+  const out: Record<string, unknown> = {};
+  for (const key of LOADING_TEXT_KEYS)
+    if (typeof source[key] === 'string') out[key] = clipErrorMessage(source[key], 60);
+  for (const key of LOADING_NUMBER_KEYS)
+    if (typeof source[key] === 'number' && Number.isFinite(source[key])) out[key] = source[key];
+  for (const key of LOADING_FLAG_KEYS) if (typeof source[key] === 'boolean') out[key] = source[key];
+  for (const key of LOADING_LOG_KEYS)
+    if (typeof source[key] === 'string')
+      out[key] = clipErrorMessage(source[key], FEEDBACK_LOADING_TEXT_MAX);
+  if (input.storage === 'cache' || input.storage === 'memory') out.storage = input.storage;
+  if (Array.isArray(input.failedFiles))
+    out.failedFiles = input.failedFiles
+      .filter((name): name is string => typeof name === 'string')
+      .slice(0, FEEDBACK_LOADING_FAILED_FILES)
+      .map((name) => clipErrorMessage(name, 200));
+  return out as FeedbackLoading;
 }
 
 /** Only a known file with a known reason, and only those two fields. */

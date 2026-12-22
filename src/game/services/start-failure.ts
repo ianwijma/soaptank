@@ -63,7 +63,7 @@ export class StartFailureMark {
 }
 
 /**
- * Why the last start failed, kept for the report of step 3 (nothing sends it yet). A device check
+ * Why the last start failed, kept for the loading report (`core/loading-report.ts`). A device check
  * that failed leaves its shader log and graphics chip name; a thrown error (the artwork) leaves the
  * error itself and the chip the check had read. Kept until an attempt works.
  */
@@ -74,6 +74,8 @@ export interface StartError {
   error: unknown;
   /** WebGL2 context made (false for a thrown error before any check). */
   webgl2: boolean;
+  /** The film shader compiled and linked; undefined when no check got that far. */
+  shader?: boolean;
   /** The film shader's log, cut by the check; empty when there is none. */
   shaderLog: string;
   /** The name of the graphics chip, or an empty string. */
@@ -83,6 +85,7 @@ export interface StartError {
 /** The parts of a device check's result that the report needs. */
 export interface DeviceCheckFacts {
   webgl2: boolean;
+  shader: boolean;
   shaderLog: string;
   renderer: string;
 }
@@ -91,6 +94,7 @@ export const deviceStartError = (result: DeviceCheckFacts): StartError => ({
   kind: 'device',
   error: null,
   webgl2: result.webgl2,
+  shader: result.shader,
   shaderLog: result.shaderLog,
   renderer: result.renderer,
 });
@@ -100,6 +104,7 @@ export const thrownStartError = (error: unknown, device?: DeviceCheckFacts): Sta
   kind: 'thrown',
   error,
   webgl2: device?.webgl2 ?? false,
+  shader: device?.shader,
   shaderLog: device?.shaderLog ?? '',
   renderer: device?.renderer ?? '',
 });
