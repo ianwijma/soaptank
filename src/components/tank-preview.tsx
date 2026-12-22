@@ -91,7 +91,8 @@ export function TankPreview({
     if (made || !photorealOn()) return;
     let current = true;
     void askPhotorealPicture(true, loadPictures, tank, size, scale).then((src) => {
-      if (current && src) {
+      // Rechecked: photoreal may have failed in this tab while the picture was drawn.
+      if (current && src && photorealOn()) {
         photo.current = true;
         // An old-look play that began while this was drawn ends: the photoreal picture stays.
         stopPlay.current?.();
