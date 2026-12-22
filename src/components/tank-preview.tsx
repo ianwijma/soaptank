@@ -4,6 +4,7 @@ import type { TankDesign } from '@/game/core/types';
 import { cardPictureScale } from '@/game/render/sharpness';
 import { photorealWantedNow } from '@/game/services/photoreal-store';
 import { askPhotorealPicture, type PhotorealPictures } from './photoreal-pictures';
+import { DelayedPick } from './tap-delay';
 import { cardKey, cardRenderer } from './tank-card-renderer';
 
 // Photoreal for the look on the page: New only (not failed in this tab, or the test mode).
@@ -20,7 +21,8 @@ const loadPictures = async () =>
  * is a still picture. It plays while the pointer is over it, and on a touch screen a tap on it
  * plays it (a second tap, or a tap on another card, stops it), so a tap on the old picture does not
  * press the card's own button there. A photoreal picture plays the same way in the photoreal film
- * (frames painted into this card's canvas), and its tap also reaches the card (decision 272). A
+ * (frames painted into this card's canvas), and its tap also reaches the card (decision 272), after
+ * `TAP_PICK_DELAY_MS` so the motion is seen (decision 273). A
  * card whose whole face opens something (the workshop's) sets `tapPlays` to false: a tap goes on to
  * the card, and the picture plays under the pointer only.
  */
@@ -41,6 +43,9 @@ export function TankPreview({
     resume = useRef<() => void>(() => {}),
     touched = useRef(false),
     wanted = useRef(false),
+    // A photoreal touch tap waits TAP_PICK_DELAY_MS before it reaches the card (decision 273).
+    delayed = useMemo(() => new DelayedPick(), []),
+    forwarding = useRef(false),
     // True while the picture shown is the photoreal one.
     photo = useRef(false),
     [near, setNear] = useState(false),
@@ -163,6 +168,14 @@ export function TankPreview({
     wanted.current = true;
     if (ready && !stopPlay.current) play();
   };
+  // The held-back tap goes to the card as a click of its own, which our onClick lets pass.
+  const forward = () => {
+    forwarding.current = true;
+    holder.current?.click();
+    forwarding.current = false;
+  };
+  // No pick after the card is gone.
+  useEffect(() => () => delayed.cancel(), [delayed]);
   const stop = () => {
     // A picture that plays by itself does not stop when the pointer leaves it.
     if (autoplay) return;
@@ -192,13 +205,27 @@ export function TankPreview({
       onPointerEnter={(e) => e.pointerType !== 'touch' && play()}
       onPointerLeave={(e) => e.pointerType !== 'touch' && stop()}
       onClick={(e) => {
+        // The click this card sends on to the card after the delay: let it pass.
+        if (forwarding.current) {
+          forwarding.current = false;
+          return;
+        }
         if (!touched.current) return;
         touched.current = false;
         // A tap on the old picture plays the card; it does not also press the button the picture
-        // sits in. A photoreal tap plays it and reaches the card too (decision 272).
-        if (!photo.current) e.stopPropagation();
-        if (wanted.current) stop();
-        else play();
+        // sits in.
+        if (!photo.current) {
+          e.stopPropagation();
+          if (wanted.current) stop();
+          else play();
+          return;
+        }
+        // A photoreal tap plays it at once and reaches the card after a short while, so the motion
+        // is seen (decisions 272, 273). A second tap while it waits does nothing: one pick.
+        e.stopPropagation();
+        e.preventDefault();
+        if (!delayed.start(forward)) return;
+        if (!stopPlay.current) play();
       }}
     >
       {ready && painted ? (

@@ -599,7 +599,7 @@ test('hovering a photoreal picture in the All tanks list plays it in a canvas (d
 
 test.describe('on a touch screen', () => {
   test.use({ hasTouch: true });
-  test('a tap on a photoreal picture plays it and also reaches the card (decision 272)', async ({
+  test('a tap on a photoreal picture plays it, and the card is picked once after 0.5 s (decisions 272, 273)', async ({
     page,
   }) => {
     test.setTimeout(120000);
@@ -611,23 +611,24 @@ test.describe('on a touch screen', () => {
     await expect(holder.locator('canvas.tank-preview')).toBeVisible({ timeout: 60000 });
     await page.mouse.move(2, 2);
     await expect(holder).toHaveAttribute('data-playing', 'false');
-    // A click that a card stops never gets to the page; the card's own pick closes the menu.
+    // The card's own pick closes the menu. (A page listener cannot tell the card's click from the
+    // tap: the native click reaches it before React's handlers run.)
     await holder.evaluate((node) => {
-      const log = { reached: false, playing: false };
+      const log = { playing: false };
       (window as unknown as { __tapLog: typeof log }).__tapLog = log;
-      document.body.addEventListener('click', () => (log.reached = true));
       new MutationObserver(() => {
         if (node.getAttribute('data-playing') === 'true') log.playing = true;
       }).observe(node, { attributes: true, attributeFilter: ['data-playing'] });
     });
     await holder.tap();
-    await expect
-      .poll(() =>
-        page.evaluate(
-          () => (window as unknown as { __tapLog: { reached: boolean } }).__tapLog.reached,
-        ),
-      )
-      .toBe(true);
+    // A second tap at once (a double tap), made in the page so a slow machine cannot space the two
+    // out: a touch pointer down and the click it ends in. It must not pick again.
+    await holder.evaluate((node) => {
+      node.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch', bubbles: true }));
+      node.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    });
+    // The picture plays first, and the card is not picked at once.
+    await expect(menu).toBeVisible();
     await expect
       .poll(() =>
         page.evaluate(
@@ -635,5 +636,7 @@ test.describe('on a touch screen', () => {
         ),
       )
       .toBe(true);
+    // Then the card is picked, within the delay and some slack (the menu closes).
+    await expect(menu).toBeHidden({ timeout: 2000 });
   });
 });
