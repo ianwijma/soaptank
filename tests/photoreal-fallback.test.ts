@@ -110,6 +110,58 @@ test('New to Classic detaches photoreal at once and is not a failure', () => {
   expect(f.state).toEqual({ failed: 0, destroyed: 1 });
 });
 
+test('a held picture is built again when photoreal leaves, and what it hid is shown', () => {
+  const f = fixture('ready');
+  const inner = f.renderer as unknown as {
+    heldPicture: { next: (...args: unknown[]) => string };
+    holdBehindScreens: boolean;
+    appliedResolution: number;
+    appliedSize: { width: number; height: number };
+    appliedEfficient: boolean;
+    view: { visible: { width: number; height: number } };
+    gates: { root: Container };
+    fieldNodes: Map<unknown, Container>;
+    stageResolution: (settings: Settings) => number;
+  };
+  // A paused game holds its picture. No GPU: only the held picture's decision is looked at.
+  const paused = new World([], [], 4);
+  paused.mode = 'paused';
+  inner.holdBehindScreens = true;
+  Object.defineProperty(f.renderer, 'contextLost', { get: () => false });
+  (f.handle as { noteFx?: () => void }).noteFx = () => {};
+  const both = { look: 'new', efficient: false } as Settings;
+  inner.appliedResolution = inner.stageResolution(both);
+  inner.appliedSize = { ...inner.view.visible };
+  inner.appliedEfficient = false;
+  const actions: string[] = [];
+  const real = inner.heldPicture.next.bind(inner.heldPicture);
+  inner.heldPicture.next = (...args) => {
+    const action = real(...args);
+    actions.push(action);
+    // The rest of a draw needs a started renderer.
+    throw new Error('stop after the held picture decides');
+  };
+  const draw = (settings: Settings) => {
+    try {
+      f.renderer.draw(paused, settings);
+    } catch {
+      // Stopped on purpose.
+    }
+  };
+  draw(both);
+  draw(both);
+  // The film hid the field and the gates; a field node stands in for the hidden ones.
+  inner.gates.root.visible = false;
+  const node = new Container();
+  node.visible = false;
+  inner.fieldNodes.set({}, node);
+  draw({ ...both, look: 'classic' });
+  expect(f.inner.photorealHandle).toBeUndefined();
+  expect(actions).toEqual(['draw', 'keep', 'draw']);
+  expect(inner.gates.root.visible).toBe(true);
+  expect(node.visible).toBe(true);
+});
+
 test('test mode does not keep photoreal in the Classic look either (Classic never gets photoreal)', () => {
   const f = fixture('ready', true);
   try {

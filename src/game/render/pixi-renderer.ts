@@ -827,6 +827,10 @@ export class GameRenderer {
         this.hudLayouts,
         width,
         height,
+        // Photoreal leaving (or arriving) and a look change rebuild a held picture: it must not
+        // keep the film's picture, with the tanks and the field hidden for it.
+        this.photorealHandle ? 1 : 0,
+        this.appliedLook === 'new' ? 1 : 0,
       ],
       this.textureSwaps,
     );

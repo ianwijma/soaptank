@@ -255,12 +255,12 @@ export function attachPhotoreal(
   if (journey) walls.addChild(journey.root);
   let atlas: FilmAtlas | null = null;
   // What the first frame waits for (`readiness`).
-  let atlasSettled = false,
+  let atlasState: 'loading' | 'loaded' | 'failed' = 'loading',
     pictures: 'loading' | 'loaded' | 'failed' = webgl2 ? 'loading' : 'loaded';
   // The bubble atlas: the film sprites of route A, the gun collars of both routes.
   void loadFilmAtlas().then(
     (loaded) => {
-      atlasSettled = true;
+      atlasState = 'loaded';
       if (destroyed) {
         loaded.destroy();
         return;
@@ -270,7 +270,8 @@ export function attachPhotoreal(
       spriteFilm?.setAtlas(loaded);
     },
     (error: unknown) => {
-      atlasSettled = true;
+      // Route A's film sprites and both routes' gun collars need it: the look fails (drop-style stays).
+      atlasState = 'failed';
       console.warn('photoreal: bubble atlas not loaded', error);
     },
   );
@@ -462,7 +463,7 @@ export function attachPhotoreal(
       return firstFrameReadiness({
         loads: webgl2,
         pictures,
-        atlasSettled,
+        atlas: atlasState,
         reefReady: reef.ready,
         filmReady: film.ready,
         gunsPending: gunLive.pending(fieldWeapons(world)),

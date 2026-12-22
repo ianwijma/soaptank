@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { gamePicture } from './helpers/game-picture';
 import { enterRunFromLanding } from './helpers/photoreal';
 import { useClassicLook } from './helpers/journey/app';
 import { waitForMainMenu } from './helpers/main-menu';
@@ -123,6 +124,58 @@ test('photoreal that cannot load drops to the New look quietly, once for the tab
   await page.waitForTimeout(1500);
   expect(pictureRequests(requests)).toEqual([]);
   expect(await page.evaluate(() => window.__soaptankPhotoreal)).toBeUndefined();
+  expect(errors).toEqual([]);
+});
+
+test('a bubble atlas that cannot load drops to the New look quietly (both film routes need it)', async ({
+  page,
+}) => {
+  const requests: string[] = [];
+  page.on('request', (request) => requests.push(request.url()));
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  // Only the atlas picture fails: the reef and the arena film come as usual.
+  await page.route('**/photoreal/bubbles.webp', (route) => route.abort());
+  await enterRunFromLanding(page, '/');
+  await expect(page.getByLabel('Tank health')).toBeVisible({ timeout: 30000 });
+  await page.waitForTimeout(1500);
+  expect(requests.some((url) => new URL(url).pathname === '/photoreal/bubbles.webp')).toBe(true);
+  // Photoreal is off for the tab and the drop-style look is on screen: no readout, no photoreal flag.
+  expect(await page.evaluate(() => window.__soaptankPhotoreal)).toBeUndefined();
+  await expect(readout(page)).toHaveCount(0);
+  expect(await page.evaluate(() => sessionStorage.getItem('soaptank.photoreal.failed'))).toBe('1');
+  expect(errors).toEqual([]);
+});
+
+test('Look Classic chosen while paused replaces the held photoreal picture at once', async ({
+  page,
+}) => {
+  test.setTimeout(120000);
+  await smallWindow(page);
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await enterRunFromLanding(page, '/');
+  await expect
+    .poll(() => page.evaluate(() => window.__soaptankPhotoreal), { timeout: 30000 })
+    .toBe(true);
+  await page.waitForTimeout(3000);
+  await page.keyboard.press('Escape');
+  const paused = page.getByRole('dialog', { name: 'Paused', exact: true });
+  await expect(paused).toBeVisible();
+  // The picture held behind the pause screen is the photoreal one.
+  await expect.poll(() => withWorld(page, (world) => world.mode)).toBe('paused');
+  const held = await gamePicture(page);
+  await paused.getByRole('button', { name: 'Settings', exact: true }).click();
+  const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
+  await settings.getByRole('radio', { name: 'Classic', exact: true }).check();
+  // Still paused: photoreal is gone, and the canvas shows a new picture, not the held film.
+  expect(await withWorld(page, (world) => world.mode)).toBe('paused');
+  await expect
+    .poll(() => page.evaluate(() => window.__soaptankPhotoreal), { timeout: 10000 })
+    .toBeUndefined();
+  await expect
+    .poll(async () => (await gamePicture(page)).equals(held), { timeout: 10000 })
+    .toBe(false);
   expect(errors).toEqual([]);
 });
 
