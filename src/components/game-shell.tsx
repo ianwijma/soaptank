@@ -1935,14 +1935,14 @@ export default function GameShell() {
   /**
    * Play was pressed on the start screen: exactly the profile it started (`startOneProfile`) is
    * loaded (not whatever the shared selection says now: another tab may have changed it while the
-   * artwork was built) and the menu shows. Answers with the reason when that profile can no longer
-   * be played.
+   * start screen loaded) and the menu shows. `ready` is the artwork the start screen built before
+   * Play. Answers with the reason when that profile can no longer be played.
    */
   function startProfile(ready: AssetPack, choice: PlayChoice): string | null {
     const loaded = loadProfileOfSlot(choice.slot, choice.expect);
     if (!loaded) {
-      // Nothing was started: the start screen shows Play again, which builds the artwork again.
-      if (!pack) ready.dispose();
+      // Nothing was started: the start screen shows Play again and keeps the artwork, which was
+      // made before Play (it is not thrown away and built again).
       return PROFILE_CHANGED;
     }
     liveSession.current += 1;

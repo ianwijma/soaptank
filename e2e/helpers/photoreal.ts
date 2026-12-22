@@ -20,7 +20,8 @@ export async function useDropLook(page: Page) {
 /**
  * Opens an address, goes through the landing page and the menu as a new visitor does, and presses
  * PLAY: the run is on screen when this returns. `url` is where the page is opened, with or
- * without the photoreal switch.
+ * without the photoreal switch. The start screen loads the photoreal files before Play shows
+ * (decision 277); the press waits for it, so a fresh page takes a little longer to get going.
  */
 export async function enterRunFromLanding(page: Page, url: string) {
   await page.goto(url);
