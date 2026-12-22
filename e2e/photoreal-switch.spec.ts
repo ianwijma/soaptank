@@ -546,3 +546,208 @@ test('with the switch the upgrade cards show tank pictures of the same size, not
     .toBe(true);
   expect(errors).toEqual([]);
 });
+
+/** A full run with the photoreal switch, and its upgrade menu open. */
+async function openUpgradeMenu(page: Page) {
+  await enterRunFromLanding(page, '/?photoreal=1');
+  await withWorld(page, (world) => {
+    world.growth = world.growthLength;
+  });
+  const menu = page.getByRole('dialog', { name: 'Upgrade your tank', exact: true });
+  await expect(menu).toBeVisible({ timeout: 60000 });
+  return menu;
+}
+
+test('hovering a photoreal picture in the All tanks list plays it in a canvas (decision 272)', async ({
+  page,
+}) => {
+  test.setTimeout(120000);
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  const menu = await openUpgradeMenu(page);
+  await menu.getByRole('button', { name: /^Browse and search all \d+ tanks/ }).click();
+  const panel = menu.getByRole('region', { name: 'All tanks' });
+  await expect(panel).toBeVisible();
+  for (const head of await panel.locator('.upgrade-group-head').all())
+    if ((await head.getAttribute('aria-expanded')) === 'false') await head.click();
+  const holder = panel.locator('.upgrade-row .tank-card-holder').first();
+  await expect(holder.locator('img.tank-preview')).toBeVisible({ timeout: 60000 });
+  await holder.hover();
+  await expect(holder).toHaveAttribute('data-playing', 'true', { timeout: 30000 });
+  // Once the photoreal picture is in, the play is photoreal: a canvas of the card's own size whose
+  // pixels change as the tank's art moves.
+  const canvas = holder.locator('canvas.tank-preview');
+  await expect(canvas).toBeVisible({ timeout: 60000 });
+  // (The stage may draw the card larger, so the CSS size is read, not the box on screen.)
+  expect(await canvas.evaluate((node) => (node as HTMLElement).style.width)).toBe('36px');
+  const seen = new Set<string>();
+  await expect
+    .poll(
+      async () => {
+        seen.add(await canvas.evaluate((node) => (node as HTMLCanvasElement).toDataURL()));
+        return seen.size;
+      },
+      { timeout: 15000 },
+    )
+    .toBeGreaterThanOrEqual(2);
+  await page.mouse.move(2, 2);
+  await expect(holder).toHaveAttribute('data-playing', 'false');
+  await expect(holder.locator('img.tank-preview')).toBeVisible();
+  await expect(holder.locator('canvas')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('letting go of the chooser renderer leaves the running game photoreal and drawing', async ({
+  page,
+}) => {
+  test.setTimeout(180000);
+  // The page can be hidden and shown by the test (the chooser's renderer is let go when it is hidden).
+  await page.addInitScript(() => {
+    let hidden = false;
+    Object.defineProperty(document, 'visibilityState', {
+      get: () => (hidden ? 'hidden' : 'visible'),
+    });
+    (window as unknown as { __setHidden: (on: boolean) => void }).__setHidden = (on) => {
+      hidden = on;
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+  });
+  const problems: string[] = [];
+  page.on('pageerror', (error) => problems.push(`error: ${error.message}`));
+  page.on('console', (message) => {
+    if (message.text().startsWith('photoreal:')) problems.push(message.text());
+  });
+  const menu = await openUpgradeMenu(page);
+  // The chooser made its renderer: a card plays in a canvas. Then a card is picked and the run goes on.
+  const holder = menu.locator('.upgrade-card .tank-card-holder').first();
+  await expect(holder.locator('img.tank-preview')).toBeVisible({ timeout: 60000 });
+  await holder.hover();
+  await expect(holder.locator('canvas.tank-preview')).toBeVisible({ timeout: 60000 });
+  await menu.locator('.upgrade-pick').first().click();
+  await expect(menu).toBeHidden({ timeout: 60000 });
+  const frames = () => withWorld(page, (world) => world.stats.frames as number);
+  const before = await frames();
+  // Hidden: the chooser's renderer is destroyed. The game's own renderer shares Pixi's global
+  // pools with it, so that must not empty them.
+  await page.evaluate(() =>
+    (window as unknown as { __setHidden: (on: boolean) => void }).__setHidden(true),
+  );
+  await page.waitForTimeout(500);
+  await page.evaluate(() =>
+    (window as unknown as { __setHidden: (on: boolean) => void }).__setHidden(false),
+  );
+  // The run goes on drawing: frames keep advancing, and the game stays photoreal (not the old look,
+  // no failed mark in the tab).
+  await expect.poll(frames, { timeout: 60000 }).toBeGreaterThan(before + 20);
+  await page.waitForTimeout(1500);
+  expect(await page.evaluate(() => window.__soaptankPhotoreal)).toBe(true);
+  expect(await page.evaluate(() => sessionStorage.getItem('soaptank.photoreal.failed'))).toBeNull();
+  expect(problems).toEqual([]);
+});
+
+test.describe('on a touch screen', () => {
+  test.use({ hasTouch: true });
+  test('a tap on a photoreal picture plays it, and the card is picked once, at once (decisions 272, 274)', async ({
+    page,
+  }) => {
+    test.setTimeout(120000);
+    const menu = await openUpgradeMenu(page);
+    const holder = menu.locator('.upgrade-card .tank-card-holder').first();
+    await expect(holder.locator('img.tank-preview')).toBeVisible({ timeout: 60000 });
+    // The photoreal picture is in once a play shows its canvas.
+    await holder.hover();
+    await expect(holder.locator('canvas.tank-preview')).toBeVisible({ timeout: 60000 });
+    await page.mouse.move(2, 2);
+    await expect(holder).toHaveAttribute('data-playing', 'false');
+    // Recorders in the page, so a slow machine cannot hide what happened between two polls. A pick
+    // is a click that reaches the card's button (the tap's own click, at once). A frame timeline notes, at every animation
+    // frame, whether the menu is open and the picture plays.
+    await holder.evaluate((node) => {
+      type Log = {
+        tapAt: number;
+        picks: number[];
+        /** For each trusted click (the tap's own): whether the menu was open before and after its dispatch. */
+        clicks: { openBefore: boolean; openAfter: boolean }[];
+        timeline: { t: number; menuOpen: boolean; playing: boolean }[];
+      };
+      const log: Log = { tapAt: -1, picks: [], clicks: [], timeline: [] };
+      (window as unknown as { __tapLog: Log }).__tapLog = log;
+      // The menu takes cards while its foreground says ready; a real pick starts the closing, which
+      // takes the cards' input away (`beginClosing`, then a re-render).
+      const takesCards = () =>
+        document.querySelector('.upgrade-foreground')?.getAttribute('data-upgrade-ready') ===
+        'true';
+      // A trusted click is the tap's own. The capture listener on the document runs before every
+      // handler of the dispatch, the bubbling one on the window after all of them. A real pick
+      // stops the menu taking cards (React flushes a click's state update at the end of its
+      // dispatch), so a menu that has stopped by then was picked inside the dispatch; a pick that
+      // waits (a timer, a forwarded click) leaves it taking cards. This looks at the pick's effect,
+      // not at the native click.
+      let openBefore = false;
+      document.addEventListener(
+        'click',
+        (e) => {
+          if (e.isTrusted) openBefore = takesCards();
+        },
+        true,
+      );
+      window.addEventListener('click', (e) => {
+        if (e.isTrusted) log.clicks.push({ openBefore, openAfter: takesCards() });
+      });
+      node.addEventListener(
+        'pointerdown',
+        () => {
+          if (log.tapAt < 0) log.tapAt = performance.now();
+        },
+        true,
+      );
+      node.closest('.upgrade-pick')?.addEventListener('click', () => {
+        log.picks.push(performance.now());
+      });
+      const frame = () => {
+        log.timeline.push({
+          t: performance.now(),
+          menuOpen: !!document.querySelector('[role="dialog"][aria-label="Upgrade your tank"]'),
+          playing: node.getAttribute('data-playing') === 'true',
+        });
+        requestAnimationFrame(frame);
+      };
+      requestAnimationFrame(frame);
+    });
+    await holder.tap();
+    // The pick comes at once, with no wait: counted exactly once.
+    await expect
+      .poll(
+        () =>
+          page.evaluate(
+            () => (window as unknown as { __tapLog: { picks: number[] } }).__tapLog.picks.length,
+          ),
+        { timeout: 30000 },
+      )
+      .toBe(1);
+    // Let a wrong second pick show up before counting again.
+    await page.waitForTimeout(500);
+    const log = await page.evaluate(
+      () =>
+        (
+          window as unknown as {
+            __tapLog: {
+              tapAt: number;
+              picks: number[];
+              clicks: { openBefore: boolean; openAfter: boolean }[];
+              timeline: { t: number; menuOpen: boolean; playing: boolean }[];
+            };
+          }
+        ).__tapLog,
+    );
+    expect(log.picks).toHaveLength(1);
+    // At once: the menu was open when the tap's click began and closed (the pick's effect) by the
+    // end of that same dispatch, not after a wait. No time limit: only the order of events counts.
+    expect(log.clicks).toEqual([{ openBefore: true, openAfter: false }]);
+    // The tap played the picture too (it was playing at some frame), and picked the card.
+    expect(log.timeline.some((s) => s.playing)).toBe(true);
+    // The menu closed. It closes over 41 game frames, and CI draws a frame in up to half a second
+    // (software GL, see `smallWindow`), so this waits for the frames, not for a time.
+    await expect(menu).toBeHidden({ timeout: 60000 });
+  });
+});

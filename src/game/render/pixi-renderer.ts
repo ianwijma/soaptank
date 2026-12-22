@@ -766,7 +766,13 @@ export class GameRenderer {
         return;
       }
       this.disablePhotoreal(error, true);
-      this.drawFrame(world, settings, alpha);
+      // The first draw of the normal look can fail on the same broken state: that frame is lost,
+      // and the run goes on (the next frame draws again), not stops.
+      try {
+        this.drawFrame(world, settings, alpha);
+      } catch (fallbackError) {
+        console.warn('photoreal: the normal look failed to draw once', fallbackError);
+      }
     }
   }
   private drawFrame(world: World, settings: Settings, alpha: number) {
