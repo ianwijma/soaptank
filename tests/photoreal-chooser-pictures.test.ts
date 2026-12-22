@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test';
+import { beforeEach, expect, test } from 'bun:test';
 import {
   askPhotorealPicture,
   PhotorealPictures,
@@ -9,7 +9,7 @@ import {
 import { photorealWanted, type PhotorealMode } from '../src/game/core/photoreal-switch';
 import type { Look, TankDesign } from '../src/game/core/types';
 import { AVATARS } from '../src/game/data/catalog';
-import { photorealFailed } from '../src/game/services/photoreal-store';
+import { photorealFailed, resetPhotorealSwitch } from '../src/game/services/photoreal-store';
 import { CARD_FRAME_MS, type CardClock } from '../src/components/tank-card-renderer';
 import { TankPose, tankBubbles, tankShapes } from '../src/game/render/tank-shapes';
 
@@ -21,6 +21,12 @@ const [one, two, three] = AVATARS.filter((t) => t.parts.some((p) => p.type >= 20
   TankDesign,
   TankDesign,
 ];
+
+// Another test file may have marked the game as failed in the same process.
+beforeEach(() => {
+  resetPhotorealSwitch();
+  delete (globalThis as { sessionStorage?: unknown }).sessionStorage;
+});
 
 /** Timers the test fires by hand. */
 function timers() {

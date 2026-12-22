@@ -18,10 +18,22 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(CACHE)
-      .then((cache) => cache.addAll(requests))
+      .then(async (cache) => {
+        // First, before anything else is stored: from now on no other build's tidy removes the
+        // photoreal files this build lists (see `neededPhotorealUrls`).
+        await cache.put(
+          PHOTOREAL_RECORD,
+          new Response(JSON.stringify(PHOTOREAL_FILES.map((file) => file.url))),
+        );
+        await cache.addAll(requests);
+      })
       .then(updatePhotorealFiles),
   );
 });
+
+// Kept in a build's own cache: the addresses of the photoreal files that build lists. A build's
+// files stay in the shared cache as long as its cache exists, also while it only waits.
+const PHOTOREAL_RECORD = '/photoreal-urls';
 
 const keyOf = (request) => {
   const { pathname, search } = new URL(request.url, 'https://game.invalid');
@@ -52,8 +64,28 @@ async function storePhotorealFile(cache, file) {
   // A cut-off file is no file.
   if (blob.size !== file.size)
     throw new Error(`${file.url} is ${blob.size} bytes, not ${file.size}`);
+  // Nor is an old file of the same size: the address holds the first 16 hex digits of its SHA-256.
+  // A service worker only runs in a secure context, where `crypto.subtle` exists; without it only
+  // the size is checked.
+  const wanted = new URL(file.url, 'https://game.invalid').searchParams.get('v');
+  if (wanted && self.crypto?.subtle) {
+    const digest = new Uint8Array(
+      await self.crypto.subtle.digest('SHA-256', await blob.arrayBuffer()),
+    );
+    const hash = Array.from(digest.subarray(0, 8), (b) => b.toString(16).padStart(2, '0')).join('');
+    if (hash !== wanted) throw new Error(`${file.url} has hash ${hash}`);
+  }
+  const put = () =>
+    cache.put(file.url, new Response(blob, { headers: { 'Content-Type': blob.type } }));
   try {
-    await cache.put(file.url, new Response(blob, { headers: { 'Content-Type': blob.type } }));
+    await put();
+    return;
+  } catch {
+    // Does not fit: what no build lists goes, then one more try.
+  }
+  try {
+    await removeUnneededPhotorealFiles(cache);
+    await put();
   } catch {
     // Over the quota: the page loads it from the network.
   }
@@ -99,8 +131,33 @@ async function removeOldPhotorealFiles() {
   const requests = await cache.keys();
   const stored = new Set(requests.map(keyOf));
   if (!PHOTOREAL_FILES.every((file) => stored.has(file.url))) return;
-  const current = new Set(PHOTOREAL_FILES.map((file) => file.url));
-  await Promise.all(requests.filter((r) => !current.has(keyOf(r))).map((r) => cache.delete(r)));
+  await removeUnneededPhotorealFiles(cache);
+}
+
+// The addresses of the photoreal files that any build still needs: this build's, and those of every
+// other build that has a cache (an older one whose windows are open, a newer one that installs or
+// waits, which could not be applied offline without them). Null when a build's list is not written
+// yet or cannot be read: then nothing may go.
+async function neededPhotorealUrls() {
+  const needed = new Set(PHOTOREAL_FILES.map((file) => file.url));
+  try {
+    for (const name of await caches.keys()) {
+      if (!name.startsWith(CACHE_PREFIX) || name === CACHE) continue;
+      const record = await caches.match(PHOTOREAL_RECORD, { cacheName: name });
+      if (!record) return null;
+      for (const url of await record.json()) needed.add(url);
+    }
+  } catch {
+    return null;
+  }
+  return needed;
+}
+
+async function removeUnneededPhotorealFiles(cache) {
+  const needed = await neededPhotorealUrls();
+  if (!needed) return;
+  const requests = await cache.keys();
+  await Promise.all(requests.filter((r) => !needed.has(keyOf(r))).map((r) => cache.delete(r)));
 }
 
 self.addEventListener('activate', (event) => {
@@ -136,14 +193,27 @@ self.addEventListener('fetch', (event) => {
 
 // The stored copy of the file with this hash, else the network (not kept: the page does that). A
 // window of an older build asks without a hash: any stored copy is better than none.
+// A stored copy that cannot be read is removed and the network answers: otherwise every try would
+// meet the same broken entry.
 async function answerPhotoreal(request, url) {
-  const options = { cacheName: PHOTOREAL_CACHE, ignoreVary: true };
-  let stored = await caches.match(request.url, options).catch(() => undefined);
-  if (!stored && !url.searchParams.has('v'))
-    stored = await caches
-      .match(request.url, { ...options, ignoreSearch: true })
-      .catch(() => undefined);
-  return stored ?? fetch(request);
+  const base = { cacheName: PHOTOREAL_CACHE, ignoreVary: true };
+  const lookups = [base];
+  if (!url.searchParams.has('v')) lookups.push({ ...base, ignoreSearch: true });
+  for (const options of lookups) {
+    const stored = await caches.match(request.url, options).catch(() => undefined);
+    if (!stored) continue;
+    try {
+      return new Response(await stored.blob(), {
+        status: stored.status,
+        statusText: stored.statusText,
+        headers: stored.headers,
+      });
+    } catch {
+      const cache = await caches.open(PHOTOREAL_CACHE);
+      await cache.delete(request.url, options).catch(() => false);
+    }
+  }
+  return fetch(request);
 }
 
 // The stored copy, or the network when the browser has cleared it.

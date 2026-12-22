@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { PHOTOREAL_CACHE, precacheList, workerPhotorealFiles } from '../src/app/sw.js/precache';
@@ -16,6 +17,10 @@ const root = join(import.meta.dir, '..');
 const worker = readFileSync(join(root, 'src/app/sw.js/worker.js'), 'utf8');
 const ORIGIN = 'https://game.example';
 
+const BROKEN = 'broken entry';
+/** The first 16 hex digits of the SHA-256: the hash in an address. */
+const hashOf = (body: string) => createHash('sha256').update(body).digest('hex').slice(0, 16);
+
 type Listener = (event: unknown) => void;
 type Store = Map<string, Map<string, string>>;
 
@@ -26,7 +31,7 @@ const keyOf = (input: string | { url: string }) => {
 };
 
 /** Cache Storage in memory: caches by name, each a map from path and query to the body. */
-function fakeCaches(store: Store, options: { putFails?: boolean } = {}) {
+function fakeCaches(store: Store, options: { putFails?: boolean; capacity?: number } = {}) {
   const cacheOf = (name: string) => {
     if (!store.has(name)) store.set(name, new Map());
     const entries = store.get(name)!;
@@ -35,11 +40,20 @@ function fakeCaches(store: Store, options: { putFails?: boolean } = {}) {
         for (const request of requests) entries.set(keyOf(request), 'stored');
       },
       put: async (key: string, response: Response) => {
-        if (options.putFails) throw new Error('QuotaExceededError');
+        // The disk is full for the photoreal files; the build's own small record still fits.
+        if (options.putFails && name === PHOTOREAL_CACHE) throw new Error('QuotaExceededError');
+        // A disk that holds this many entries in the cache of the photoreal files.
+        if (
+          name === PHOTOREAL_CACHE &&
+          options.capacity !== undefined &&
+          !entries.has(keyOf(key)) &&
+          entries.size >= options.capacity
+        )
+          throw new Error('QuotaExceededError');
         entries.set(keyOf(key), await response.text());
       },
       keys: async () => [...entries.keys()].map((key) => ({ url: `${ORIGIN}${key}` })),
-      delete: async (request: { url: string }) => entries.delete(keyOf(request)),
+      delete: async (request: string | { url: string }) => entries.delete(keyOf(request)),
     };
   };
   return {
@@ -58,7 +72,14 @@ function fakeCaches(store: Store, options: { putFails?: boolean } = {}) {
           const same = match.ignoreSearch
             ? new URL(stored, ORIGIN).pathname === wanted.pathname
             : stored === wanted.pathname + wanted.search;
-          if (same) return new Response(body);
+          if (!same) continue;
+          const response = new Response(body);
+          // An entry whose body cannot be read (a damaged disk).
+          if (body === BROKEN)
+            response.blob = async () => {
+              throw new Error('the entry is damaged');
+            };
+          return response;
         }
       }
       return undefined;
@@ -73,6 +94,8 @@ interface Setup {
   /** Whether an older worker is in charge (an update); false is a first visit. */
   update?: boolean;
   putFails?: boolean;
+  /** Entries the cache of the photoreal files holds before a put fails (a nearly full disk). */
+  capacity?: number;
   /** The network: the body of each path, else the request fails. */
   network?: (path: string) => string | number | null;
 }
@@ -86,6 +109,7 @@ function startWorker(setup: Setup = {}) {
     location: { origin: ORIGIN },
     registration: { active: setup.update === false ? null : {} },
     clients: { matchAll: async () => [], claim: async () => undefined },
+    crypto: globalThis.crypto,
   };
   const requested: string[] = [];
   const real = globalThis as { caches?: unknown; fetch?: unknown; Request?: unknown };
@@ -94,7 +118,7 @@ function startWorker(setup: Setup = {}) {
   real.Request = class {
     constructor(public url: string) {}
   };
-  real.caches = fakeCaches(store, { putFails: setup.putFails });
+  real.caches = fakeCaches(store, { putFails: setup.putFails, capacity: setup.capacity });
   real.fetch = async (input: string | { url: string }) => {
     const path = keyOf(input);
     requested.push(path);
@@ -182,11 +206,15 @@ test('the installed worker stores the game and the photoreal code', async () => 
   }
 });
 
-// Files as the worker is given them: an address with the hash, and the size.
+// Files as the worker is given them: an address with the hash, and the size. The network answers
+// `new` (3 bytes) for every file, so the hash in each address is that of `new`.
+const A = `/photoreal/a.webp?v=${hashOf('new')}`;
+const B = `/photoreal/b.json?v=${hashOf('new')}`;
+const C = `/photoreal/guns/1.glb?v=${hashOf('new')}`;
 const files = [
-  { url: '/photoreal/a.webp?v=aaaa', size: 3 },
-  { url: '/photoreal/b.json?v=bbbb', size: 3 },
-  { url: '/photoreal/guns/1.glb?v=cccc', size: 3 },
+  { url: A, size: 3 },
+  { url: B, size: 3 },
+  { url: C, size: 3 },
 ];
 /** The shared cache with `keys` stored. */
 const stored = (...keys: string[]): Store =>
@@ -194,23 +222,16 @@ const stored = (...keys: string[]): Store =>
 
 test('an update fetches only the photoreal files the shared cache lacks, and stores them', async () => {
   const w = startWorker({
-    store: stored(
-      '/photoreal/a.webp?v=aaaa',
-      '/photoreal/b.json?v=old',
-      '/photoreal/guns/1.glb?v=old',
-    ),
+    store: stored(A, '/photoreal/b.json?v=old', '/photoreal/guns/1.glb?v=old'),
     files,
     network: () => 'new',
   });
   try {
     await w.install();
-    expect(w.requested.sort()).toEqual([
-      '/photoreal/b.json?v=bbbb',
-      '/photoreal/guns/1.glb?v=cccc',
-    ]);
+    expect(w.requested.sort()).toEqual([B, C]);
     const cache = w.store.get(PHOTOREAL_CACHE)!;
-    expect(cache.get('/photoreal/b.json?v=bbbb')).toBe('new');
-    expect(cache.get('/photoreal/a.webp?v=aaaa')).toBe('old');
+    expect(cache.get(B)).toBe('new');
+    expect(cache.get(A)).toBe('old');
     // The old entries stay for the windows of the old build: they go with the new build's takeover.
     expect(cache.has('/photoreal/b.json?v=old')).toBe(true);
   } finally {
@@ -262,15 +283,15 @@ test('an update on a full disk does not fail the install', async () => {
 
 test('a photoreal request is answered from the shared cache, never stored by the worker', async () => {
   const w = startWorker({
-    store: stored('/photoreal/a.webp?v=aaaa'),
+    store: stored(A),
     network: () => 'from the network',
   });
   try {
-    expect(await w.fetch('/photoreal/a.webp?v=aaaa')).toBe('old');
+    expect(await w.fetch(A)).toBe('old');
     expect(w.requested).toEqual([]);
     // Not stored: the network answers, nothing is written.
-    expect(await w.fetch('/photoreal/b.json?v=bbbb')).toBe('from the network');
-    expect(w.store.get(PHOTOREAL_CACHE)!.has('/photoreal/b.json?v=bbbb')).toBe(false);
+    expect(await w.fetch(B)).toBe('from the network');
+    expect(w.store.get(PHOTOREAL_CACHE)!.has(B)).toBe(false);
     // Another hash is another file: not answered with the stored copy.
     expect(await w.fetch('/photoreal/a.webp?v=zzzz')).toBe('from the network');
     // A window of an older build asks without a hash: any stored copy is better than none.
@@ -281,10 +302,10 @@ test('a photoreal request is answered from the shared cache, never stored by the
 });
 
 test('a photoreal request offline with nothing stored fails; the stored one still answers', async () => {
-  const w = startWorker({ store: stored('/photoreal/a.webp?v=aaaa'), network: () => null });
+  const w = startWorker({ store: stored(A), network: () => null });
   try {
-    expect(await w.fetch('/photoreal/a.webp?v=aaaa')).toBe('old');
-    await expect(w.fetch('/photoreal/b.json?v=bbbb')).rejects.toThrow('offline');
+    expect(await w.fetch(A)).toBe('old');
+    await expect(w.fetch(B)).rejects.toThrow('offline');
   } finally {
     w.done();
   }
@@ -334,6 +355,118 @@ test('the tidy removes the stored photoreal files of older builds once this buil
   try {
     await w.tidy();
     expect([...w.store.get(PHOTOREAL_CACHE)!.keys()].sort()).toEqual([...all].sort());
+  } finally {
+    w.done();
+  }
+});
+
+/** A build's cache with the record of the photoreal files it lists, as the worker writes it. */
+const build = (...urls: string[]) =>
+  new Map([
+    ['/photoreal-urls', JSON.stringify(urls)],
+    ['/', 'page'],
+  ]);
+const NEWER = '/photoreal/b.json?v=newer';
+
+test("the install writes the build's photoreal list into its own cache, before the rest", async () => {
+  const w = startWorker({ precache: ['/'], files, update: false });
+  try {
+    await w.install();
+    const own = w.store.get('soaptank-test')!;
+    expect(JSON.parse(own.get('/photoreal-urls')!)).toEqual(files.map((file) => file.url));
+    // First in the cache, so no other build's tidy can come between.
+    expect([...own.keys()][0]).toBe('/photoreal-urls');
+  } finally {
+    w.done();
+  }
+});
+
+test('the tidy of an older build keeps the files of a newer build that installs or waits', async () => {
+  const all = files.map((file) => file.url);
+  const make = (newer?: Map<string, string>) =>
+    new Map([
+      [PHOTOREAL_CACHE, new Map([...all, NEWER, '/photoreal/gone.webp?v=1'].map((k) => [k, 'x']))],
+      ['soaptank-test', build(...all)],
+      ...(newer ? [['soaptank-newer', newer] as const] : []),
+    ]);
+  // The newer build's list is written: its file stays, what no build lists goes.
+  let w = startWorker({ store: make(build(A, NEWER, C)), files });
+  try {
+    await w.tidy();
+    expect([...w.store.get(PHOTOREAL_CACHE)!.keys()].sort()).toEqual([...all, NEWER].sort());
+  } finally {
+    w.done();
+  }
+  // Its list is not written yet (it only started to install): nothing goes.
+  w = startWorker({ store: make(new Map()), files });
+  try {
+    await w.tidy();
+    expect(w.store.get(PHOTOREAL_CACHE)!.has('/photoreal/gone.webp?v=1')).toBe(true);
+    expect(w.store.get(PHOTOREAL_CACHE)!.has(NEWER)).toBe(true);
+  } finally {
+    w.done();
+  }
+  // The newer build is gone (its cache was deleted): its files go in the end.
+  w = startWorker({ store: make(), files });
+  try {
+    await w.tidy();
+    expect([...w.store.get(PHOTOREAL_CACHE)!.keys()].sort()).toEqual([...all].sort());
+  } finally {
+    w.done();
+  }
+});
+
+test('a stored copy that cannot be read is removed and the network answers', async () => {
+  const w = startWorker({
+    store: new Map([[PHOTOREAL_CACHE, new Map([[A, BROKEN]])]]),
+    network: () => 'new',
+  });
+  try {
+    expect(await w.fetch(A)).toBe('new');
+    expect(w.requested).toEqual([A]);
+    expect(w.store.get(PHOTOREAL_CACHE)!.has(A)).toBe(false);
+  } finally {
+    w.done();
+  }
+});
+
+test('a download of the right size but another content is not stored and fails the install', async () => {
+  // `old` is as long as `new`, but its hash is not the one in the address.
+  const w = startWorker({ store: stored('/photoreal/a.webp?v=old'), files, network: () => 'old' });
+  try {
+    await expect(w.install()).rejects.toThrow('hash');
+    expect(w.store.get(PHOTOREAL_CACHE)!.has(A)).toBe(false);
+  } finally {
+    w.done();
+  }
+});
+
+test('an update that does not fit removes what no build lists, never what a build lists', async () => {
+  const garbage = '/photoreal/garbage.webp?v=1';
+  const room = (extra: Map<string, Map<string, string>>) =>
+    new Map([[PHOTOREAL_CACHE, new Map([A, B, garbage].map((k) => [k, 'old']))], ...extra]);
+  // Three entries is all the disk holds; the install needs a fourth (C).
+  let w = startWorker({ store: room(new Map()), files, capacity: 3, network: () => 'new' });
+  try {
+    await w.install();
+    const cache = w.store.get(PHOTOREAL_CACHE)!;
+    expect(cache.has(garbage)).toBe(false);
+    expect(cache.get(C)).toBe('new');
+  } finally {
+    w.done();
+  }
+  // Another build lists the garbage file: it stays, the file is not stored, the install is fine.
+  w = startWorker({
+    store: room(new Map([['soaptank-older', build(garbage)]])),
+    files,
+    capacity: 3,
+    network: () => 'new',
+  });
+  try {
+    await w.install();
+    const cache = w.store.get(PHOTOREAL_CACHE)!;
+    expect(cache.has(garbage)).toBe(true);
+    expect(cache.has(C)).toBe(false);
   } finally {
     w.done();
   }

@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import {
   PHOTOREAL_FILE_LIST,
@@ -8,8 +9,10 @@ import {
   PHOTOREAL_STALL_MS,
   PhotorealFiles,
   photorealAddress,
+  photorealHash,
   photorealPathOf,
   photorealRetryDelay,
+  type PhotorealBuildRecord,
   type PhotorealEnv,
   type PhotorealFileEntry,
 } from '../src/game/services/photoreal-files';
@@ -70,10 +73,13 @@ const flush = async () => {
   for (let i = 0; i < 20; i++) await new Promise<void>((resolve) => setTimeout(resolve, 0));
 };
 
+/** The first 16 hex digits of the SHA-256 of a text: the hash the list holds. */
+const hashOf = (body: string) => createHash('sha256').update(body).digest('hex').slice(0, 16);
+
 const entry = (path: string, body: string): PhotorealFileEntry => ({
   path,
   size: body.length,
-  hash: `h-${path}`,
+  hash: hashOf(body),
 });
 const bodies: Record<string, string> = {
   'a.webp': 'aaaaaa',
@@ -108,32 +114,63 @@ function fakeTimers() {
 }
 
 /** A Cache in memory: the body of each address. */
-function fakeCache(options: { putFails?: boolean } = {}) {
+function fakeCache(options: { putFails?: boolean; capacity?: number } = {}) {
   const entries = new Map<string, Blob>();
+  /** Entries whose body fails to read. */
+  const broken = new Set<string>();
+  const keyOf = (request: string | { url: string }) => {
+    const { pathname, search } = new URL(
+      typeof request === 'string' ? request : request.url,
+      'https://game.example',
+    );
+    return pathname + search;
+  };
   const cache = {
-    match: async (address: string) => {
-      const blob = entries.get(address);
-      return blob ? new Response(blob) : undefined;
+    match: async (request: string | { url: string }) => {
+      const key = keyOf(request);
+      const blob = entries.get(key);
+      if (!blob) return undefined;
+      const response = new Response(blob);
+      // An entry whose body cannot be read (a damaged disk).
+      if (broken.has(key))
+        response.blob = async () => {
+          throw new Error('the entry is damaged');
+        };
+      return response;
     },
     put: async (address: string, response: Response) => {
       if (options.putFails) throw new Error('QuotaExceededError');
-      entries.set(address, await response.blob());
+      const blob = await response.blob();
+      // A disk with room for `capacity` bytes in all.
+      if (options.capacity !== undefined) {
+        const others = [...entries].filter(([key]) => key !== address);
+        const used = others.reduce((sum, [, other]) => sum + other.size, 0);
+        if (used + blob.size > options.capacity) throw new Error('QuotaExceededError');
+      }
+      entries.set(address, blob);
     },
     delete: async (request: string | { url: string }) => {
       const { pathname, search } = new URL(
         typeof request === 'string' ? request : request.url,
         'https://game.example',
       );
+      broken.delete(pathname + search);
       return entries.delete(pathname + search);
     },
     keys: async () =>
       [...entries.keys()].map((address) => ({ url: `https://game.example${address}` })),
   };
-  return { entries, cache: cache as unknown as Cache };
+  return { entries, broken, cache: cache as unknown as Cache };
 }
 
 interface Setup {
   cache?: Cache | null | 'throws';
+  /** The builds the workers wrote records for, oldest first (default: none). */
+  records?: PhotorealBuildRecord[];
+  /** `crypto.subtle` is missing: no hash can be made. */
+  noHash?: boolean;
+  /** Bodies the network serves instead of `bodies`. */
+  served?: Record<string, string>;
   /** The network: the response to a request; the default answers with the listed body. */
   respond?: (address: string, signal: AbortSignal, count: number) => Response | Promise<Response>;
   online?: boolean;
@@ -148,8 +185,10 @@ function loaderWith(setup: Setup = {}, files = list) {
       requests.push(address);
       if (setup.respond) return setup.respond(address, init.signal, requests.length);
       const path = address.slice('/photoreal/'.length).split('?')[0]!;
-      return new Response(bodies[path]);
+      return new Response(setup.served?.[path] ?? bodies[path]);
     },
+    hash: async (blob) => (setup.noHash ? null : photorealHash(blob)),
+    buildRecords: async () => setup.records ?? [],
     openCache: async () => {
       if (setup.cache === 'throws') throw new Error('SecurityError');
       return setup.cache ?? null;
@@ -203,34 +242,236 @@ test('a second start makes no request: everything comes from the cache', async (
   expect(second.files.progress.loadedBytes).toBe(second.files.progress.totalBytes);
 });
 
+/** The list of a newer build: b.json changed (its new body is served by `NEWER_BODIES`). */
+const NEWER_BODIES = { 'b.json': '{"b":22}' };
+const changed = list.map((file) =>
+  file.path === 'b.json' ? entry('b.json', NEWER_BODIES['b.json']) : file,
+);
+
 test('a new build fetches only the files whose hash changed', async () => {
   const { cache } = fakeCache();
   await loaderWith({ cache }).files.start();
-  const changed = list.map((file) => (file.path === 'b.json' ? { ...file, hash: 'new' } : file));
-  const next = loaderWith({ cache }, changed);
+  const next = loaderWith({ cache, served: NEWER_BODIES }, changed);
   await next.files.start();
-  expect(next.requests).toEqual(['/photoreal/b.json?v=new']);
+  expect(next.requests).toEqual([photorealAddress(changed[1]!)]);
 });
 
 test('the old files leave the cache once the new set is complete', async () => {
   const { entries, cache } = fakeCache();
   await loaderWith({ cache }).files.start();
-  const changed = list.map((file) => (file.path === 'b.json' ? { ...file, hash: 'new' } : file));
-  await loaderWith({ cache }, changed).files.start();
+  await loaderWith({ cache, served: NEWER_BODIES }, changed).files.start();
   expect([...entries.keys()].sort()).toEqual(changed.map(photorealAddress).sort());
 });
 
-test('the old files stay while a new file could not be stored', async () => {
+test('the old files stay while a new file could not be stored and nothing makes room', async () => {
   const { entries, cache } = fakeCache();
   await loaderWith({ cache }).files.start();
-  const changed = list.map((file) => (file.path === 'b.json' ? { ...file, hash: 'new' } : file));
-  // The disk is full now: the new file is in memory only.
+  // The disk is full now and stays full: the new file is in memory only.
   const full = fakeCache({ putFails: true });
   for (const [key, blob] of entries) full.entries.set(key, blob);
-  const next = loaderWith({ cache: full.cache }, changed);
+  const records = [recordOf('soaptank-old', list)];
+  const next = loaderWith({ cache: full.cache, records, served: NEWER_BODIES }, changed);
   await next.files.start();
   expect(next.files.progress.done).toBe(true);
-  expect(full.entries.has('/photoreal/b.json?v=h-b.json')).toBe(true);
+  // An old build lists the old file: it is not touched for a file that cannot be stored anyway.
+  expect(full.entries.has(photorealAddress(list[1]!))).toBe(true);
+});
+
+// ---- the six fixes of the review of the loader ----
+
+/** The record a build's worker writes: the addresses of its files. */
+const recordOf = (name: string, files: PhotorealFileEntry[]): PhotorealBuildRecord => ({
+  name,
+  urls: files.map(photorealAddress),
+});
+
+test('a tidy keeps the files that a waiting or installing newer build lists, and drops them when it is gone', async () => {
+  const { entries, cache } = fakeCache();
+  await loaderWith({ cache }).files.start();
+  const stray = '/photoreal/stray.webp?v=1';
+  entries.set(stray, new Blob(['s']));
+  // An older tab runs the old list. A newer build (b.json changed) waits: its file is in the cache.
+  const newerFile = photorealAddress(changed[1]!);
+  entries.set(newerFile, new Blob([NEWER_BODIES['b.json']]));
+  const records = [recordOf('soaptank-old', list), recordOf('soaptank-newer', changed)];
+  await loaderWith({ cache, records }, list).files.start();
+  expect(entries.has(newerFile)).toBe(true);
+  expect(entries.has(stray)).toBe(false);
+  // The newer build installs: its list is not written yet, so nothing goes.
+  entries.set(stray, new Blob(['s']));
+  await loaderWith(
+    { cache, records: [recordOf('soaptank-old', list), { name: 'x', urls: null }] },
+    list,
+  ).files.start();
+  expect(entries.has(stray)).toBe(true);
+  expect(entries.has(newerFile)).toBe(true);
+  // The newer build is gone: its file goes in the end.
+  await loaderWith({ cache, records: [recordOf('soaptank-old', list)] }, list).files.start();
+  expect(entries.has(newerFile)).toBe(false);
+  expect(entries.has(stray)).toBe(false);
+});
+
+test('a failing download gives its slot back during the wait: six failing files do not block the others', async () => {
+  const many = Array.from({ length: 8 }, (_, i) => entry(`f${i}.webp`, `x${i}`));
+  const failing = new Set(many.slice(0, PHOTOREAL_PARALLEL).map((file) => file.path));
+  const loader = loaderWith(
+    {
+      respond: (address) => {
+        const path = address.slice('/photoreal/'.length).split('?')[0]!;
+        if (failing.has(path)) throw new TypeError('offline');
+        return new Response(`x${path.slice(1, 2)}`);
+      },
+    },
+    many,
+  );
+  const started = loader.files.start();
+  await flush();
+  // The six that fail wait for their retry; the two others were loaded in the meantime.
+  expect(loader.files.has('f6.webp')).toBe(true);
+  expect(loader.files.has('f7.webp')).toBe(true);
+  // A file asked for now is not held up either (here: one that is waiting for its retry is asked).
+  const urgent = loader.files.get('f0.webp');
+  failing.clear();
+  for (let i = 0; i < PHOTOREAL_PARALLEL; i++) loader.timers.fire(1000);
+  await started;
+  expect((await urgent).size).toBe(2);
+});
+
+test('a cache entry that cannot be read is removed and the file comes from the network', async () => {
+  const { entries, broken, cache } = fakeCache();
+  const address = photorealAddress(list[0]!);
+  entries.set(address, new Blob([bodies['a.webp']!]));
+  broken.add(address);
+  let asked = 0;
+  const loader = loaderWith(
+    {
+      cache,
+      // The first request fails: the broken entry must be gone by then, not wait for a later store.
+      respond: () => {
+        if (++asked === 1) throw new TypeError('offline');
+        return new Response(bodies['a.webp']);
+      },
+    },
+    [list[0]!],
+  );
+  const got = loader.files.get('a.webp');
+  await flush();
+  expect(loader.requests).toEqual([address]);
+  expect(entries.has(address)).toBe(false);
+  loader.timers.fire(1000);
+  expect(await text(got)).toBe('aaaaaa');
+  // Not the broken entry any more: the network's copy was stored in its place.
+  expect(broken.has(address)).toBe(false);
+  expect(await entries.get(address)!.text()).toBe('aaaaaa');
+});
+
+test('a download of the right size but another content is thrown away and fetched again', async () => {
+  let asked = 0;
+  const { entries, cache } = fakeCache();
+  const loader = loaderWith(
+    {
+      cache,
+      // `bbbbbb` is as long as `aaaaaa`: only the hash tells them apart.
+      respond: () => new Response(++asked === 1 ? 'bbbbbb' : 'aaaaaa'),
+    },
+    [list[0]!],
+  );
+  const got = loader.files.get('a.webp');
+  await flush();
+  expect(loader.files.progress.failedAttempts).toBe(1);
+  // The wrong file was not stored.
+  expect(entries.size).toBe(0);
+  loader.timers.fire(1000);
+  expect(await text(got)).toBe('aaaaaa');
+  expect(await entries.get(photorealAddress(list[0]!))!.text()).toBe('aaaaaa');
+});
+
+test('where no hash can be made (no secure context) the size alone decides', async () => {
+  const loader = loaderWith({ noHash: true, respond: () => new Response('bbbbbb') }, [list[0]!]);
+  expect(await text(loader.files.get('a.webp'))).toBe('bbbbbb');
+});
+
+test('the real hash is the first 16 hex digits of the SHA-256', async () => {
+  expect(await photorealHash(new Blob(['aaaaaa']))).toBe(hashOf('aaaaaa'));
+});
+
+test('a new file that does not fit makes room: what no build lists goes first, then only as much of an older build as needed', async () => {
+  const first = fakeCache();
+  await loaderWith({ cache: first.cache }).files.start();
+  // The disk holds the three old files and 5 bytes more; the new b.json (8 bytes) does not fit.
+  const total = [...first.entries.values()].reduce((sum, blob) => sum + blob.size, 0);
+  const small = fakeCache({ capacity: total + 5 });
+  for (const [key, blob] of first.entries) small.entries.set(key, blob);
+  const stray = '/photoreal/stray.webp?v=1';
+  small.entries.set(stray, new Blob(['s']));
+  const oldB = photorealAddress(list[1]!);
+  const records = [recordOf('soaptank-old', list), recordOf('soaptank-new', changed)];
+  const next = loaderWith({ cache: small.cache, records, served: NEWER_BODIES }, changed);
+  await next.files.start();
+  expect(next.files.progress.done).toBe(true);
+  // Stored, so the next start needs no download for it.
+  expect(small.entries.has(photorealAddress(changed[1]!))).toBe(true);
+  // The stray file went first; the old b.json (older build only) went because it was needed.
+  expect(small.entries.has(stray)).toBe(false);
+  expect(small.entries.has(oldB)).toBe(false);
+  // The files the old build shares with the new one are untouched.
+  expect(small.entries.has(photorealAddress(list[0]!))).toBe(true);
+  expect(small.entries.has(photorealAddress(list[2]!))).toBe(true);
+});
+
+test('making room never touches the files of this build or of a newer one', async () => {
+  const first = fakeCache();
+  await loaderWith({ cache: first.cache }).files.start();
+  const total = [...first.entries.values()].reduce((sum, blob) => sum + blob.size, 0);
+  const small = fakeCache({ capacity: total });
+  for (const [key, blob] of first.entries) small.entries.set(key, blob);
+  // The disk is exactly full. The old b.json is listed by this (old) build, which is the newest.
+  const records = [recordOf('soaptank-old', list)];
+  // Another file (a.webp, changed) cannot be stored: nothing of this build is removed for it.
+  const bigger = list.map((file) => (file.path === 'a.webp' ? entry('a.webp', 'aaaaaaaa') : file));
+  const next = loaderWith(
+    { cache: small.cache, records, served: { 'a.webp': 'aaaaaaaa' } },
+    bigger,
+  );
+  await next.files.start();
+  expect(next.files.progress.done).toBe(true);
+  expect(small.entries.has(photorealAddress(list[1]!))).toBe(true);
+  expect(small.entries.has(photorealAddress(list[2]!))).toBe(true);
+});
+
+test('the progress never shows less than before, also when a download fails and starts again', async () => {
+  let asked = 0;
+  const loader = loaderWith(
+    {
+      respond: (_address, signal) => {
+        if (++asked > 1) return new Response('aaaaaa');
+        return new Response(
+          new ReadableStream<Uint8Array>({
+            start(controller) {
+              controller.enqueue(encoder.encode('aaaa'));
+              signal.addEventListener('abort', () =>
+                controller.error(new DOMException('aborted', 'AbortError')),
+              );
+            },
+          }),
+        );
+      },
+    },
+    [list[0]!],
+  );
+  const seen: number[] = [];
+  loader.files.subscribe((progress) => seen.push(progress.loadedBytes));
+  const got = loader.files.get('a.webp');
+  await flush();
+  expect(loader.files.progress.loadedBytes).toBe(4);
+  loader.timers.fire(PHOTOREAL_STALL_MS);
+  await flush();
+  // The failed download's bytes are gone, the bar is not.
+  expect(loader.files.progress).toMatchObject({ loadedBytes: 4, failedAttempts: 1 });
+  loader.timers.fire(1000);
+  await text(got);
+  expect(loader.files.progress.loadedBytes).toBe(6);
+  expect(seen.every((bytes, i) => i === 0 || bytes >= seen[i - 1]!)).toBe(true);
 });
 
 test('progress counts bytes as they arrive, against the sizes in the list', async () => {
@@ -282,7 +523,8 @@ test('a cut-off file is thrown away and fetched again', async () => {
   );
   const got = loader.files.get('a.webp');
   await flush();
-  expect(loader.files.progress).toMatchObject({ loadedBytes: 0, filesDone: 0, failedAttempts: 1 });
+  // The 3 bytes that came stay on the bar (it never shows less), but the file is not in.
+  expect(loader.files.progress).toMatchObject({ loadedBytes: 3, filesDone: 0, failedAttempts: 1 });
   loader.timers.fire(1000);
   expect(await text(got)).toBe('aaaaaa');
   expect(asked).toBe(2);
@@ -381,8 +623,8 @@ test('a download that gets no bytes for 20 s is dropped and tried again', async 
   expect(loader.files.progress.loadedBytes).toBe(2);
   loader.timers.fire(PHOTOREAL_STALL_MS);
   await flush();
-  // The bytes of the dropped request are not counted any more.
-  expect(loader.files.progress).toMatchObject({ loadedBytes: 0, failedAttempts: 1 });
+  // The dropped request's bytes are not counted any more, but the bar does not go back.
+  expect(loader.files.progress).toMatchObject({ loadedBytes: 2, failedAttempts: 1 });
   loader.timers.fire(1000);
   expect(await text(got)).toBe('aaaaaa');
 });

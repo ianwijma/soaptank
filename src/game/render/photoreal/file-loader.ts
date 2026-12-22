@@ -13,10 +13,23 @@ import list from './files.json';
  *   with the worker's `soaptank-`, which the worker deletes).
  * - The files are kept in memory as blobs for the session: a gun, a retry or a repair never depends
  *   on the network or on storage again.
- * - A file counts only when its size is the listed one. A cut-off file is thrown away.
+ * - A downloaded file counts only when its size and its content hash are the listed ones, and only
+ *   then it is stored: a cut-off file, or an old file of the same size under the new address, is
+ *   thrown away. The hash needs `crypto.subtle`, which browsers give secure contexts only (https,
+ *   localhost); where it is missing the size alone decides, as before. The check is one SHA-256 over
+ *   the file's bytes, done natively: about 14.5 MB in all, a few milliseconds a file, even on a phone.
  * - Loading has no end: a failed download is tried again after 1, 2, 4, 8, 16 s and then every 30 s,
  *   at once when the browser reports `online`, and a download that gets no bytes for 20 s is dropped
- *   and tried again. Slow is not broken.
+ *   and tried again. Slow is not broken. The wait gives the download slot back, so files that wait
+ *   (and a file asked for now) are not held up by files that fail.
+ * - The progress never goes back: a failed download that is tried again from the start does not
+ *   take the bytes it had brought back from the bar.
+ * - A cache entry that cannot be read is removed and the file comes from the network.
+ * - Old files leave the shared cache only when no build needs them. Every build's worker writes the
+ *   addresses of its files into its own cache (`soaptank-<version>`, see `worker.js`); a build that
+ *   waits, installs or still has windows open keeps its files. A build whose list is not written yet
+ *   makes everything stay. When a new file does not fit, what no build lists goes first, then (only
+ *   as much as the file needs) files that only older builds list.
  * - No Cache Storage, a private window or a full disk: the files stay in memory and the next start
  *   downloads them again. Nothing is said.
  */
@@ -81,6 +94,32 @@ export interface PhotorealEnv {
   isOnline(): boolean;
   /** Calls `listener` when the browser reports `online`; returns the way to stop. */
   onOnline(listener: () => void): () => void;
+  /** The first 16 hex digits of the SHA-256 of the bytes, or null where it cannot be made. */
+  hash(blob: Blob): Promise<string | null>;
+  /** The builds that store files (their worker caches), oldest first; null without Cache Storage. */
+  buildRecords(): Promise<PhotorealBuildRecord[] | null>;
+}
+
+/** What a build's worker wrote about its files; `urls` is null while it is not written yet. */
+export interface PhotorealBuildRecord {
+  name: string;
+  urls: string[] | null;
+}
+
+/** The prefix of the worker's own caches, and the entry in each that lists the build's files. */
+export const WORKER_CACHE_PREFIX = 'soaptank-';
+export const WORKER_FILES_RECORD = '/photoreal-urls';
+
+/** The first 16 hex digits of the SHA-256 of `blob`, or null where `crypto.subtle` is missing. */
+export async function photorealHash(blob: Blob): Promise<string | null> {
+  const subtle = typeof crypto === 'undefined' ? undefined : crypto.subtle;
+  if (!subtle) return null;
+  try {
+    const digest = new Uint8Array(await subtle.digest('SHA-256', await blob.arrayBuffer()));
+    return Array.from(digest.subarray(0, 8), (byte) => byte.toString(16).padStart(2, '0')).join('');
+  } catch {
+    return null;
+  }
 }
 
 const browserEnv: PhotorealEnv = {
@@ -94,12 +133,40 @@ const browserEnv: PhotorealEnv = {
     window.addEventListener('online', listener);
     return () => window.removeEventListener('online', listener);
   },
+  hash: photorealHash,
+  buildRecords: async () => {
+    if (typeof caches === 'undefined') return null;
+    const names = (await caches.keys()).filter((name) => name.startsWith(WORKER_CACHE_PREFIX));
+    return Promise.all(
+      names.map(async (name): Promise<PhotorealBuildRecord> => {
+        try {
+          const record = await caches.match(WORKER_FILES_RECORD, { cacheName: name });
+          return { name, urls: record ? ((await record.json()) as string[]) : null };
+        } catch {
+          return { name, urls: null };
+        }
+      }),
+    );
+  },
 };
 
 interface Job {
   promise: Promise<Blob>;
   resolve(blob: Blob): void;
+  /** Waiting in the queue for a slot. */
   queued: boolean;
+  /** Asked for by the game: goes before the others whenever it waits for a slot. */
+  urgent: boolean;
+  /** Failed downloads so far; the wait before the next try comes from it. */
+  failures: number;
+  /** The shared cache was looked at (it is looked at once, not again for every try). */
+  looked: boolean;
+}
+
+/** What may leave the shared cache for room: the entries no build lists, then those of older builds. */
+interface Room {
+  free: Request[];
+  older: Request[];
 }
 
 export class PhotorealFiles {
@@ -111,6 +178,8 @@ export class PhotorealFiles {
   /** Bytes of the files being downloaded now, by path. */
   private readonly partial = new Map<string, number>();
   private doneBytes = 0;
+  /** The most bytes ever shown: the progress never shows less. */
+  private peak = 0;
   private failed = 0;
   private readonly wakers = new Set<() => void>();
   private readonly listeners = new Set<(progress: PhotorealProgress) => void>();
@@ -137,6 +206,8 @@ export class PhotorealFiles {
     let loaded = this.doneBytes;
     for (const [path, bytes] of this.partial)
       loaded += Math.min(bytes, this.entries.get(path)!.size);
+    // A failed download starts again from 0 bytes; the bar stays where it was until it is passed.
+    loaded = this.peak = Math.min(Math.max(this.peak, loaded), this.totalBytes);
     return {
       loadedBytes: loaded,
       totalBytes: this.totalBytes,
@@ -188,14 +259,17 @@ export class PhotorealFiles {
     if (!job) {
       let resolve!: (blob: Blob) => void;
       const promise = new Promise<Blob>((done) => (resolve = done));
-      job = { promise, resolve, queued: true };
+      job = { promise, resolve, queued: true, urgent, failures: 0, looked: false };
       this.jobs.set(path, job);
       if (urgent) this.queue.unshift(path);
       else this.queue.push(path);
-    } else if (urgent && job.queued) {
-      // Asked for now: ahead of the files that only wait their turn.
-      this.queue.splice(this.queue.indexOf(path), 1);
-      this.queue.unshift(path);
+    } else if (urgent) {
+      job.urgent = true;
+      if (job.queued) {
+        // Asked for now: ahead of the files that only wait their turn.
+        this.queue.splice(this.queue.indexOf(path), 1);
+        this.queue.unshift(path);
+      }
     }
     this.pump();
     return job.promise;
@@ -213,32 +287,44 @@ export class PhotorealFiles {
     }
   }
 
+  /** One try at a file, in a slot. A failed try frees the slot and queues the next one after its wait. */
   private async run(entry: PhotorealFileEntry) {
-    const blob = await this.load(entry);
+    const job = this.jobs.get(entry.path)!;
+    const blob = await this.load(entry, job);
+    if (!blob) {
+      void this.wait(photorealRetryDelay(job.failures++)).then(() => {
+        job.queued = true;
+        if (job.urgent) this.queue.unshift(entry.path);
+        else this.queue.push(entry.path);
+        this.pump();
+      });
+      return;
+    }
     this.partial.delete(entry.path);
     this.memory.set(entry.path, blob);
     this.doneBytes += entry.size;
     this.failed = 0;
-    const job = this.jobs.get(entry.path)!;
     this.jobs.delete(entry.path);
     job.resolve(blob);
     this.changed();
   }
 
-  private async load(entry: PhotorealFileEntry): Promise<Blob> {
-    const stored = await this.fromCache(entry);
-    if (stored) return stored;
-    for (let attempt = 0; ; attempt++) {
-      try {
-        const blob = await this.download(entry);
-        await this.keep(entry, blob);
-        return blob;
-      } catch {
-        this.partial.delete(entry.path);
-        this.failed++;
-        this.changed();
-        await this.wait(photorealRetryDelay(attempt));
-      }
+  /** The file, or null when this try failed. */
+  private async load(entry: PhotorealFileEntry, job: Job): Promise<Blob | null> {
+    if (!job.looked) {
+      job.looked = true;
+      const stored = await this.fromCache(entry);
+      if (stored) return stored;
+    }
+    try {
+      const blob = await this.download(entry);
+      await this.keep(entry, blob);
+      return blob;
+    } catch {
+      this.partial.delete(entry.path);
+      this.failed++;
+      this.changed();
+      return null;
     }
   }
 
@@ -276,6 +362,10 @@ export class PhotorealFiles {
       // A cut-off file, or another file than the listed one, is thrown away.
       if (blob.size !== entry.size)
         throw new Error(`photoreal: ${entry.path} is ${blob.size} bytes, not ${entry.size}`);
+      // Also an old file of the same size: the content must be the listed one (see the top).
+      const hash = await this.env.hash(blob);
+      if (hash !== null && hash !== entry.hash)
+        throw new Error(`photoreal: ${entry.path} has hash ${hash}, not ${entry.hash}`);
       return blob;
     } finally {
       this.env.clearTimeout(timer);
@@ -307,37 +397,94 @@ export class PhotorealFiles {
       }
       await cache.delete(address);
     } catch {
-      // Unreadable: loaded again.
+      // Unreadable: the entry goes, so no try meets it again, and the file comes from the network.
+      await cache.delete(address).catch(() => false);
     }
     return null;
   }
 
-  /** Stores a file for the next start. A full disk or no storage is not a failure. */
+  /**
+   * Which entries of the shared cache may go, by the lists the builds' workers wrote: `free` are
+   * listed by no build, `older` only by builds older than this one. Null when that is not known (a
+   * build's list is not written yet, no Cache Storage): then nothing may go. This build's own list
+   * and every newer build's (one that installs or waits) are never in either.
+   */
+  private async removable(cache: Cache): Promise<Room | null> {
+    let records: PhotorealBuildRecord[] | null;
+    try {
+      records = (await this.env.buildRecords()) ?? [];
+    } catch {
+      return null;
+    }
+    if (records.some((record) => !record.urls)) return null;
+    const own = new Set([...this.entries.values()].map(photorealAddress));
+    // This build's own record: the first whose list is this build's list. Builds before it are older.
+    const ownAt = records.findIndex(
+      (record) => record.urls!.length === own.size && record.urls!.every((url) => own.has(url)),
+    );
+    const needed = new Set(own);
+    const older = new Set<string>();
+    records.forEach((record, index) => {
+      for (const url of record.urls!) (ownAt >= 0 && index < ownAt ? older : needed).add(url);
+    });
+    const room: Room = { free: [], older: [] };
+    for (const request of await cache.keys()) {
+      const { pathname, search } = new URL(request.url, 'http://photoreal.invalid');
+      const key = pathname + search;
+      if (needed.has(key)) continue;
+      (older.has(key) ? room.older : room.free).push(request);
+    }
+    return room;
+  }
+
+  /**
+   * Stores a file for the next start. A full disk or no storage is not a failure. When the file does
+   * not fit, room is made: first what no build lists, then, only as much as this file needs, what
+   * only older builds list (their open windows keep what they have in memory).
+   */
   private async keep(entry: PhotorealFileEntry, blob: Blob) {
     const cache = await this.openCache();
     if (!cache) return;
+    let room: Room | null | undefined;
+    let freed = 0;
     try {
-      await cache.put(
-        photorealAddress(entry),
-        new Response(blob, { headers: { 'Content-Type': blob.type } }),
-      );
-      this.stored.add(entry.path);
+      for (;;) {
+        try {
+          await cache.put(
+            photorealAddress(entry),
+            new Response(blob, { headers: { 'Content-Type': blob.type } }),
+          );
+          this.stored.add(entry.path);
+          return;
+        } catch {
+          // Over the quota: room is made below.
+        }
+        room ??= (await this.removable(cache)) ?? { free: [], older: [] };
+        const garbage = room.free.shift();
+        if (garbage) {
+          await cache.delete(garbage);
+          continue;
+        }
+        // Enough was freed and it still does not fit: no more of the older builds' files go.
+        if (freed >= blob.size) return;
+        const old = room.older.shift();
+        if (!old) return;
+        freed += (await (await cache.match(old))?.blob())?.size ?? 0;
+        await cache.delete(old);
+      }
     } catch {
-      // Over the quota: it stays in memory.
+      // It stays in memory.
     }
   }
 
-  /** Removes the entries of files that are no longer in the list, once the whole set is stored. */
+  /** Removes the entries that no build lists, once the whole set is stored. */
   private async tidy() {
     if (this.stored.size !== this.entries.size) return;
     const cache = await this.openCache();
     if (!cache) return;
     try {
-      const current = new Set([...this.entries.values()].map(photorealAddress));
-      for (const request of await cache.keys()) {
-        const { pathname, search } = new URL(request.url, 'http://photoreal.invalid');
-        if (!current.has(pathname + search)) await cache.delete(request);
-      }
+      const room = await this.removable(cache);
+      if (room) for (const request of room.free) await cache.delete(request);
     } catch {
       // Old entries stay; the next start tries again.
     }
