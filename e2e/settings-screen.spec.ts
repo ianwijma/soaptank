@@ -1,5 +1,8 @@
 import { waitForMainMenu } from './helpers/main-menu';
 import { expect, test, type Page } from '@playwright/test';
+import { useDropLook } from './helpers/photoreal';
+
+test.beforeEach(({ page }) => useDropLook(page));
 test(`menu settings use authored frames and commit hotkeys on Back, refusing conflicts`, async ({
   page,
 }) => {
