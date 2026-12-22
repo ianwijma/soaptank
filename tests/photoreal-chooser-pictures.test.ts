@@ -819,3 +819,64 @@ test('review 4: a renderer that finishes loading after the page was hidden is no
   expect(f.pictures.holding).toBe(true);
   expect(f.released()).toBe(1);
 });
+
+test('review 5: a still that timed out stops its own draw loop, spares the play, and can be asked again', async () => {
+  let draws = 0,
+    released = 0,
+    slow = true;
+  const t = timers(),
+    pictures = new PhotorealPictures(
+      async () => ({
+        // Draws until the gun models are in (here: never, while `slow`) or the caller gives up.
+        async render(_design: TankDesign, _size: number, _scale: number, signal?: AbortSignal) {
+          while (slow) {
+            if (signal?.aborted) throw new Error('aborted');
+            draws++;
+            await tick();
+          }
+          return 'data:later';
+        },
+        frame: () => blank(),
+        release() {
+          released++;
+        },
+      }),
+      5000,
+      10000,
+      t.api,
+    ),
+    c = fakeClock();
+  let got = 0,
+    ends = 0;
+  const stop = pictures.play(
+    one,
+    72,
+    2,
+    () => got++,
+    () => ends++,
+    c.clock,
+  );
+  await tick();
+  c.advance();
+  c.advance();
+  const still = pictures.request(two, 72, 2);
+  await tick();
+  await tick();
+  expect(draws).toBeGreaterThan(0);
+  t.fire(5000);
+  expect(await still).toBeNull();
+  await tick();
+  const after = draws;
+  for (let i = 0; i < 5; i++) await tick();
+  // The timed-out still draws no more.
+  expect(draws).toBe(after);
+  // The play is untouched and keeps the renderer.
+  expect(ends).toBe(0);
+  expect(released).toBe(0);
+  c.advance();
+  expect(got).toBeGreaterThan(1);
+  // A later ask for the same still can succeed.
+  slow = false;
+  expect(await pictures.request(two, 72, 2)).toBe('data:later');
+  stop();
+});

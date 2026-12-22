@@ -618,26 +618,33 @@ test.describe('on a touch screen', () => {
       type Log = {
         tapAt: number;
         picks: number[];
-        /** For each trusted click (the tap's own): how many picks happened inside its dispatch. */
-        clicks: { picksDuring: number }[];
+        /** For each trusted click (the tap's own): whether the menu was open before and after its dispatch. */
+        clicks: { openBefore: boolean; openAfter: boolean }[];
         timeline: { t: number; menuOpen: boolean; playing: boolean }[];
       };
       const log: Log = { tapAt: -1, picks: [], clicks: [], timeline: [] };
       (window as unknown as { __tapLog: Log }).__tapLog = log;
+      // The menu takes cards while its foreground says ready; a real pick starts the closing, which
+      // takes the cards' input away (`beginClosing`, then a re-render).
+      const takesCards = () =>
+        document.querySelector('.upgrade-foreground')?.getAttribute('data-upgrade-ready') ===
+        'true';
       // A trusted click is the tap's own. The capture listener on the document runs before every
-      // handler of the dispatch, the bubbling one on the window after all of them; the picks
-      // counted between are the ones the dispatch itself made. A pick that waits (a timer, a
-      // forwarded click) falls outside it.
-      let picksAtStart = 0;
+      // handler of the dispatch, the bubbling one on the window after all of them. A real pick
+      // stops the menu taking cards (React flushes a click's state update at the end of its
+      // dispatch), so a menu that has stopped by then was picked inside the dispatch; a pick that
+      // waits (a timer, a forwarded click) leaves it taking cards. This looks at the pick's effect,
+      // not at the native click.
+      let openBefore = false;
       document.addEventListener(
         'click',
         (e) => {
-          if (e.isTrusted) picksAtStart = log.picks.length;
+          if (e.isTrusted) openBefore = takesCards();
         },
         true,
       );
       window.addEventListener('click', (e) => {
-        if (e.isTrusted) log.clicks.push({ picksDuring: log.picks.length - picksAtStart });
+        if (e.isTrusted) log.clicks.push({ openBefore, openAfter: takesCards() });
       });
       node.addEventListener(
         'pointerdown',
@@ -679,15 +686,16 @@ test.describe('on a touch screen', () => {
             __tapLog: {
               tapAt: number;
               picks: number[];
-              clicks: { picksDuring: number }[];
+              clicks: { openBefore: boolean; openAfter: boolean }[];
               timeline: { t: number; menuOpen: boolean; playing: boolean }[];
             };
           }
         ).__tapLog,
     );
     expect(log.picks).toHaveLength(1);
-    // At once: the pick happened inside the tap's own click dispatch, not after a wait.
-    expect(log.clicks).toEqual([{ picksDuring: 1 }]);
+    // At once: the menu was open when the tap's click began and closed (the pick's effect) by the
+    // end of that same dispatch, not after a wait. No time limit: only the order of events counts.
+    expect(log.clicks).toEqual([{ openBefore: true, openAfter: false }]);
     // The tap played the picture too (it was playing at some frame), and picked the card.
     expect(log.timeline.some((s) => s.playing)).toBe(true);
     // The menu closed.

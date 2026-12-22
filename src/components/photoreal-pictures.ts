@@ -19,7 +19,7 @@ import {
 /** What draws a picture: the browser's GL renderer, or a test's stand-in. */
 export interface PictureMaker {
   /** A PNG data URL of the design in a square of `size` card pixels at `scale` pixels per pixel. */
-  render(design: TankDesign, size: number, scale: number): Promise<string>;
+  render(design: TankDesign, size: number, scale: number, signal?: AbortSignal): Promise<string>;
   /**
    * One frame of the animation (decision 272) with the pose's bubbles, drawn at once; null when it
    * cannot be drawn this time (gun models still loading). Optional: a maker without it cannot play.
@@ -57,6 +57,8 @@ export const isDeviceFailure = (error: unknown): boolean =>
   error instanceof Error &&
   ((error as { device?: unknown }).device === true || /context lost/i.test(error.message));
 
+const TIMEOUT_MESSAGE = 'photoreal picture timed out';
+
 /** The renderer finished loading after a release, with nobody waiting: it was let go, not broken. */
 class RendererReleasedError extends Error {
   constructor() {
@@ -70,6 +72,8 @@ interface Job {
   size: number;
   scale: number;
   settle: (src: string | null) => void;
+  /** Set when the draw only timed out: a later ask may try again (nothing is wrong with the design). */
+  retry?: boolean;
 }
 
 export class PhotorealPictures {
@@ -299,7 +303,7 @@ export class PhotorealPictures {
       for (let job = this.queue.shift(); job; job = this.queue.shift()) {
         const src = await this.draw(job);
         if (src !== null) this.pictures.set(job.key, src);
-        else this.failed.add(job.key);
+        else if (!job.retry) this.failed.add(job.key);
         this.asked.delete(job.key);
         job.settle(src);
       }
@@ -331,9 +335,19 @@ export class PhotorealPictures {
       return null;
     }
     this.made++;
+    // A timed-out still stops its own draw loop (the abort); the renderer and a play are not touched.
+    const abort = new AbortController();
     try {
-      return await this.timed(maker.render(job.design, job.size, job.scale));
+      return await this.timed(
+        maker.render(job.design, job.size, job.scale, abort.signal),
+        undefined,
+        () => abort.abort(),
+      );
     } catch (error) {
+      abort.abort();
+      if (!isDeviceFailure(error) && error instanceof Error && error.message === TIMEOUT_MESSAGE) {
+        job.retry = true;
+      }
       if (isDeviceFailure(error)) {
         // A lost context: this renderer is dropped (which also ends a play), the tab is out of
         // photoreal: no new renderer, and what is queued gets the old picture.
@@ -361,12 +375,17 @@ export class PhotorealPictures {
     }
   }
 
-  private timed<T>(work: Promise<T>, late?: (value: T) => void): Promise<T> {
+  private timed<T>(
+    work: Promise<T>,
+    late?: (value: T) => void,
+    onTimeout?: () => void,
+  ): Promise<T> {
     return new Promise<T>((resolve, reject) => {
       let over = false;
       const handle = this.timers.set(() => {
         over = true;
-        reject(new Error('photoreal picture timed out'));
+        onTimeout?.();
+        reject(new Error(TIMEOUT_MESSAGE));
       }, this.timeoutMs);
       work.then(
         (value) => {

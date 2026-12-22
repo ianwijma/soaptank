@@ -68,7 +68,8 @@ export function pictureFrame(
 
 /** What the components' queue needs of a maker (see `PictureMaker` there). */
 export interface ThumbnailMaker {
-  render(design: TankDesign, size: number, scale: number): Promise<string>;
+  /** `signal` aborts when the caller gave up: the draw loop then stops (the renderer stays). */
+  render(design: TankDesign, size: number, scale: number, signal?: AbortSignal): Promise<string>;
   /**
    * One frame of the tank's animation (decision 272), drawn at once: `bubbles` are the pose's
    * bubbles at that frame. Framed like the still. Null while the gun models are still loading, or
@@ -297,7 +298,7 @@ export async function createThumbnailMaker(): Promise<ThumbnailMaker> {
   };
 
   return {
-    async render(design, size, scale) {
+    async render(design, size, scale, signal) {
       if (released) throw new Error('released');
       const data = filmCircles(design),
         tank = tankOf(design),
@@ -307,9 +308,12 @@ export async function createThumbnailMaker(): Promise<ThumbnailMaker> {
       // (the caller gives up after its timeout).
       for (let i = 0; gunsNow.pending(data.weapons); i++) {
         if (released) throw new Error('released');
+        // Given up by the caller (timeout): stop drawing, but leave the renderer to a play.
+        if (signal?.aborted) throw new Error('aborted');
         draw(tank, data, size, scale, frame);
         await sleep(POLL_MS);
       }
+      if (signal?.aborted) throw new Error('aborted');
       draw(tank, data, size, scale, frame);
       if (released) throw new Error('released');
       // Read straight after the draw, in the same task, while the buffer holds it.
