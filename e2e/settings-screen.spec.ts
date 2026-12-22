@@ -248,6 +248,8 @@ for (const device of [
     test.setTimeout(120000);
     const context = await browser.newContext(device.use);
     const page = await context.newPage();
+    // This page is not the fixture's, so the spec's beforeEach did not reach it.
+    await useDropLook(page);
     await startGame(page);
     await page.getByRole('button', { name: 'Enemy sources', exact: true }).click();
     await page
