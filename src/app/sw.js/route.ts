@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
-import { CACHE_ON_FETCH_PATTERN, precacheList } from './precache';
+import { PHOTOREAL_CACHE, precacheList, workerPhotorealFiles } from './precache';
 
 // Written once, when the game is built: by then the build's files are in `.next/static`.
 export const dynamic = 'force-static';
@@ -51,15 +51,17 @@ async function script() {
   if (process.env.NODE_ENV !== 'production') return REMOVE_WORKER;
   const precache = precacheList(PAGES_AND_ICONS, await builtFiles());
   const worker = await readFile(join(process.cwd(), 'src/app/sw.js/worker.js'), 'utf8');
+  const photoreal = workerPhotorealFiles();
   // The files carry the build's own ID in their paths, so every build gets its own version.
   const version = createHash('sha256')
-    .update(JSON.stringify(precache) + worker)
+    .update(JSON.stringify(precache) + JSON.stringify(photoreal) + worker)
     .digest('hex')
     .slice(0, 16);
   return [
     `const VERSION = '${version}';`,
     `const PRECACHE = ${JSON.stringify(precache)};`,
-    `const CACHE_ON_FETCH = new RegExp(${JSON.stringify(CACHE_ON_FETCH_PATTERN)});`,
+    `const PHOTOREAL_CACHE = ${JSON.stringify(PHOTOREAL_CACHE)};`,
+    `const PHOTOREAL_FILES = ${JSON.stringify(photoreal)};`,
     worker,
   ].join('\n');
 }

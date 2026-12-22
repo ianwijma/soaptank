@@ -1,12 +1,10 @@
 // The photoreal test's pictures (docs/photoreal-test-spec.md, section 6). They are served from
-// `public/photoreal/` and fetched only here, so only with the switch on: the service worker's
-// precache list holds the build's own files, not `public/`, so nothing of this is downloaded
-// without the switch. Made by the scripts in `design/photoreal-lab/ingame/`.
+// `public/photoreal/` and come from the one loader, `services/photoreal-files.ts` (memory, the
+// shared cache, then the network): nothing in the photoreal code fetches them itself. Made by the
+// scripts in `design/photoreal-lab/ingame/`.
 
 import { ImageSource, type TextureSourceOptions } from 'pixi.js';
-
-/** Where the pictures are served. */
-export const PHOTOREAL_ASSET_BASE = '/photoreal/';
+import { photorealBlob, photorealJson } from './file-loader';
 
 /** The giant arena bubble's film strip. */
 export const ARENA_FILM_FILE = 'arena-film.webp';
@@ -21,12 +19,9 @@ export interface BubbleAtlasFrames {
   frames: Record<string, { x: number; y: number; w: number; h: number; r: number }>;
 }
 
-/** Fetches the atlas's frame map. */
-export async function loadBubbleFrames(): Promise<BubbleAtlasFrames> {
-  const response = await fetch(PHOTOREAL_ASSET_BASE + BUBBLE_ATLAS_FRAMES);
-  if (!response.ok)
-    throw new Error(`photoreal: ${BUBBLE_ATLAS_FRAMES} answered ${response.status}`);
-  return (await response.json()) as BubbleAtlasFrames;
+/** Reads the atlas's frame map. */
+export function loadBubbleFrames(): Promise<BubbleAtlasFrames> {
+  return photorealJson<BubbleAtlasFrames>(BUBBLE_ATLAS_FRAMES);
 }
 
 /** A picture as uploaded, with its mean colour (straight RGB, 0..1). */
@@ -59,16 +54,12 @@ function meanColour(bitmap: ImageBitmap): [number, number, number] {
 const decoded = new Map<string, Promise<ImageBitmap>>();
 const means = new WeakMap<ImageBitmap, [number, number, number]>();
 
-/** Fetches and decodes one picture once per session (see `decoded`). */
+/** Decodes one picture once per session (see `decoded`). */
 export function decodePicture(file: string, options?: ImageBitmapOptions): Promise<ImageBitmap> {
   const key = `${file}|${options?.premultiplyAlpha ?? ''}`;
   let found = decoded.get(key);
   if (!found) {
-    found = (async () => {
-      const response = await fetch(PHOTOREAL_ASSET_BASE + file);
-      if (!response.ok) throw new Error(`photoreal: ${file} answered ${response.status}`);
-      return createImageBitmap(await response.blob(), options);
-    })();
+    found = (async () => createImageBitmap(await photorealBlob(file), options))();
     found.catch(() => decoded.delete(key));
     decoded.set(key, found);
   }

@@ -1,19 +1,63 @@
-// The service worker of the built game, served as /sw.js. `route.ts` puts two constants above
+// The service worker of the built game, served as /sw.js. `route.ts` puts four constants above
 // this text: `VERSION`, which differs for every build, `PRECACHE`, the paths of that build's
-// pages and files, and `CACHE_ON_FETCH`, the pattern of the files that are stored when the page
-// first asks for them (the photoreal look's, see `precache.ts`).
+// pages and files, `PHOTOREAL_CACHE`, the name of the cache of the photoreal files (shared by all
+// builds), and `PHOTOREAL_FILES`, the files of `public/photoreal/` as `{ url, size }` (the url holds
+// the file's hash).
 
 const CACHE_PREFIX = 'soaptank-';
 const CACHE = CACHE_PREFIX + VERSION;
 const FILES = new Set(PRECACHE);
+// Files of one update are fetched this many at a time.
+const PHOTOREAL_PARALLEL = 6;
 
 // A first visit stores the whole game, also the code that is only loaded later. A new build's
 // worker does the same beside the old one and then waits: it takes over when every window of the
 // old one is closed, or when the player asks for it from the "update ready" notice.
 self.addEventListener('install', (event) => {
   const requests = PRECACHE.map((path) => new Request(path, { cache: 'no-cache' }));
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(requests)));
+  event.waitUntil(
+    caches
+      .open(CACHE)
+      .then((cache) => cache.addAll(requests))
+      .then(updatePhotorealFiles),
+  );
 });
+
+const keyOf = (request) => {
+  const { pathname, search } = new URL(request.url, 'https://game.invalid');
+  return pathname + search;
+};
+
+// The photoreal files are kept by the page, in a cache of their own that every build shares. A new
+// build fetches the files that are not in it yet, so the page finds them without the network. Only
+// for an update, and only when files are stored: on a first visit the page loads them itself. A
+// failed download fails the install (the old build stays, and works offline); a full disk does not.
+async function updatePhotorealFiles() {
+  if (!self.registration?.active || !(await caches.has(PHOTOREAL_CACHE))) return;
+  const cache = await caches.open(PHOTOREAL_CACHE);
+  const stored = new Set((await cache.keys()).map(keyOf));
+  if (!stored.size) return;
+  const missing = PHOTOREAL_FILES.filter((file) => !stored.has(file.url));
+  let next = 0;
+  const worker = async () => {
+    while (next < missing.length) await storePhotorealFile(cache, missing[next++]);
+  };
+  await Promise.all(Array.from({ length: Math.min(PHOTOREAL_PARALLEL, missing.length) }, worker));
+}
+
+async function storePhotorealFile(cache, file) {
+  const response = await fetch(file.url, { cache: 'no-cache' });
+  if (!response.ok) throw new Error(`${file.url} answered ${response.status}`);
+  const blob = await response.blob();
+  // A cut-off file is no file.
+  if (blob.size !== file.size)
+    throw new Error(`${file.url} is ${blob.size} bytes, not ${file.size}`);
+  try {
+    await cache.put(file.url, new Response(blob, { headers: { 'Content-Type': blob.type } }));
+  } catch {
+    // Over the quota: the page loads it from the network.
+  }
+}
 
 self.addEventListener('message', (event) => {
   // Only a page of the game may ask.
@@ -36,13 +80,27 @@ async function removeOldFiles() {
   const older = names
     .slice(0, Math.max(0, names.indexOf(CACHE)))
     .filter((name) => name.startsWith(CACHE_PREFIX));
-  if (!older.length) return;
-  const record = await caches.match(OLD_WINDOWS, { cacheName: CACHE });
-  // Not written yet: this worker is still taking over.
-  if (!record) return;
-  const old = new Set(await record.json());
-  if ((await openWindows()).some((window) => old.has(window.id))) return;
-  await Promise.all(older.map((name) => caches.delete(name)));
+  if (older.length) {
+    const record = await caches.match(OLD_WINDOWS, { cacheName: CACHE });
+    // Not written yet: this worker is still taking over.
+    if (!record) return;
+    const old = new Set(await record.json());
+    if ((await openWindows()).some((window) => old.has(window.id))) return;
+    await Promise.all(older.map((name) => caches.delete(name)));
+  }
+  await removeOldPhotorealFiles();
+}
+
+// The stored photoreal files that this build does not list (an older build's), once this build's
+// files are all stored.
+async function removeOldPhotorealFiles() {
+  if (!PHOTOREAL_FILES.length || !(await caches.has(PHOTOREAL_CACHE))) return;
+  const cache = await caches.open(PHOTOREAL_CACHE);
+  const requests = await cache.keys();
+  const stored = new Set(requests.map(keyOf));
+  if (!PHOTOREAL_FILES.every((file) => stored.has(file.url))) return;
+  const current = new Set(PHOTOREAL_FILES.map((file) => file.url));
+  await Promise.all(requests.filter((r) => !current.has(keyOf(r))).map((r) => cache.delete(r)));
 }
 
 self.addEventListener('activate', (event) => {
@@ -69,32 +127,23 @@ self.addEventListener('fetch', (event) => {
   // its place from the address, so the stored `/workshop` answers for all of them.
   const stored = request.mode === 'navigate' && path.startsWith('/workshop/') ? '/workshop' : path;
   if (FILES.has(stored)) event.respondWith(answer(request, stored, CACHE));
-  // The photoreal look's files are not stored at install (a Classic player never asks for them):
-  // the first time the page asks, they are kept for later, also offline.
-  else if (CACHE_ON_FETCH.test(path)) event.respondWith(answerAndKeep(event, request, path));
+  // The photoreal files are kept by the page (and by an update's install), never by this handler.
+  else if (path.startsWith('/photoreal/')) event.respondWith(answerPhotoreal(request, url));
   // A file of an older build, asked for by a window that still runs it. Its name holds a hash
   // of its content, so any stored copy is the right one.
   else if (path.startsWith('/_next/static/')) event.respondWith(answer(request, path));
 });
 
-// The stored copy, else the network; a whole, successful answer from this origin is stored (not a
-// part of a file, as a range request gets). A hashed chunk is looked for in every build's cache
-// (a window of an older build may still ask for its own), a file under /photoreal/ only in this one.
-async function answerAndKeep(event, request, path) {
-  const cacheName = path.startsWith('/_next/static/') ? undefined : CACHE;
-  const stored = await caches.match(path, { cacheName, ignoreVary: true }).catch(() => undefined);
-  if (stored) return stored;
-  const response = await fetch(request);
-  if (response.status === 200 && response.type === 'basic' && !request.headers.has('range')) {
-    const copy = response.clone();
-    event.waitUntil(
-      caches
-        .open(CACHE)
-        .then((cache) => cache.put(path, copy))
-        .catch(() => undefined),
-    );
-  }
-  return response;
+// The stored copy of the file with this hash, else the network (not kept: the page does that). A
+// window of an older build asks without a hash: any stored copy is better than none.
+async function answerPhotoreal(request, url) {
+  const options = { cacheName: PHOTOREAL_CACHE, ignoreVary: true };
+  let stored = await caches.match(request.url, options).catch(() => undefined);
+  if (!stored && !url.searchParams.has('v'))
+    stored = await caches
+      .match(request.url, { ...options, ignoreSearch: true })
+      .catch(() => undefined);
+  return stored ?? fetch(request);
 }
 
 // The stored copy, or the network when the browser has cleared it.

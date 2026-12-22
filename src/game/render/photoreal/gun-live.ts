@@ -25,6 +25,7 @@ import {
   type TextureSource,
   type WebGLRenderer,
 } from 'pixi.js';
+import { photorealBytes, photorealJson, photorealPathOf } from './file-loader';
 import type { FilmMatrix, FilmTank } from '../tank-film-hook';
 import { renderTimeMs } from '../render-clock';
 import { forEachCollar, type GunAnchors } from './collars';
@@ -40,7 +41,7 @@ import {
   type GunPose,
 } from './gun-geometry';
 import {
-  GUN_MANIFEST_URL,
+  GUN_MANIFEST_FILE,
   GunCache,
   GunModels,
   parseGunManifest,
@@ -133,10 +134,9 @@ const mipSource = (bitmap: ImageBitmap, data: boolean) =>
 /** The graphics memory of a mipmapped RGBA texture, in bytes. */
 export const textureBytes = (w: number, h: number) => Math.round(w * h * 4 * (4 / 3));
 
-async function fetchBytes(url: string): Promise<ArrayBuffer> {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`photoreal: ${url} answered ${response.status}`);
-  return response.arrayBuffer();
+/** The bytes of a photoreal file, by its address (from the file loader, never from the network here). */
+function fetchBytes(url: string): Promise<ArrayBuffer> {
+  return photorealBytes(photorealPathOf(url));
 }
 
 async function decode(image: GltfImage | undefined, base: string): Promise<ImageBitmap> {
@@ -404,9 +404,8 @@ function mulColour(a: number, b: number): number {
   return (Math.round(r) << 16) | (Math.round(g) << 8) | Math.round(bl);
 }
 
-/** Where the sprite atlas is served: its table and its picture (one frame per weapon, plus its accent). */
-const SPRITE_BASE = '/photoreal/';
-const SPRITE_TABLE_URL = `${SPRITE_BASE}guns.json`;
+/** The sprite atlas: its table (one frame per weapon, plus its accent); the table names its picture. */
+const SPRITE_TABLE_FILE = 'guns.json';
 
 interface SpriteFrame {
   x: number;
@@ -495,8 +494,7 @@ export class GunLive {
     // The full export's table, when it is served; until then (or without it) the proof's three.
     if (mode !== 'ring' && typeof fetch === 'function' && renderer) {
       this.manifestSettled = false;
-      void fetch(GUN_MANIFEST_URL)
-        .then((r) => (r.ok ? r.json() : null))
+      void photorealJson<unknown>(GUN_MANIFEST_FILE)
         .then((json) => {
           const manifest = parseGunManifest(json);
           if (manifest) this.models.set(manifest);
@@ -604,12 +602,12 @@ export class GunLive {
   /** The sprite atlas (`guns.json` + its picture), fetched once, when the first sprite gun is wanted. */
   private loadSheet(): Promise<SpriteSheet> {
     return (this.sheet ??= (async () => {
-      const table = (await (await fetch(SPRITE_TABLE_URL)).json()) as {
+      const table = await photorealJson<{
         image: string;
         frames: SpriteSheet['frames'];
         parts: SpriteSheet['parts'];
-      };
-      const bytes = await fetchBytes(SPRITE_BASE + table.image),
+      }>(SPRITE_TABLE_FILE);
+      const bytes = await photorealBytes(table.image),
         bitmap = await createImageBitmap(new Blob([bytes as BlobPart], { type: 'image/webp' }), {
           premultiplyAlpha: 'none',
           colorSpaceConversion: 'none',

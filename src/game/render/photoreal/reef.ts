@@ -30,7 +30,8 @@ import {
 } from 'pixi.js';
 import { fieldBaseRadius } from '../../core/field-radius';
 import type { Field } from '../../core/types';
-import { decodePicture, PHOTOREAL_ASSET_BASE } from './assets';
+import { photorealJson } from './file-loader';
+import { decodePicture } from './assets';
 import { REEF_GLOW, REEF_SAND_COLOURS, type ReefSandColours } from './reef-colours';
 import {
   REEF_CELL_PIXELS,
@@ -282,9 +283,7 @@ function pieceTexture(bitmap: ImageBitmap): Texture {
 
 /** The pieces and the five depth steps' colours. */
 export async function loadReefSteps(): Promise<ReefPictures> {
-  const response = await fetch(PHOTOREAL_ASSET_BASE + REEF_PIECES_FILE);
-  if (!response.ok) throw new Error(`photoreal: ${REEF_PIECES_FILE} answered ${response.status}`);
-  const set = (await response.json()) as ReefPieceSet;
+  const set = await photorealJson<ReefPieceSet>(REEF_PIECES_FILE);
   // The textures are made after every piece is in, so a failed piece leaves none to free.
   const bitmaps = await Promise.all(set.pieces.map((piece) => decodePiece(piece.file)));
   const pieces = bitmaps.map(pieceTexture);

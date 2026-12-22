@@ -62,7 +62,9 @@ const startScreen = (page: Page) =>
   page.getByRole('heading', { name: 'Build a tank out of bubbles.' });
 const workerReady = (page: Page) =>
   page.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated');
-const storedVersions = (page: Page) => page.evaluate(() => caches.keys());
+// The builds' caches. The photoreal files have a cache of their own that all builds share.
+const storedVersions = (page: Page) =>
+  page.evaluate(async () => (await caches.keys()).filter((name) => name.startsWith('soaptank-')));
 /** A mark that a reload removes. */
 const mark = (page: Page) => page.evaluate(() => ((window as any).sameLoad = true));
 const marked = (page: Page) => page.evaluate(() => (window as any).sameLoad === true);

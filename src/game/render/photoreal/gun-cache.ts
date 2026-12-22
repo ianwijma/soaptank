@@ -23,8 +23,8 @@ export interface GunManifest {
   models: Record<string, GunModelEntry>;
 }
 
-/** Where the table of the models is served (`public/photoreal/`). */
-export const GUN_MANIFEST_URL = '/photoreal/gun-models.json';
+/** The table of the models, a file of `public/photoreal/` (read through the file loader). */
+export const GUN_MANIFEST_FILE = 'gun-models.json';
 
 /**
  * The models the renderer knows, from the table once it is fetched; until then no weapon has one

@@ -16,6 +16,7 @@
     "check": "bun run typecheck && bun run lint && bun run test",
     "test:e2e": "bun run build && playwright test",
     "test:e2e:smoke": "bun run test:e2e e2e/game.spec.ts --grep 'smoke path:'",
+    "photoreal:files": "bun tools/photoreal-files.ts",
     "fixtures": "bun tools/visual-fixtures.ts",
     "look:compare": "bun tools/look-compare.ts",
     "bench:tanks": "bun tools/bench-tanks.ts",
