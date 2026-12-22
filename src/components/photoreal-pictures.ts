@@ -57,6 +57,13 @@ export const isDeviceFailure = (error: unknown): boolean =>
   error instanceof Error &&
   ((error as { device?: unknown }).device === true || /context lost/i.test(error.message));
 
+/** The renderer finished loading after a release, with nobody waiting: it was let go, not broken. */
+class RendererReleasedError extends Error {
+  constructor() {
+    super('photoreal renderer released while loading');
+  }
+}
+
 interface Job {
   key: string;
   design: TankDesign;
@@ -77,8 +84,14 @@ export class PhotorealPictures {
   private readonly asked = new Map<string, Promise<string | null>>();
   private readonly queue: Job[] = [];
   private running = false;
-  /** A play's frame failed while a still was drawn: the renderer is dropped when that is done. */
-  private dropAfterRun = false;
+  /**
+   * The renderer is to be dropped as soon as nothing draws and nothing plays: a play's frame failed
+   * while a still was drawn, or a still timed out while a play was running.
+   */
+  private dropWhenFree = false;
+  /** Counts the releases: a renderer that finishes loading after one, with nobody waiting, is not kept. */
+  private generation = 0;
+  private readonly discarded = new WeakSet<PictureMaker>();
   private idle: unknown = null;
   private making: Promise<PictureMaker> | null = null;
   /** Stops the tank that plays now, if one does. */
@@ -152,8 +165,14 @@ export class PhotorealPictures {
       stopped = true;
       clock.cancel(request);
       if (this.playing === stop) this.playing = null;
-      // Whenever nothing else plays or draws, the renderer is let go after a while.
-      this.armIdle();
+      if (this.dropWhenFree && !this.running && !this.playing) {
+        // A failure was held back for this play: nothing runs or plays now, so the renderer goes.
+        this.dropWhenFree = false;
+        this.release();
+      } else {
+        // Whenever nothing else plays or draws, the renderer is let go after a while.
+        this.armIdle();
+      }
       onEnd();
     };
     const tick = (now: number) => {
@@ -170,9 +189,8 @@ export class PhotorealPictures {
       } catch {
         // A lost context: the play ends and this renderer is dropped, the next ask makes a new one.
         // A still being drawn is not killed by it: the renderer is dropped when that is done.
+        this.dropWhenFree = true;
         stop();
-        if (this.running) this.dropAfterRun = true;
-        else this.release();
         return;
       }
       if (image) {
@@ -201,7 +219,9 @@ export class PhotorealPictures {
         maker = made;
         request = clock.request(tick);
       },
-      () => {
+      (error: unknown) => {
+        // Let go while it loaded and nobody waits: not a failure, the next ask makes a new one.
+        if (error instanceof RendererReleasedError) return stop();
         // The renderer cannot start here: as for a still, every later ask gets the old picture.
         this.broken = true;
         this.maker = null;
@@ -215,6 +235,7 @@ export class PhotorealPictures {
   /** Lets go of the GL context now (page hidden, or idle). A queued picture still comes: it remakes it. */
   release() {
     // A play cannot go on without the renderer.
+    this.generation++;
     this.playing?.();
     this.cancelIdle();
     const maker = this.maker;
@@ -248,8 +269,27 @@ export class PhotorealPictures {
     this.making ??= this.timed(this.load(), (late) => late.release()).finally(() => {
       this.making = null;
     });
-    const made = await this.making;
-    return (this.maker ??= made);
+    const generation = this.generation,
+      made = await this.making;
+    if (this.maker) return this.maker;
+    if (
+      generation !== this.generation &&
+      !this.running &&
+      this.queue.length === 0 &&
+      !this.playing
+    ) {
+      // Let go while it loaded and nobody waits for it: no live context is kept while hidden.
+      if (!this.discarded.has(made)) {
+        this.discarded.add(made);
+        try {
+          made.release();
+        } catch {
+          // Already gone.
+        }
+      }
+      throw new RendererReleasedError();
+    }
+    return (this.maker = made);
   }
 
   private async run() {
@@ -266,8 +306,8 @@ export class PhotorealPictures {
     } finally {
       this.running = false;
     }
-    if (this.dropAfterRun) {
-      this.dropAfterRun = false;
+    if (this.dropWhenFree && !this.playing) {
+      this.dropWhenFree = false;
       this.release();
     }
     // Idle: nothing queued. The maker is let go after a while with no ask.
@@ -279,6 +319,8 @@ export class PhotorealPictures {
     try {
       maker = await this.getMaker();
     } catch (error) {
+      // Let go while it loaded (not possible while a still runs, but never a failure).
+      if (error instanceof RendererReleasedError) return null;
       // The renderer cannot start here: every later ask is answered at once with the old picture.
       this.broken = true;
       this.maker = null;
@@ -292,15 +334,21 @@ export class PhotorealPictures {
     try {
       return await this.timed(maker.render(job.design, job.size, job.scale));
     } catch (error) {
-      // A lost context or a timeout: this renderer is dropped.
-      this.release();
       if (isDeviceFailure(error)) {
-        // The tab is out of photoreal: no new renderer, and what is queued gets the old picture.
+        // A lost context: this renderer is dropped (which also ends a play), the tab is out of
+        // photoreal: no new renderer, and what is queued gets the old picture.
+        this.release();
         this.broken = true;
         this.onFailed?.();
         this.drain();
+      } else if (this.playing) {
+        // A timeout while a tank plays: the play is healthy and keeps the renderer. It is dropped
+        // when the play ends (the next ask then makes a new one).
+        this.dropWhenFree = true;
+      } else {
+        // A timeout alone: this renderer is dropped, the next ask makes a new one.
+        this.release();
       }
-      // A timeout alone: the next ask makes a new renderer.
       return null;
     }
   }

@@ -738,3 +738,84 @@ test('review 3: a frame that throws (lost context) ends the play once and drops 
   expect(f.released()).toBe(1);
   expect(f.pictures.holding).toBe(false);
 });
+
+test('review 4: a still that times out does not end a healthy play; the renderer goes when the play ends', async () => {
+  let released = 0;
+  const t = timers(),
+    pictures = new PhotorealPictures(
+      async () => ({
+        render: (design: TankDesign) =>
+          design === two ? new Promise<string>(() => {}) : Promise.resolve('data:x'),
+        frame: () => blank(),
+        release() {
+          released++;
+        },
+      }),
+      5000,
+      10000,
+      t.api,
+    ),
+    c = fakeClock();
+  let got = 0,
+    ends = 0;
+  const stop = pictures.play(
+    one,
+    72,
+    2,
+    () => got++,
+    () => ends++,
+    c.clock,
+  );
+  await tick();
+  c.advance();
+  c.advance();
+  expect(got).toBe(1);
+  const still = pictures.request(two, 72, 2);
+  await tick();
+  t.fire(5000);
+  expect(await still).toBeNull();
+  // The play goes on and the renderer is still held.
+  expect(ends).toBe(0);
+  expect(released).toBe(0);
+  expect(pictures.holding).toBe(true);
+  c.advance();
+  expect(got).toBe(2);
+  stop();
+  expect(ends).toBe(1);
+  expect(released).toBe(1);
+  expect(pictures.holding).toBe(false);
+  // Nothing releases it a second time.
+  t.fire(10000);
+  expect(released).toBe(1);
+});
+
+test('review 4: a renderer that finishes loading after the page was hidden is not kept', async () => {
+  let open!: () => void;
+  const gate = new Promise<void>((resolve) => (open = resolve)),
+    f = scriptedFixture(blank, gate),
+    c = fakeClock();
+  let ends = 0,
+    got = 0;
+  f.pictures.play(
+    one,
+    72,
+    2,
+    () => got++,
+    () => ends++,
+    c.clock,
+  );
+  // Hidden while it loads: the play ends.
+  f.pictures.release();
+  expect(ends).toBe(1);
+  open();
+  await tick();
+  await tick();
+  expect(f.released()).toBe(1);
+  expect(f.pictures.holding).toBe(false);
+  expect(got).toBe(0);
+  expect(c.live()).toBe(0);
+  // Not broken: a later ask still makes a picture.
+  expect(await f.pictures.request(one, 72, 2)).toBe('data:x');
+  expect(f.pictures.holding).toBe(true);
+  expect(f.released()).toBe(1);
+});

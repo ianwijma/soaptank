@@ -618,10 +618,27 @@ test.describe('on a touch screen', () => {
       type Log = {
         tapAt: number;
         picks: number[];
+        /** For each trusted click (the tap's own): how many picks happened inside its dispatch. */
+        clicks: { picksDuring: number }[];
         timeline: { t: number; menuOpen: boolean; playing: boolean }[];
       };
-      const log: Log = { tapAt: -1, picks: [], timeline: [] };
+      const log: Log = { tapAt: -1, picks: [], clicks: [], timeline: [] };
       (window as unknown as { __tapLog: Log }).__tapLog = log;
+      // A trusted click is the tap's own. The capture listener on the document runs before every
+      // handler of the dispatch, the bubbling one on the window after all of them; the picks
+      // counted between are the ones the dispatch itself made. A pick that waits (a timer, a
+      // forwarded click) falls outside it.
+      let picksAtStart = 0;
+      document.addEventListener(
+        'click',
+        (e) => {
+          if (e.isTrusted) picksAtStart = log.picks.length;
+        },
+        true,
+      );
+      window.addEventListener('click', (e) => {
+        if (e.isTrusted) log.clicks.push({ picksDuring: log.picks.length - picksAtStart });
+      });
       node.addEventListener(
         'pointerdown',
         () => {
@@ -662,12 +679,15 @@ test.describe('on a touch screen', () => {
             __tapLog: {
               tapAt: number;
               picks: number[];
+              clicks: { picksDuring: number }[];
               timeline: { t: number; menuOpen: boolean; playing: boolean }[];
             };
           }
         ).__tapLog,
     );
     expect(log.picks).toHaveLength(1);
+    // At once: the pick happened inside the tap's own click dispatch, not after a wait.
+    expect(log.clicks).toEqual([{ picksDuring: 1 }]);
     // The tap played the picture too (it was playing at some frame), and picked the card.
     expect(log.timeline.some((s) => s.playing)).toBe(true);
     // The menu closed.
