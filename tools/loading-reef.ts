@@ -1,12 +1,13 @@
 /**
  * Makes the reef of the loading screen (decision 278) from the reef pieces the game already owns,
  * laid out by the game's own `placeReefPieces` on a sand of the shallow depth step:
- *   public/loading/reef-upright-1.webp   the sharp reef for a screen that is taller than wide
- *   public/loading/reef-wide-1.webp      the sharp reef for a wide screen
+ *   public/loading/reef-upright-2.webp   the sharp reef for a screen that is taller than wide
+ *   public/loading/reef-wide-2.webp      the sharp reef for a wide screen
  *   src/app/loading-reef.css             the small reefs (about 40 px wide) as data addresses, so the
  *                                        first paint has a reef without a request or JavaScript
  * The brightness, blur and the dark overlay are CSS (globals.css), so they can be tuned without new
- * files. New art needs new file names (the `-1`), so caches fetch it.
+ * files. New art needs new file names (the `-2`, `VERSION` below), so caches fetch it. The sand is
+ * open round the icon, as in the game's starting area (decision 289).
  *   bun tools/loading-reef.ts
  * Rerun after changing the reef pieces or the numbers below.
  */
@@ -28,6 +29,12 @@ interface Shape {
   pixels: { width: number; height: number };
   /** Where the reef's origin lies in the picture (stage pixels): it moves the pieces about. */
   origin: { x: number; y: number };
+  /**
+   * The open sand round the icon (stage pixels, the picture's own frame): the same rule the game
+   * uses for its start area, where the reef thins toward the arena's middle and the floor is
+   * mostly sand (decision 289).
+   */
+  arena: { x: number; y: number; radius: number };
   quality: number;
 }
 
@@ -37,6 +44,8 @@ const SHAPES: Shape[] = [
     stage: { width: 430, height: 932 },
     pixels: { width: 690, height: 1496 },
     origin: { x: 40, y: 120 },
+    // The icon's middle: 45 % of the height, in the middle of the width.
+    arena: { x: 215, y: 419, radius: 470 },
     quality: 78,
   },
   {
@@ -44,9 +53,12 @@ const SHAPES: Shape[] = [
     stage: { width: 720, height: 450 },
     pixels: { width: 1600, height: 1000 },
     origin: { x: 90, y: 60 },
+    arena: { x: 360, y: 202, radius: 300 },
     quality: 78,
   },
 ];
+/** The version in the file names: `src/components/loading-pictures.ts` has the same number. */
+const VERSION = 2;
 /** The small reef's width in pixels. */
 const SMALL_WIDTH = 40;
 const SMALL_QUALITY = 45;
@@ -159,7 +171,13 @@ async function piece(
 async function reef(shape: Shape, set: ReefPieceSet) {
   const perStage = shape.pixels.width / shape.stage.width;
   const reach = Math.max(...set.pieces.map((p) => Math.hypot(p.centre[0], p.centre[1]))) * 1.6;
-  const placed = placeReefPieces(set.pieces.length, shape.stage, shape.origin, [], reach);
+  const placed = placeReefPieces(
+    set.pieces.length,
+    shape.stage,
+    shape.origin,
+    [{ ...shape.arena, alpha: 1 }],
+    reach,
+  );
   const layers = [];
   for (const one of placed) {
     const layer = await piece(set, one, perStage, shape.pixels);
@@ -182,7 +200,7 @@ const small: Record<string, string> = {};
 for (const shape of SHAPES) {
   const { image, count } = await reef(shape, set);
   const sharpFile = await sharp(image).webp({ quality: shape.quality, effort: 6 }).toBuffer();
-  writeFileSync(join(outDir, `reef-${shape.name}-1.webp`), sharpFile);
+  writeFileSync(join(outDir, `reef-${shape.name}-${VERSION}.webp`), sharpFile);
   const smallHeight = Math.round((SMALL_WIDTH * shape.pixels.height) / shape.pixels.width);
   const smallFile = await sharp(image)
     .resize(SMALL_WIDTH, smallHeight, { kernel: 'lanczos3' })

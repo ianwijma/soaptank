@@ -3,8 +3,8 @@
  *   src/app/icons/soaptank-{192,512,maskable-512}.png  the manifest icons
  *   src/app/apple-icon.png                              the iPhone icon (180)
  *   src/app/favicon.ico                                 the tab icon (16, 32, 48)
- *   src/app/startup/tank.png                            the icon on the startup images
- *   public/loading/icon-1.webp                          the icon on the loading screen
+ *   public/loading/icon-1.webp                          the icon on the loading screen and on the
+ *                                                       startup images (src/app/startup/[file]/route.ts)
  * Sources: assets/branding/soaptank-icon.png (with background) and
  * assets/branding/soaptank-icon-transparent.png (transparent).
  *   bun tools/app-icons.ts
@@ -160,7 +160,6 @@ await save(resizeBg(512), 'src/app/icons/soaptank-512.png');
 await save(await maskable(512), 'src/app/icons/soaptank-maskable-512.png');
 await save(resizeBg(180), 'src/app/apple-icon.png');
 writeFileSync(join(root, 'src/app/favicon.ico'), await favicon());
-await save(sharp(TR).resize(320, 320, { kernel: 'lanczos3' }), 'src/app/startup/tank.png');
 // The loading screen's icon: transparent, 768 px (62 % of a 430 px screen at 3 pixels per point is
 // 800). The `-1` is the version: new art gets a new name, so the service worker and caches fetch it.
 mkdirSync(join(root, 'public/loading'), { recursive: true });

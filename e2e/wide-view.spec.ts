@@ -1,4 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
+import { join } from 'node:path';
+import sharp from 'sharp';
+import {
+  LOADING_LOOK,
+  LOADING_REEF_UPRIGHT,
+  LOADING_REEF_WIDE,
+} from '../src/components/loading-pictures';
 import { defaultDrawSize } from '../src/game/core/draw-size';
 import { stageScale } from '../src/game/core/view-geometry';
 import { stageResolution } from '../src/game/render/sharpness';
@@ -8,7 +15,7 @@ import { waitForMainMenu } from './helpers/main-menu';
 
 // The game view takes the window's shape (docs/v2-plan.md, section 6, workstream A, "Wide view"):
 // in a run the picture reaches the window's edges and shows what fits at the draw size, and the
-// start screen and the menu show the background over the whole window, with no box in it.
+// start screen (the reef) and the menu show the background over the whole window, with no box in it.
 // Each test is its own group, so CI's slices (cut by group) can cut inside this file.
 test.describe.configure({ mode: 'parallel' });
 // The gradient colours below are the classic look's.
@@ -109,6 +116,82 @@ async function expectCornersAreBackground(
   });
 }
 
+/**
+ * The start screen is the loading screen: the reef over the whole window, with no box in it and no
+ * page showing at an edge. The screen's box is the window, and every corner is the colour the reef
+ * picture has there (as the screen draws it: cover-fitted, brighter and less saturated, with the dark
+ * strip at the bottom), not the page behind. The reef itself is soft, so the match is loose.
+ */
+async function expectStartCornersAreReef(page: Page, width: number, height: number) {
+  const box = await page.locator('.asset-gate').evaluate((node) => {
+    const { x, y, width, height } = node.getBoundingClientRect();
+    return { x, y, width, height };
+  });
+  expect(box.x).toBeCloseTo(0, 0);
+  expect(box.y).toBeCloseTo(0, 0);
+  expect(box.width).toBeCloseTo(width, 0);
+  expect(box.height).toBeCloseTo(height, 0);
+
+  // A square of 24 pixels per corner: the reef is cut a few pixels differently by the screen's
+  // blur and its edge, so a smaller square could hold one dark spot the other does not.
+  const size = 24,
+    inset = 0,
+    corners = [
+      [inset, inset],
+      [width - size - inset, inset],
+      [inset, height - size - inset],
+      [width - size - inset, height - size - inset],
+    ];
+  const { brightness, saturate, overlay } = LOADING_LOOK;
+  const picture = await sharp(
+    join(process.cwd(), 'public', width >= height ? LOADING_REEF_WIDE : LOADING_REEF_UPRIGHT),
+  )
+    // The screen lays the reef 8 pixels past every edge (so the blur has none), cover-fitted.
+    .resize(width + 16, height + 16, { fit: 'cover' })
+    .extract({ left: 8, top: 8, width, height })
+    .removeAlpha()
+    .raw()
+    .toBuffer();
+  const seen = await readAreas(
+    page,
+    await screenshot(page),
+    corners.map(([x, y]) => [x, y, size, size]),
+  );
+  const stops = height <= 520 ? overlay.short : overlay.tall;
+  corners.forEach(([x, y], index) => {
+    // The picture's mean colour in the corner's square.
+    const mean = [0, 0, 0];
+    for (let row = y; row < y + size; row++)
+      for (let column = x; column < x + size; column++)
+        for (let c = 0; c < 3; c++)
+          mean[c] += picture[(row * width + column) * 3 + c] / (size * size);
+    // CSS brightness() and saturate(), then the overlay's share of its colour at this height.
+    const [r, g, b] = mean;
+    const matrix = [
+      [0.213 + 0.787 * saturate, 0.715 - 0.715 * saturate, 0.072 - 0.072 * saturate],
+      [0.213 - 0.213 * saturate, 0.715 + 0.285 * saturate, 0.072 - 0.072 * saturate],
+      [0.213 - 0.213 * saturate, 0.715 - 0.715 * saturate, 0.072 + 0.928 * saturate],
+    ];
+    const share =
+      overlay.alpha *
+      Math.min(1, Math.max(0, ((y + size / 2) / height - stops.from) / (stops.to - stops.from)));
+    const expected = matrix.map(
+      (row, c) =>
+        Math.min(255, brightness * (row[0] * r + row[1] * g + row[2] * b)) * (1 - share) +
+        overlay.colour[c] * share,
+    );
+    const colour = [0, 1, 2].map((c) => {
+      let sum = 0;
+      for (let i = c; i < seen[index].length; i += 4) sum += seen[index][i];
+      return Math.round(sum / (size * size));
+    });
+    expect(
+      distance(colour, expected),
+      `corner ${index} is ${colour}, the reef there is ${expected.map(Math.round)}`,
+    ).toBeLessThan(40);
+  });
+}
+
 /** The world of the run on screen, read from the props the game screen was given (no debug global). */
 function readWorld(page: Page) {
   return page.evaluate(() => {
@@ -155,7 +238,7 @@ for (const device of devices) {
       await page.goto('/');
       // The start screen now covers all loading (the files and the artwork).
       await expect(page.getByRole('button', { name: 'Play' })).toBeVisible({ timeout: 60000 });
-      await expectCornersAreBackground(page, width, height, menuScale, false, 16);
+      await expectStartCornersAreReef(page, width, height);
       await page.getByRole('button', { name: 'Play' }).click();
       await waitForMainMenu(page);
       await expectCornersAreBackground(page, width, height, menuScale);

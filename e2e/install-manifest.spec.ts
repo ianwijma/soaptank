@@ -67,6 +67,8 @@ test('every iPhone screen size has a startup image of its own size', async ({ pa
     expect(response.headers()['content-type']).toBe('image/png');
     const png = await response.body();
     expect(png.subarray(1, 4).toString()).toBe('PNG');
+    // The blurred reef and the icon (decision 278): at most 400 KB each.
+    expect(png.length, `${href} is ${png.length} bytes`).toBeLessThanOrEqual(400 * 1024);
     expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([
       Number(width) * Number(ratio),
       Number(height) * Number(ratio),
@@ -88,7 +90,8 @@ test('the manifest is served, parses and its icons load', async ({ page, request
     description: await page.locator('meta[name="description"]').getAttribute('content'),
     start_url: '/',
     display: 'fullscreen',
-    background_color: '#08171e',
+    // The loading screen's average colour (decision 289); the browser bar keeps the dark one.
+    background_color: '#747f78',
     theme_color: '#08171e',
   });
   const icons: Icon[] = manifest.icons;

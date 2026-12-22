@@ -514,11 +514,11 @@ p {
   overflow: hidden;
   pointer-events: none;
 }
-/* The reef: brightness 0.81 and blur 1.25 px (screen pixels), a little past the edges so the blur has none. */
+/* The reef: as bright as the game's starting area (decision 289), blur 1.25 px (screen pixels), a little past the edges so the blur has none. */
 .loading-reef {
   position: absolute;
   inset: calc(-8 * var(--u));
-  filter: brightness(0.81) blur(calc(1.25 * var(--u)));
+  filter: brightness(1.07) saturate(0.8) blur(calc(1.25 * var(--u)));
 }
 .loading-reef picture {
   display: contents;
@@ -552,16 +552,29 @@ p {
     transition: none;
   }
 }
-/* From the top: rgb(4 28 42) at 17.5 %, at 27.5 % 45 % down, then rgb(4 24 36) at 88 % at the bottom. */
+/* Only the strip behind the words, the bar and the buttons is darkened (decision 289): clear down to 56 %, then rgb(4 24 36) up to 55 % at 80 % and below. */
 .loading-overlay {
   position: absolute;
   inset: 0;
   background: linear-gradient(
     180deg,
-    rgb(4 28 42 / 17.5%) 0%,
-    rgb(4 28 42 / 27.5%) 45%,
-    rgb(4 24 36 / 88%) 100%
+    rgb(4 24 36 / 0%) 0%,
+    rgb(4 24 36 / 0%) 56%,
+    rgb(4 24 36 / 55%) 80%,
+    rgb(4 24 36 / 55%) 100%
   );
+}
+/* A short window (a phone on its side): the words sit higher, so the strip starts higher. */
+@media (max-height: 520px) {
+  .loading-overlay {
+    background: linear-gradient(
+      180deg,
+      rgb(4 24 36 / 0%) 0%,
+      rgb(4 24 36 / 0%) 36%,
+      rgb(4 24 36 / 55%) 58%,
+      rgb(4 24 36 / 55%) 100%
+    );
+  }
 }
 /* 62 % of the window's width, centred on it, its middle at 45 % of the height. On a wide window it
    stops at 40 % of the height. */

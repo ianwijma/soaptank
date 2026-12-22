@@ -27,6 +27,7 @@ export const STARTUP_IMAGES = SCREENS.flatMap(({ width, height, ratio }) =>
         : { width: height * ratio, height: width * ratio };
     return {
       ...pixels,
+      ratio,
       orientation,
       file: `${pixels.width}x${pixels.height}.png`,
       media:

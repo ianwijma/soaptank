@@ -10,8 +10,9 @@ export default function manifest(): MetadataRoute.Manifest {
     start_url: '/',
     // The game fills the window. A system without `fullscreen` falls back to `standalone`.
     display: 'fullscreen',
-    // The page's own background colour (globals.css).
-    background_color: '#08171e',
+    // The loading screen's average colour on a phone (the reef, decision 289), so the system's start
+    // picture flows into it. The browser bar keeps the page's own dark colour (globals.css).
+    background_color: '#747f78',
     theme_color: '#08171e',
     // New art needs new file names, so installed apps and caches fetch it (tools/app-icons.ts).
     icons: [

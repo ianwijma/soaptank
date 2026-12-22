@@ -292,3 +292,4 @@ Append only. Feedback items refer to `docs/feedback-plan.md` section 12.
 | 286 | The ready-made sprite tanks for devices that cannot draw the live bubble film are removed; such a device gets the "cannot start" screen (user, 2026-12-22). | docs/photoreal-only-spec.md |
 | 287 | Enemy guns load before the enemy appears; the gold ring as a stand-in is removed (user, 2026-12-22). | docs/photoreal-only-spec.md |
 | 288 | Browser tests use a very light test-only look of plain blue circles, as light as possible because CI has no GPU; players cannot reach it (user, 2026-12-22). | docs/photoreal-only-spec.md |
+| 289 | The reef on the loading screen is as bright as the starting area of the game. This replaces the reef brightness and overlay values of 278; the rest of 278 stays (user, 2026-12-23). | docs/photoreal-only-spec.md |

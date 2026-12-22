@@ -1,6 +1,6 @@
 # Spec: photoreal is the only look
 
-Ian's answers are decisions **275 to 288** in `docs/decisions.md`. Where this spec differs, the decisions win.
+Ian's answers are decisions **275 to 289** in `docs/decisions.md`. Where this spec differs, the decisions win.
 
 Line numbers and counts were read at `cb0b6cc1` (PR #455). Later commits moved some lines a little.
 Already done, not part of this work: releasing the chooser renderer no longer breaks the game (`a68227da`, PR #455), and a chooser failure never marks the game as failed (`a7664d6c`).
@@ -25,7 +25,7 @@ Labels: **[read]** seen in the code. **[inferred]** concluded, not run. **[measu
 
 | Piece | Where | Note |
 | --- | --- | --- |
-| iOS launch pictures | `src/app/startup-images.ts`, `src/app/startup/[file]/route.tsx` | static pictures shown by iOS; cannot hold a moving bar |
+| iOS launch pictures | `src/app/startup-images.ts`, `src/app/startup/[file]/route.ts` | static pictures shown by iOS; cannot hold a moving bar |
 | App manifest | `src/app/manifest.ts` | name, icon, colour; Android builds its splash from it |
 | **Start screen** | `C/asset-gate.tsx` | already has a progress bar, but only for `AssetPack.build` after Play is pressed |
 | Service worker | `src/app/sw.js/` | stores `/photoreal/` files only when first asked for, in a cache **per build** |
@@ -90,21 +90,21 @@ One component, `C/loading-screen.tsx`, used by `AssetGate` and over a run that i
 - State changes are announced to screen readers; the bar is a real `<progress>`. In "cannot start" it is only decoration and hidden from them.
 - Text comes from one table in code. Pictures of every state go to Ian.
 
-### Reef and icon: approved values (278)
+### Reef and icon: approved values (278, reef brightness 289)
 
 | Part | Value |
 | --- | --- |
 | Icon | the transparent one, no square behind it; 62 % of the screen width, its centre at 45 % of the height |
-| Reef | brightness 0.81, blur 1.25 px |
-| Overlay, top to bottom | `rgb(4 28 42)` at 17.5 % (top) and 27.5 % (45 % down), then `rgb(4 24 36)` at 88 % (bottom) |
+| Reef | as bright as the starting area of the game (289): brightness 1.07, saturation 0.8, blur 1.25 px. The reef's tool leaves open sand round the icon, by the game's own arena rule, so the mean luminance of the reef part of the screen is 140 as in the game (140.7 measured, 390x844 phone, software GL) |
+| Overlay, top to bottom | only the strip behind the words, bar and buttons: clear down to 56 % of the height, then `rgb(4 24 36)` rising to 55 % at 80 % and below. A window at most 520 px high (a phone on its side): clear down to 36 %, full at 58 %. Text contrast is at least 5.2:1 in every state, phone and wide (4.5:1 needed) |
 
 - The values were approved on an upright phone picture. On wide screens the icon needs a cap: at most 40 % of the height [value]; show Ian the wide picture.
-- **Icon source**: `assets/branding/soaptank-icon-transparent.png`, 1254 px and 1.18 MB [read], too large to ship. `tools/app-icons.ts` already makes the 320 px, 30 KB `src/app/startup/tank.png` from it, for the launch pictures only. Add one output there: `public/loading/icon-1.webp`, transparent, at most 100 KB [value]. Width 768 px [value]: 62 % of a 430 px screen at 3 pixels per point is 800. It is preloaded in the page head and is in the worker's install list.
+- **Icon source**: `assets/branding/soaptank-icon-transparent.png`, 1254 px and 1.18 MB [read], too large to ship. `tools/app-icons.ts` makes `public/loading/icon-1.webp` from it (the old 320 px `src/app/startup/tank.png` for the launch pictures is gone: they use this one), transparent, at most 100 KB [value]. Width 768 px [value]: 62 % of a 430 px screen at 3 pixels per point is 800. It is preloaded in the page head and is in the worker's install list.
 - Both are normal pictures, not WebGL, so they also show on a device that cannot start.
 - **Small reef first**: about 40 px wide, at most 3 KB [value], written into the page's own HTML/CSS, shown stretched and blurred. It is there in the first paint, without a request or JavaScript.
 - **Sharp reef**: one upright and one wide file, at most 150 KB each [value], new names under `public/loading/`, in the worker's install list. It loads before the 14.5 MB and fades in over the small one (no fade with reduced motion). If it fails, the small one stays.
 - `tools/loading-reef.ts` makes all reef versions from the reef pieces in `public/photoreal/`, so they can be made again. The overlay is CSS, so it can be tuned without new files.
-- iOS launch pictures get the same reef; they already use the transparent icon (`route.tsx:36`). So one flows into the other; `background_color` in the manifest becomes the reef's main dark colour. There are 24 launch pictures [read], made as PNG: a sharp reef would make them heavy, so use the blurred reef and at most 400 KB each [value]. An already installed app may keep its old launch picture [inferred].
+- iOS launch pictures get the same reef, brightness, overlay and icon (size, place and shadow as on the screen; `route.ts` draws them with `sharp` when the game is built, the numbers are `LOADING_LOOK` in `loading-pictures.ts`). So one flows into the other. `background_color` in the manifest is the loading screen's average colour on a phone, `#747f78` (289); `theme_color` keeps the page's dark colour. There are 24 launch pictures [read], made as PNG: a sharp reef would make them heavy, so the reef is made at a third of the size and stretched, with a 256-colour palette, and each is at most 400 KB [value] (largest 346 KB). An already installed app may keep its old launch picture [inferred].
 
 ### Order when the game opens
 
@@ -543,7 +543,7 @@ Every step: `bun run check`, `bun run format`, only the affected browser specs l
 | --- | --- | --- | --- | --- |
 | **1. File loader** | `services/photoreal-files.ts`, `P/files.json`, `tools/photoreal-files.ts`; `P/assets.ts`, `reef.ts`, `film-atlas.ts`, `gun-cache.ts`, `gun-live.ts`; `app/sw.js/*` | PR #455 | unit: order of sources, progress, short file, retry, full storage, list up to date, worker keeps the shared cache; `offline.spec.ts`, `update-notice.spec.ts` | second start makes no `/photoreal/` request; a new build fetches only changed files |
 | **2a. Loading states** (in the current start-screen style) | new `C/loading-screen.tsx`; `C/asset-gate.tsx`, `C/game-shell.tsx` (`startProfile` keeps the artwork), device check in `P/`, helper `enterRunFromLanding` | 1 | unit: state table, retry mark (reload, other attempt, success, no storage); browser: slow, offline, failing, no WebGL2 | loading starts without a tap; Play appears when all is in; the bar never moves in "cannot start"; Report only after one failed retry |
-| **2b. Loading screen look** | `C/loading-screen.tsx`, `globals.css`, `tools/loading-reef.ts`, `tools/app-icons.ts`, `public/loading/`, `src/app/layout.tsx` (preload), `src/app/startup/*`, `startup-images.ts`, `manifest.ts`, `sw.js/route.ts` | 2a | browser: small reef with the network blocked after the page; upright and wide | every state uses the values of decision 278; reef and icon show without JavaScript; sizes within section 2 |
+| **2b. Loading screen look** | `C/loading-screen.tsx`, `globals.css`, `tools/loading-reef.ts`, `tools/app-icons.ts`, `public/loading/`, `src/app/layout.tsx` (preload), `src/app/startup/*`, `startup-images.ts`, `manifest.ts`, `sw.js/route.ts` | 2a | browser: small reef with the network blocked after the page; upright and wide | every state uses the values of decisions 278 and 289; reef and icon show without JavaScript; sizes within section 2 |
 | **3. Report button and privacy text** | `C/loading-screen.tsx`, `C/feedback-dialog.tsx`, `C/game-shell.tsx`, `core/feedback-details.ts`, `core/feedback-form.ts`, `C/legal-text.ts` | 2a | unit: exact fields sent, nothing else; error text unchanged but cut to length; legal text; browser with a faked feedback service | form opens pre-filled without a profile; "Show everything" equals the details that are sent; nothing is sent before Send; the privacy text and the list name the chip and say that error text is sent as it is |
 
 ### PR 2: Repair
