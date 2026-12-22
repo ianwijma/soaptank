@@ -2433,6 +2433,12 @@ p {
   object-fit: contain;
   display: block;
 }
+/* The pointer meets the holder, not the picture in it. The picture is swapped (still, played) under
+   the pointer, and a browser tells nobody that the pointer left an element that is gone: a card left
+   at that moment kept playing. */
+.tank-card-holder .tank-preview {
+  pointer-events: none;
+}
 .tank-info {
   display: flex;
   align-items: center;

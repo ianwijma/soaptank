@@ -545,6 +545,14 @@ test('hovering a photoreal picture in the All tanks list plays it in a canvas (d
   // pixels change as the tank's art moves.
   const canvas = holder.locator('canvas.tank-preview');
   await expect(canvas).toBeVisible({ timeout: 60000 });
+  // The pointer is on the holder, not on the picture that was swapped under it: a pointer on a
+  // picture that is gone leaves without a word, and the card kept playing.
+  expect(
+    await holder.evaluate((node) => {
+      const { x, y, width, height } = node.getBoundingClientRect();
+      return document.elementFromPoint(x + width / 2, y + height / 2) === node;
+    }),
+  ).toBe(true);
   // (The stage may draw the card larger, so the CSS size is read, not the box on screen.)
   expect(await canvas.evaluate((node) => (node as HTMLElement).style.width)).toBe('36px');
   const seen = new Set<string>();
@@ -692,6 +700,19 @@ test.describe('on a touch screen', () => {
         { timeout: 30000 },
       )
       .toBe(1);
+    // The play starts with the tap and shows at the next frame that is drawn. Software GL can take
+    // longer for one than the pause below, so wait for the frame before the log is read.
+    await expect
+      .poll(
+        () =>
+          page.evaluate(() =>
+            (
+              window as unknown as { __tapLog: { timeline: { playing: boolean }[] } }
+            ).__tapLog.timeline.some((s) => s.playing),
+          ),
+        { timeout: 30000 },
+      )
+      .toBe(true);
     // Let a wrong second pick show up before counting again.
     await page.waitForTimeout(500);
     const log = await page.evaluate(
