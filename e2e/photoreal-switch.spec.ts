@@ -722,7 +722,7 @@ test.describe('on a touch screen', () => {
           page.evaluate(
             () => (window as unknown as { __tapLog: { picks: number[] } }).__tapLog.picks.length,
           ),
-        { timeout: 5000 },
+        { timeout: 30000 },
       )
       .toBe(1);
     // Let a wrong second pick show up before counting again.
@@ -746,7 +746,8 @@ test.describe('on a touch screen', () => {
     expect(log.clicks).toEqual([{ openBefore: true, openAfter: false }]);
     // The tap played the picture too (it was playing at some frame), and picked the card.
     expect(log.timeline.some((s) => s.playing)).toBe(true);
-    // The menu closed.
-    await expect(menu).toBeHidden({ timeout: 2000 });
+    // The menu closed. It closes over 41 game frames, and CI draws a frame in up to half a second
+    // (software GL, see `smallWindow`), so this waits for the frames, not for a time.
+    await expect(menu).toBeHidden({ timeout: 60000 });
   });
 });
