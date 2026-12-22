@@ -611,32 +611,70 @@ test.describe('on a touch screen', () => {
     await expect(holder.locator('canvas.tank-preview')).toBeVisible({ timeout: 60000 });
     await page.mouse.move(2, 2);
     await expect(holder).toHaveAttribute('data-playing', 'false');
-    // The card's own pick closes the menu. (A page listener cannot tell the card's click from the
-    // tap: the native click reaches it before React's handlers run.)
+    // Recorders in the page, so a slow machine cannot hide what happened between two polls. A pick
+    // is the click the picture forwards to the card: the only untrusted click that reaches the
+    // card's button (the tap's own click is trusted). A frame timeline notes, at every animation
+    // frame, whether the menu is open and the picture plays.
     await holder.evaluate((node) => {
-      const log = { playing: false };
-      (window as unknown as { __tapLog: typeof log }).__tapLog = log;
-      new MutationObserver(() => {
-        if (node.getAttribute('data-playing') === 'true') log.playing = true;
-      }).observe(node, { attributes: true, attributeFilter: ['data-playing'] });
+      type Log = {
+        tapAt: number;
+        picks: number[];
+        timeline: { t: number; menuOpen: boolean; playing: boolean }[];
+      };
+      const log: Log = { tapAt: -1, picks: [], timeline: [] };
+      (window as unknown as { __tapLog: Log }).__tapLog = log;
+      node.addEventListener(
+        'pointerdown',
+        () => {
+          if (log.tapAt < 0) log.tapAt = performance.now();
+        },
+        true,
+      );
+      node.closest('.upgrade-pick')?.addEventListener('click', (e) => {
+        if (!e.isTrusted) log.picks.push(performance.now());
+      });
+      const frame = () => {
+        log.timeline.push({
+          t: performance.now(),
+          menuOpen: !!document.querySelector('[role="dialog"][aria-label="Upgrade your tank"]'),
+          playing: node.getAttribute('data-playing') === 'true',
+        });
+        requestAnimationFrame(frame);
+      };
+      requestAnimationFrame(frame);
     });
     await holder.tap();
-    // A second tap at once (a double tap), made in the page so a slow machine cannot space the two
-    // out: a touch pointer down and the click it ends in. It must not pick again.
-    await holder.evaluate((node) => {
-      node.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch', bubbles: true }));
-      node.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
-    });
-    // The picture plays first, and the card is not picked at once.
-    await expect(menu).toBeVisible();
+    // A second real tap right away, while the first still waits (a double tap): one pick.
+    await holder.tap();
     await expect
-      .poll(() =>
-        page.evaluate(
-          () => (window as unknown as { __tapLog: { playing: boolean } }).__tapLog.playing,
-        ),
+      .poll(
+        () =>
+          page.evaluate(
+            () => (window as unknown as { __tapLog: { picks: number[] } }).__tapLog.picks.length,
+          ),
+        { timeout: 5000 },
       )
-      .toBe(true);
-    // Then the card is picked, within the delay and some slack (the menu closes).
+      .toBeGreaterThanOrEqual(1);
+    // Let a wrong second pick show up before counting.
+    await page.waitForTimeout(1000);
+    const log = await page.evaluate(
+      () =>
+        (
+          window as unknown as {
+            __tapLog: {
+              tapAt: number;
+              picks: number[];
+              timeline: { t: number; menuOpen: boolean; playing: boolean }[];
+            };
+          }
+        ).__tapLog,
+    );
+    expect(log.picks).toHaveLength(1);
+    // The card was picked about 0.5 s after the tap (slack for timer and frame jitter).
+    expect(log.picks[0] - log.tapAt).toBeGreaterThanOrEqual(400);
+    // The picture played while the menu was still open: the motion is seen before the pick.
+    expect(log.timeline.some((s) => s.playing && s.menuOpen && s.t < log.picks[0])).toBe(true);
+    // Then the menu closed.
     await expect(menu).toBeHidden({ timeout: 2000 });
   });
 });

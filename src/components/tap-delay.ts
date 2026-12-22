@@ -11,10 +11,15 @@ const browserTimers: PickTimers = {
   clear: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
 };
 
-/** One pick that is held back for a while: a second one while it waits is refused (a double tap). */
+/**
+ * One pick that is held back for a while, for all cards together: a second start by the same owner
+ * while it waits is refused (a double tap), a start by another owner replaces it (tap A, then B:
+ * only B picks).
+ */
 export class DelayedPick {
   private handle: unknown = null;
   private waiting = false;
+  private owner: object | null = null;
 
   constructor(
     private readonly timers: PickTimers = browserTimers,
@@ -25,23 +30,34 @@ export class DelayedPick {
     return this.waiting;
   }
 
-  /** Picks after the delay. Returns false, and does nothing, if a pick is already waiting. */
-  start(pick: () => void): boolean {
-    if (this.waiting) return false;
+  /**
+   * Picks after the delay. Returns false, and does nothing, if this owner's pick is already
+   * waiting. Another owner's waiting pick is dropped.
+   */
+  start(owner: object, pick: () => void): boolean {
+    if (this.waiting && this.owner === owner) return false;
+    this.cancel();
     this.waiting = true;
+    this.owner = owner;
     this.handle = this.timers.set(() => {
       this.waiting = false;
       this.handle = null;
+      this.owner = null;
       pick();
     }, this.delayMs);
     return true;
   }
 
-  /** Drops a waiting pick without making it. */
-  cancel(): void {
+  /** Drops the waiting pick without making it, but only if it is this owner's. */
+  cancel(owner?: object): void {
     if (!this.waiting) return;
+    if (owner && this.owner !== owner) return;
     this.timers.clear(this.handle);
     this.waiting = false;
     this.handle = null;
+    this.owner = null;
   }
 }
+
+/** The pick that waits now, across all cards. */
+export const sharedPick = new DelayedPick();

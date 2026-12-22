@@ -4,7 +4,7 @@ import type { TankDesign } from '@/game/core/types';
 import { cardPictureScale } from '@/game/render/sharpness';
 import { photorealWantedNow } from '@/game/services/photoreal-store';
 import { askPhotorealPicture, type PhotorealPictures } from './photoreal-pictures';
-import { DelayedPick } from './tap-delay';
+import { sharedPick } from './tap-delay';
 import { cardKey, cardRenderer } from './tank-card-renderer';
 
 // Photoreal for the look on the page: New only (not failed in this tab, or the test mode).
@@ -44,7 +44,8 @@ export function TankPreview({
     touched = useRef(false),
     wanted = useRef(false),
     // A photoreal touch tap waits TAP_PICK_DELAY_MS before it reaches the card (decision 273).
-    delayed = useMemo(() => new DelayedPick(), []),
+    // One pick waits at a time across all cards; this token says which card's it is.
+    me = useMemo(() => ({}), []),
     forwarding = useRef(false),
     // True while the picture shown is the photoreal one.
     photo = useRef(false),
@@ -121,7 +122,14 @@ export function TankPreview({
     };
   }, [near, key, tank, size, scale]);
   // Another tank or size ends the play; so does leaving the screen.
-  useEffect(() => () => stopPlay.current?.(), [key]);
+  // A pick this card holds back goes too: no pick of a tank that is no longer shown.
+  useEffect(
+    () => () => {
+      stopPlay.current?.();
+      sharedPick.cancel(me);
+    },
+    [key, me],
+  );
   // `wanted`: the pointer is on the card, or it was tapped, and it should play. If its still
   // picture is not drawn yet, it starts to play as soon as it is.
   const play = () => {
@@ -168,14 +176,16 @@ export function TankPreview({
     wanted.current = true;
     if (ready && !stopPlay.current) play();
   };
-  // The held-back tap goes to the card as a click of its own, which our onClick lets pass.
+  // The held-back tap goes to the card as a click of its own, which our onClick lets pass. It is an
+  // untrusted click, and no card handler needs user activation: they only pick, edit or toggle a
+  // tank (upgrade cards, "All tanks" rows, favorite chips, version picker, workshop cards); none
+  // asks for fullscreen, vibration, pointer lock, clipboard or window.open, and the audio unlock
+  // already ran on the real tap's pointerdown (game-shell `onPointerDownCapture`).
   const forward = () => {
     forwarding.current = true;
     holder.current?.click();
     forwarding.current = false;
   };
-  // No pick after the card is gone.
-  useEffect(() => () => delayed.cancel(), [delayed]);
   const stop = () => {
     // A picture that plays by itself does not stop when the pointer leaves it.
     if (autoplay) return;
@@ -224,7 +234,8 @@ export function TankPreview({
         // is seen (decisions 272, 273). A second tap while it waits does nothing: one pick.
         e.stopPropagation();
         e.preventDefault();
-        if (!delayed.start(forward)) return;
+        // A tap on another card replaces the pick that waits (only the newest card is picked).
+        if (!sharedPick.start(me, forward)) return;
         if (!stopPlay.current) play();
       }}
     >
