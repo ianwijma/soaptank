@@ -30,6 +30,7 @@ import { GunLive } from './gun-live';
 import { ShieldLayer } from './shield-layer';
 import {
   DeviceFailureError,
+  fitRequest,
   type PaintResult,
   type PictureMaker,
   type PictureRequest,
@@ -238,14 +239,17 @@ export async function createPictureMaker(): Promise<PictureMaker> {
       renderer.render({ container: sand.root });
       return copy(into);
     },
-    paint(into: PictureTarget, request: PictureRequest): PaintResult {
+    paint(into: PictureTarget, asked: PictureRequest): PaintResult {
       check();
-      const { circles, width, height, background } = request;
+      const { circles } = asked;
       gunsNow.prefetch(circles.weapons);
-      gunsNow.warmSome(request.uploads ?? 1);
+      gunsNow.warmSome(asked.uploads ?? 1);
       const status = gunsNow.status(circles.weapons);
       // Nothing is drawn until every gun is in: no ring, no old gun art, ever.
       if (status !== 'ready') return status;
+      // (The guns are in: their real size is known.)
+      const request = asked.fit ? fitRequest(asked, (type) => gunsNow.boxOf(type)) : asked,
+        { width, height, background } = request;
       // Before the canvas takes the picture's size: the sand is drawn at its own.
       const sand = background === 'none' ? null : sandOf(background);
       const resolution = size(request);

@@ -7,6 +7,7 @@ import { lookIdentity } from '../../core/tank-build';
 import type { TankDesign } from '../../core/types';
 import { NO_FIELD_LIGHT } from '../../core/world-light';
 import { iconScale } from '../part-icon-scale';
+import { fixedGunRadius } from './gun-rest';
 import {
   FILM_ALPHA,
   FILM_ANGLE,
@@ -133,6 +134,79 @@ export interface PictureRequest {
   time?: number;
   /** The gun textures that may go up to the GPU in this turn (default 1). */
   uploads?: number;
+  /** An icon: shrink and centre what would cross the edge (`fitRequest`), once the guns are in. */
+  fit?: boolean;
+}
+
+/** How far a gun model reaches from its pivot, per unit of its fixed radius. */
+export interface GunBox {
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+}
+
+/** The room a fitted picture keeps free at its edges, CSS pixels: an icon's thickening needs it. */
+const FIT_MARGIN = 3;
+
+/**
+ * A picture with nothing across its edge. What the film draws is measured: every bubble, and for a
+ * weapon only its biggest bubble (the gun's own) with the gun model round it, which reaches further
+ * than the old art the size rule was measured on. What fits where it is stays as asked; else it is
+ * centred, and made smaller only as far as it must be.
+ */
+export function fitRequest(
+  request: PictureRequest,
+  gunBox: (type: number) => GunBox | null,
+): PictureRequest {
+  const { circles, width, height, scale, originX, originY } = request;
+  const boxes: GunBox[] = [],
+    guns = new Map<number, { x: number; y: number; r: number; type: number }>();
+  for (let i = 0; i < circles.count; i++) {
+    const at = (field: number) => circles.circles[i * FILM_STRIDE + field]!;
+    const circle = { x: at(FILM_X), y: at(FILM_Y), r: at(FILM_R), type: at(FILM_TYPE) };
+    if (circle.type < 2000)
+      boxes.push({
+        minX: circle.x - circle.r,
+        maxX: circle.x + circle.r,
+        minY: circle.y - circle.r,
+        maxY: circle.y + circle.r,
+      });
+    else if (circle.r > (guns.get(at(FILM_PART))?.r ?? 0)) guns.set(at(FILM_PART), circle);
+  }
+  for (const [index, { x, y, r, type }] of guns) {
+    const reach = gunBox(type),
+      size = fixedGunRadius(type, request.design.parts[index]?.scale, r);
+    boxes.push({
+      minX: x + Math.min(-r, (reach?.minX ?? 0) * size),
+      maxX: x + Math.max(r, (reach?.maxX ?? 0) * size),
+      minY: y + Math.min(-r, (reach?.minY ?? 0) * size),
+      maxY: y + Math.max(r, (reach?.maxY ?? 0) * size),
+    });
+  }
+  if (!boxes.length) return request;
+  const minX = Math.min(...boxes.map((b) => b.minX)),
+    maxX = Math.max(...boxes.map((b) => b.maxX)),
+    minY = Math.min(...boxes.map((b) => b.minY)),
+    maxY = Math.max(...boxes.map((b) => b.maxY));
+  if (
+    originX + minX * scale >= FIT_MARGIN &&
+    originX + maxX * scale <= width - FIT_MARGIN &&
+    originY + minY * scale >= FIT_MARGIN &&
+    originY + maxY * scale <= height - FIT_MARGIN
+  )
+    return request;
+  const fitted = Math.min(
+    scale,
+    (width - 2 * FIT_MARGIN) / (maxX - minX),
+    (height - 2 * FIT_MARGIN) / (maxY - minY),
+  );
+  return {
+    ...request,
+    scale: fitted,
+    originX: width / 2 - ((minX + maxX) / 2) * fitted,
+    originY: height / 2 - ((minY + maxY) / 2) * fitted,
+  };
 }
 
 /** A still picture of the sand: its size in CSS pixels and the canvas pixels per CSS pixel. */
@@ -335,6 +409,7 @@ export function iconRequest(
     scale: iconScale(design.parts[0]!.type, tankShapes(design), size),
     originX: size / 2,
     originY: size / 2,
+    fit: true,
   };
 }
 

@@ -39,7 +39,9 @@ import {
   gunPose,
   gunScale,
   type GunPose,
+  BASE_BOOST,
 } from './gun-geometry';
+import type { GunBox } from './picture-request';
 import {
   GUN_MANIFEST_FILE,
   GunCache,
@@ -63,6 +65,8 @@ export const MAX_GUN_INSTANCES = 128;
 /** Where the shadow falls, in units of the part's radius (lower right, the light is top left). */
 const SHADOW_DX = 0.1;
 const SHADOW_DY = 0.14;
+/** How far the shadow's soft edge shows past the gun's own, in the same units. */
+const SHADOW_BLUR = 0.25;
 
 /** The side colours of the sprite's accent (the shader has its own, in linear light). */
 const SIDE_COLOUR = [0x3d86ff, 0xff5fb0] as const;
@@ -105,6 +109,8 @@ export function gunShaderWorks(gl: WebGL2RenderingContext): { ok: boolean; log: 
 interface GunAsset extends CachedGun {
   /** How far the housing reaches, in units (for the fit inside the bubble). */
   readonly bodyRadius: number;
+  /** How far the whole gun reaches from its pivot, in units (for the fit inside an icon). */
+  readonly extent: GunBox;
   /** Triangles one instance draws. */
   readonly triangles: number;
   /**
@@ -154,6 +160,7 @@ async function decode(image: GltfImage | undefined, base: string): Promise<Image
 class LiveGun implements GunAsset {
   readonly triangles: number;
   readonly bodyRadius: number;
+  readonly extent: GunBox;
   readonly bytes: number;
   count = 0;
   private readonly instances = new Float32Array(MAX_GUN_INSTANCES * GUN_INSTANCE_FLOATS);
@@ -170,6 +177,7 @@ class LiveGun implements GunAsset {
   ) {
     this.triangles = geometry.triangles;
     this.bodyRadius = geometry.bodyRadius;
+    this.extent = geometry.extent;
     const vertices = new Buffer({
       data: geometry.vertices,
       usage: BufferUsage.VERTEX | BufferUsage.COPY_DST,
@@ -302,6 +310,8 @@ class LiveGun implements GunAsset {
 /** One model as its baked sprite: the picture and its accent layer, a shadow copy under them. */
 class SpriteGun implements GunAsset {
   readonly triangles = 2;
+  /** A frame is 2.8 by 2 units, its pivot 1 unit from the left and from the top. */
+  readonly extent: GunBox = { minX: -1, maxX: 1.8, minY: -1, maxY: 1 };
   readonly bytes: number;
   count = 0;
   private readonly shadows: Sprite[] = [];
@@ -705,6 +715,24 @@ export class GunLive {
   private put(asset: GunAsset, type: number, pose: GunPose, alpha: number, side: number) {
     pose.scale *= this.models.scale(type);
     asset.add(pose, alpha, side, this.models.accent(type));
+  }
+
+  /**
+   * How far a loaded gun and its shadow reach from the pivot, per unit of its fixed radius; null
+   * while it is not in.
+   */
+  boxOf(type: number): GunBox | null {
+    const asset = this.cacheFor(this.mode)?.want(type, renderTimeMs());
+    if (!asset) return null;
+    const k = BASE_BOOST * this.models.scale(type),
+      { minX, maxX, minY, maxY } = asset.extent;
+    return {
+      minX: minX * k,
+      // The blurred shadow falls to the lower right, past the gun itself.
+      maxX: maxX * k + (SHADOW_DX + SHADOW_BLUR) * k,
+      minY: minY * k,
+      maxY: maxY * k + (SHADOW_DY + SHADOW_BLUR) * k,
+    };
   }
 
   /** The world light now, once per draw. */

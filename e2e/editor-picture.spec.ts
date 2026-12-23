@@ -147,6 +147,11 @@ test('dragging one part leaves the other bubbles as they were, on the sand', asy
     .getByRole('group', { name: 'Mirror' })
     .getByRole('button', { name: 'No mirror', exact: true })
     .click();
+  await expect(page.locator('.editor-canvas')).toHaveAttribute('data-mirror-lines', '');
+  // (The canvas is drawn after the screen has taken the change.)
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+  );
   const still = { x: -67, y: 5 };
   const before = await around(page, still, 30),
     moverBefore = await around(page, { x: 70, y: 0 }, 20);

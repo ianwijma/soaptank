@@ -525,6 +525,7 @@
     "settings-session.spec.ts": "engine",
     "shape-contact.spec.ts": "engine",
     "shipped/first-start.spec.ts": "engine",
+    "shipped/photoreal-pictures.spec.ts": "presentation",
     "shipped/load-progress.spec.ts": "presentation",
     "shipped/loading-report.spec.ts": "presentation",
     "shipped/loading-states.spec.ts": "presentation",

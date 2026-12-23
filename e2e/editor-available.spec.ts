@@ -321,6 +321,8 @@ for (const ratio of [1, 2])
       for (const name of ['Body', 'Weapons', 'Behavior']) {
         await pill(page, name).click();
         await expect(page.locator('.editor-card').first()).toBeVisible();
+        // The pictures come from the shared maker, a few in a frame.
+        await expect(page.locator('.editor-card canvas[data-picture="loading"]')).toHaveCount(0);
         bad.push(
           ...(await page.locator('.editor-card').evaluateAll((cards) =>
             cards.flatMap((card) => {
