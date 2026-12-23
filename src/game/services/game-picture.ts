@@ -56,6 +56,11 @@ export interface PictureHost {
   createCanvas(): HTMLCanvasElement;
 }
 
+/** A key typed into one of these, over the frozen game, is not meant for the game. */
+const TYPED_ELSEWHERE = 'dialog,[role="dialog"],input,textarea,select,[contenteditable]';
+export const keyForGame = (target: EventTarget | null) =>
+  !(target as Partial<Element> | null)?.closest?.(TYPED_ELSEWHERE);
+
 const browser: PictureHost = {
   now: () => performance.now(),
   later: (run, ms) => {
@@ -68,11 +73,14 @@ const browser: PictureHost = {
     return () => document.removeEventListener('visibilitychange', listener);
   },
   onInput: (game, listener) => {
+    const key = (event: KeyboardEvent) => {
+      if (keyForGame(event.target)) listener();
+    };
     game.addEventListener('pointerdown', listener);
-    window.addEventListener('keydown', listener);
+    window.addEventListener('keydown', key);
     return () => {
       game.removeEventListener('pointerdown', listener);
-      window.removeEventListener('keydown', listener);
+      window.removeEventListener('keydown', key);
     };
   },
   createCanvas: () => document.createElement('canvas'),
@@ -98,6 +106,8 @@ export interface GamePictureOptions<R extends PictureRenderer> {
   detached?(renderer: R): void;
   /** Lets other graphics contexts go for step B; returns what lets them come back. */
   block?(): () => void;
+  /** After `block`: a promise while one of those contexts may still be on its way. */
+  settled?(): Promise<void> | null;
   /** The run is held from now on: input goes and the run is saved. */
   onHold?(): void;
   /** The hold has lasted 10 s of visible time (once per hold). */
@@ -416,6 +426,12 @@ export class GamePicture<R extends PictureRenderer = PictureRenderer> {
     const attempt = this.dropped;
     try {
       this.unblock = this.options.block?.();
+      // A context that is being made this moment lets go first: never two beside the new one.
+      const wait = this.options.settled?.();
+      if (wait) {
+        await wait;
+        if (attempt !== this.dropped) return;
+      }
       const renderer = this.make();
       // No failure of this one leads to another look.
       renderer.inRun = true;

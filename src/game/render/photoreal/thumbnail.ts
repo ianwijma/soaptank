@@ -52,8 +52,12 @@ interface Kept {
   layout: string;
 }
 
-/** Makes the renderer, or throws when this browser cannot draw the photoreal film. */
-export async function createPictureMaker(): Promise<PictureMaker> {
+/**
+ * Makes the renderer, or throws when this browser cannot draw the photoreal film, or when
+ * `givenUp` says just before it that nobody wants it any more.
+ */
+export async function createPictureMaker(givenUp?: () => boolean): Promise<PictureMaker> {
+  if (givenUp?.()) throw new Error('picture maker given up before it started');
   let renderer: WebGLRenderer;
   try {
     renderer = (await autoDetectRenderer({

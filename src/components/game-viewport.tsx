@@ -263,6 +263,7 @@ export function GameViewport({
             setRenderProbe(null);
         },
         block: () => livePictures.block(),
+        settled: () => livePictures.settled(),
         onHold: () => {
           input?.clear();
           holdRef.current?.();

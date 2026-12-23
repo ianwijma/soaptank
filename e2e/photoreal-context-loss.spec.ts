@@ -14,6 +14,8 @@ type Seen = typeof window & {
     world: { stats: { frames: number } };
     /** The world's frames when the frozen copy went: the picture was whole again. */
     shownAt: number | null;
+    /** Whether the layer was still being attached when the context was taken a second time. */
+    underWay?: boolean;
   };
 };
 
@@ -36,15 +38,29 @@ async function watchContext(page: Page) {
 const frames = (page: Page) =>
   page.evaluate(() => (window as unknown as Seen).__loss.world.stats.frames);
 
-/** Loses the context and, after a while without it, gives it back; returns the held frame count. */
-async function loseAndRestore(page: Page) {
-  await page.evaluate(() => {
+/**
+ * Loses the context and, after a while without it, gives it back; returns the held frame count.
+ * With `again`, it goes once more while the layer is still being attached after that restore.
+ */
+async function loseAndRestore(page: Page, again = false) {
+  await page.evaluate((again) => {
     const seen = (window as unknown as Seen).__loss,
       canvas = document.querySelector<HTMLCanvasElement>('.game-canvas canvas')!;
     seen.shownAt = null;
     seen.extension = canvas.getContext('webgl2')!.getExtension('WEBGL_lose_context')!;
+    if (again)
+      // Added after the game's own listener: step A is under way when this one runs.
+      canvas.addEventListener(
+        'webglcontextrestored',
+        () => {
+          seen.underWay = canvas.style.opacity === '0';
+          seen.extension!.loseContext();
+          setTimeout(() => seen.extension!.restoreContext(), 300);
+        },
+        { once: true },
+      );
     seen.extension.loseContext();
-  });
+  }, again);
   await page.waitForTimeout(500);
   const held = await frames(page);
   await page.waitForTimeout(500);
@@ -130,6 +146,19 @@ test('the photoreal picture comes back whole after a lost graphics context', asy
   const before = await gamePicture(page),
     stood = await frames(page);
   expect(await loseAndRestore(page)).toBe(stood);
+  await expectSamePicture(page, before);
+
+  // Lost AGAIN while step A is still attaching. Step A is only the first try of a pace, and the pace
+  // starts over after 60 s of good drawing: the page's clock is put that far ahead.
+  await page.evaluate(() => {
+    const now = performance.now.bind(performance);
+    performance.now = () => now() + 61000;
+  });
+  expect(await loseAndRestore(page, true)).toBe(stood);
+  expect(
+    await page.evaluate(() => (window as unknown as Seen).__loss.underWay),
+    'it went while the layer was being attached',
+  ).toBe(true);
   await expectSamePicture(page, before);
   await expect(paused).toBeVisible();
   expect(await page.evaluate(() => window.__soaptankPhotoreal)).toBe(true);

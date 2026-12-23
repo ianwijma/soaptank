@@ -23,11 +23,11 @@ export interface StartLook {
  * build swaps this module for a very light maker (plain blue circles), and gives the real one only
  * to a spec that asks for it.
  */
-export const importPictureMaker = async (): Promise<PictureMaker> => {
+export const importPictureMaker = async (givenUp?: () => boolean): Promise<PictureMaker> => {
   const { createPictureMaker } = await import(
     /* webpackChunkName: "photoreal" */ '../photoreal/thumbnail'
   );
-  return createPictureMaker();
+  return createPictureMaker(givenUp);
 };
 
 export const startLook: StartLook = {

@@ -80,6 +80,8 @@ const browserEnv: PictureEnv = {
 export const PICTURE_TIMEOUT_MS = 5000;
 /** A maker that is not there after this long is given up: a slow phone compiling is not. */
 export const PICTURE_LOAD_TIMEOUT_MS = 20000;
+/** The repair waits this long at most for a maker's start that may still make its context. */
+export const PICTURE_SETTLE_CAP_MS = 2000;
 /** With no game drawing behind, pictures are painted for about this long before a frame is waited for. */
 export const PICTURE_TURN_MS = 8;
 /** The maker is let go this long after the last hold, ask or play. */
@@ -278,6 +280,8 @@ export class PhotorealPictures {
   private making: Promise<PictureMaker> | null = null;
   /** A load that was given up and has not settled yet: no other one starts before. */
   private stale: Promise<void> | null = null;
+  /** Loads past their last check (they make their context) that have not settled yet. */
+  private readonly starting = new Set<Promise<void>>();
   private readonly lives = new Set<Listening>();
   private cancelLiveWake: (() => void) | null = null;
   private readonly env: PictureEnv;
@@ -311,7 +315,8 @@ export class PhotorealPictures {
   private scheduled = false;
 
   constructor(
-    private readonly load: () => Promise<PictureMaker>,
+    /** `givenUp` is asked right before the context is made: true means make none. */
+    private readonly load: (givenUp: () => boolean) => Promise<PictureMaker>,
     options: PictureOptions = {},
   ) {
     this.env = { ...browserEnv, ...options };
@@ -352,6 +357,21 @@ export class PhotorealPictures {
       over = true;
       if (--this.blocks === 0) this.retry();
     };
+  }
+
+  /**
+   * After `block`: null when no start can still make a context, else a promise for when those have
+   * let theirs go, or `PICTURE_SETTLE_CAP_MS` has passed (a hung start stops nobody).
+   */
+  settled(): Promise<void> | null {
+    if (!this.starting.size) return null;
+    return new Promise((resolve) => {
+      const cancel = this.wakes.at(this.env.now() + PICTURE_SETTLE_CAP_MS, resolve);
+      void Promise.all(this.starting).then(() => {
+        cancel();
+        resolve();
+      });
+    });
   }
 
   /** True while a maker (a GL context) is held. */
@@ -983,8 +1003,20 @@ export class PhotorealPictures {
         });
         reject(new Error('picture maker timed out'));
       });
-      const settled: Promise<void> = this.load().then(
+      let ended!: () => void;
+      const end = new Promise<void>((done) => (ended = done));
+      const settle = () => {
+        this.starting.delete(end);
+        ended();
+      };
+      const givenUp = () => {
+        if (over || generation !== this.generation) return true;
+        this.starting.add(end);
+        return false;
+      };
+      const settled: Promise<void> = this.load(givenUp).then(
         (made) => {
+          settle();
           cancel();
           // Came after the give-up, or after a release with nobody waiting: nobody wants it.
           if (over || generation !== this.generation) {
@@ -1007,8 +1039,10 @@ export class PhotorealPictures {
           });
         },
         (error: unknown) => {
+          settle();
           cancel();
-          reject(error);
+          // A start given up at its check is no failure of the maker.
+          reject(generation !== this.generation ? new MakerReleasedError() : error);
         },
       );
     }).finally(() => {
