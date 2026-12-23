@@ -6,11 +6,26 @@ import {
   TAKING_LONG_MS,
   loadingFraction,
   loadingView,
+  stuckRounds,
   type LoadingInput,
   type LoadingPhase,
 } from '../src/game/core/loading-state';
 
 // The state table of the loading screen (step 2a of "photoreal is the only look", section 2).
+
+test('the start is stuck once files keep failing, and while Try again is busy', () => {
+  for (const phase of ['checking', 'files'] as const) {
+    const rounds = (failedRounds: number) => stuckRounds({ phase, failedRounds, retrying: false });
+    expect(rounds(FILES_FAILING_AFTER - 1)).toBe(0);
+    // It counts on: every round is a new reason to look for a newer version.
+    expect(rounds(FILES_FAILING_AFTER)).toBe(FILES_FAILING_AFTER);
+    expect(rounds(FILES_FAILING_AFTER + 1)).toBe(FILES_FAILING_AFTER + 1);
+  }
+  for (const phase of ['artwork', 'ready'] as const)
+    expect(stuckRounds({ phase, failedRounds: 9, retrying: true })).toBe(0);
+  expect(stuckRounds({ phase: 'cannot-start', failedRounds: 9, retrying: false })).toBe(0);
+  expect(stuckRounds({ phase: 'cannot-start', failedRounds: 0, retrying: true })).toBe(1);
+});
 
 const input = (extra: Partial<LoadingInput> = {}): LoadingInput => ({
   phase: 'files',

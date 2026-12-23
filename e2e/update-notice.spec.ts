@@ -1,51 +1,9 @@
-import { createServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
-import { expect, test as base, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { openGame, reloadGame, watchForPageErrors } from './helpers/journey/app';
 import { quitToMainMenu, startNewGame } from './helpers/journey/play';
 import { waitForMainMenu } from './helpers/main-menu';
+import { test } from './helpers/releasing-server';
 
-/**
- * The built game behind a server of its own, which can release a new version: the same build with
- * the worker's `VERSION` changed. The browser takes that for a new worker, so the handover from
- * the old worker to the new one is the real one.
- */
-async function releasingServer(upstream: string) {
-  let releases = 0;
-  const server = createServer((request, response) => {
-    void (async () => {
-      const answer = await fetch(new URL(request.url!, upstream));
-      let body = Buffer.from(await answer.arrayBuffer());
-      if (request.url === '/sw.js' && releases)
-        body = Buffer.from(
-          body.toString().replace("const VERSION = '", `const VERSION = '${releases}-`),
-        );
-      response.writeHead(answer.status, {
-        'content-type': answer.headers.get('content-type') ?? 'application/octet-stream',
-        'cache-control': answer.headers.get('cache-control') ?? 'no-cache',
-      });
-      response.end(body);
-    })().catch(() => response.destroy());
-  });
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-  return {
-    url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
-    release: () => void releases++,
-    close() {
-      server.closeAllConnections();
-      server.close();
-    },
-  };
-}
-
-const test = base.extend<{ server: Awaited<ReturnType<typeof releasingServer>> }>({
-  server: async ({}, use, testInfo) => {
-    const server = await releasingServer(testInfo.project.use.baseURL!);
-    await use(server);
-    server.close();
-  },
-  baseURL: async ({ server }, use) => use(server.url),
-});
 test.use({ serviceWorkers: 'allow' });
 test.describe.configure({ mode: 'parallel' });
 

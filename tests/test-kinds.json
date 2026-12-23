@@ -525,6 +525,7 @@
     "shipped/loading-states.spec.ts": "presentation",
     "shipped/offline.spec.ts": "engine",
     "shipped/start-screen.spec.ts": "presentation",
+    "shipped/stuck-update.spec.ts": "engine",
     "shipped/test-look-absent.spec.ts": "engine",
     "share-link.spec.ts": "presentation",
     "share.spec.ts": "presentation",

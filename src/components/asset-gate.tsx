@@ -5,6 +5,7 @@ import {
   LOADING_WORDS,
   loadingFraction,
   loadingView,
+  stuckRounds,
   type LoadingPhase,
 } from '@/game/core/loading-state';
 import type { LoadingReportFacts } from '@/game/core/loading-report';
@@ -83,6 +84,7 @@ function whenVisible() {
 export function AssetGate({
   onReady,
   onReport,
+  onStuck,
 }: {
   onReady: (pack: AssetPack, choice: PlayChoice) => string | null;
   /**
@@ -90,6 +92,11 @@ export function AssetGate({
    * shell's (it opens over the stage, as the game's own Feedback form does).
    */
   onReport: (facts: LoadingReportFacts) => void;
+  /**
+   * How stuck the start is (`stuckRounds`): the files may be gone because the server has a newer
+   * version, which the shell then looks for and takes. 0 when loading goes on.
+   */
+  onStuck: (rounds: number) => void;
 }) {
   const [phase, setPhase] = useState<LoadingPhase>('checking'),
     [retried, setRetried] = useState(false),
@@ -285,6 +292,15 @@ export function AssetGate({
     looked: checking ? chunkFailures > 0 : looked,
     retried,
   });
+  const stuck = stuckRounds({
+    phase,
+    failedRounds: checking ? chunkFailures : failedRounds,
+    retrying: busy,
+  });
+  useEffect(() => {
+    onStuck(stuck);
+    return () => onStuck(0);
+  }, [onStuck, stuck]);
   // What a screen reader says: the words, or that Play is ready.
   const spoken = phase === 'ready' ? LOADING_WORDS.ready : view.words;
   return (

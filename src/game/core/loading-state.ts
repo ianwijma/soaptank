@@ -132,6 +132,21 @@ export function loadingView(input: LoadingInput): LoadingView {
   };
 }
 
+/**
+ * How many rounds the start has been stuck, 0 while it is not: from the moment the screen would say
+ * that some files do not load (also without a connection: a newer version can be stored already).
+ * "Cannot start" counts while Try again is busy: that press may bring a newer version too.
+ */
+export function stuckRounds(input: {
+  phase: LoadingPhase;
+  failedRounds: number;
+  retrying: boolean;
+}): number {
+  if (input.phase === 'cannot-start') return input.retrying ? 1 : 0;
+  if (input.phase !== 'files' && input.phase !== 'checking') return 0;
+  return input.failedRounds >= FILES_FAILING_AFTER ? input.failedRounds : 0;
+}
+
 /** How far the bar is, 0 to 1: the files by their bytes, then the artwork. */
 export function loadingFraction(
   phase: LoadingPhase,

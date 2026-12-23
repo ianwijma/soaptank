@@ -60,7 +60,7 @@ export class AppUpdate {
     // The frame never navigates, so the browser would not look for a new worker by itself.
     const check = () => {
       tidy();
-      void this.registration?.update().catch(() => {});
+      this.check();
     };
     const timer = window.setInterval(check, CHECK_EVERY);
     document.addEventListener(
@@ -95,7 +95,15 @@ export class AppUpdate {
     };
   }
 
-  /** The player's reload: let the waiting worker take over, then load its version. */
+  /** Ask the server for a newer version now; `ready` says when it is there. */
+  check() {
+    void this.registration?.update().catch(() => {});
+  }
+
+  /**
+   * The player's reload, or the start screen's when it is stuck (`takesUpdateAtStart`): let the
+   * waiting worker take over, then load its version.
+   */
   apply() {
     const waiting = this.registration?.waiting;
     // Already taken over, for instance by a reload in another window.

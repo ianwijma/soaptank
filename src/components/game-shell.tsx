@@ -243,7 +243,12 @@ import { Dialog } from './ui';
 import { UpdateNotice } from './update-notice';
 import { KeysNotice } from './keys-notice';
 import { AddressNotice } from './address-notice';
-import { mayReloadForUpdate, showsUpdateDialog, showsUpdateNotice } from '@/game/core/app-update';
+import {
+  mayReloadForUpdate,
+  showsUpdateDialog,
+  showsUpdateNotice,
+  takesUpdateAtStart,
+} from '@/game/core/app-update';
 import { readDismissedUpdate, rememberDismissedUpdate } from '@/game/services/update-dialog-memory';
 import { AppUpdate } from '@/game/services/service-worker';
 
@@ -680,6 +685,8 @@ export default function GameShell() {
     () => (appUpdate.ready ? `#${appUpdate.version}` : ''),
     () => '',
   );
+  // The failed rounds of a start screen that is stuck, 0 while it is not (`AssetGate`).
+  const [startStuck, setStartStuck] = useState(0);
   const updateReady = updateKey !== '';
   const updateVersion = updateKey.slice(1);
   // The version whose dialog was dismissed; read after mount, so that the server's page matches.
@@ -2677,6 +2684,22 @@ export default function GameShell() {
   useLayoutEffect(() => {
     if (!mayReload) appUpdate.cancel();
   }, [appUpdate, mayReload]);
+  // The start screen is stuck: every failed round asks the server for a newer version, and one that
+  // is ready is taken without a word. Dropped when loading goes on or a report opens meanwhile.
+  useEffect(() => {
+    if (startStuck) appUpdate.check();
+  }, [appUpdate, startStuck]);
+  const takesUpdate = takesUpdateAtStart({
+    updateReady,
+    onStartScreen: !pack,
+    stuck: startStuck > 0,
+    dialogOpen: feedback !== null,
+  });
+  useLayoutEffect(() => {
+    if (!takesUpdate) return;
+    appUpdate.apply();
+    return () => appUpdate.cancel();
+  }, [appUpdate, takesUpdate]);
   return (
     <main
       ref={shell}
@@ -2701,7 +2724,13 @@ export default function GameShell() {
       <div className="stage-frame">
         <div ref={stageSpace} className="stage-space">
           <MainStage runtime={stage} views={views}>
-            {!pack ? <AssetGate onReady={startProfile} onReport={openLoadingReport} /> : null}
+            {!pack ? (
+              <AssetGate
+                onReady={startProfile}
+                onReport={openLoadingReport}
+                onStuck={setStartStuck}
+              />
+            ) : null}
             {pack && profile && screen === 'menu' ? (
               <MainMenu
                 stage={stage}

@@ -3,6 +3,7 @@ import {
   mayReloadForUpdate,
   showsUpdateDialog,
   showsUpdateNotice,
+  takesUpdateAtStart,
 } from '../src/game/core/app-update';
 
 const onMainMenu = { runInProgress: false, onMainMenu: true, unsaved: false };
@@ -39,6 +40,17 @@ test('the dialog shows once per version, where the notice would', () => {
   expect(showsUpdateDialog(ready, '', null)).toBe(false);
   expect(showsUpdateDialog({ ...ready, runInProgress: true }, 'a', null)).toBe(false);
   expect(showsUpdateDialog({ ...ready, updateReady: false }, 'a', null)).toBe(false);
+});
+
+test('the start screen takes a ready update by itself only when loading is stuck there', () => {
+  const stuck = { updateReady: true, onStartScreen: true, stuck: true, dialogOpen: false };
+  expect(takesUpdateAtStart(stuck)).toBe(true);
+  expect(takesUpdateAtStart({ ...stuck, updateReady: false })).toBe(false);
+  // Loading goes on: the player is asked on the main menu, as always.
+  expect(takesUpdateAtStart({ ...stuck, stuck: false })).toBe(false);
+  expect(takesUpdateAtStart({ ...stuck, onStartScreen: false })).toBe(false);
+  // The report form is open: its draft stays.
+  expect(takesUpdateAtStart({ ...stuck, dialogOpen: true })).toBe(false);
 });
 
 test('without an update there is no notice', () => {
