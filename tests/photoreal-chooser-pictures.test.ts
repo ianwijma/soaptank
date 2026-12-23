@@ -144,13 +144,22 @@ test('equal asks draw once; the picture is then kept', async () => {
   expect(f.counts.loads).toBe(1);
 });
 
-test('asks in view come first in the order asked; a prewarm comes last', async () => {
+test('asks are made in the order asked', async () => {
   const f = fixture();
-  f.pictures.ask(three, 72, 2, { priority: 'prewarm' });
   await Promise.all([f.pictures.ask(two, 72, 2).done, f.pictures.ask(one, 72, 2).done]);
+  expect(f.painted).toEqual([two.id, one.id]);
+});
+
+test('the first ask of an opened screen is painted in its first turn, with no frame or pause', async () => {
+  const f = fixture();
+  f.pictures.hold();
   await settle();
-  expect(f.painted).toEqual([two.id, one.id, three.id]);
-  expect(f.pictures.peek(three, 72, 2)).toBeDefined();
+  expect([f.counts.loads, f.painted.length]).toEqual([1, 0]);
+  f.pictures.ask(one, 72, 2);
+  // Only microtasks: no frame and no timer.
+  for (let i = 0; i < 5; i++) await Promise.resolve();
+  expect(f.painted).toEqual([one.id]);
+  expect(f.counts.frames).toBeLessThanOrEqual(1);
 });
 
 test('with a game behind one picture a frame; with none, several in one turn', async () => {
@@ -219,7 +228,7 @@ test('a maker failure drops the maker, keeps the ask and pauses longer each time
   expect(photorealFailed()).toBe(false);
 });
 
-test('nothing loops without a viewer: a left ask leaves, and a failed prewarm is dropped', async () => {
+test('nothing loops without a viewer: a left ask leaves the queue', async () => {
   const f = fixture({
     paint: () => {
       throw new DeviceFailureError('no');
@@ -234,11 +243,6 @@ test('nothing loops without a viewer: a left ask leaves, and a failed prewarm is
   expect(f.counts.loads).toBe(1);
   expect(f.pictures.queued).toBe(0);
   expect(f.clock.pending()).toBe(0);
-  f.pictures.ask(two, 72, 2, { priority: 'prewarm' });
-  await settle();
-  await f.clock.advance(PICTURE_PAUSE_MAX_MS);
-  expect(f.pictures.queued).toBe(0);
-  expect(f.counts.loads).toBe(2);
 });
 
 test('a slow maker is waited for 20 s; no other one starts until it settled and was let go', async () => {

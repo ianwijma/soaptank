@@ -349,7 +349,7 @@ Known: 339 and 499 ms for the two upgrade cards and 270 to 500 ms for list rows,
 Do these, they follow from the code:
 1. Files are already in memory (section 1): no download wait.
 2. Make the maker when a screen with tank pictures opens, and keep it while that screen is open.
-3. Draw the coming upgrade cards before the menu opens, once growth passes 80 % [value]. This holds a second context during play, so only start it when frame time allows; drop it if the iPhone measurement shows stutter.
+3. Nothing is drawn ahead: no maker, gun or picture is made for coming cards while the run is played. Making them then can stutter the game, and loader boxes in the menu beat a stutter. A visible card starts as soon as the menu opens.
 4. Do not turn a card picture into a PNG address: put the pixels straight into the card's canvas.
 5. Poll guns per frame and upload several small ones per turn when no game is running behind.
 
@@ -569,7 +569,7 @@ Built before PR 2 (steps 7 to 9, then 4 to 6). Step 7 needed only one piece of s
 
 | Step | Files | Needs | Tests | Done when |
 | --- | --- | --- | --- | --- |
-| **7. Shared maker and choosers** | `P/thumbnail.ts`, `C/photoreal-pictures*.ts`, `C/tank-preview.tsx`, `C/upgrade-prewarm.ts` | 1 | unit: queue order, retry, release; browser: loader box, no drawn picture | phase timings before and after are in the PR; at most 2 contexts |
+| **7. Shared maker and choosers** | `P/thumbnail.ts`, `C/photoreal-pictures*.ts`, `C/tank-preview.tsx` | 1 | unit: queue order, retry, release; browser: loader box, no drawn picture | phase timings before and after are in the PR; at most 2 contexts |
 | **8. Portrait** | `C/tank-portrait.tsx` | 7 | browser: damage visible, no third context | no `new Application` left in `C/` |
 | **9. Editor canvas and icons** | `C/editor/editor-canvas.tsx`, `part-icon.tsx` | 7 | existing editor specs unchanged in behaviour; drag timing | pictures approved by Ian |
 

@@ -235,11 +235,6 @@ export interface PictureMaker {
    * maker is to be dropped.
    */
   paint(target: PictureTarget, request: PictureRequest): PaintResult;
-  /**
-   * Loads and uploads the guns of these weapons without drawing (prewarm): one step per call, says
-   * whether they are in. Optional: the light maker of the test build has no guns.
-   */
-  warmGuns?(weapons: number[], uploads?: number): PaintResult;
   /** Draws the sand (opaque) and copies it into `target`, as `paint` does for a tank. */
   paintSand?(target: PictureTarget, request: SandRequest): PaintResult;
   /** Frees the GL context and everything made on it. */

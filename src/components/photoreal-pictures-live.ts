@@ -10,27 +10,9 @@ import { PhotorealPictures } from './photoreal-pictures';
  * (`game-viewport.tsx` alone does that).
  */
 
-/** A frame this slow (ms, the median of a few) is not healthy: a prewarm waits. */
-export const HEALTHY_FRAME_MS = 24;
-
-/** Whether the page draws its frames in time right now: the median of a few animation frames. */
-async function framesHealthy(count = 6): Promise<boolean> {
-  if (typeof requestAnimationFrame !== 'function') return true;
-  const gaps: number[] = [];
-  let last = await new Promise<number>((resolve) => requestAnimationFrame(resolve));
-  for (let i = 0; i < count; i++) {
-    const now = await new Promise<number>((resolve) => requestAnimationFrame(resolve));
-    gaps.push(now - last);
-    last = now;
-  }
-  gaps.sort((a, b) => a - b);
-  return gaps[gaps.length >> 1]! <= HEALTHY_FRAME_MS;
-}
-
 export const livePictures = new PhotorealPictures(() => importPictureMaker(), {
   // With a run drawing behind, one gun texture a turn; with none, several.
   uploads: () => (gameBusy() ? 1 : 4),
-  healthy: () => framesHealthy(),
   busy: () => gameBusy(),
 });
 

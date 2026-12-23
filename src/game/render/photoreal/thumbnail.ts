@@ -299,12 +299,6 @@ export async function createPictureMaker(): Promise<PictureMaker> {
       renderer.render({ container: solidRoot });
       return copy(into);
     },
-    warmGuns(weapons, uploads = 1) {
-      check();
-      gunsNow.prefetch(weapons);
-      gunsNow.warmSome(uploads);
-      return gunsNow.status(weapons);
-    },
     release,
   };
 }

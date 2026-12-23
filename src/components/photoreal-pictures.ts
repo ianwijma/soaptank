@@ -24,7 +24,8 @@ import {
  * of the choosers, and for a live picture (portrait, editor) that paints into its own canvas. No
  * WebGL and no DOM here, so the rules are tested without a GPU.
  *
- * The rules: the order is a live picture, then the asks of the screen, then the prewarm. A picture
+ * The rules: the order is a live picture, then the asks of the screen. Nothing is drawn ahead: no
+ * maker is made, no gun loaded and no picture drawn for a screen that is not there. A picture
  * that cannot be made is never given up: the maker is dropped (a context or maker failure) or the
  * ask goes to the back of the queue (a bad design), and it is tried again after a growing pause, as
  * long as somebody waits for it. Nothing here touches the game, and nothing here draws the old tank.
@@ -53,8 +54,6 @@ export interface PictureEnv {
   closeTarget(target: PictureTarget): void;
   /** How many gun textures may go up to the GPU in one turn. */
   uploads(): number;
-  /** True while frames are drawn in time (a prewarm waits for it). */
-  healthy(): Promise<boolean>;
   /** True while a game draws behind: then one picture a frame, else several in one turn. */
   busy(): boolean;
 }
@@ -74,7 +73,6 @@ const browserEnv: PictureEnv = {
     target.width = target.height = 0;
   },
   uploads: () => 1,
-  healthy: async () => true,
   busy: () => true,
 };
 
@@ -196,8 +194,6 @@ class MakerReleasedError extends Error {
   }
 }
 
-type Priority = 'view' | 'prewarm';
-
 interface Waiter {
   resolve: (picture: PictureTarget | null) => void;
 }
@@ -208,7 +204,6 @@ interface Job {
   size: number;
   scale: number;
   kind: PictureKind;
-  priority: Priority;
   waiters: Set<Waiter>;
   /** The place in the queue; a failed design goes to the back by taking a new one. */
   seq: number;
@@ -319,7 +314,7 @@ export class PhotorealPictures {
     return this.maker !== null;
   }
 
-  /** How many asks are in the queue (waited for, or prewarm). */
+  /** How many asks are in the queue. */
   get queued() {
     return this.jobs.size;
   }
@@ -332,18 +327,16 @@ export class PhotorealPictures {
   /**
    * Asks for the picture of a design in a square of `size` card pixels at `scale` canvas pixels per
    * pixel. It answers with the picture once made, however long that takes; asking twice for the
-   * same one makes it once. `prewarm` asks are for later: they come last, nobody waits for them and
-   * a failure drops them.
+   * same one makes it once.
    */
   ask(
     design: TankDesign,
     size: number,
     scale: number,
-    options: { priority?: Priority; kind?: PictureKind } = {},
+    options: { kind?: PictureKind } = {},
   ): PictureAsk {
     const kind = options.kind ?? 'card',
       key = pictureKey(design, size, scale, kind),
-      priority = options.priority ?? 'view',
       known = this.store.get(key);
     if (known) return { done: Promise.resolve(known), cancel() {} };
     let job = this.jobs.get(key);
@@ -354,18 +347,12 @@ export class PhotorealPictures {
         size,
         scale,
         kind,
-        priority,
         waiters: new Set(),
         seq: ++this.seq,
         failures: 0,
         notBefore: 0,
       };
       this.jobs.set(key, job);
-    } else if (priority === 'view') job.priority = 'view';
-    if (priority === 'prewarm') {
-      this.cancelIdle();
-      this.schedule();
-      return { done: Promise.resolve(null), cancel() {} };
     }
     const waiter = {} as Waiter,
       made = job;
@@ -604,32 +591,6 @@ export class PhotorealPictures {
     this.schedule();
   }
 
-  /**
-   * Loads and uploads the guns of these weapons without a picture: for a screen that is likely to
-   * come (the upgrade menu). Only while frames are healthy; one step per idle moment. The maker is
-   * held for it and let go as usual.
-   */
-  async prewarm(weapons: number[]): Promise<void> {
-    if (!this.visible || this.blockedUntil > this.env.now()) return;
-    const release = this.hold();
-    try {
-      if (!(await this.env.healthy())) return;
-      const maker = await this.getMaker();
-      const started = this.env.now();
-      while (this.visible && this.maker === maker && maker.warmGuns) {
-        const result = maker.warmGuns(weapons, this.env.uploads());
-        if (result !== 'waiting' || this.env.now() - started > this.timeoutMs) return;
-        // One step per idle moment, and only while frames stay healthy.
-        await this.env.frame();
-        if (!(await this.env.healthy())) return;
-      }
-    } catch (error) {
-      if (!(error instanceof MakerReleasedError)) this.makerFailed();
-    } finally {
-      release();
-    }
-  }
-
   // ---- the queue ----
 
   private warm() {
@@ -641,13 +602,12 @@ export class PhotorealPictures {
   }
 
   private wanted(job: Job) {
-    return job.waiters.size > 0 || job.priority === 'prewarm';
+    return job.waiters.size > 0;
   }
 
   /** An ask nobody waits for any more leaves the queue (unless it is being made now). */
   private leave(job: Job) {
-    if (job.waiters.size === 0 && job.priority === 'view' && job !== this.current)
-      this.jobs.delete(job.key);
+    if (job.waiters.size === 0 && job !== this.current) this.jobs.delete(job.key);
     this.armIdle();
     this.schedule();
   }
@@ -666,8 +626,7 @@ export class PhotorealPictures {
     let best: Job | null = null;
     for (const job of this.jobs.values()) {
       if (!this.wanted(job) || job.notBefore > now) continue;
-      const rank = (j: Job) => (j.priority === 'view' ? 0 : 1) * 1e12 + j.seq;
-      if (!best || rank(job) < rank(best)) best = job;
+      if (!best || job.seq < best.seq) best = job;
     }
     return best;
   }
@@ -706,11 +665,6 @@ export class PhotorealPictures {
         if (!this.visible || generation !== this.generation) return;
         const job = this.nextDue();
         if (!job) return;
-        if (job.priority === 'prewarm' && !(await this.env.healthy())) {
-          // Frames are late: the prewarm waits (a view ask would not).
-          job.notBefore = this.env.now() + 1000;
-          continue;
-        }
         let maker: PictureMaker;
         try {
           maker = await this.getMaker();
@@ -735,13 +689,10 @@ export class PhotorealPictures {
         if (outcome === 'stale') return;
         if (outcome === 'failed') this.designFailed(job);
         else if (outcome === 'gone') this.leave(job);
-        // With a game behind one picture a frame, else as many asks as fit in a short turn; a
-        // prewarm one an idle moment later. The page and a live picture are drawn in between.
+        // With a game behind one picture a frame, else as many asks as fit in a short turn. The
+        // page and a live picture are drawn in between.
         const more =
-          job.priority === 'view' &&
-          !this.env.busy() &&
-          this.nextDue()?.priority === 'view' &&
-          this.env.now() - turn < PICTURE_TURN_MS;
+          !this.env.busy() && this.nextDue() !== null && this.env.now() - turn < PICTURE_TURN_MS;
         if (more) continue;
         await this.env.frame();
         turn = null;
@@ -797,21 +748,12 @@ export class PhotorealPictures {
         this.env.closeTarget(target);
         return 'failed';
       }
-      // A prewarm that waits for its guns gives way to a picture somebody looks at.
-      if (job.priority === 'prewarm' && this.nextDue()?.priority === 'view') {
-        this.env.closeTarget(target);
-        return 'gone';
-      }
       await this.env.frame();
     }
   }
 
   /** A bad design (a gun that cannot be had): to the back, tried again after its own pause. */
   private designFailed(job: Job) {
-    if (job.priority === 'prewarm') {
-      this.jobs.delete(job.key);
-      return;
-    }
     job.failures++;
     job.seq = ++this.seq;
     job.notBefore =
@@ -825,8 +767,6 @@ export class PhotorealPictures {
       ? Math.min(PICTURE_PAUSE_MAX_MS, this.backoff * 2)
       : PICTURE_PAUSE_MS;
     this.blockedUntil = this.env.now() + this.backoff;
-    // Nobody waits for a prewarm: a failure drops it, or it would be tried for ever.
-    for (const [key, job] of this.jobs) if (job.priority === 'prewarm') this.jobs.delete(key);
     this.schedule();
     this.wakeLive();
   }

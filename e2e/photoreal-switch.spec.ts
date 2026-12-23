@@ -764,6 +764,54 @@ test('a lost picture context is made again, the pictures come and the run goes o
   expect(problems).toEqual([]);
 });
 
+test('no picture maker is made while a run plays past 80 % growth; the menu then makes it', async ({
+  page,
+}) => {
+  test.setTimeout(180000);
+  await smallWindow(page);
+  await watchPictures(page);
+  await useRealPictures(page);
+  // Every frame is told as 16 ms after the one before, so that anything which waits for frames in
+  // time (as drawing ahead did) sees them in software GL too.
+  await page.addInitScript(() => {
+    const request = window.requestAnimationFrame.bind(window);
+    let real = -1,
+      told = 0;
+    window.requestAnimationFrame = (run) =>
+      request((time) => {
+        if (time !== real) {
+          real = time;
+          told += 16;
+        }
+        run(told);
+      });
+  });
+  await enterRunFromLanding(page, '/?photoreal=1');
+  const contexts = () =>
+    page.evaluate(
+      () =>
+        (window as unknown as { __pictures: { contexts: unknown[] } }).__pictures.contexts.length,
+    );
+  const frames = () => withWorld(page, (world) => world.stats.frames as number);
+  const before = await contexts();
+  await withWorld(page, (world) => {
+    world.growth = world.growthLength * 0.9;
+  });
+  const start = await frames();
+  await expect.poll(frames, { timeout: 90000 }).toBeGreaterThan(start + 240);
+  expect(await contexts()).toBe(before);
+  await withWorld(page, (world) => {
+    world.growth = world.growthLength;
+  });
+  const menu = page.getByRole('dialog', { name: 'Upgrade your tank', exact: true });
+  await expect(menu.locator('.upgrade-card canvas.tank-preview').first()).toHaveAttribute(
+    'data-picture',
+    'ready',
+    { timeout: 60000 },
+  );
+  expect(await contexts()).toBeGreaterThan(before);
+});
+
 test.describe('on a touch screen', () => {
   test.use({ hasTouch: true });
   test('a tap on a photoreal picture plays it, and the card is picked once, at once (decisions 272, 274)', async ({

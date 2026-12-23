@@ -1,5 +1,4 @@
 import { describe, expect, test } from 'bun:test';
-import { upgradePrewarm } from '../src/components/upgrade-prewarm';
 import { Random } from '../src/game/core/math';
 import { classLimitForLevel } from '../src/game/core/tiers';
 import { normalizeDesign } from '../src/game/simulation/design-stats';
@@ -339,62 +338,6 @@ describe('World suggestions', () => {
       expect(suggestSeed(seed)).not.toBe(pinataSeed(seed));
       expect(suggestSeed(seed)).toBeGreaterThan(0);
     }
-  });
-
-  test('the coming cards can be named ahead, without changing the run', () => {
-    for (const seed of [1, 2, 3, 4]) {
-      const world = new World([], [AVATARS[0], AVATARS[0]], seed);
-      const state = () =>
-        JSON.stringify([
-          world.rng.state,
-          world.suggestRng.state,
-          world.pinataRng.state,
-          world.offers,
-          world.suggested,
-          world.progression,
-          world.usableOffers().map((u) => u.tank.id),
-        ]);
-      const before = state();
-      const coming = world.upcomingSuggested()!;
-      expect(state()).toBe(before);
-      world.growth = world.growthLength;
-      world.step(emptyInput());
-      expect(world.mode).toBe('upgrade');
-      expect(coming.map((tank) => tank.id)).toEqual(world.suggested.map((tank) => tank.id));
-    }
-  });
-
-  test('the coming cards are asked for once a level, past 80 % growth, in the New look only', () => {
-    const asked: [string, number, number, unknown][] = [];
-    let wanted = false;
-    const prewarm = upgradePrewarm(
-      {
-        ask: (design, size, scale, options) => {
-          asked.push([design.id, size, scale, options]);
-          return { done: Promise.resolve(null), cancel() {} };
-        },
-        prewarm: async () => {},
-      },
-      () => wanted,
-      () => 3,
-    );
-    const world = new World([], [AVATARS[0], AVATARS[0]], 3);
-    world.growth = world.growthLength * 0.79;
-    wanted = true;
-    prewarm(world);
-    expect(asked).toEqual([]);
-    world.growth = world.growthLength * 0.8;
-    prewarm(world);
-    prewarm(world);
-    expect(asked.map(([id]) => id)).toEqual(world.upcomingSuggested()!.map((tank) => tank.id));
-    expect(asked[0]!.slice(1)).toEqual([72, 3, { priority: 'prewarm' }]);
-    // Another look asks for nothing.
-    const off = upgradePrewarm(
-      { ask: () => expect.unreachable(), prewarm: async () => {} },
-      () => false,
-      () => 3,
-    );
-    off(world);
   });
 
   test('a world has its own suggestion stream, derived from the seed', () => {
