@@ -66,7 +66,8 @@ test('Look Classic: no photoreal module, request, readout or storage', async ({ 
   await page.waitForTimeout(1500);
   expect(await page.evaluate(() => window.__soaptankPhotoreal)).toBeUndefined();
   await expect(readout(page)).toHaveCount(0);
-  expect(requests.filter((url) => /photoreal/i.test(url))).toEqual([]);
+  // The files of `/photoreal/` come with every start now (decision 277); the code does not.
+  expect(requests.filter((url) => /\/photoreal[.-][^/]*\.js/i.test(url))).toEqual([]);
   expect(await page.evaluate(() => sessionStorage.getItem('soaptank.photoreal'))).toBeNull();
 });
 
@@ -80,7 +81,7 @@ test('Look Classic with ?photoreal=1: still no photoreal module, request or read
   await page.waitForTimeout(1500);
   expect(await page.evaluate(() => window.__soaptankPhotoreal)).toBeUndefined();
   await expect(readout(page)).toHaveCount(0);
-  expect(pictureRequests(requests)).toEqual([]);
+  // (The files of `/photoreal/` come with every start, decision 277; the code does not.)
   expect(requests.filter((url) => /\/photoreal[.-][^/]*\.js/i.test(url))).toEqual([]);
 });
 
@@ -101,51 +102,9 @@ test('Look New, no parameter: photoreal is attached, there is no readout and the
   await expect.poll(() => savedRun(page), { timeout: 15000 }).not.toBeNull();
 });
 
-test('photoreal that cannot load drops to the New look quietly, once for the tab', async ({
-  page,
-}) => {
-  const requests: string[] = [];
-  page.on('request', (request) => requests.push(request.url()));
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
-  await page.route('**/photoreal/**', (route) => route.abort());
-  await enterRunFromLanding(page, '/');
-  // The HUD is shown (it is held for the first photoreal frame, and let go on the fallback).
-  await expect(page.getByLabel('Tank health')).toBeVisible({ timeout: 30000 });
-  await page.waitForTimeout(1500);
-  await expect(readout(page)).toHaveCount(0);
-  expect(await page.evaluate(() => window.__soaptankPhotoreal)).toBeUndefined();
-  expect(pictureRequests(requests).length).toBeGreaterThan(0);
-  expect(await page.evaluate(() => sessionStorage.getItem('soaptank.photoreal.failed'))).toBe('1');
-  // A second run in the same tab does not ask for the pictures again.
-  requests.length = 0;
-  await enterNewRunAgain(page, '/');
-  await expect(page.getByLabel('Tank health')).toBeVisible({ timeout: 30000 });
-  await page.waitForTimeout(1500);
-  expect(pictureRequests(requests)).toEqual([]);
-  expect(await page.evaluate(() => window.__soaptankPhotoreal)).toBeUndefined();
-  expect(errors).toEqual([]);
-});
-
-test('a bubble atlas that cannot load drops to the New look quietly (both film routes need it)', async ({
-  page,
-}) => {
-  const requests: string[] = [];
-  page.on('request', (request) => requests.push(request.url()));
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
-  // Only the atlas picture fails: the reef and the arena film come as usual.
-  await page.route('**/photoreal/bubbles.webp', (route) => route.abort());
-  await enterRunFromLanding(page, '/');
-  await expect(page.getByLabel('Tank health')).toBeVisible({ timeout: 30000 });
-  await page.waitForTimeout(1500);
-  expect(requests.some((url) => new URL(url).pathname === '/photoreal/bubbles.webp')).toBe(true);
-  // Photoreal is off for the tab and the drop-style look is on screen: no readout, no photoreal flag.
-  expect(await page.evaluate(() => window.__soaptankPhotoreal)).toBeUndefined();
-  await expect(readout(page)).toHaveCount(0);
-  expect(await page.evaluate(() => sessionStorage.getItem('soaptank.photoreal.failed'))).toBe('1');
-  expect(errors).toEqual([]);
-});
+// Two tests that a failing photoreal file drops to the New look are gone: decisions 275 and 277 end
+// that way out. A file that does not load is tried again without end and the start screen waits
+// (`loading-states.spec.ts`). `enterNewRunAgain` below is still used by other tests.
 
 test('Look Classic chosen while paused replaces the held photoreal picture at once', async ({
   page,
@@ -224,7 +183,7 @@ test('film=shader draws the tanks with the live film shader (route B), not the s
   await expect(readout(page)).not.toContainText('route A');
 });
 
-test('with the switch the reef and arena pictures load, within the 2 MB budget', async ({
+test('with the switch the reef and arena pictures load, within the 20 MB budget', async ({
   page,
 }) => {
   const pictures = new Map<string, number>();
@@ -249,8 +208,10 @@ test('with the switch the reef and arena pictures load, within the 2 MB budget',
   await expect
     .poll(() => wanted.filter((path) => pictures.has(path)).length, { timeout: 15000 })
     .toBe(wanted.length);
+  // Every file comes at the start now (decision 277), so the budget is the whole download: 20 MB
+  // (decision 200).
   const bytes = [...pictures.values()].reduce((sum, n) => sum + n, 0);
-  expect(bytes).toBeLessThanOrEqual(2 * 1024 * 1024);
+  expect(bytes).toBeLessThanOrEqual(20 * 1024 * 1024);
 });
 
 // Skipped: times out on CI's slow software GL (52 s, run 50936306264) and passes locally. Issue #457.
@@ -435,8 +396,14 @@ test('without photoreal a crossing is today’s slide and no journey code runs',
   }
   expect(await page.evaluate(() => window.__soaptankPhotoreal)).toBeUndefined();
   expect(await page.evaluate(() => window.__soaptankJourney)).toBeUndefined();
-  // The address itself names `photoreal`, so only the paths count.
-  expect(requests.filter((url) => /photoreal|journey/i.test(new URL(url).pathname))).toEqual([]);
+  // The address itself names `photoreal`, so only the paths count. (The files of `/photoreal/` come
+  // with every start, decision 277; the code of the photoreal layer and the journey does not.)
+  expect(
+    requests.filter((url) => {
+      const path = new URL(url).pathname;
+      return !path.startsWith('/photoreal/') && /photoreal|journey/i.test(path);
+    }),
+  ).toEqual([]);
 });
 
 test('the journey layer with nothing bent draws the arena edge as the arena film does', async ({
@@ -578,6 +545,14 @@ test('hovering a photoreal picture in the All tanks list plays it in a canvas (d
   // pixels change as the tank's art moves.
   const canvas = holder.locator('canvas.tank-preview');
   await expect(canvas).toBeVisible({ timeout: 60000 });
+  // The pointer is on the holder, not on the picture that was swapped under it: a pointer on a
+  // picture that is gone leaves without a word, and the card kept playing.
+  expect(
+    await holder.evaluate((node) => {
+      const { x, y, width, height } = node.getBoundingClientRect();
+      return document.elementFromPoint(x + width / 2, y + height / 2) === node;
+    }),
+  ).toBe(true);
   // (The stage may draw the card larger, so the CSS size is read, not the box on screen.)
   expect(await canvas.evaluate((node) => (node as HTMLElement).style.width)).toBe('36px');
   const seen = new Set<string>();
@@ -725,6 +700,19 @@ test.describe('on a touch screen', () => {
         { timeout: 30000 },
       )
       .toBe(1);
+    // The play starts with the tap and shows at the next frame that is drawn. Software GL can take
+    // longer for one than the pause below, so wait for the frame before the log is read.
+    await expect
+      .poll(
+        () =>
+          page.evaluate(() =>
+            (
+              window as unknown as { __tapLog: { timeline: { playing: boolean }[] } }
+            ).__tapLog.timeline.some((s) => s.playing),
+          ),
+        { timeout: 30000 },
+      )
+      .toBe(true);
     // Let a wrong second pick show up before counting again.
     await page.waitForTimeout(500);
     const log = await page.evaluate(

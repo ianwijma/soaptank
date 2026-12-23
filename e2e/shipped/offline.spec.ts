@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
-import { openGame, reloadGame, watchForPageErrors } from './helpers/journey/app';
-import { openEditor } from './helpers/journey/editor';
-import { continueSavedRun, startNewGame } from './helpers/journey/play';
+import { openGame, reloadGame, watchForPageErrors } from '../helpers/journey/app';
+import { openEditor } from '../helpers/journey/editor';
+import { continueSavedRun, startNewGame } from '../helpers/journey/play';
 
 // The built game stores itself on a first visit, and does not depend on that storage.
 test.use({ serviceWorkers: 'allow' });
@@ -44,6 +44,7 @@ test('no cache may keep the worker itself', async ({ request }) => {
 });
 
 test('after a first visit the game loads and plays offline', async ({ page, context }) => {
+  test.setTimeout(180000);
   const errors = watchForPageErrors(page);
   await page.goto('/');
   await workerReady(page);
@@ -64,7 +65,9 @@ test('after a first visit the game loads and plays offline', async ({ page, cont
     .poll(() => page.evaluate(() => window.__soaptankPhotoreal), { timeout: 30000 })
     .toBe(true);
   await page.goto('/editor');
-  await expect(page.getByRole('button', { name: 'Play' })).toBeVisible();
+  // Play shows when all of the loading is done (device check, every file from the cache, the
+  // artwork), which software graphics make slow: not the default 5 s.
+  await expect(page.getByRole('button', { name: 'Play' })).toBeVisible({ timeout: 60000 });
   await page.getByRole('button', { name: 'Play' }).click();
   // Play builds the artwork before the editor opens, which a busy machine does slowly.
   await expect(page.locator('.editor-screen')).toBeVisible({ timeout: 60000 });

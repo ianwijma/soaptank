@@ -1,5 +1,8 @@
 import type { Metadata } from 'next';
+import { preload } from 'react-dom';
 import './globals.css';
+import './loading-reef.css';
+import { LOADING_ICON } from '@/components/loading-pictures';
 import { STARTUP_IMAGES } from './startup-images';
 export const metadata: Metadata = {
   title: 'Soap Tank',
@@ -19,6 +22,10 @@ export const metadata: Metadata = {
 // A plain document shell. The game frame lives in the `(frame)` route group's layout, so a
 // path the frame has no area for (the not-found page) shows only its own page.
 export default function RootLayout({ children }: { children: React.ReactNode }) {
+  // The loading screen's icon is asked for from the page's head, before the stylesheets are done.
+  // (The reef needs no hint: its file is chosen by the picture element, which the browser reads
+  // early; the small reef is in the stylesheet.)
+  preload(LOADING_ICON, { as: 'image', fetchPriority: 'high' });
   return (
     <html lang="en">
       <body>{children}</body>

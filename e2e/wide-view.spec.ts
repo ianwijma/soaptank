@@ -5,10 +5,12 @@ import { stageResolution } from '../src/game/render/sharpness';
 import { openGame, useClassicLook, watchForPageErrors } from './helpers/journey/app';
 import { startNewGame } from './helpers/journey/play';
 import { waitForMainMenu } from './helpers/main-menu';
+import { distance, readAreas, screenshot, type Rgb } from './helpers/read-areas';
 
 // The game view takes the window's shape (docs/v2-plan.md, section 6, workstream A, "Wide view"):
 // in a run the picture reaches the window's edges and shows what fits at the draw size, and the
-// start screen and the menu show the background over the whole window, with no box in it.
+// menu shows the background over the whole window, with no box in it. The start screen's reef is
+// checked in the same windows on the shipped build (`shipped/start-screen.spec.ts`).
 // Each test is its own group, so CI's slices (cut by group) can cut inside this file.
 test.describe.configure({ mode: 'parallel' });
 // The gradient colours below are the classic look's.
@@ -29,29 +31,11 @@ const TOP = [7, 163, 180];
 const BOTTOM = [6, 61, 96];
 const PAGE = [8, 23, 30];
 
-type Rgb = number[];
 /** The gradient's colour at CSS pixel row `y`, for a box of the stage's height centred in the window. */
 function gradientAt(y: number, height: number, scale: number): Rgb {
   const top = (height - BOX.height * scale) / 2,
     t = Math.min(1, Math.max(0, (y - top) / (BOX.height * scale)));
   return TOP.map((from, channel) => from + (BOTTOM[channel] - from) * t);
-}
-
-/** RGBA of areas `[x, y, width, height]` (CSS pixels) of a PNG screenshot taken at CSS scale. */
-async function readAreas(page: Page, png: Buffer, areas: number[][]) {
-  return page.evaluate(
-    async ({ png, areas }) => {
-      const image = await createImageBitmap(new Blob([new Uint8Array(png)], { type: 'image/png' }));
-      const canvas = document.createElement('canvas');
-      canvas.width = image.width;
-      canvas.height = image.height;
-      const context = canvas.getContext('2d')!;
-      context.drawImage(image, 0, 0);
-      image.close();
-      return areas.map(([x, y, w, h]) => [...context.getImageData(x, y, w, h).data]);
-    },
-    { png: [...png], areas },
-  );
 }
 
 /** Per-channel median of all the pixels of one area: a drifting particle or two do not count. */
@@ -60,11 +44,6 @@ function median(data: number[]): Rgb {
   for (let i = 0; i < data.length; i += 4)
     for (let c = 0; c < 3; c++) channels[c].push(data[i + c]);
   return channels.map((values) => values.sort((a, b) => a - b)[values.length >> 1]);
-}
-const distance = (a: Rgb, b: Rgb) => Math.max(...a.map((value, i) => Math.abs(value - b[i])));
-
-async function screenshot(page: Page) {
-  return page.screenshot({ type: 'png', scale: 'css' });
 }
 
 /**
@@ -148,13 +127,9 @@ for (const device of devices) {
       deviceScaleFactor: ratio,
     });
 
-    test('the start screen, the menu and a run show the background in every corner', async ({
-      page,
-    }) => {
+    test('the menu and a run show the background in every corner', async ({ page }) => {
       const errors = watchForPageErrors(page);
       await page.goto('/');
-      await expect(page.getByRole('button', { name: 'Play' })).toBeVisible();
-      await expectCornersAreBackground(page, width, height, menuScale, false, 16);
       await page.getByRole('button', { name: 'Play' }).click();
       await waitForMainMenu(page);
       await expectCornersAreBackground(page, width, height, menuScale);

@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test';
+import { beforeEach, expect, test } from 'bun:test';
 import {
   askPhotorealPicture,
   PhotorealPictures,
@@ -9,6 +9,7 @@ import {
 import { photorealWanted, type PhotorealMode } from '../src/game/core/photoreal-switch';
 import type { Look, TankDesign } from '../src/game/core/types';
 import { AVATARS } from '../src/game/data/catalog';
+import { photorealFailed, resetPhotorealSwitch } from '../src/game/services/photoreal-store';
 import { CARD_FRAME_MS, type CardClock } from '../src/components/tank-card-renderer';
 import { TankPose, tankBubbles, tankShapes } from '../src/game/render/tank-shapes';
 
@@ -20,6 +21,12 @@ const [one, two, three] = AVATARS.filter((t) => t.parts.some((p) => p.type >= 20
   TankDesign,
   TankDesign,
 ];
+
+// Another test file may have marked the game as failed in the same process.
+beforeEach(() => {
+  resetPhotorealSwitch();
+  delete (globalThis as { sessionStorage?: unknown }).sessionStorage;
+});
 
 /** Timers the test fires by hand. */
 function timers() {
@@ -153,20 +160,17 @@ test('a renderer that cannot start gives null for every ask without trying again
 /** An error as the maker throws it for a device that cannot draw. */
 const deviceError = (message: string) => Object.assign(new Error(message), { device: true });
 
-test('no WebGL2 or a lost context tells the tab photoreal failed; a slow picture does not', async () => {
-  let told = 0;
+test('no WebGL2 or a lost context answers null and never marks the game as failed', async () => {
   const noGl = new PhotorealPictures(
     async () => {
       throw deviceError('no WebGL2');
     },
     5000,
     10000,
-    undefined,
-    () => told++,
   );
   expect(await noGl.request(one, 72, 2)).toBeNull();
   expect(await noGl.request(two, 72, 2)).toBeNull();
-  expect(told).toBe(1);
+  expect(photorealFailed()).toBe(false);
   const lost = fixture({ fail: () => true }),
     losing = new PhotorealPictures(
       async () => ({
@@ -178,10 +182,9 @@ test('no WebGL2 or a lost context tells the tab photoreal failed; a slow picture
       5000,
       10000,
       lost.t.api,
-      () => told++,
     );
   expect(await losing.request(one, 72, 2)).toBeNull();
-  expect(told).toBe(2);
+  expect(photorealFailed()).toBe(false);
   const other = new PhotorealPictures(
     async () => ({
       render: async () => {
@@ -192,48 +195,42 @@ test('no WebGL2 or a lost context tells the tab photoreal failed; a slow picture
     5000,
     10000,
     lost.t.api,
-    () => told++,
   );
   expect(await other.request(one, 72, 2)).toBeNull();
-  expect(told).toBe(2);
+  expect(photorealFailed()).toBe(false);
 });
 
-test('a shader that does not compile does not tell the tab photoreal failed', async () => {
-  let told = 0;
+test('the live chooser maker, without WebGL2, answers null and does not mark the game as failed', async () => {
+  const { livePictures } = await import('../src/components/photoreal-pictures-live');
+  expect(await livePictures.request(one, 72, 2)).toBeNull();
+  expect(photorealFailed()).toBe(false);
+});
+
+test('a shader that does not compile does not mark the game as failed', async () => {
   const pictures = new PhotorealPictures(
     async () => {
       throw new Error('film shader failed: compile error');
     },
     5000,
     10000,
-    undefined,
-    () => told++,
   );
   expect(await pictures.request(one, 72, 2)).toBeNull();
   expect(await pictures.request(two, 72, 2)).toBeNull();
-  expect(told).toBe(0);
+  expect(photorealFailed()).toBe(false);
 });
 
-test('a maker that takes too long to start does not tell the tab photoreal failed', async () => {
-  let told = 0;
+test('a maker that takes too long to start does not mark the game as failed', async () => {
   const t = timers(),
-    pictures = new PhotorealPictures(
-      () => new Promise<PictureMaker>(() => {}),
-      5000,
-      10000,
-      t.api,
-      () => told++,
-    );
+    pictures = new PhotorealPictures(() => new Promise<PictureMaker>(() => {}), 5000, 10000, t.api);
   const asked = pictures.request(one, 72, 2);
   await tick();
   t.fire(5000);
   expect(await asked).toBeNull();
-  expect(told).toBe(0);
+  expect(photorealFailed()).toBe(false);
 });
 
-test('a lost context: told once, the queued pictures get null, no new renderer is made', async () => {
-  let told = 0,
-    makers = 0,
+test('a lost context: the queued pictures get null, no new renderer is made, the game is not marked', async () => {
+  let makers = 0,
     released = 0;
   const pictures = new PhotorealPictures(
     async () => {
@@ -248,17 +245,16 @@ test('a lost context: told once, the queued pictures get null, no new renderer i
     5000,
     10000,
     timers().api,
-    () => told++,
   );
   const out = await Promise.all([pictures.request(one, 72, 2), pictures.request(two, 72, 2)]);
   expect(out).toEqual([null, null]);
-  expect(told).toBe(1);
+  expect(photorealFailed()).toBe(false);
   expect(makers).toBe(1);
   expect(released).toBe(1);
   // Later asks are answered at once, without a renderer.
   expect(await pictures.request(three, 72, 2)).toBeNull();
   expect(makers).toBe(1);
-  expect(told).toBe(1);
+  expect(photorealFailed()).toBe(false);
 });
 
 test('the chooser gate follows the look: Classic never asks, so never loads the live module', async () => {

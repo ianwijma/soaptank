@@ -172,10 +172,11 @@ export const PRIVACY: readonly LegalSection[] = [
     heading: 'Feedback',
     blocks: [
       {
-        text: 'The Feedback button sends a report: your message, the category you picked (if any), a picture of the game, your save and the run in progress, details about the game and your device (browser, screen, settings) and the last errors the game caught.',
+        text: 'The Feedback button sends a report: your message, the category you picked (if any), a picture of the game, your save and the run in progress, details about the game and your device (browser, screen, settings) and the last errors the game caught. The error texts are sent as they are, so they can hold web addresses, file names or something private. A report about loading or a crash also holds the name of your graphics chip, what the game was doing just before, and technical details of the fault.',
       },
       {
         points: [
+          'In a report about loading or a crash you can see all details before you send it. Nothing is sent until you press Send.',
           'The report is stored as an issue in a private GitHub repository. GitHub stores it for us.',
           'We do not ask for your name or email, and there is no field for contact details. Do not write personal details in the message.',
           'The report is labelled with where it came from (the release or a test build), the game version and the category.',

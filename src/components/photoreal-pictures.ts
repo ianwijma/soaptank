@@ -106,8 +106,6 @@ export class PhotorealPictures {
     private readonly timeoutMs = PICTURE_TIMEOUT_MS,
     private readonly idleMs = PICTURE_IDLE_MS,
     private readonly timers: PictureTimers = browserTimers,
-    /** Told when photoreal is out for this tab: the maker cannot start, or its context is lost. */
-    private readonly onFailed?: () => void,
   ) {}
 
   /** The picture if it is already made, else undefined. Never starts anything. */
@@ -328,9 +326,8 @@ export class PhotorealPictures {
       // The renderer cannot start here: every later ask is answered at once with the old picture.
       this.broken = true;
       this.maker = null;
-      // Only the device (no WebGL2, no context) takes photoreal out of the tab; a shader that does
-      // not compile or a slow start keeps the old pictures here only.
-      if (isDeviceFailure(error)) this.onFailed?.();
+      // Whatever the cause (no WebGL2, no context, a shader that does not compile, a slow start),
+      // it stays in the choosers: the game's photoreal is never marked as failed from here.
       this.drain();
       return null;
     }
@@ -349,11 +346,10 @@ export class PhotorealPictures {
         job.retry = true;
       }
       if (isDeviceFailure(error)) {
-        // A lost context: this renderer is dropped (which also ends a play), the tab is out of
-        // photoreal: no new renderer, and what is queued gets the old picture.
+        // A lost context: this renderer is dropped (which also ends a play), the choosers give up
+        // photoreal (the game is not told): no new renderer, and what is queued gets the old picture.
         this.release();
         this.broken = true;
-        this.onFailed?.();
         this.drain();
       } else if (this.playing) {
         // A timeout while a tank plays: the play is healthy and keeps the renderer. It is dropped

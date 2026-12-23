@@ -49,9 +49,8 @@ jobs:
       # possible (see docs/delivery.md). If they no longer match the number of
       # tests, Playwright scales them, and every test still runs exactly once.
       # The old creator's specs are retired (step 9, row E22): one Playwright project runs
-      # every spec in file order. The weights were cut again on 2026-12-22, for 18 slices
-      # instead of 15, from the 1044 tests and each test's median time over four runs:
-      # on slow runners a slice of 15 was cancelled at the job limit.
+      # every spec in file order. The weights were cut again on 2026-12-23, for the 1036
+      # tests that run on the test build, from each test's median time over six runs.
       # GitHub's free plan runs at most 20 jobs at once: 18 slices + playthrough
       # + rules + recorded runs + backend tests = 22 jobs, so a few jobs wait
       # until the short ones (recorded runs, backend tests) are done. Waiting
@@ -59,7 +58,7 @@ jobs:
       - name: Choose the browser slices
         id: slices
         env:
-          SHARD_WEIGHTS: '51:47:38:39:56:42:42:54:72:125:47:44:68:40:30:52:111:83'
+          SHARD_WEIGHTS: '43:37:47:24:65:43:41:56:61:134:54:46:69:40:28:49:111:88'
         run: |
           count=$(echo "$SHARD_WEIGHTS" | tr ':' '\n' | wc -l)
           echo "count=$count" >> "$GITHUB_OUTPUT"
@@ -202,11 +201,12 @@ jobs:
           else
             bunx playwright install --with-deps chromium
           fi
-      - name: Production build and browser slice
-        # The bot playthrough job runs the two long files left out here (the
-        # playthrough and the recorded-run replay). Each slice runs one worker,
-        # as locally.
-        run: bun run test:e2e --shard=${{ matrix.slice }}/$SLICE_COUNT --grep-invert 'playthrough\.spec\.ts|recorded-run\.spec\.ts' --reporter=list,json
+      - name: Test build and browser slice
+        # The test build starts without the 14.5 MB of photoreal files
+        # (docs/photoreal-only-spec.md, section 7). playwright.config.ts leaves
+        # out what the "Bot playthrough" job runs on the shipped build. Each
+        # slice runs one worker, as locally.
+        run: bun run test:e2e --shard=${{ matrix.slice }}/$SLICE_COUNT --reporter=list,json
       - name: Report slowest tests
         if: always()
         run: |
@@ -221,8 +221,9 @@ jobs:
           path: timings/
           if-no-files-found: ignore
           retention-days: 7
+      # Also when the job ran into its time limit: a test may have failed before.
       - name: Retain failed browser traces
-        if: failure()
+        if: failure() || cancelled()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: browser-failures-slice-${{ matrix.slice }}
@@ -235,9 +236,10 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
-    # The two tests have a budget of 10 minutes each, but the playthrough takes
-    # about 1.5 minutes on a runner and the replay about 25 seconds locally;
-    # setup and uploads need room around them.
+    # Also the job of the shipped build: the specs of e2e/shipped/ (the whole
+    # real loading), which must stay under 8 minutes of tests. The two long
+    # tests have a budget of 10 minutes each, but the playthrough takes about
+    # 0.5 to 1.5 minutes on a runner; setup and uploads need room around them.
     timeout-minutes: 15
     env:
       SOAPTANK_PLAYTHROUGH_LONG_RUN: '1'
@@ -260,10 +262,11 @@ jobs:
           else
             bunx playwright install --with-deps chromium
           fi
-      # One build, then both files one after the other: the bot playthrough
-      # and the replay of one stored recording in the browser.
-      - name: Production build, bot playthrough and recorded-run replay
-        run: bun run test:e2e e2e/playthrough.spec.ts e2e/recorded-run.spec.ts --reporter=list,json
+      # One build, the one players get, then its specs one after the other: the
+      # bot playthrough, the replay of one stored recording in the browser, and
+      # everything that needs the real loading (playwright.config.ts).
+      - name: Production build, bot playthrough and specs of the shipped build
+        run: bun run test:e2e:shipped --reporter=list,json
       - name: Report slowest tests
         if: always()
         run: |

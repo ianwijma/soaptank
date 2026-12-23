@@ -67,11 +67,33 @@ test('every iPhone screen size has a startup image of its own size', async ({ pa
     expect(response.headers()['content-type']).toBe('image/png');
     const png = await response.body();
     expect(png.subarray(1, 4).toString()).toBe('PNG');
+    // The blurred reef and the icon (decision 278): at most 400 KB each.
+    expect(png.length, `${href} is ${png.length} bytes`).toBeLessThanOrEqual(400 * 1024);
     expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([
       Number(width) * Number(ratio),
       Number(height) * Number(ratio),
     ]);
   }
+});
+
+test('the launch pictures have new addresses; the old ones (v0.6.0) still answer, not for a year', async ({
+  page,
+  request,
+}) => {
+  await page.goto('/');
+  const hrefs = await page
+    .locator('link[rel="apple-touch-startup-image"]')
+    .evaluateAll((nodes) => nodes.map((node) => node.getAttribute('href')!));
+  // Every page address is a versioned one, and cached for good.
+  for (const href of hrefs) expect(href).toMatch(/\/startup\/\d+x\d+-2\.png$/);
+  const fresh = await request.get(hrefs[0]!);
+  expect(fresh.headers()['cache-control']).toContain('immutable');
+  // The addresses of v0.6.0 answer with the same picture, without the year of "immutable".
+  const old = await request.get(hrefs[0]!.replace('-2.png', '.png'));
+  expect(old.status()).toBe(200);
+  expect(old.headers()['content-type']).toBe('image/png');
+  expect(old.headers()['cache-control']).not.toContain('immutable');
+  expect((await old.body()).equals(await fresh.body())).toBe(true);
 });
 
 test('the manifest is served, parses and its icons load', async ({ page, request }) => {
@@ -88,7 +110,8 @@ test('the manifest is served, parses and its icons load', async ({ page, request
     description: await page.locator('meta[name="description"]').getAttribute('content'),
     start_url: '/',
     display: 'fullscreen',
-    background_color: '#08171e',
+    // The loading screen's average colour (decision 289); the browser bar keeps the dark one.
+    background_color: '#747f78',
     theme_color: '#08171e',
   });
   const icons: Icon[] = manifest.icons;

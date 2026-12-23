@@ -1,0 +1,24 @@
+import type { DeviceCheckResult } from '../photoreal/device-check';
+import { photorealFiles } from '../photoreal/file-loader';
+
+/*
+ * What the start screen does before Play shows: the one place the test build swaps
+ * (`docs/photoreal-only-spec.md`, section 7). A build made with `SOAPTANK_TEST_LOOK=1` has
+ * `tools/test-look/index.ts` in the place of this module (`next.config.ts`); that code is in no
+ * other build, and no address, storage key or setting leads to it. Import it only as
+ * `@/game/render/look`: that is the name the swap looks for.
+ */
+export interface StartLook {
+  /** The code of the device check, a chunk of its own (a load that fails is tried again). */
+  importDeviceCheck(): Promise<{ checkDevice(): DeviceCheckResult }>;
+  /** Loads what must be in before Play (decision 277: every photoreal file). */
+  loadFiles(): Promise<void>;
+  /** Whether the start screen shows its reef and icon (decisions 278 and 289). */
+  readonly backdrop: boolean;
+}
+
+export const startLook: StartLook = {
+  importDeviceCheck: () => import('../photoreal/device-check'),
+  loadFiles: () => photorealFiles.start(),
+  backdrop: true,
+};

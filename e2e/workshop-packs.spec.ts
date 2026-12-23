@@ -79,10 +79,14 @@ test('the ribbon lists every earlier week and steps back; "Back to this week" re
     .evaluate((node) => node.scrollWidth > node.clientWidth);
   expect(scrolls).toBe(true);
   await expect(page.getByRole('button', { name: 'Newer weeks' })).toBeDisabled();
+  // It opens at this week, its newest end. A step is most of the track's width, so here one step may
+  // reach the oldest end (0): what counts is that it went back, and that newer weeks can be reached.
+  const scrolled = () => page.locator('.wk-ribbon-track').evaluate((node) => node.scrollLeft);
+  const newest = await scrolled();
+  expect(newest).toBeGreaterThan(0);
   await page.getByRole('button', { name: 'Older weeks' }).click();
-  await expect
-    .poll(() => page.locator('.wk-ribbon-track').evaluate((node) => node.scrollLeft))
-    .toBeGreaterThan(0);
+  await expect.poll(scrolled).toBeLessThan(newest);
+  await expect(page.getByRole('button', { name: 'Newer weeks' })).toBeEnabled();
 
   // An earlier week: its own address, its own title, and the way back.
   await page.locator(`.wk-week[data-week="${WEEKS[2]}"]`).evaluate((node) => node.scrollIntoView());

@@ -1,5 +1,5 @@
-import { expect, test } from './helpers/frame-paced-test';
-import { waitForMainMenu } from './helpers/main-menu';
+import { expect, test } from '../helpers/frame-paced-test';
+import { waitForMainMenu } from '../helpers/main-menu';
 
 interface BarLog {
   /** Every value the bar took in the DOM. */
@@ -12,10 +12,11 @@ interface BarLog {
 
 type LoggingWindow = Window & { __bar: BarLog };
 
-/** The start screen's bar moves while the artwork is drawn and is gone before the menu shows. */
+/** The start screen's bar moves while the files and the artwork load and is gone before the menu shows. */
 test('the loading bar advances during the load and is gone before the menu appears', async ({
   page,
 }) => {
+  test.setTimeout(150000);
   await page.addInitScript(() => {
     const log: BarLog = { updated: [], painted: [], barAtMenu: null };
     (window as unknown as LoggingWindow).__bar = log;
@@ -36,13 +37,15 @@ test('the loading bar advances during the load and is gone before the menu appea
     };
     requestAnimationFrame(tick);
   });
-  await page.goto('/');
-  const play = page.getByRole('button', { name: 'Play', exact: true });
-  await expect(play).toBeEnabled();
   // The load yields once per slice of work, so a fast machine updates the bar less often.
   // Slowing the CPU keeps the load many slices long.
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+  // Loading starts when the game opens (decision 277): the bar runs before Play, which shows when
+  // the files and the artwork are all in.
+  await page.goto('/');
+  const play = page.getByRole('button', { name: 'Play', exact: true });
+  await expect(play).toBeEnabled({ timeout: 90000 });
   await play.click();
   await waitForMainMenu(page);
   const { updated, painted, barAtMenu } = await page.evaluate(

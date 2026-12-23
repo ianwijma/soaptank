@@ -174,8 +174,9 @@ function pictureUrl(image: ImageData): string {
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /**
- * The device cannot draw: no WebGL2, no context, or a lost one. Only this marks photoreal as failed
- * in the tab (decision 268); a shader that does not compile or a slow start does not. The queue in
+ * The device cannot draw: no WebGL2, no context, or a lost one. The choosers give up photoreal after
+ * it (the old pictures stay), but it never marks the game's photoreal as failed; a shader that does
+ * not compile or a slow start only keeps the old pictures for that draw. The queue in
  * `components/photoreal-pictures.ts` reads the `device` flag, so it need not load this file.
  */
 export class DeviceFailureError extends Error {

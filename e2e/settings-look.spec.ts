@@ -59,7 +59,8 @@ test('the stored look is on the page before Play', async ({ page }) => {
   await expect(html(page)).toHaveAttribute('data-look', 'classic');
   // Reloaded, the page is still on its start screen: the stored look is already set.
   await page.reload();
-  await expect(page.getByRole('button', { name: 'Play' })).toBeVisible();
+  // The start screen now covers all loading (the files and the artwork).
+  await expect(page.getByRole('button', { name: 'Play' })).toBeVisible({ timeout: 60000 });
   await expect(html(page)).toHaveAttribute('data-look', 'classic');
 });
 

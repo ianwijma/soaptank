@@ -27,6 +27,21 @@ export function showsUpdateDialog(
   return showsUpdateNotice(state) && version !== '' && dismissed !== version;
 }
 
+/**
+ * Whether the start screen takes a ready update by itself. Only when loading is stuck there: files
+ * of this version that the server no longer has never come in, and the main menu, where the update is
+ * offered, cannot be reached. No run goes in this window then (one in another window keeps its
+ * version), and nothing is unsaved. Not over an open report, whose draft would be lost.
+ */
+export function takesUpdateAtStart(state: {
+  updateReady: boolean;
+  onStartScreen: boolean;
+  stuck: boolean;
+  dialogOpen: boolean;
+}) {
+  return state.updateReady && state.onStartScreen && state.stuck && !state.dialogOpen;
+}
+
 /** Whether the "update ready" notice shows. */
 export function showsUpdateNotice(state: Shell & { updateReady: boolean }) {
   return state.updateReady && mayReloadForUpdate(state);

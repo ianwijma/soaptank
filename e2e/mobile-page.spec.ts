@@ -417,8 +417,9 @@ const INFO_PIECES =
   '.tank-info-title, .tank-info-attributes b, .tank-info-category, .tank-info-back, ' +
   '[data-field="txtPrimaryWeapons_txt"], [data-field="txtSecondaryWeapons_txt"], ' +
   '[data-field="txtPassiveWeapons_txt"], .tank-info-attributes i';
-// (The start screen's profile rows and their actions left with the profile selector, decision 170.)
-const START_PIECES = '.gate-wordmark, .asset-panel h1, .play-button, .gate-legal a';
+// The start screen is the loading screen (decision 278): Play and the two links are the pieces that
+// screen readers reach. Its icon and reef are only in the shipped build (`shipped/start-screen.spec.ts`).
+const START_PIECES = '.play-button, .gate-legal a';
 
 /** Opens the bindings, has one choice refused (the longest message), and checks the page. */
 async function expectBindingsLaidOut(page: Page, phone: Phone) {
@@ -466,12 +467,10 @@ for (const phone of [
       const errors = watchForPageErrors(page);
       await emulateInsets(page, phone.insets);
       await page.goto('/');
-      await expect(page.getByRole('button', { name: 'Play' })).toBeVisible();
-      // The wordmark, the heading, Play and the two links.
-      expect(await expectLaidOut(page, phone, START_PIECES)).toBe(5);
-      // At the draw size 1: the narrower panel is its 340 pixels, not shrunk with the box.
-      expect((await boxOf(page, '.asset-panel')).width).toBeCloseTo(340, 0);
-      expectSafeBox(await boxOf(page, '.asset-panel'), phone, 'panel');
+      // The start screen now covers all loading (the files and the artwork).
+      await expect(page.getByRole('button', { name: 'Play' })).toBeVisible({ timeout: 60000 });
+      // Play and the two links.
+      expect(await expectLaidOut(page, phone, START_PIECES)).toBe(3);
       await page.getByRole('button', { name: 'Play' }).tap();
       await waitForMainMenu(page);
 

@@ -1,5 +1,9 @@
+import { buildInfo } from '../../components/build-info';
+
 /** How often a page that stays open asks the server for a new worker. */
 const CHECK_EVERY = 60 * 60 * 1000;
+/** The name of a window that was loaded again for a version, before that version. */
+const RELOADED_FOR = 'soaptank-update:';
 
 /**
  * The browser side of the worker that lets the built game load without a network (`src/app/sw.js`):
@@ -37,30 +41,39 @@ export class AppUpdate {
     container.addEventListener(
       'controllerchange',
       () => {
-        if (this.applying) window.location.reload();
+        if (this.applying) this.reload();
         else if (controller) this.markReady(container.controller);
+        else container.controller?.postMessage('version');
         controller = container.controller;
       },
       { signal },
     );
-    // The offered worker says which build it is.
+    // A worker says which build it is: the offered one, or the one in charge.
     container.addEventListener(
       'message',
       (event) => {
-        const version = (event.data as { version?: unknown } | null)?.version;
-        if (typeof version !== 'string' || !version || event.source !== this.offered) return;
+        const { version, build } = (event.data ?? {}) as { version?: unknown; build?: unknown };
+        if (typeof version !== 'string' || !version) return;
+        if (!this.ready && event.source === container.controller && this.isOther(version, build)) {
+          this.ready = true;
+          this.offered = container.controller;
+        }
+        if (!this.ready || event.source !== this.offered) return;
         this.version = version;
         this.notify();
       },
       { signal },
     );
+    // Another window's reload may have changed the worker in charge after this page came from the
+    // old one, but before this listened: no change is seen then, so the worker is asked.
+    controller?.postMessage('version');
     // The worker removes an older build's files once no window runs it. It cannot see a window
     // close, so it is asked when a page loads, comes back, or has been open for a while.
     const tidy = () => this.registration?.active?.postMessage('tidy');
     // The frame never navigates, so the browser would not look for a new worker by itself.
     const check = () => {
       tidy();
-      void this.registration?.update().catch(() => {});
+      this.check();
     };
     const timer = window.setInterval(check, CHECK_EVERY);
     document.addEventListener(
@@ -95,13 +108,48 @@ export class AppUpdate {
     };
   }
 
-  /** The player's reload: let the waiting worker take over, then load its version. */
+  /** Ask the server for a newer version now; `ready` says when it is there. */
+  check() {
+    void this.registration?.update().catch(() => {});
+    // And the worker in charge which build it is, in case its first answer was lost.
+    if (this.registration && !this.ready)
+      navigator.serviceWorker.controller?.postMessage('version');
+  }
+
+  /**
+   * The player's reload, or the start screen's when it is stuck (`takesUpdateAtStart`): let the
+   * waiting worker take over, then load its version.
+   */
   apply() {
     const waiting = this.registration?.waiting;
     // Already taken over, for instance by a reload in another window.
-    if (!waiting) return window.location.reload();
+    if (!waiting) return this.reload();
     this.applying = true;
     waiting.postMessage('skip-waiting');
+  }
+
+  /**
+   * Loads the page again, for the offered version. The window's name keeps which one that was: it
+   * outlives the reload and needs no storage.
+   */
+  private reload() {
+    if (this.version) window.name = RELOADED_FOR + this.version;
+    window.location.reload();
+  }
+
+  /**
+   * Whether the worker in charge is of another build than this page. Not when the page was already
+   * loaded again for that version and still differs: that could go on for ever.
+   */
+  private isOther(version: string, build: unknown) {
+    const own = buildInfo().buildTime;
+    return (
+      typeof build === 'string' &&
+      build !== '' &&
+      own !== undefined &&
+      build !== own &&
+      window.name !== RELOADED_FOR + version
+    );
   }
 
   /**

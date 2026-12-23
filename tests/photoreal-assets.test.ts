@@ -279,11 +279,22 @@ test('only the photoreal module asks for its pictures', () => {
     }
   };
   walk(src);
-  // The service worker's cache-on-fetch rule names `/photoreal/` only to store what the page
-  // already asks for (decision 267, spec 12.2); it never asks for a picture itself.
-  const cacheOnFetchRule = 'app/sw.js/precache.ts';
-  expect(
-    askers.every((path) => path.startsWith('game/render/photoreal/') || path === cacheOnFetchRule),
-  ).toBe(true);
+  // The file loader is the one place that asks the network for them. The service worker names
+  // `/photoreal/` only to answer what the page asks for from the shared cache, and to fetch the
+  // files of an update; no other code asks for a picture.
+  const allowed = (path: string) =>
+    path.startsWith('game/render/photoreal/') || path.startsWith('app/sw.js/');
+  expect(askers.filter((path) => !allowed(path))).toEqual([]);
   expect(askers).toContain('game/render/photoreal/assets.ts');
+  expect(askers).toContain('game/render/photoreal/file-loader.ts');
+  // No code of the photoreal module calls `fetch`: only the loader asks for the files.
+  const photorealDir = join(src, 'game/render/photoreal');
+  const others = readdirSync(photorealDir).filter(
+    (file) => /\.tsx?$/.test(file) && file !== 'file-loader.ts',
+  );
+  for (const name of others)
+    expect([name, /\bfetch\(/.test(readFileSync(join(photorealDir, name), 'utf8'))]).toEqual([
+      name,
+      false,
+    ]);
 });

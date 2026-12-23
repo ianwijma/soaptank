@@ -1,6 +1,7 @@
 'use client';
 import { useLayoutEffect, useRef, type RefObject } from 'react';
 import { canonicalHotkey, mouseCode } from '@/game/core/hotkeys';
+import { FOCUS_FALLBACK_ATTRIBUTE, focusAfterDialog } from './focus-return';
 export function BubbleText({
   children,
   size = 24,
@@ -222,7 +223,10 @@ export function Dialog({
     if (!active) return;
     const previous = document.activeElement as HTMLElement | null;
     ref.current?.focus();
-    return () => previous?.focus({ preventScroll: true });
+    return () =>
+      focusAfterDialog(previous, () =>
+        document.querySelector<HTMLElement>(`[${FOCUS_FALLBACK_ATTRIBUTE}]`),
+      )?.focus({ preventScroll: true });
   }, [active]);
   useBusyFocus(ref, busy);
   return (
