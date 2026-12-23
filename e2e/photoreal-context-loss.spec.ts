@@ -154,7 +154,11 @@ test('the photoreal picture comes back whole after a lost graphics context', asy
     const now = performance.now.bind(performance);
     performance.now = () => now() + 61000;
   });
+  const canvas = page.locator('.game-canvas canvas:not(.frozen-picture)');
+  await canvas.evaluate((node) => (node.dataset.again = 'yes'));
   expect(await loseAndRestore(page, true)).toBe(stood);
+  // The step that was under way counts as failed: the next one makes a new renderer and canvas.
+  await expect(canvas).not.toHaveAttribute('data-again', 'yes');
   expect(
     await page.evaluate(() => (window as unknown as Seen).__loss.underWay),
     'it went while the layer was being attached',
