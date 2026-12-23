@@ -152,6 +152,11 @@ export interface PhotorealHandle {
    * come (`failed`). The renderer keeps the canvas hidden until it is not `wait`.
    */
   readiness(world: World): Readiness;
+  /**
+   * Puts one loaded gun's next texture on the GPU without drawing it: after a restored graphics
+   * context a gun out of view must be up too before `readiness` is `ready`.
+   */
+  warmGuns(): void;
   /** Shows the readout, which starts hidden so it does not show over the wait for the first frame. */
   reveal(): void;
   /** Called after each render of the picture. */
@@ -468,6 +473,9 @@ export function attachPhotoreal(
         filmReady: film.ready,
         gunsPending: gunLive.pending(fieldWeapons(world)),
       });
+    },
+    warmGuns() {
+      gunLive.warmSome(1);
     },
     frame(world) {
       readout?.hide(world.mapMode === 2);

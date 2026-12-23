@@ -248,6 +248,7 @@ export class GameRenderer {
     // Added after Pixi's own listener, so Pixi has rebuilt its GPU state when this one runs.
     this.app.canvas.addEventListener('webglcontextrestored', this.contextRestored);
     host.appendChild(this.app.canvas);
+    this.host = host;
     // Switch on: nothing of the game shows until `awaitPhotoreal` says the photoreal look is ready.
     if (this.photoreal) this.app.canvas.style.visibility = 'hidden';
     if (this.photoreal) {
@@ -265,21 +266,9 @@ export class GameRenderer {
           FIRST_FRAME_TIMEOUT_MS,
         );
         if (loaded === TIMED_OUT) throw new Error('the photoreal module did not load in time');
-        const { attachPhotoreal } = loaded;
-        // Destroyed while the module was loading: nothing to attach to.
-        if (!this.destroyed)
-          this.photorealHandle = attachPhotoreal(
-            this.app.renderer as WebGLRenderer,
-            host,
-            this.photorealFilm,
-            this.photorealTest,
-          );
+        this.photorealModule = loaded;
       } catch (error) {
-        this.photorealHandle = undefined;
-        this.photoreal = false;
-        delete window.__soaptankPhotoreal;
-        console.warn('Photoreal look could not start; using the normal look.', error);
-        this.onPhotorealFailed?.();
+        this.photorealStartFailed(error);
       }
     }
     this.appliedResolution = resolution;
@@ -327,23 +316,13 @@ export class GameRenderer {
       this.fxSystem.container,
     );
     this.fieldDisc = new FieldDisc();
-    if (this.photorealHandle) {
-      // The photoreal test's reef under everything, its arena walls where the gates are.
-      this.app.stage.addChildAt(this.photorealHandle.background, 0);
-      this.root.addChildAt(
-        this.photorealHandle.walls,
-        this.root.getChildIndex(this.gates.root) + 1,
-      );
-      // The tanks' soap film: above every tank, below the shots and effects.
-      this.root.addChildAt(
-        this.photorealHandle.filmLayer,
-        this.root.getChildIndex(this.projectiles),
-      );
-      // The steel tracers lie in the shot layer, kept on top of its other children each draw.
-      this.projectiles.addChild(this.photorealHandle.shotLayer);
-      // The glow and trail of the XP bubbles flying in (decision 231), under the pickup drops.
-      this.pickupArt.addChildAt(this.photorealHandle.pickupGlow.layer, 0);
-    }
+    this.stageBuilt = true;
+    if (this.photoreal)
+      try {
+        this.attachLayer();
+      } catch (error) {
+        this.photorealStartFailed(error);
+      }
     const gl = (this.app.renderer as WebGLRenderer).gl;
     // The first resolution was chosen before the GPU could be asked; the next draw applies this.
     const textureLimit = gl?.getParameter(gl.MAX_TEXTURE_SIZE) as number | undefined,
@@ -364,6 +343,68 @@ export class GameRenderer {
     });
     this.art = this.buckets.view;
   }
+  private host?: HTMLElement;
+  /** The `photoreal/` module, once `init` has fetched it; `attachLayer` makes its layer from it. */
+  private photorealModule?: Pick<typeof import('./photoreal/index'), 'attachPhotoreal'>;
+  /** True once `init` has made the stage the photoreal layers go into. */
+  private stageBuilt = false;
+  /** True once `showPhotoreal` has run: a layer attached later shows its readout at once. */
+  private revealed = false;
+  private photorealStartFailed(error: unknown) {
+    this.detachLayer();
+    this.photoreal = false;
+    delete window.__soaptankPhotoreal;
+    console.warn('Photoreal look could not start; using the normal look.', error);
+    this.onPhotorealFailed?.();
+  }
+  /**
+   * Makes the photoreal layer and puts its parts into the stage, with new textures from the files
+   * and pictures in memory. A no-op while one is on, and before `init` has the module.
+   */
+  attachLayer() {
+    const module = this.photorealModule;
+    if (this.destroyed || this.photorealHandle || !module || !this.host) return;
+    const handle = module.attachPhotoreal(
+      this.app.renderer as WebGLRenderer,
+      this.host,
+      this.photorealFilm,
+      this.photorealTest,
+    );
+    this.photorealHandle = handle;
+    // The photoreal test's reef under everything, its arena walls where the gates are.
+    this.app.stage.addChildAt(handle.background, 0);
+    this.root.addChildAt(handle.walls, this.root.getChildIndex(this.gates.root) + 1);
+    // The tanks' soap film: above every tank, below the shots and effects.
+    this.root.addChildAt(handle.filmLayer, this.root.getChildIndex(this.projectiles));
+    // The steel tracers lie in the shot layer, kept on top of its other children each draw.
+    this.projectiles.addChild(handle.shotLayer);
+    // The glow and trail of the XP bubbles flying in (decision 231), under the pickup drops.
+    this.pickupArt.addChildAt(handle.pickupGlow.layer, 0);
+    if (this.revealed) handle.reveal();
+  }
+  /** Takes the photoreal layer off the stage and destroys it. A no-op without one. */
+  detachLayer() {
+    const handle = this.photorealHandle;
+    if (!handle) return;
+    this.photorealHandle = undefined;
+    this.drawnWorld = undefined;
+    for (const layer of [
+      handle.background,
+      handle.walls,
+      handle.filmLayer,
+      handle.shotLayer,
+      handle.pickupGlow.layer,
+    ])
+      layer.removeFromParent();
+    try {
+      handle.destroy();
+    } catch {
+      // Nothing more to do for a layer that is gone.
+    }
+    for (const node of this.tankNodes.values()) node.film = node.shieldHook = undefined;
+    this.gates.root.visible = true;
+    for (const node of this.fieldNodes.values()) node.visible = true;
+  }
   /**
    * Counts the times the textures went away (a bucket switch, a restored graphics context); a held
    * picture is rendered again after one.
@@ -378,19 +419,19 @@ export class GameRenderer {
     return (this.app.renderer as WebGLRenderer).context.isLost;
   }
   /**
-   * True while the player has no picture: from the loss of the graphics context until a frame has
-   * been rendered on the restored one, whose canvas starts empty. Only once `init` has resolved.
+   * True while the player has no picture: from the loss of the graphics context until a whole
+   * picture has been drawn on the restored one (with photoreal: the layer is ready, guns included).
+   * Only once `init` has resolved.
    */
   get pictureLost() {
     return this.contextLost || this.renderedRestores !== this.contextRestores;
   }
   /** Counts the restored graphics contexts: what was uploaded before one is gone. */
   private contextRestores = 0;
-  /** `contextRestores` as it was at the latest render. */
+  /** `contextRestores` as it was at the latest whole picture (see `draw`). */
   private renderedRestores = 0;
   private render() {
     this.app.render();
-    this.renderedRestores = this.contextRestores;
     if (this.photorealHandle && this.drawnWorld) this.photorealHandle.frame(this.drawnWorld);
   }
   /**
@@ -416,13 +457,14 @@ export class GameRenderer {
    * Switch off: nothing happens at all.
    */
   async awaitPhotoreal(world: World, settings: Settings): Promise<void> {
-    const handle = this.photorealHandle;
+    const restores = this.contextRestores;
     try {
       // The canvas and the readout are held since `init`; `showPhotoreal` lets them go.
-      if (!handle) return;
+      if (!this.photorealHandle) return;
       const ready = await waitForFirstFrame({
         startedAt: this.photorealStartedAt,
-        check: () => handle.readiness(world),
+        // A restored graphics context brings a new layer: ask the one that is on.
+        check: () => this.photorealHandle?.readiness(world) ?? 'wait',
         draw: () => this.draw(world, settings),
         // A hidden tab gets no animation frames: the timer keeps the wait (and its timeout) going.
         nextFrame: () =>
@@ -432,11 +474,12 @@ export class GameRenderer {
             setTimeout(done, 100);
           }),
         now: () => performance.now(),
-        cancelled: () => this.destroyed || this.photorealHandle !== handle,
+        cancelled: () => this.destroyed || !this.photoreal,
       });
       // Not ready, and not because the renderer is gone or photoreal went already: it failed or
-      // the time ran out.
-      if (!ready && !this.destroyed && this.photorealHandle === handle)
+      // the time ran out. A restore on the way is no failure: `pictureLost` holds the world until
+      // the new layer is in.
+      if (!ready && !this.destroyed && this.contextRestores === restores)
         this.disablePhotoreal(new Error('photoreal was not ready in time'), true);
     } catch (error) {
       // Never leave the game hidden: a wait that broke shows what there is (the normal look),
@@ -450,6 +493,7 @@ export class GameRenderer {
    * (`GameViewport`), so the picture does not come before the flash. A no-op when nothing is held.
    */
   showPhotoreal() {
+    this.revealed = true;
     this.app.canvas.style.visibility = '';
     this.photorealHandle?.reveal();
   }
@@ -465,27 +509,10 @@ export class GameRenderer {
    * so the tab is told (`onPhotorealFailed`); not failed: the player chose the Classic look.
    */
   private disablePhotoreal(error: unknown, failed: boolean) {
-    const handle = this.photorealHandle;
-    if (!handle) return;
+    if (!this.photorealHandle) return;
     if (failed) console.warn('photoreal: it failed, the normal look takes over.', error);
     this.photoreal = false;
-    this.photorealHandle = undefined;
-    this.drawnWorld = undefined;
-    for (const layer of [
-      handle.background,
-      handle.walls,
-      handle.filmLayer,
-      handle.shotLayer,
-      handle.pickupGlow.layer,
-    ])
-      layer.removeFromParent();
-    try {
-      handle.destroy();
-    } catch {
-      // Nothing more to do for a layer that is gone.
-    }
-    this.gates.root.visible = true;
-    for (const node of this.fieldNodes.values()) node.visible = true;
+    this.detachLayer();
     // The canvas is shown with the start flash (`showPhotoreal`), or already is.
     if (failed) this.onPhotorealFailed?.();
   }
@@ -499,18 +526,35 @@ export class GameRenderer {
    * the game is sent as if it were one.
    */
   present(): boolean {
-    if (this.destroyed || this.contextLost) return false;
+    if (this.destroyed || this.pictureLost) return false;
     this.render();
     return true;
   }
   /**
    * Pixi makes its shaders, buffers and textures again from what it still holds (the artwork's
-   * canvases included) as the next render uses them. That render must happen even for a held
-   * picture, because the restored canvas is empty.
+   * canvases included) as the next renders use them; the photoreal layer is attached again whole.
+   * The restored canvas is empty, so `draw` builds the picture anew, a held one too.
+   *
+   * The texture state is reset because Pixi 8.22 does not: `GlTextureSystem.contextChange` rebinds
+   * units 0 to 15 only and keeps its record of what units 16 and up held. With 32 units, a source
+   * recorded there counts as bound, is never bound on the new context and samples as opaque black
+   * (the reef's pieces came back as black rectangles).
    */
   private contextRestored = () => {
     this.contextRestores++;
     this.textureSwaps++;
+    (this.app.renderer as WebGLRenderer).texture.resetState();
+    if (!this.photoreal || !this.stageBuilt) return;
+    // Unseen until whole, so that guns do not pop in one by one. Not `visibility`: the canvas
+    // still takes the player's input.
+    this.app.canvas.style.opacity = '0';
+    this.detachLayer();
+    try {
+      this.attachLayer();
+    } catch (error) {
+      // No other look for this: the run stays held.
+      console.warn('photoreal: the layer could not be attached again', error);
+    }
   };
   /**
    * Upload a bucket's textures before the switch, one a frame, with their mipmaps: all at once in
@@ -754,13 +798,40 @@ export class GameRenderer {
   draw(world: World, settings: Settings, alpha = 1) {
     // The Classic look never draws photoreal, not even in the test mode: a look changed mid-run
     // detaches it at once. Not a failure. Classic -> New attaches at the next `init`.
-    if (this.photorealHandle && settings.look === 'classic') this.disablePhotoreal(null, false);
-    if (!this.photorealHandle) return this.drawFrame(world, settings, alpha);
+    if (settings.look === 'classic') {
+      this.disablePhotoreal(null, false);
+      // Also without a layer, when a restore could not attach one: nothing to wait for now.
+      if (this.renderedRestores !== this.contextRestores) this.photoreal = false;
+    }
+    // After a restore the picture is built in full each time, a held one too, until it is whole:
+    // the layer ready and one draw gone through. These draws upload the guns.
+    const restoring = this.renderedRestores !== this.contextRestores;
+    let whole = false;
+    if (restoring) {
+      // Restored with no layer to show it: nothing is drawn, rather than another look.
+      if (this.photoreal && !this.photorealHandle) return;
+      // A new layer: the held picture's scene is built again. Without one it is only rendered
+      // again (`textureSwaps`), so it stays the picture of the moment the hold began.
+      if (this.photorealHandle) this.heldPicture.forget();
+      // Guns out of view are never uploaded by a draw.
+      this.photorealHandle?.warmGuns();
+      whole = !this.photorealHandle || this.photorealHandle.readiness(world) === 'ready';
+    }
+    const drawn = () => {
+      if (!whole || this.contextLost) return;
+      this.renderedRestores = this.contextRestores;
+      this.app.canvas.style.opacity = '';
+    };
+    if (!this.photorealHandle) {
+      this.drawFrame(world, settings, alpha);
+      return drawn();
+    }
     // A photoreal draw that throws repeatedly switches the photoreal layer off, then the normal
     // look is drawn: the same failing handle is never tried again.
     try {
       this.drawFrame(world, settings, alpha);
       this.photorealDrawFailures.succeeded();
+      drawn();
     } catch (error) {
       if (!this.photorealDrawFailures.failed()) {
         console.warn('photoreal: a draw failed', error);
@@ -1266,9 +1337,7 @@ export class GameRenderer {
     if (this.destroyed) return;
     this.destroyed = true;
     this.stopDeviceWatch();
-    this.photorealHandle?.destroy();
-    this.photorealHandle = undefined;
-    this.drawnWorld = undefined;
+    this.detachLayer();
     this.minimap?.destroy();
     this.hud?.destroy();
     this.editSlider?.destroy();

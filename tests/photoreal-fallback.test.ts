@@ -172,3 +172,142 @@ test('test mode does not keep photoreal in the Classic look either (Classic neve
   expect(f.inner.photorealHandle).toBeUndefined();
   expect(f.state).toEqual({ failed: 0, destroyed: 1 });
 });
+
+/** A renderer with a stage as `init` leaves it, a stand-in photoreal module and no GPU. */
+function stageFixture() {
+  const renderer = new GameRenderer({} as AssetPack, true);
+  const layers: ReturnType<typeof make>[] = [];
+  const state = { readiness: 'ready' as Readiness, broken: false, reveals: 0, resets: 0, draws: 0 };
+  const layer = (label: string) => new Container({ label });
+  function make() {
+    return {
+      destroyed: 0,
+      background: layer('reef'),
+      walls: layer('arena'),
+      filmLayer: layer('film'),
+      shotLayer: layer('shots'),
+      pickupGlow: { layer: layer('glow') },
+      readiness: () => state.readiness,
+      warmGuns() {},
+      reveal: () => void state.reveals++,
+      destroy() {
+        this.destroyed++;
+      },
+    };
+  }
+  const canvas = { style: {} as Record<string, string> };
+  const app = {
+    stage: new Container(),
+    canvas,
+    renderer: { texture: { resetState: () => state.resets++ } },
+  };
+  renderer.app = app as unknown as GameRenderer['app'];
+  renderer.fields.label = 'fields';
+  renderer.underAvatars.label = 'under';
+  renderer.entities.label = 'tanks';
+  renderer.projectiles.label = 'projectiles';
+  renderer.pickupArt.label = 'pickups';
+  renderer.root.label = 'root';
+  renderer.pickupArt.addChild(layer('drops'));
+  const inner = renderer as unknown as {
+    gates: { root: Container };
+    host: unknown;
+    stageBuilt: boolean;
+    photorealModule: unknown;
+    photorealHandle?: unknown;
+    drawFrame: () => void;
+    contextRestored: () => void;
+  };
+  inner.gates.root.label = 'gates';
+  renderer.root.addChild(
+    renderer.fields,
+    inner.gates.root,
+    renderer.underAvatars,
+    renderer.pickupArt,
+    renderer.entities,
+    renderer.projectiles,
+  );
+  app.stage.addChild(renderer.root);
+  inner.host = {};
+  inner.stageBuilt = true;
+  inner.photorealModule = {
+    attachPhotoreal: () => {
+      if (state.broken) throw new Error('no layer');
+      const made = make();
+      layers.push(made);
+      return made;
+    },
+  };
+  inner.drawFrame = () => void state.draws++;
+  Object.defineProperty(renderer, 'contextLost', { get: () => false });
+  renderer.photoreal = true;
+  const order = () => ({
+    stage: app.stage.children.map((c) => c.label),
+    root: renderer.root.children.map((c) => c.label),
+    projectiles: renderer.projectiles.children.map((c) => c.label),
+    pickups: renderer.pickupArt.children.map((c) => c.label),
+  });
+  return { renderer, inner, state, layers, canvas, order };
+}
+
+const ATTACHED = {
+  stage: ['reef', 'root'],
+  root: ['fields', 'gates', 'arena', 'under', 'pickups', 'tanks', 'film', 'projectiles'],
+  projectiles: ['shots'],
+  pickups: ['glow', 'drops'],
+};
+
+test('attach twice and detach twice are safe, and a second attach orders the layers alike', () => {
+  const f = stageFixture();
+  const bare = f.order();
+  f.renderer.detachLayer();
+  expect(f.order()).toEqual(bare);
+  f.renderer.attachLayer();
+  f.renderer.attachLayer();
+  expect(f.layers).toHaveLength(1);
+  expect(f.order()).toEqual(ATTACHED);
+  f.renderer.detachLayer();
+  f.renderer.detachLayer();
+  expect(f.layers[0]!.destroyed).toBe(1);
+  expect(f.order()).toEqual(bare);
+  f.renderer.attachLayer();
+  expect(f.order()).toEqual(ATTACHED);
+});
+
+test('a restored context gets a new layer and holds the picture until it is ready and drawn', () => {
+  const f = stageFixture();
+  f.renderer.attachLayer();
+  f.renderer.showPhotoreal();
+  f.state.readiness = 'wait';
+  f.inner.contextRestored();
+  expect(f.state.resets).toBe(1);
+  expect(f.layers.map((l) => l.destroyed)).toEqual([1, 0]);
+  expect(f.order()).toEqual(ATTACHED);
+  // The readout of the new layer shows as the old one did.
+  expect(f.state.reveals).toBe(2);
+  f.renderer.draw(world, settings('new'));
+  expect(f.state.draws).toBe(1);
+  expect(f.renderer.pictureLost).toBe(true);
+  expect(f.canvas.style.opacity).toBe('0');
+  expect(f.renderer.present()).toBe(false);
+  f.state.readiness = 'ready';
+  f.renderer.draw(world, settings('new'));
+  expect(f.renderer.pictureLost).toBe(false);
+  expect(f.canvas.style.opacity).toBe('');
+});
+
+test('a layer that cannot be attached again keeps the run held, not in another look', () => {
+  const f = stageFixture();
+  f.renderer.attachLayer();
+  f.state.broken = true;
+  f.inner.contextRestored();
+  f.renderer.draw(world, settings('new'));
+  expect(f.state.draws).toBe(0);
+  expect(f.renderer.pictureLost).toBe(true);
+  expect(f.renderer.photoreal).toBe(true);
+  // The next restore tries again.
+  f.state.broken = false;
+  f.inner.contextRestored();
+  f.renderer.draw(world, settings('new'));
+  expect(f.renderer.pictureLost).toBe(false);
+});
