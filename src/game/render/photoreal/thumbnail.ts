@@ -299,6 +299,7 @@ export async function createPictureMaker(): Promise<PictureMaker> {
       shields?.endFrame();
       renderer.render({ container: stage, target: targetNow, clear: true });
       (solidUniforms.uniforms.uSolid as Float32Array)[0] = request.thicken ? 1 : 0;
+      (solidUniforms.uniforms.uSolid as Float32Array)[1] = request.strength ?? 1;
       solidUniforms.update();
       renderer.render({ container: solidRoot });
       return copy(into);

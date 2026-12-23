@@ -373,7 +373,7 @@ All users of `TankPreview` follow this change: upgrade panel, tank code dialog, 
 - `C/editor/part-icon.tsx`: photoreal still per part, cached by part and pixel ratio, same loader box.
 - All 75 weapons have a gun model [read, by comparing the ID lists].
 - **Check first**: copy the maker's canvas straight into the 2D canvas. Film light can be brighter than its opacity; the choosers correct that pixel by pixel (`straightPixels`), which is too slow for a live canvas. If the direct copy shows pale edges, draw the backdrop colour inside the maker for the editor and portrait.
-- The editor minimap (`editor-minimap.tsx`) stays a map.
+- The editor minimap (`editor-minimap.tsx`) stays a map: ring, view frame and jump on click. In the New look its tank is the photoreal picture from the same maker, thickened, painted at most 5 times a second during a drag, and only once the parts settle where a map paint takes over 12 ms (it would hold the drag up); an old look keeps the dots.
 
 ---
 

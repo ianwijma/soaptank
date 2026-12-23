@@ -24,6 +24,7 @@ export function solidPixel(
   b: number,
   a: number,
   thicken: boolean,
+  strength = 1,
 ): [number, number, number, number] {
   const solid = Math.max(a, r, g, b);
   if (solid <= 0) return [0, 0, 0, 0];
@@ -39,6 +40,7 @@ export function solidPixel(
     sb *= deepen;
     alpha = lifted;
   }
+  alpha = Math.min(1, alpha * strength);
   return [sr * alpha, sg * alpha, sb * alpha, alpha];
 }
 
@@ -56,7 +58,7 @@ void main() {
     vUv = aPosition;
 }`;
 
-/** The same maths as `solidPixel`. `uSolid.x` is 1 for thicken. */
+/** The same maths as `solidPixel`. `uSolid.x` is 1 for thicken, `uSolid.y` the strength. */
 export const SOLID_FRAGMENT = `#version 300 es
 precision highp float;
 precision highp sampler2D;
@@ -76,5 +78,6 @@ void main() {
         straight *= deepen;
         alpha = lifted;
     }
+    alpha = min(1.0, alpha * uSolid.y);
     finalColor = vec4(straight * alpha, alpha);
 }`;

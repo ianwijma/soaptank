@@ -4,6 +4,7 @@ import type { TankDesign, TankPart } from '../src/game/core/types';
 import { watchForPageErrors } from './helpers/journey/app';
 import { openMyTanks } from './helpers/journey/editor';
 import { waitForMainMenu } from './helpers/main-menu';
+import { useDropLook } from './helpers/photoreal';
 
 const data = builtInTanks;
 const starter: TankDesign = data.avatar_defaults[0];
@@ -165,6 +166,37 @@ test('a part past the edge stays and is outlined, the rest is not', async ({ pag
       return count;
     });
   await expect.poll(red).toBeGreaterThan(40);
+});
+
+/** How many pixels of the mini-map are exactly this opaque colour. */
+const mapPixels = (page: Page, rgb: number[]) =>
+  page.evaluate(([r, g, b]) => {
+    const canvas = document.querySelector<HTMLCanvasElement>('.editor-minimap canvas')!;
+    const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
+    let count = 0;
+    for (let i = 0; i < data.length; i += 4)
+      if (data[i] === r && data[i + 1] === g && data[i + 2] === b && data[i + 3] === 255) count++;
+    return count;
+  }, rgb);
+/** The one colour of the test build's picture maker, and the mini-map's blue dots. */
+const MAKER_BLUE = [42, 123, 216];
+const DOT_BLUE = [53, 169, 230];
+
+test('the mini-map shows the picture of the tank, not dots', async ({ page }) => {
+  const errors = watchForPageErrors(page);
+  await openBigTank(page, bigTank());
+  await expect(page.locator('.editor-minimap canvas')).toBeVisible();
+  await expect.poll(() => mapPixels(page, MAKER_BLUE)).toBeGreaterThan(20);
+  expect(await mapPixels(page, DOT_BLUE)).toBe(0);
+  expect(errors).toEqual([]);
+});
+
+test('an old look keeps the dots in the mini-map', async ({ page }) => {
+  await useDropLook(page);
+  await openBigTank(page, bigTank());
+  await expect(page.locator('.editor-minimap canvas')).toBeVisible();
+  await expect.poll(() => mapPixels(page, DOT_BLUE)).toBeGreaterThan(20);
+  expect(await mapPixels(page, MAKER_BLUE)).toBe(0);
 });
 
 /** The drawing as a picture, to tell whether it moves on. */

@@ -125,6 +125,8 @@ export interface PictureRequest {
   light: number;
   /** Lifts the faint film (cards and icons). */
   thicken: boolean;
+  /** Multiplies the picture's opacity, for a tank of a few pixels (the overview map); default 1. */
+  strength?: number;
   /**
    * What is behind the tank: nothing, or the editor's sand, which the film then refracts. The
    * picture itself stays transparent either way.
@@ -392,6 +394,46 @@ export function editorRequest(editor: {
     thicken: true,
     background: editor.sand,
     time: editor.time,
+  };
+}
+
+/** The overview map's uid in the picture maker: its own, so it does not share the canvas's caches. */
+export const MINIMAP_UID = EDITOR_UID + 1;
+
+/** How much more opaque the overview map's tank is, so it reads at a few pixels. */
+export const MINIMAP_STRENGTH = 2;
+
+/**
+ * The editor's overview map: the still tank as the map places it (`originX`, `originY` of the
+ * tank's centre and `scale` CSS pixels per unit). Not thickened (that deepens the colour, which
+ * the map's dark panel swallows) but made more opaque, for a tank of a few pixels.
+ */
+export function minimapRequest(map: {
+  design: Pick<TankDesign, 'parts'>;
+  width: number;
+  height: number;
+  pixelRatio: number;
+  originX: number;
+  originY: number;
+  scale: number;
+}): PictureRequest {
+  const { design } = map;
+  return {
+    uid: MINIMAP_UID,
+    layout: lookIdentity(design.parts),
+    design,
+    circles: filmCircles(design),
+    width: map.width,
+    height: map.height,
+    pixelRatio: map.pixelRatio,
+    scale: map.scale,
+    originX: map.originX,
+    originY: map.originY,
+    light: PICTURE_LIGHT,
+    thicken: false,
+    strength: MINIMAP_STRENGTH,
+    background: 'none',
+    time: 0,
   };
 }
 

@@ -274,8 +274,9 @@ const MINIMAP_BODY = '#35a9e6';
 const MINIMAP_WEAPON = '#d6a900';
 
 /**
- * The tank in the mini-map: the largest tier's ring and each part as a dot, scaled into `size` as
- * `world` is (the same layout as `minimapFrame` and `minimapToTank` of `core/editor-view.ts`).
+ * The mini-map: the largest tier's ring and the tank, scaled into `size` as `world` is (the same
+ * layout as `minimapFrame` and `minimapToTank` of `core/editor-view.ts`). The tank is each part as
+ * a dot (an old look), or `picture`, the photoreal picture of the whole map (null: none yet).
  */
 export function drawMinimap(
   ctx: CanvasRenderingContext2D,
@@ -285,6 +286,7 @@ export function drawMinimap(
   ring: number,
   parts: readonly Pick<TankPart, 'key' | 'type' | 'x' | 'y' | 'radius' | 'scale'>[],
   reach: ReadonlyMap<string, number>,
+  picture?: CanvasImageSource | null,
 ) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, size.width, size.height);
@@ -295,6 +297,10 @@ export function drawMinimap(
   ctx.lineWidth = 1;
   ctx.strokeStyle = rgba(0.3);
   ctx.stroke();
+  if (picture !== undefined) {
+    if (picture) ctx.drawImage(picture, 0, 0, size.width, size.height);
+    return;
+  }
   for (const part of parts) {
     const at = tankToMinimap(world, size, part),
       reached = reach.get(part.key) ?? Math.abs(part.radius * part.scale),

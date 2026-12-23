@@ -623,6 +623,10 @@ test('the solid pass lifts a faint film and leaves empty and solid pixels alone'
   const light = solidPixel(0.8, 0.4, 0.2, 0.1, false);
   expect(light[3]).toBeCloseTo(0.8, 6);
   expect(light[0]).toBeCloseTo(0.8, 6);
+  // The overview map's strength: more opaque, the same colour, never past solid.
+  const stronger = solidPixel(0.1, 0.15, 0.2, 0.2, false, 2);
+  [0.2, 0.3, 0.4, 0.4].forEach((v, i) => expect(stronger[i]).toBeCloseTo(v, 6));
+  expect(solidPixel(0.8, 0.4, 0.2, 0.8, false, 2)[3]).toBe(1);
 });
 
 test('decision 270: a picture is fitted and centred on the real bounds of its bubbles', () => {
