@@ -27,7 +27,6 @@ function fixture({ layer = true, copyCost = 0 } = {}) {
     init: 'ok' as 'ok' | 'fails' | 'hangs',
     reattachFails: false,
     blocks: 0,
-    settled: null as Promise<void> | null,
     started: 0,
     cannot: [] as unknown[],
     copyFails: false,
@@ -179,7 +178,6 @@ function fixture({ layer = true, copyCost = 0 } = {}) {
         state.blocks++;
         return () => void state.blocks--;
       },
-      settled: () => state.settled,
       onHold: () => events.push('hold'),
       onCrash: () => events.push('crash'),
       onHealthy: () => events.push('healthy'),
@@ -659,84 +657,32 @@ test('a blocked picture maker is let go and none is made until it is free again'
   pictures.release();
 });
 
-/** A maker whose load waits for `arrive`; `check` runs its last check. */
-function slowMaker() {
-  const seen = { now: 0, contexts: 0, released: 0, check: () => {}, arrive: () => {} };
-  const timers = new Set<() => void>();
+test('a blocked load is given up at once, hung or not, and that is no failure', async () => {
+  const loads: { signal: AbortSignal; arrive: () => void }[] = [];
+  let released = 0;
   const pictures = new PhotorealPictures(
-    (givenUp) =>
-      new Promise<PictureMaker>((resolve, reject) => {
-        seen.check = () => {
-          if (givenUp()) reject(new Error('given up'));
-          else seen.contexts++;
-        };
-        seen.arrive = () =>
-          resolve({ paint: () => 'ready', release: () => void seen.released++ } as PictureMaker);
-      }),
-    {
-      timers: {
-        set: (run) => {
-          timers.add(run);
-          return run;
-        },
-        clear: (run) => void timers.delete(run as () => void),
-      },
-      now: () => seen.now,
-    },
+    (signal) =>
+      new Promise<PictureMaker>((resolve) =>
+        loads.push({
+          signal,
+          arrive: () =>
+            resolve({ paint: () => 'ready', release: () => void released++ } as PictureMaker),
+        }),
+      ),
   );
-  return { seen, pictures, timers };
-}
-
-test('a picture maker blocked while it loads makes no context, and that is no failure', async () => {
-  const f = slowMaker();
-  const hold = f.pictures.hold();
-  const free = f.pictures.block();
-  expect(f.pictures.settled()).toBeNull();
-  f.seen.check();
+  const hold = pictures.hold();
+  const free = pictures.block();
+  // At once, so that the repair's new context is never beside the maker's.
+  expect(loads[0]!.signal.aborted).toBe(true);
+  free();
+  // The first one still hangs; the next one starts at once, with no pause of a failure.
+  expect([loads.length, loads[1]!.signal.aborted]).toEqual([2, false]);
+  loads[0]!.arrive();
+  loads[1]!.arrive();
   await settle();
-  expect(f.seen.contexts).toBe(0);
-  free();
-  // No pause after a failure: the next one starts at once.
-  f.seen.check();
-  expect(f.seen.contexts).toBe(1);
+  expect([released, pictures.holding]).toEqual([1, true]);
   hold();
-});
-
-test('a start past its check is waited for until it has let go, at most a short while', async () => {
-  for (const hung of [false, true]) {
-    const f = slowMaker();
-    const hold = f.pictures.hold();
-    f.seen.check();
-    f.pictures.block();
-    let done = false;
-    void f.pictures.settled()!.then(() => (done = true));
-    await settle();
-    expect(done).toBe(false);
-    if (hung) {
-      // The cap passes: its timer is fired by hand.
-      f.seen.now = 3000;
-      for (const run of [...f.timers]) run();
-    } else f.seen.arrive();
-    await settle();
-    expect(done).toBe(true);
-    expect(f.seen.released).toBe(hung ? 0 : 1);
-    hold();
-  }
-});
-
-test('step B makes its renderer only once the picture maker has let go', async () => {
-  const f = fixture();
-  await f.start();
-  let free!: () => void;
-  f.state.settled = new Promise<void>((resolve) => (free = resolve));
-  f.last().lose();
-  await f.pass(3200);
-  expect(f.made).toHaveLength(1);
-  expect(f.alive()).toEqual([]);
-  free();
-  await f.pass(100);
-  expect(f.made).toHaveLength(2);
-  expect(f.picture.held).toBe(false);
+  pictures.release();
 });
 
 test('a key typed in a dialog or a text field is not one for the game', () => {

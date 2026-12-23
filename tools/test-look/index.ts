@@ -80,13 +80,13 @@ const lightMaker = (): PictureMaker => ({
   release() {},
 });
 
-export const importPictureMaker = async (givenUp?: () => boolean): Promise<PictureMaker> => {
+export const importPictureMaker = async (signal?: AbortSignal): Promise<PictureMaker> => {
   if (
     typeof window !== 'undefined' &&
     (window as unknown as { __soaptankRealPictures?: boolean }).__soaptankRealPictures === true
   ) {
     const { createPictureMaker } = await import('@/game/render/photoreal/thumbnail');
-    return createPictureMaker(givenUp);
+    return createPictureMaker(signal);
   }
   return lightMaker();
 };

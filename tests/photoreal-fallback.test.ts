@@ -237,6 +237,36 @@ test('with an owner no failure changes the look: it is only reported', () => {
   expect(f.renderer.pictureLost).toBe(false);
 });
 
+test('given up while it starts: its context is lost at once, so none comes alive later', () => {
+  let contexts = 0,
+    lost = 0;
+  let context: object | undefined;
+  const canvas = () => ({
+    getContext: () =>
+      (context ??= (contexts++, { getExtension: () => ({ loseContext: () => void lost++ }) })),
+  });
+  const saved = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  try {
+    const renderer = new GameRenderer({} as AssetPack, true);
+    // `app.init` that never ends.
+    renderer.app = { init: () => new Promise(() => {}) } as unknown as GameRenderer['app'];
+    // The first canvas is the probe's (`requireContext`), the second the renderer's own.
+    const probe = { getContext: () => ({ getExtension: () => null }) };
+    let asked = 0;
+    Object.defineProperty(globalThis, 'document', {
+      configurable: true,
+      value: { createElement: () => (asked++ ? canvas() : probe) },
+    });
+    void renderer.init({} as HTMLElement, settings('new'));
+    expect([contexts, lost]).toEqual([0, 0]);
+    renderer.destroy();
+    expect([contexts, lost]).toEqual([1, 1]);
+  } finally {
+    if (saved) Object.defineProperty(globalThis, 'document', saved);
+    else Reflect.deleteProperty(globalThis, 'document');
+  }
+});
+
 test('a layer that lacks a part is no layer: it cannot be attached', () => {
   const f = stageFixture();
   let destroyed = 0;

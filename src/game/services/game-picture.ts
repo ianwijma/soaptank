@@ -107,8 +107,6 @@ export interface GamePictureOptions<R extends PictureRenderer> {
   detached?(renderer: R): void;
   /** Lets other graphics contexts go for step B; returns what lets them come back. */
   block?(): () => void;
-  /** After `block`: a promise while one of those contexts may still be on its way. */
-  settled?(): Promise<void> | null;
   /** The first picture is drawn (in this very task): the run can begin. */
   onStarted?(): void;
   /** No first picture came, also not from the quick tries. `start` tries anew. */
@@ -489,12 +487,6 @@ export class GamePicture<R extends PictureRenderer = PictureRenderer> {
     const attempt = this.dropped;
     try {
       if (block) this.unblock = this.options.block?.();
-      // A context that is being made this moment lets go first: never two beside the new one.
-      const wait = block ? this.options.settled?.() : null;
-      if (wait) {
-        await wait;
-        if (attempt !== this.dropped) return;
-      }
       const renderer = this.make();
       this.building = renderer;
       await renderer.init(this.options.host, this.options.settings());

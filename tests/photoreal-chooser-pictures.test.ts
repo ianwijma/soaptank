@@ -507,21 +507,20 @@ test('nothing loops without a viewer: a left ask leaves the queue', async () => 
   expect(f.clock.pending()).toBe(0);
 });
 
-test('a slow maker is waited for 20 s; no other one starts until it settled and was let go', async () => {
+test('a slow maker is waited for 20 s, then given up: a new one starts, the late one goes', async () => {
   const gates: (() => void)[] = [];
   const f = fixture({ load: () => new Promise<void>((resolve) => gates.push(resolve)) });
   const ask = f.pictures.ask(one, 72, 2);
   await settle();
   await f.clock.advance(19999);
-  expect(f.counts.released).toBe(0);
+  expect([f.counts.loads, f.counts.released]).toEqual([1, 0]);
   await f.clock.advance(1);
-  await f.clock.advance(PICTURE_PAUSE_MAX_MS);
-  await f.clock.advance(PICTURE_PAUSE_MAX_MS);
-  expect(f.counts.loads).toBe(1);
+  // After the pause of a failure, though the first one still hangs.
+  await f.clock.advance(250);
+  expect(f.counts.loads).toBe(2);
   gates[0]!();
   await settle();
-  expect(f.counts.released).toBe(1);
-  expect(f.counts.loads).toBe(2);
+  expect([f.counts.released, f.pictures.holding]).toEqual([1, false]);
   gates[1]!();
   expect(await ask.done).not.toBeNull();
 });

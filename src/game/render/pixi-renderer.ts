@@ -4,7 +4,7 @@ import { ArtBuckets } from '../assets/art-buckets';
 import type { LoadPacer } from '../assets/load-steps';
 import { DEFAULT_HUD_LAYOUT, type HudLayout } from '../core/hud-layout';
 import type { PoseReader } from '../core/art/pose-store';
-import { requireContext } from './context-probe';
+import { loseCanvasContext, requireContext } from './context-probe';
 import { DEG } from '../core/math';
 import {
   boxOrigin,
@@ -242,6 +242,7 @@ export class GameRenderer {
     requireContext();
     // Our own canvas, so that even a start that fails half way gives its context back.
     const own = typeof document === 'undefined' ? undefined : document.createElement('canvas');
+    this.starting = own;
     const started = this.app.init({
       canvas: own,
       width: this.view.visible.width,
@@ -257,9 +258,10 @@ export class GameRenderer {
     try {
       await started;
     } catch (error) {
-      own?.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext();
+      if (own) loseCanvasContext(own);
       throw error;
     }
+    this.starting = undefined;
     // Given up while it started: it never reaches the page.
     if (this.destroyed) return this.dispose();
     this.app.canvas.setAttribute('aria-hidden', 'true');
@@ -1318,7 +1320,11 @@ export class GameRenderer {
     this.destroyed = true;
     this.stopDeviceWatch();
     if (this.app.renderer) this.dispose();
+    // `app.init` may still be on its way, and may never end: no context comes alive from it.
+    else if (this.starting) loseCanvasContext(this.starting);
   }
+  /** The canvas of an `app.init` that has not ended. */
+  private starting?: HTMLCanvasElement;
   private dispose() {
     const canvas = this.app.canvas;
     canvas.removeEventListener('webglcontextrestored', this.contextRestored);

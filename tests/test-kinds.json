@@ -210,6 +210,7 @@
     "photoreal-cleared-pulse.test.ts": "presentation",
     "photoreal-edge-bulge.test.ts": "presentation",
     "photoreal-fallback.test.ts": "presentation",
+    "photoreal-maker-abort.test.ts": "presentation",
     "photoreal-files.test.ts": "presentation",
     "photoreal-film.test.ts": "presentation",
     "photoreal-first-frame.test.ts": "presentation",

@@ -15,6 +15,8 @@ interface Seen {
   game: Set<WebGLRenderingContext>;
   mostAlive: number;
   mostGameAlive: number;
+  /** The most alive at any call for a context while the run was held. */
+  mostHeld: number;
   /** The run's numbers when the frozen copy came, and when it went again. */
   holds: { at: Numbers; released: Numbers | null }[];
   copyMs: string[];
@@ -37,6 +39,7 @@ async function watch(page: Page) {
       game: new Set(),
       mostAlive: 0,
       mostGameAlive: 0,
+      mostHeld: 0,
       holds: [],
       copyMs: [],
     };
@@ -61,6 +64,9 @@ async function watch(page: Page) {
         count();
         seen.contexts.push(context);
       }
+      // Also between two frames, where a third one could come and go.
+      if (seen.holds.at(-1)?.released === null)
+        seen.mostHeld = Math.max(seen.mostHeld, seen.contexts.filter(alive).length);
       return context;
     } as typeof get;
     const frame = () => {
@@ -298,6 +304,52 @@ test('again and again: with the upgrade menu, in a hidden page and after failed 
   expect(errors).toEqual([]);
 });
 
+test('a picture maker still loading when the game is built anew gives no context beside it', async ({
+  page,
+}) => {
+  test.setTimeout(240000);
+  const errors = watchErrors(page);
+  await useRealPictures(page);
+  // Holds back the atlas of the first load asked for once `__atlas` says so (`loadFilmAtlas`).
+  await page.addInitScript(() => {
+    const state = window as unknown as { __atlas?: string; __release: () => void };
+    const gate = new Promise<void>((resolve) => (state.__release = resolve));
+    const all = Promise.allSettled.bind(Promise);
+    Promise.allSettled = (async (list: Iterable<unknown>) => {
+      const results = await all(list);
+      const frames = (results[1] as { value?: { frames?: unknown } } | undefined)?.value?.frames;
+      if (frames && state.__atlas === 'next') {
+        state.__atlas = 'held';
+        await gate;
+      }
+      return results;
+    }) as typeof Promise.allSettled;
+  });
+  await start(page);
+  await watchHolds(page);
+  // The menu's picture maker goes 10 s after its last use.
+  await page.waitForTimeout(11000);
+  await page.evaluate(() => ((window as unknown as { __atlas: string }).__atlas = 'next'));
+  await withWorld(page, (world) => {
+    world.growth = world.growthLength;
+  });
+  const menu = page.getByRole('dialog', { name: 'Upgrade your tank', exact: true });
+  await expect(menu).toBeVisible({ timeout: 60000 });
+  await page.waitForFunction(() => (window as unknown as { __atlas: string }).__atlas === 'held');
+  await lose(page);
+  await repaired(page, 1);
+  await newCanvas(page);
+  await page.evaluate(() => (window as unknown as { __release: () => void }).__release());
+  for (const card of await menu.locator('.upgrade-pick canvas.tank-preview').all()) {
+    await card.scrollIntoViewIfNeeded();
+    await expect(card).toHaveAttribute('data-picture', 'ready', { timeout: 90000 });
+  }
+  const { mostAlive, mostHeld } = await page.evaluate(() => (window as unknown as Probe).__repair);
+  expect(mostHeld, 'during step B only the new game context').toBe(1);
+  expect(mostAlive, 'the game and the picture maker').toBeLessThanOrEqual(2);
+  expect(errors).toEqual([]);
+});
+
 test('the pad pauses and resumes during a hold', async ({ page }) => {
   test.setTimeout(240000);
   const errors = watchErrors(page);
@@ -326,15 +378,13 @@ test('the pad pauses and resumes during a hold', async ({ page }) => {
     (window as unknown as Probe).__repair.visibility = 'hidden';
     document.dispatchEvent(new Event('visibilitychange'));
   });
-  // Hiding paused the run: the pad closes that menu again.
   const menu = page.getByRole('dialog', { name: 'Paused', exact: true });
-  await expect(menu).toBeVisible();
   await lose(page);
   await expect(page.locator('.frozen-picture')).toHaveCount(1);
   await press();
-  await expect(menu).toBeHidden({ timeout: 30000 });
-  await press();
   await expect(menu).toBeVisible({ timeout: 30000 });
+  await press();
+  await expect(menu).toBeHidden({ timeout: 30000 });
   await expect(page.locator('.frozen-picture')).toHaveCount(1);
   expect(errors).toEqual([]);
 });

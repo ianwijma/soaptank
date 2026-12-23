@@ -80,8 +80,6 @@ const browserEnv: PictureEnv = {
 export const PICTURE_TIMEOUT_MS = 5000;
 /** A maker that is not there after this long is given up: a slow phone compiling is not. */
 export const PICTURE_LOAD_TIMEOUT_MS = 20000;
-/** The repair waits this long at most for a maker's start that may still make its context. */
-export const PICTURE_SETTLE_CAP_MS = 2000;
 /** With no game drawing behind, pictures are painted for about this long before a frame is waited for. */
 export const PICTURE_TURN_MS = 8;
 /** The maker is let go this long after the last hold, ask or play. */
@@ -278,10 +276,8 @@ export class PhotorealPictures {
   made = 0;
   private maker: PictureMaker | null = null;
   private making: Promise<PictureMaker> | null = null;
-  /** A load that was given up and has not settled yet: no other one starts before. */
-  private stale: Promise<void> | null = null;
-  /** Loads past their last check (they make their context) that have not settled yet. */
-  private readonly starting = new Set<Promise<void>>();
+  /** Gives up the load on its way: it loses its context at once (see `createPictureMaker`). */
+  private loading: AbortController | null = null;
   private readonly lives = new Set<Listening>();
   private cancelLiveWake: (() => void) | null = null;
   private readonly env: PictureEnv;
@@ -315,8 +311,8 @@ export class PhotorealPictures {
   private scheduled = false;
 
   constructor(
-    /** `givenUp` is asked right before the context is made: true means make none. */
-    private readonly load: (givenUp: () => boolean) => Promise<PictureMaker>,
+    /** On `signal` it leaves no context behind, at once, and takes itself down. */
+    private readonly load: (signal: AbortSignal) => Promise<PictureMaker>,
     options: PictureOptions = {},
   ) {
     this.env = { ...browserEnv, ...options };
@@ -357,21 +353,6 @@ export class PhotorealPictures {
       over = true;
       if (--this.blocks === 0) this.retry();
     };
-  }
-
-  /**
-   * After `block`: null when no start can still make a context, else a promise for when those have
-   * let theirs go, or `PICTURE_SETTLE_CAP_MS` has passed (a hung start stops nobody).
-   */
-  settled(): Promise<void> | null {
-    if (!this.starting.size) return null;
-    return new Promise((resolve) => {
-      const cancel = this.wakes.at(this.env.now() + PICTURE_SETTLE_CAP_MS, resolve);
-      void Promise.all(this.starting).then(() => {
-        cancel();
-        resolve();
-      });
-    });
   }
 
   /** True while a maker (a GL context) is held. */
@@ -951,6 +932,9 @@ export class PhotorealPictures {
   private dropMaker() {
     this.generation++;
     this.cancelIdle();
+    // A load on its way goes at once, its context with it.
+    this.loading?.abort();
+    this.loading = this.making = null;
     const maker = this.maker;
     this.maker = null;
     for (const stop of [...this.plays]) stop();
@@ -987,47 +971,32 @@ export class PhotorealPictures {
   private getMaker(): Promise<PictureMaker> {
     if (this.maker) return Promise.resolve(this.maker);
     if (this.making) return this.making;
-    const generation = this.generation;
-    // A given-up load may still hold a context: wait until it has settled and let it go.
-    if (this.stale)
-      return this.stale.then(() => {
-        if (!this.open || generation !== this.generation) throw new MakerReleasedError();
-        return this.getMaker();
-      });
-    this.making = new Promise<PictureMaker>((resolve, reject) => {
-      let over = false;
+    const load = new AbortController();
+    this.loading = load;
+    const making: Promise<PictureMaker> = new Promise<PictureMaker>((resolve, reject) => {
       const cancel = this.wakes.at(this.env.now() + this.loadTimeoutMs, () => {
-        over = true;
-        this.stale = settled.then(() => {
-          this.stale = null;
-        });
+        // Said before the abort, whose listener below would call it a release.
         reject(new Error('picture maker timed out'));
+        load.abort();
       });
-      let ended!: () => void;
-      const end = new Promise<void>((done) => (ended = done));
-      const settle = () => {
-        this.starting.delete(end);
-        ended();
-      };
-      const givenUp = () => {
-        if (over || generation !== this.generation) return true;
-        this.starting.add(end);
-        return false;
-      };
-      const settled: Promise<void> = this.load(givenUp).then(
+      // Nobody waits for the load itself: one that hangs stops nothing.
+      load.signal.addEventListener('abort', () => {
+        cancel();
+        reject(new MakerReleasedError());
+      });
+      this.load(load.signal).then(
         (made) => {
-          settle();
           cancel();
-          // Came after the give-up, or after a release with nobody waiting: nobody wants it.
-          if (over || generation !== this.generation) {
+          // Came after it was given up: nobody wants it.
+          if (load.signal.aborted) {
             try {
               made.release();
             } catch {
               // Already gone.
             }
-            if (!over) reject(new MakerReleasedError());
             return;
           }
+          this.loading = null;
           this.maker = made;
           this.made++;
           resolve(made);
@@ -1039,15 +1008,15 @@ export class PhotorealPictures {
           });
         },
         (error: unknown) => {
-          settle();
           cancel();
-          // A start given up at its check is no failure of the maker.
-          reject(generation !== this.generation ? new MakerReleasedError() : error);
+          // (Already rejected when it was given up.)
+          reject(error);
         },
       );
     }).finally(() => {
-      this.making = null;
+      if (this.making === making) this.making = null;
     });
-    return this.making;
+    this.making = making;
+    return making;
   }
 }
