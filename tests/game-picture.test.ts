@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import { PhotorealPictures, type PictureMaker } from '../src/components/photoreal-pictures';
 import { createRunSaves, RunKeeper } from '../src/game/services/run-saves';
+import { logLines, resetGameLogForTests } from '../src/game/services/game-log';
 import { emptyInput } from '../src/game/simulation/world';
 import type { HudLayout } from '../src/game/core/hud-layout';
 import type { Settings } from '../src/game/core/types';
@@ -552,6 +553,30 @@ test('an unsafe moment keeps the save of a hold due', async () => {
   f.keeper.takeDue();
   await settle();
   expect(f.keeper.saveState).toBe('saved');
+});
+
+test('the repair notes its steps, and nothing of an address or an account', async () => {
+  resetGameLogForTests();
+  const f = fixture();
+  await f.start();
+  f.last().lose();
+  await f.pass(5000);
+  const lines = logLines();
+  for (const line of lines)
+    expect(line).toMatch(
+      /^\d+\.\ds (graphics context (lost|restored)|picture broken, run held|repair: (start step [AB]|cleanUp|crash|healthy|giveUp))$/,
+    );
+  expect(lines.join('\n')).toContain('repair: start step B');
+  expect(lines.join('\n')).toContain('repair: healthy');
+});
+
+test('the last picture can be put over the canvas for good', async () => {
+  const f = fixture({ copyCost: 1 });
+  await f.start();
+  expect(f.shown()).toBe(false);
+  const copies = f.state.copies;
+  f.picture.freeze();
+  expect([f.shown(), f.state.copies]).toEqual([true, copies + 1]);
 });
 
 test('a blocked picture maker is let go and none is made until it is free again', async () => {

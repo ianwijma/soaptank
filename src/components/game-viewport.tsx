@@ -1,7 +1,8 @@
 'use client';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { LoadingReportFacts } from '@/game/core/loading-report';
-import { startFailureMark } from '@/game/services/start-failure';
+import { crashStore } from '@/game/services/crash';
+import { deviceRead, startFailureMark } from '@/game/services/start-failure';
 import { RunStartScreen, type RunStart } from './run-start-screen';
 import type { AssetPack } from '@/game/assets/asset-pack';
 import {
@@ -231,7 +232,14 @@ export function GameViewport({
       // "Try again": when it was pressed, and the failures on this screen.
       pressedAt: number | undefined,
       failures = 0,
-      busyTimer: ReturnType<typeof setTimeout> | undefined;
+      busyTimer: ReturnType<typeof setTimeout> | undefined,
+      // The crash pop-up's hold, and what it may ask of this picture.
+      release: (() => void) | undefined,
+      uncrash: (() => void) | undefined;
+    const letRunGo = () => {
+      release?.();
+      release = undefined;
+    };
     const cannotStart = (error: unknown) => {
       const show = () => {
         pressedAt = undefined;
@@ -288,11 +296,24 @@ export function GameViewport({
         onHold: () => {
           input?.clear();
           holdRef.current?.();
+          crashStore.broke();
         },
+        // Held from this very moment on, so that not one step slips in between "the picture is
+        // whole" and the pop-up saying so. "Continue" lets it go.
+        onCrash: () => {
+          release ??= game.keepHold();
+          crashStore.report({ kind: 'repair', error: game.lastFailure, goOn: letRunGo });
+        },
+        onHealthy: () => crashStore.healthy(),
         onStarted: () => begin(),
         onCannotStart: cannotStart,
       });
       picture = game;
+      uncrash = crashStore.viewport({
+        freeze: () => game.freeze(),
+        repairLog: () => game.log,
+        chip: () => deviceRead.facts?.renderer,
+      });
       pictureRef.current = {
         retry: () => {
           if (pressedAt !== undefined) return;
@@ -414,9 +435,10 @@ export function GameViewport({
           // Choose once at entry: a newly born menu does not interrupt this world's run.
           if (upgradeOpenRef.current?.()) {
             input!.watch();
-            world.artworkFrame();
+            stage.rule(() => world.artworkFrame());
           } else {
-            world.step(input!.frame());
+            const frame = input!.frame();
+            stage.rule(() => world.step(frame));
             // Real simulation steps only: a tick the pace skips, or an artwork-only frame, is not one.
             if (DEV_TOOLS_ENABLED) getPerfMonitor().step(performance.now());
           }
@@ -477,6 +499,10 @@ export function GameViewport({
       input?.dispose();
       reportStick(false);
       world.onCameraMove = () => {};
+      // A pop-up of this picture's repair goes with it, and lets the run go.
+      crashStore.gone();
+      uncrash?.();
+      letRunGo();
       picture?.destroy();
     };
   }, [world, pack, audio, stage, renderScale, views, attempt]);

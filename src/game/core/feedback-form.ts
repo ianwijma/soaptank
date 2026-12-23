@@ -3,6 +3,7 @@
  * optional category, what a send's answer means and what the "Sent with your message" column
  * lists. Pure: no browser, no network; the dialog and the feedback service use it.
  */
+import { cutStacks } from './crash-report';
 import type { Settings } from './types';
 import type { FeedbackDetails, FeedbackSettings } from './feedback-details';
 
@@ -151,17 +152,25 @@ export function refusedFiles(
 export const FEEDBACK_DETAILS_MAX_BYTES = 32 * 1024;
 
 /**
- * The details as the report sends them: JSON within the backend's limit. The errors are the part
- * that grows with what the page logs, so while the JSON is over the limit the oldest error goes
- * first (decision 132). Each message is cut at 500 characters (`clipErrorMessage`), so one error
- * weighs at most about 3 KB and the newest alone cannot push out all the others.
+ * The details as the report sends them: JSON within the backend's limit. While the JSON is over the
+ * limit, a crash report's oldest log line goes first, then the oldest error (decision 132), then the
+ * ends of the stacks (photoreal-only spec, section 4b). Each error message is cut at 500 characters
+ * (`clipErrorMessage`), so one error weighs at most about 3 KB and the newest alone cannot push out
+ * all the others.
  */
 export function detailsJson(details: FeedbackDetails, max = FEEDBACK_DETAILS_MAX_BYTES): string {
   const bytes = (text: string) => new TextEncoder().encode(text).length;
   let fitted = details;
   let json = JSON.stringify(fitted);
-  while (bytes(json) > max && fitted.errors && fitted.errors.length > 0) {
-    fitted = { ...fitted, errors: fitted.errors.slice(1) };
+  while (bytes(json) > max) {
+    if (fitted.crash?.log?.length)
+      fitted = { ...fitted, crash: { ...fitted.crash, log: fitted.crash.log.slice(1) } };
+    else if (fitted.errors?.length) fitted = { ...fitted, errors: fitted.errors.slice(1) };
+    else {
+      const crash = fitted.crash && cutStacks(fitted.crash);
+      if (!crash) break;
+      fitted = { ...fitted, crash };
+    }
     json = JSON.stringify(fitted);
   }
   return json;
@@ -224,7 +233,7 @@ export interface FeedbackSentItem {
   note?: string;
 }
 
-/** The line under the Error row of a loading report (photoreal-only spec, section 4b). */
+/** The line under the Error row of a loading or crash report (photoreal-only spec, section 4b). */
 export const FEEDBACK_ERROR_NOTE =
   'Error text is sent as it is. It can hold web addresses or file names.';
 
@@ -240,6 +249,7 @@ const GROUP_WORDS: [keyof FeedbackDetails, string][] = [
   ['run', 'run'],
   ['profile', 'profile'],
   ['loading', 'loading'],
+  ['crash', 'the crash'],
 ];
 
 const capitalised = (words: string[]) => {
@@ -261,12 +271,15 @@ export function feedbackSentItems(
   if (save.length > 0) items.push({ id: 'save', title: 'Save', text: capitalised(save) });
   if (files.performance)
     items.push({ id: 'performance', title: 'Performance recording', text: 'Frame times, memory' });
-  // A report from the loading screen names the values it is most likely to hold something private
+  // A report about loading or a crash names the values it is most likely to hold something private
   // or personal in, each with its value (photoreal-only spec, sections 3 and 4b).
-  if (details.loading) {
-    // The error that ended the start, else the film shader's log, else the last error caught.
-    const error =
-      details.loading.error ?? (details.loading.shaderLog || details.errors?.at(-1)?.message) ?? '';
+  const { loading, crash } = details;
+  if (loading || crash) {
+    // The crash's own error; else the one that ended the start, else the film shader's log, else
+    // the last error caught.
+    const error = crash
+      ? [crash.name, crash.message].filter(Boolean).join(': ')
+      : (loading!.error ?? (loading!.shaderLog || details.errors?.at(-1)?.message) ?? '');
     items.push({
       id: 'error',
       title: 'Error',
@@ -278,11 +291,16 @@ export function feedbackSentItems(
       title: 'Graphics chip',
       text:
         details.graphics?.renderer ||
-        (details.loading.deviceChecked === false ? 'not checked yet' : 'not available'),
+        (loading?.deviceChecked === false ? 'not checked yet' : 'not available'),
     });
     const browser = [details.device?.browser, details.device?.browserVersion].filter(Boolean);
     items.push({ id: 'browser', title: 'Browser', text: browser.join(' ') || 'unknown' });
     items.push({ id: 'version', title: 'Game version', text: details.build.version });
+    // "Level", never "Wave": a normal run has no wave number.
+    if (crash && details.run?.level !== undefined)
+      items.push({ id: 'level', title: 'Level', text: String(details.run.level) });
+    if (crash && details.tank?.code)
+      items.push({ id: 'tank', title: 'Tank', text: details.tank.code });
   }
   const words = GROUP_WORDS.filter(([group]) => details[group] !== undefined).map(([, w]) => w);
   items.push({ id: 'details', title: 'Game details', text: capitalised(words) });

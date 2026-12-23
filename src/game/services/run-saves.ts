@@ -138,6 +138,9 @@ export class RunKeeper {
   private held = 0;
   /** The newest of them that the store really took; 0 for none. */
   private stored = 0;
+  private off = false;
+  /** Called when the store has really taken a save. */
+  onStored?: () => void;
 
   constructor(
     private readonly world: World,
@@ -149,8 +152,16 @@ export class RunKeeper {
   ) {}
 
   get saveState(): SaveState {
-    if (this.stored > this.held) return 'saved';
+    if (!this.off && this.stored > this.held) return 'saved';
     return this.stored > 0 || this.continued ? 'earlier' : 'none';
+  }
+
+  /**
+   * The world may be half changed (a rule step threw): nothing of this run is written any more, so
+   * the last good save stays.
+   */
+  switchOff() {
+    this.off = true;
   }
 
   /**
@@ -183,7 +194,7 @@ export class RunKeeper {
   }
 
   private take(leaving: boolean) {
-    if (!this.world.saveDue) return;
+    if (this.off || !this.world.saveDue) return;
     try {
       // A hidden tab may come back: the landed bubbles are then saved as they really landed.
       const stillDue = leaving && bubblesInFlight(this.world);
@@ -194,6 +205,7 @@ export class RunKeeper {
       const number = ++this.given,
         stored = () => {
           this.stored = Math.max(this.stored, number);
+          this.onStored?.();
         };
       if (leaving) this.saves.writeNow(this.slot, save, stored);
       else this.saves.write(this.slot, save, stored);

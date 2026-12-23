@@ -14,7 +14,9 @@ const stageOf = (host: HTMLElement) =>
  * do nothing then.
  */
 export const coveredByDialog = (host: HTMLElement) =>
-  !!stageOf(host).querySelector('[role="dialog"],.editor-screen');
+  !!stageOf(host).querySelector('[role="dialog"],.editor-screen') ||
+  // The crash pop-up and its form stand beside the game's page part.
+  !!host.ownerDocument?.querySelector('.crash-host [role="dialog"]');
 
 /**
  * The keyboard and the mouse (pointer on the stage). A held mouse button counts as a held key

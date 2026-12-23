@@ -8,6 +8,7 @@ import type { HudLayout } from '../core/hud-layout';
 import type { Settings, Vec } from '../core/types';
 import type { ViewGeometry } from '../core/view-geometry';
 import { NO_SHAKE } from '../render/drawn-shake';
+import { logLine } from './game-log';
 import type { DrawOutcome, GameRenderer } from '../render/pixi-renderer';
 import { Repair, type RepairCommand, type RepairEvent, type RepairLog } from '../render/repair';
 import type { RenderScale } from '../render/sharpness';
@@ -174,6 +175,11 @@ export class GamePicture<R extends PictureRenderer = PictureRenderer> {
     };
   }
 
+  /** What the latest failed try or draw threw. */
+  get lastFailure() {
+    return this.failure;
+  }
+
   get log(): RepairLog {
     return this.repair.log;
   }
@@ -181,6 +187,20 @@ export class GamePicture<R extends PictureRenderer = PictureRenderer> {
   /** The last copy of the picture (half size), if one was taken. */
   get frozen() {
     return this.still ?? null;
+  }
+
+  /**
+   * Puts the last picture over the game's canvas, for good: the loop has stopped, or the page is
+   * going. A newer copy is taken when the picture can still be read; during a hold it is there.
+   */
+  freeze() {
+    if (!this.repair.holding)
+      try {
+        if (this.current?.present()) this.copy(this.current);
+      } catch (error) {
+        console.warn('the last picture could not be copied', error);
+      }
+    if (this.still) this.options.host.appendChild(this.still);
   }
 
   /**
@@ -350,6 +370,14 @@ export class GamePicture<R extends PictureRenderer = PictureRenderer> {
     if (!this.running) return;
     const was = this.repair.holding;
     const commands = this.repair.handle(event, this.env.now());
+    if (event.type === 'lost' || event.type === 'restored')
+      logLine(`graphics context ${event.type}`, this.env.now());
+    if (!was && this.repair.holding) logLine('picture broken, run held', this.env.now());
+    for (const command of commands)
+      logLine(
+        `repair: ${command.type}${command.type === 'start' ? ` step ${command.step}` : ''}`,
+        this.env.now(),
+      );
     // At the start there is no picture to freeze, and nothing has been played that needs saving.
     if (!was && this.repair.holding && !this.starting) {
       if (this.still) this.options.host.appendChild(this.still);

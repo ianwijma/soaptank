@@ -133,6 +133,31 @@ export interface FeedbackLoading {
   error?: string;
 }
 
+/**
+ * A report from the crash pop-up (photoreal-only spec, section 4b; `core/crash-report.ts` builds
+ * it): the fault, the repair and what happened just before. Error text, stacks and log lines are
+ * sent as they are (133).
+ */
+export interface FeedbackCrash {
+  /** `repair`, `loop` or `page`. */
+  kind?: string;
+  name?: string;
+  message?: string;
+  stack?: string;
+  componentStack?: string;
+  /** Times in seconds since the page started. */
+  repairSteps?: { step: string; start: number; duration: number; ended: string }[];
+  contextLost?: number[];
+  contextRestored?: number[];
+  secondsSinceStart?: number;
+  secondsSinceHidden?: number;
+  visible?: boolean;
+  /** The state of the rules' random generator. */
+  randomState?: number;
+  log?: string[];
+  repairSucceeded?: boolean;
+}
+
 /** The most failed file names a report holds. */
 export const FEEDBACK_LOADING_FAILED_FILES = 5;
 /** The longest shader log, error text or file name a report holds. */
@@ -152,6 +177,8 @@ export interface FeedbackDetailsInput {
   files?: FeedbackFilesGroup;
   /** A report from the loading screen (photoreal-only spec, section 3). */
   loading?: FeedbackLoading;
+  /** A report from the crash pop-up (photoreal-only spec, section 4b). */
+  crash?: FeedbackCrash;
   /**
    * Plan section 5, Errors: the last 20 console errors and unhandled errors, oldest first, each
    * message cut at 500 characters (decision 132) and not scrubbed: unlike the page address, a
@@ -274,8 +301,44 @@ export function buildFeedbackDetails(input: FeedbackDetailsInput): FeedbackDetai
   if (input.profile) details.profile = pick(input.profile, PROFILE_KEYS);
   if (input.files) details.files = { leftOut: leftOutOf(input.files.leftOut) };
   if (input.loading) details.loading = loadingOf(input.loading);
+  if (input.crash) details.crash = crashOf(input.crash);
   if (input.errors) details.errors = reportableErrors(input.errors);
   return details;
+}
+
+const CRASH_TEXT_MAX: Record<string, number> = {
+  kind: 20,
+  name: 100,
+  message: FEEDBACK_LOADING_TEXT_MAX,
+  stack: 4000,
+  componentStack: 4000,
+};
+const CRASH_NUMBER_KEYS = ['secondsSinceStart', 'secondsSinceHidden', 'randomState'] as const;
+const CRASH_FLAG_KEYS = ['visible', 'repairSucceeded'] as const;
+const CRASH_TIME_KEYS = ['contextLost', 'contextRestored'] as const;
+
+/** The crash group: only the listed fields, each of the right kind, cut and never cleaned. */
+function crashOf(input: FeedbackCrash): FeedbackCrash {
+  const source = input as Record<string, unknown>;
+  const out: Record<string, unknown> = {};
+  const number = (value: unknown) => (typeof value === 'number' ? value : 0);
+  for (const [key, max] of Object.entries(CRASH_TEXT_MAX))
+    if (typeof source[key] === 'string') out[key] = clipErrorMessage(source[key], max);
+  for (const key of CRASH_NUMBER_KEYS)
+    if (typeof source[key] === 'number' && Number.isFinite(source[key])) out[key] = source[key];
+  for (const key of CRASH_FLAG_KEYS) if (typeof source[key] === 'boolean') out[key] = source[key];
+  for (const key of CRASH_TIME_KEYS)
+    if (Array.isArray(source[key])) out[key] = source[key].slice(-20).map(number);
+  if (Array.isArray(input.repairSteps))
+    out.repairSteps = input.repairSteps.slice(-20).map((step) => ({
+      step: clipErrorMessage(String(step.step), 10),
+      start: number(step.start),
+      duration: number(step.duration),
+      ended: clipErrorMessage(String(step.ended), 20),
+    }));
+  if (Array.isArray(input.log))
+    out.log = input.log.slice(-50).map((line) => clipErrorMessage(String(line), 200));
+  return out as FeedbackCrash;
 }
 
 const LOADING_TEXT_KEYS = ['state', 'reason'] as const;

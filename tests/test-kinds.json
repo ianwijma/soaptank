@@ -6,6 +6,8 @@
     "account-session.test.ts": "engine",
     "account-subscriptions-client.test.ts": "engine",
     "actor-artwork-lifetime.test.ts": "presentation",
+    "crash-report.test.ts": "presentation",
+    "crash-store.test.ts": "presentation",
     "actor-artwork-phase.test.ts": "presentation",
     "actor-movement.test.ts": "engine",
     "actor-order.test.ts": "engine",

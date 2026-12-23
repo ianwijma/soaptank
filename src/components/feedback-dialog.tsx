@@ -49,7 +49,15 @@ export function FeedbackDialog({
   performance,
   prefill,
   showEverything = false,
+  finish,
+  onSent,
 }: {
+  /**
+   * What is only known after the dialog opened (a crash report: the repair succeeded), added to the
+   * details as shown and as sent. It may change while the dialog is open; nothing else moves.
+   */
+  finish?: (details: FeedbackDetailsInput) => FeedbackDetailsInput;
+  onSent?: () => void;
   /** The game details as they are when the dialog opens. */
   details: FeedbackDetailsInput;
   /**
@@ -74,7 +82,13 @@ export function FeedbackDialog({
   showEverything?: boolean;
 }) {
   const client = useMemo(() => given ?? browserFeedbackClient(), [given]);
-  const report = useMemo(() => buildFeedbackDetails(details), [details]);
+  const built = useMemo(() => buildFeedbackDetails(details), [details]);
+  const report = useMemo(() => (finish ? finish(built) : built), [built, finish]);
+  // A send waits for the files and the bot check: it takes the report as it is by then.
+  const latest = useRef(report);
+  useLayoutEffect(() => {
+    latest.current = report;
+  }, [report]);
   // The files once made, and the picture's address for its preview. Until then, and for a file
   // that could not be made, the column lists nothing it does not send.
   const [attached, setAttached] = useState<{
@@ -185,12 +199,13 @@ export function FeedbackDialog({
       message: message.trim(),
       category,
       // The files left out and why, always listed, also when none is sent (decision 130).
-      details: addLeftOut(report, ready.leftOut),
+      details: addLeftOut(latest.current, ready.leftOut),
       token: answer.token,
       files: ready.files,
       performance: performance?.file,
     });
     if (!alive.current) return;
+    if (outcome.kind === 'sent') onSent?.();
     setPhase(outcome.kind === 'sent' ? { kind: 'sent', issue: outcome.issue } : outcome);
   };
 

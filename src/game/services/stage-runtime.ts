@@ -62,6 +62,16 @@ export class StageRuntime {
   readonly background = new MainBackground();
   private accumulator = 0;
   private listeners = new Set<StageListener>();
+  /**
+   * True while a rule step (or `artworkFrame`) runs. It stays true when that one threw: the world
+   * may then be half changed.
+   */
+  inRule = false;
+  rule(step: () => void) {
+    this.inRule = true;
+    step();
+    this.inRule = false;
+  }
   subscribe(listener: StageListener) {
     this.listeners.add(listener);
     return () => {
