@@ -504,6 +504,7 @@
     "photoreal-switch.spec.ts": "presentation",
     "photoreal-context-loss.spec.ts": "presentation",
     "photoreal-portrait.spec.ts": "presentation",
+    "photoreal-repair.spec.ts": "presentation",
     "editor-picture.spec.ts": "presentation",
     "pickup-ownership.spec.ts": "presentation",
     "pickups.spec.ts": "engine",

@@ -5,7 +5,8 @@ import { playedFrames } from './helpers/journey/pilot';
 import { startNewGame } from './helpers/journey/play';
 
 // A phone takes the graphics context away from a tab in the background. While it is gone nothing
-// is drawn or uploaded and the run stands still; both go on by themselves when it is back.
+// is drawn or uploaded, the last picture stands in and the run stands still; both go on by
+// themselves when it is back, or on a new canvas when it does not come back.
 test.describe.configure({ mode: 'parallel' });
 // The pixels read here are the classic look's.
 test.beforeEach(({ page }) => useClassicLook(page));
@@ -99,6 +100,8 @@ function watchForErrors(page: Page) {
   const errors = watchForPageErrors(page);
   page.on('console', (message) => {
     const text = message.text();
+    // A renderer taken down on a lost context asks to release it once more: said, and harmless.
+    if (/loseContext: context already lost/.test(text)) return;
     if (message.type() === 'error' || /INVALID_|does not belong/.test(text)) errors.push(text);
   });
   return errors;
@@ -153,8 +156,6 @@ const look = (page: Page, picture: Buffer, before: Buffer = picture) =>
 
 /** The game picture is on the canvas: field, HUD and tank. */
 const SHOWN = 0.2;
-/** A canvas with no picture. */
-const BLANK = 0.01;
 /** Pictures of the next artwork bucket uploaded before the context goes. */
 const LOSE_AFTER_UPLOADS = 15;
 
@@ -170,41 +171,49 @@ test(`a run stands still without its graphics context and goes on with its pictu
   await page.waitForTimeout(3500);
   const run = await playedFrames(page);
 
-  // Twice: the recovery must work again after a recovery.
-  for (let round = 0; round < 2; round++) {
-    const picture = await gamePicture(page),
-      shown = await look(page, picture);
-    expect(shown.varied, 'the game is on the canvas').toBeGreaterThan(SHOWN);
-    expect(shown.guns, 'the tank is in the picture').toBeGreaterThan(100);
-
-    await loseContext(page);
-    const drawn = (await context(page)).draws,
-      held = await playedFrames(page);
-    await expect
-      .poll(async () => (await look(page, await gamePicture(page))).varied, {
-        message: 'the lost canvas is blank',
-      })
-      .toBeLessThan(BLANK);
-    await pageFrames(page, 30);
-    expect(await playedFrames(page), 'the world does not advance').toEqual(held);
-    expect((await context(page)).draws, 'nothing is drawn').toBe(drawn);
-    // The game holds by itself: no pause menu.
-    await expect(page.getByRole('dialog')).toHaveCount(0);
-
-    await restoreContext(page);
-    await expect
-      .poll(async () => (await playedFrames(page)).frames, { message: 'play goes on by itself' })
-      .toBeGreaterThan(held.frames);
-    expect((await context(page)).framesAtRedraw, 'the world waits for the picture').toBe(
-      held.frames,
-    );
-    // The world runs on between the two pictures, so they are alike, not equal: only the tank
-    // bobs. Missing captions, HUD or field would change far more, missing artwork the guns.
+  const picture = await gamePicture(page),
+    shown = await look(page, picture);
+  expect(shown.varied, 'the game is on the canvas').toBeGreaterThan(SHOWN);
+  expect(shown.guns, 'the tank is in the picture').toBeGreaterThan(100);
+  // The world runs on between two pictures, so they are alike, not equal: only the tank bobs.
+  // Missing captions, HUD or field would change far more, missing artwork the guns.
+  const expectSamePicture = async () => {
+    await expect(page.locator('.frozen-picture')).toHaveCount(0);
     const restored = await look(page, await gamePicture(page), picture);
     expect(restored.changed, 'the same picture is back').toBeLessThan(0.01);
     expect(restored.guns, 'the tank is back in it').toBeGreaterThan(shown.guns / 2);
     expect((await playedFrames(page)).run, 'the same run goes on').toBe(run.run);
-  }
+  };
+
+  await loseContext(page);
+  const drawn = (await context(page)).draws,
+    held = await playedFrames(page);
+  await expect(page.locator('.frozen-picture'), 'the last picture stands in').toHaveCount(1);
+  await pageFrames(page, 30);
+  expect(await playedFrames(page), 'the world does not advance').toEqual(held);
+  expect((await context(page)).draws, 'nothing is drawn').toBe(drawn);
+  // The game holds by itself: no pause menu.
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  await restoreContext(page);
+  await expect
+    .poll(async () => (await playedFrames(page)).frames, { message: 'play goes on by itself' })
+    .toBeGreaterThan(held.frames);
+  expect((await context(page)).framesAtRedraw, 'the world waits for the picture').toBe(held.frames);
+  await expectSamePicture();
+
+  // Again, and this time the browser keeps the context: a new canvas, and the same run.
+  await page.locator('.game-canvas canvas').evaluate((node) => (node.dataset.old = 'yes'));
+  await loseContext(page);
+  const again = await playedFrames(page);
+  await expect
+    .poll(async () => (await playedFrames(page)).frames, {
+      message: 'play goes on by itself',
+      timeout: 60000,
+    })
+    .toBeGreaterThan(again.frames);
+  await expect(page.locator('.game-canvas canvas')).not.toHaveAttribute('data-old', 'yes');
+  await expectSamePicture();
   await expect(page.getByRole('alert').filter({ hasText: 'Graphics' })).toHaveCount(0);
   expect(errors).toEqual([]);
 });
@@ -228,11 +237,8 @@ test(`the picture behind the pause panel comes back with the graphics context`, 
   expect((await look(page, before)).varied, 'the game is on the canvas').toBeGreaterThan(SHOWN);
 
   await loseContext(page);
-  await expect
-    .poll(async () => (await look(page, await gamePicture(page))).varied, {
-      message: 'the lost canvas is blank',
-    })
-    .toBeLessThan(BLANK);
+  await expect(page.locator('.frozen-picture'), 'the last picture stands in').toHaveCount(1);
+  expect((await look(page, await gamePicture(page))).varied).toBeGreaterThan(SHOWN);
 
   // A held picture is otherwise left on the canvas as it is, and the canvas comes back empty.
   await restoreContext(page);
@@ -261,7 +267,8 @@ for (const moment of ['midway', 'on the last picture'] as const)
     await openGame(page);
     await startNewGame(page);
     await watchContext(page);
-    const canvas = page.locator('.game-canvas canvas'),
+    // Not the frozen copy, which lies over it while the context is gone.
+    const canvas = page.locator('.game-canvas canvas:not(.frozen-picture)'),
       bucket = (size: string) =>
         expect(canvas).toHaveAttribute('data-art-bucket', size, { timeout: 60000 });
     await bucket('2');
