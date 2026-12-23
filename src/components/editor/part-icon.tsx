@@ -7,6 +7,7 @@ import { photorealPicturesWantedNow } from '@/game/services/photoreal-store';
 import type { PictureTarget } from '../photoreal-pictures';
 import { livePictures } from '../photoreal-pictures-live';
 import { paintShapes } from '../tank-card-renderer';
+import { PictureBoundary } from '../picture-boundary';
 import { usePixelRatio } from './use-pixel-ratio';
 
 /** The side of an icon, in CSS pixels. */
@@ -23,7 +24,11 @@ export function PartIcon({ type }: { type: number }) {
     }),
     [type],
   );
-  return photoreal ? <PhotorealIcon design={design} /> : <DrawnIcon design={design} />;
+  return (
+    <PictureBoundary key={type} fallback={<span className="tank-loader" aria-hidden="true" />}>
+      {photoreal ? <PhotorealIcon design={design} /> : <DrawnIcon design={design} />}
+    </PictureBoundary>
+  );
 }
 
 type Design = Pick<TankDesign, 'parts'>;

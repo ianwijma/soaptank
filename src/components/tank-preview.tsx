@@ -6,6 +6,7 @@ import { photorealPicturesWantedNow } from '@/game/services/photoreal-store';
 import type { PictureTarget } from './photoreal-pictures';
 import { livePictures } from './photoreal-pictures-live';
 import { cardKey, cardRenderer } from './tank-card-renderer';
+import { PictureBoundary } from './picture-boundary';
 
 /** A picture that is not there after this long shows the loader, so a fast one does not flash it. */
 const LOADER_AFTER_MS = 150;
@@ -41,18 +42,31 @@ function show(canvas: HTMLCanvasElement | null, picture: PictureTarget | HTMLIma
  * card (decision 272). A card whose whole face opens something (the workshop's) sets `tapPlays`
  * to false: a tap goes on to the card, and the picture plays under the pointer only.
  */
-export function TankPreview({
-  tank,
-  size = 130,
-  tapPlays = true,
-  autoplay = false,
-}: {
+export function TankPreview(props: PreviewProps) {
+  const { tank, size = 130 } = props;
+  return (
+    <PictureBoundary
+      key={tank.name}
+      fallback={
+        <span className="tank-card-holder" style={{ width: size, height: size }}>
+          <span className="tank-loader" aria-hidden="true" />
+        </span>
+      }
+    >
+      <Preview {...props} />
+    </PictureBoundary>
+  );
+}
+
+interface PreviewProps {
   tank: TankDesign;
   size?: number;
   tapPlays?: boolean;
   /** Plays as soon as it is drawn, and for as long as it is on screen (the workshop's tank page). */
   autoplay?: boolean;
-}) {
+}
+
+function Preview({ tank, size = 130, tapPlays = true, autoplay = false }: PreviewProps) {
   const holder = useRef<HTMLSpanElement>(null),
     canvas = useRef<HTMLCanvasElement>(null),
     stopPlay = useRef<(() => void) | null>(null),
@@ -76,8 +90,11 @@ export function TankPreview({
     [slow, setSlow] = useState(false),
     // True once a played frame stands in for the still picture.
     [playing, setPlaying] = useState(false),
+    // What drawing threw off the render path: thrown again here, for the box's own boundary.
+    [broken, setBroken] = useState<{ error: unknown } | null>(null),
     key = `${cardKey(tank, size)}x${scale}`,
     ready = scale > 0 && shownKey === key;
+  if (broken) throw broken.error;
   usePictureHold();
   useLayoutEffect(() => {
     const node = holder.current;
@@ -137,11 +154,13 @@ export function TankPreview({
       if (!inView) return;
       let current = true;
       const ask = livePictures.ask(tank, size, scale);
-      void ask.done.then((picture) => {
-        if (!current) return;
-        if (picture && show(canvas.current, picture)) done();
-        else setAgain((n) => n + 1);
-      });
+      void ask.done
+        .then((picture) => {
+          if (!current) return;
+          if (picture && show(canvas.current, picture)) done();
+          else setAgain((n) => n + 1);
+        })
+        .catch((error: unknown) => setBroken({ error }));
       return () => {
         current = false;
         ask.cancel();

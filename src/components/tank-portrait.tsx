@@ -10,6 +10,7 @@ import { photorealPicturesWantedNow } from '@/game/services/photoreal-store';
 import type { StageRuntime } from '@/game/services/stage-runtime';
 import { useOffscreenResolution } from './offscreen-resolution';
 import { livePictures } from './photoreal-pictures-live';
+import { PictureBoundary, remakePictures } from './picture-boundary';
 
 /** A portrait that is not there after this long shows the loader, as the tank cards do. */
 const LOADER_AFTER_MS = 150;
@@ -27,7 +28,17 @@ interface PortraitProps {
 /** The current mounted tank above the blurred field; child clips keep their stage clock. */
 export function TankPortrait(props: PortraitProps) {
   const [photoreal] = useState(photorealPicturesWantedNow);
-  return photoreal ? <PhotorealPortrait {...props} /> : <DrawnPortrait {...props} />;
+  return (
+    <PictureBoundary
+      fallback={
+        <span className="tank-portrait">
+          <span className="tank-loader" aria-hidden="true" />
+        </span>
+      }
+    >
+      {photoreal ? <PhotorealPortrait {...props} /> : <DrawnPortrait {...props} />}
+    </PictureBoundary>
+  );
 }
 
 function useResolution({ renderScale, efficient = false }: PortraitProps) {
@@ -65,7 +76,25 @@ function PhotorealPortrait(props: PortraitProps) {
       // The state of the tank the last paint was of (empty: none yet).
       let shown = '',
         seen = typeof IntersectionObserver === 'undefined';
+      // This runs in the game loop: what a paint throws stays in this box, which shows its loader
+      // while the maker is made again.
+      let failedAt = -Infinity;
       const draw = () => {
+        if (performance.now() - failedAt < 1000) return;
+        try {
+          paint();
+        } catch (error) {
+          failedAt = performance.now();
+          console.warn('the portrait could not be drawn', error);
+          node.getContext('2d')?.clearRect(0, 0, node.width, node.height);
+          shownTank.current = null;
+          shown = '';
+          setReady(false);
+          setPictured(false);
+          setTimeout(remakePictures);
+        }
+      };
+      const paint = () => {
         if (!seen) return;
         const light = stage?.backgroundLight(stage.alpha) ?? NO_FIELD_LIGHT,
           request = view.read(tank, resolution.current, light),
