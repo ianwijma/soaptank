@@ -243,7 +243,7 @@ export function EditorCanvas({
     if (picture.current) {
       const screen = element.closest('.editor-screen')!.getBoundingClientRect(),
         at = element.getBoundingClientRect(),
-        ready = picture.current.draw(ctx, {
+        made = picture.current.draw(ctx, {
           parts,
           bubbles: playing ? playing.bubbles : bubbles,
           view,
@@ -258,8 +258,9 @@ export function EditorCanvas({
             offsetY: at.top - screen.top,
           },
         });
-      element.dataset.picture = ready ? 'ready' : 'loading';
-      setPicturePending(!ready);
+      element.dataset.picture = made.current ? 'ready' : 'loading';
+      // The loader is for a canvas with no picture at all.
+      setPicturePending(!made.drawn);
     } else if (!photoreal)
       paintShapes(
         ctx,

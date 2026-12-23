@@ -40,15 +40,19 @@ const failure = <span role="alert">Tank preview could not start.</span>;
 /**
  * The portrait in the photoreal film: the shared picture maker paints the live tank into this
  * canvas at each stage draw. While it cannot (no maker yet, a lost context, guns loading), the
- * last picture stays if it is of the same tank in the same state, else the loader shows.
+ * last picture of this tank stays; the loader shows only while there was never one.
  */
 function PhotorealPortrait(props: PortraitProps) {
   const { pack, poses, tank, stage } = props;
   const canvas = useRef<HTMLCanvasElement>(null);
   const resolution = useResolution(props);
   const [ready, setReady] = useState(false);
+  // The canvas holds a picture of this tank, current or not.
+  const [pictured, setPictured] = useState(false);
   const [slow, setSlow] = useState(false);
   const [error, setError] = useState(false);
+  // The tank the canvas holds a picture of (null: none).
+  const shownTank = useRef<number | null>(null);
   useEffect(() => {
     let cancelled = false;
     let dispose: (() => void) | undefined;
@@ -58,7 +62,7 @@ function PhotorealPortrait(props: PortraitProps) {
       if (cancelled || !node) return;
       const view = createPortraitView(tank, pack, poses),
         live = livePictures.live();
-      // The tank and state the canvas holds a picture of (empty: none).
+      // The state of the tank the last paint was of (empty: none yet).
       let shown = '',
         seen = typeof IntersectionObserver === 'undefined';
       const draw = () => {
@@ -66,12 +70,18 @@ function PhotorealPortrait(props: PortraitProps) {
         const light = stage?.backgroundLight(stage.alpha) ?? NO_FIELD_LIGHT,
           request = view.read(tank, resolution.current, light),
           state = `${request.uid}/${request.layout}/${request.shields?.length ?? 0}`;
-        if (live.paint(node, request) === 'ready') shown = state;
-        else if (shown && shown !== state) {
+        // Another tank's picture does not stay.
+        if (shownTank.current !== null && shownTank.current !== request.uid) {
           node.getContext('2d')?.clearRect(0, 0, node.width, node.height);
+          shownTank.current = null;
           shown = '';
         }
+        if (live.paint(node, request) === 'ready') {
+          shown = state;
+          shownTank.current = request.uid;
+        }
         setReady(shown === state);
+        setPictured(shownTank.current !== null);
       };
       const unsubscribe = stage?.subscribe({ draw }),
         stopListening = live.subscribe(draw),
@@ -103,10 +113,10 @@ function PhotorealPortrait(props: PortraitProps) {
   }, [pack, poses, tank, stage, resolution]);
   useEffect(() => {
     setSlow(false);
-    if (ready) return;
+    if (pictured) return;
     const timer = setTimeout(() => setSlow(true), LOADER_AFTER_MS);
     return () => clearTimeout(timer);
-  }, [ready]);
+  }, [pictured]);
   return (
     <span className="tank-portrait" aria-label={label(tank)} role="img">
       <canvas
@@ -115,7 +125,7 @@ function PhotorealPortrait(props: PortraitProps) {
         style={{ width: VISIBLE_AREA.width, height: VISIBLE_AREA.height }}
         data-picture={ready ? 'ready' : 'loading'}
       />
-      {!ready && slow && !error ? <span className="tank-loader" aria-hidden="true" /> : null}
+      {!pictured && slow && !error ? <span className="tank-loader" aria-hidden="true" /> : null}
       {error ? failure : null}
     </span>
   );

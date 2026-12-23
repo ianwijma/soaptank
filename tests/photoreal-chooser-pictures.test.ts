@@ -295,6 +295,20 @@ test('a maker failure drops the maker, keeps the ask and pauses longer each time
   expect(photorealFailed()).toBe(false);
 });
 
+test('a shown page with a screen on it has its maker at once, and tells its live pictures', async () => {
+  const f = fixture();
+  const live = f.pictures.live();
+  let told = 0;
+  live.subscribe(() => told++);
+  await settle();
+  const before = told;
+  f.pictures.suspend();
+  // Nothing is painted while hidden, so the live picture asked for nothing.
+  f.pictures.unsuspend();
+  await settle();
+  expect([f.counts.loads, f.pictures.holding, told - before]).toEqual([2, true, 1]);
+});
+
 test('nothing loops without a viewer: a left ask leaves the queue', async () => {
   const f = fixture({
     paint: () => {

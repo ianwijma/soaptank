@@ -588,6 +588,10 @@ export class PhotorealPictures {
   unsuspend() {
     if (this.visible) return;
     this.visible = true;
+    // A screen that holds the maker gets it back at once, and its live pictures are told when it
+    // is there, whether they tried to paint meanwhile or not.
+    for (const live of this.lives) live.wants = true;
+    if (this.holds > 0) this.warm();
     this.schedule();
     this.wakeLive();
   }

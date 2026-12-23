@@ -247,6 +247,99 @@ test('a lost picture context keeps the sand, and the tank comes back', async ({ 
   expect(errors).toEqual([]);
 });
 
+/** The page can be hidden and shown by the test (the picture maker is let go while hidden). */
+async function fakeVisibility(page: Page) {
+  await page.addInitScript(() => {
+    let hidden = false;
+    Object.defineProperty(document, 'visibilityState', {
+      get: () => (hidden ? 'hidden' : 'visible'),
+    });
+    (window as unknown as { __setHidden: (on: boolean) => void }).__setHidden = (on) => {
+      hidden = on;
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+  });
+}
+const setHidden = (page: Page, on: boolean) =>
+  page.evaluate(
+    (on) => (window as unknown as { __setHidden: (on: boolean) => void }).__setHidden(on),
+    on,
+  );
+
+test('hiding and showing the page keeps the tank on the canvas while it is changed', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  await useRealPictures(page);
+  await fakeVisibility(page);
+  await openTank(page);
+  await ready(page);
+  await page
+    .getByRole('group', { name: 'Mirror' })
+    .getByRole('button', { name: 'No mirror', exact: true })
+    .click();
+  await ready(page);
+  const still = { x: -67, y: 5 };
+  const spot = await at(page, still),
+    before = await around(page, still, 30);
+  await setHidden(page, true);
+  await page.waitForTimeout(500);
+  await setHidden(page, false);
+  // At every frame from here: the two still bubbles are on the canvas as before, and no loader
+  // shows. (A canvas without the tank differs in more than half of the bubbles' pixels.)
+  const film = before.filter((value, i) => i % 4 === 3 && value > 40).length;
+  expect(film).toBeGreaterThan(300);
+  await canvas(page).evaluate(
+    (node, { spot, film }) => {
+      const element = node as HTMLCanvasElement,
+        copy = document.createElement('canvas'),
+        seen = { frames: 0, bare: 0, loader: 0 };
+      copy.width = copy.height = 60;
+      const ctx = copy.getContext('2d', { willReadFrequently: true })!;
+      (window as unknown as { __kept: typeof seen }).__kept = seen;
+      const frame = () => {
+        const box = element.getBoundingClientRect(),
+          ratio = element.width / box.width;
+        ctx.clearRect(0, 0, 60, 60);
+        ctx.drawImage(
+          element,
+          (spot.x - box.left - 30) * ratio,
+          (spot.y - box.top - 30) * ratio,
+          60 * ratio,
+          60 * ratio,
+          0,
+          0,
+          60,
+          60,
+        );
+        const { data } = ctx.getImageData(0, 0, 60, 60);
+        let painted = 0;
+        for (let i = 3; i < data.length; i += 4) if (data[i]! > 40) painted++;
+        seen.frames++;
+        if (painted < film * 0.6) seen.bare++;
+        if (document.querySelector('.editor-canvas .tank-loader')) seen.loader++;
+        requestAnimationFrame(frame);
+      };
+      frame();
+    },
+    { spot, film },
+  );
+  const from = await at(page, { x: 70, y: 0 }),
+    to = await at(page, { x: 0, y: 70 });
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y, { steps: 8 });
+  await page.mouse.up();
+  await ready(page);
+  const kept = await page.evaluate(
+    () =>
+      (window as unknown as { __kept: { frames: number; bare: number; loader: number } }).__kept,
+  );
+  expect(kept.frames).toBeGreaterThan(1);
+  expect({ bare: kept.bare, loader: kept.loader }).toEqual({ bare: 0, loader: 0 });
+  expect(errors).toEqual([]);
+});
+
 test('an old look keeps the drawn editor, with no sand', async ({ page }) => {
   await page.addInitScript(() => sessionStorage.setItem('soaptank.photoreal', '0'));
   await page.goto('/editor');

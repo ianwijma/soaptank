@@ -127,15 +127,71 @@ test('a shielded tank shows its shield round it, with no third context', async (
   expect(errors).toEqual([]);
 });
 
-test('a lost picture context comes back behind the loader, the game keeps its own', async ({
+test('hidden and shown again, the portrait keeps its picture until the new one is painted', async ({
+  page,
+}) => {
+  test.setTimeout(240000);
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.addInitScript(() => {
+    let hidden = false;
+    Object.defineProperty(document, 'visibilityState', {
+      get: () => (hidden ? 'hidden' : 'visible'),
+    });
+    (window as unknown as { __setHidden: (on: boolean) => void }).__setHidden = (on) => {
+      hidden = on;
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+  });
+  await openPortrait(page);
+  const whole = await painted(page);
+  const loaders = await seen(page, 'loaderSeen');
+  const setHidden = (on: boolean) =>
+    page.evaluate(
+      (on) => (window as unknown as { __setHidden: (on: boolean) => void }).__setHidden(on),
+      on,
+    );
+  await setHidden(true);
+  await page.waitForTimeout(500);
+  // The tank changes while the page is hidden.
+  await hurt(page);
+  await page.evaluate(() => {
+    const canvas = document.querySelector<HTMLCanvasElement>('.tank-portrait canvas')!,
+      kept = { bare: 0 };
+    (window as unknown as { __kept: typeof kept }).__kept = kept;
+    const copy = document.createElement('canvas'),
+      ctx = copy.getContext('2d', { willReadFrequently: true })!;
+    const frame = () => {
+      copy.width = canvas.width;
+      copy.height = canvas.height;
+      ctx.drawImage(canvas, 0, 0);
+      if (
+        !ctx.getImageData(0, 0, copy.width, copy.height).data.some((v, i) => i % 4 === 3 && v > 32)
+      )
+        kept.bare++;
+      requestAnimationFrame(frame);
+    };
+    frame();
+  });
+  await setHidden(false);
+  await expect.poll(() => painted(page), { timeout: 90000 }).toBeLessThan(whole * 0.9);
+  expect(
+    await page.evaluate(() => (window as unknown as { __kept: { bare: number } }).__kept.bare),
+  ).toBe(0);
+  expect(await seen(page, 'loaderSeen')).toBe(loaders);
+  expect(errors).toEqual([]);
+});
+
+test('a lost picture context keeps the last picture until the new one, the game keeps its own', async ({
   page,
 }) => {
   test.setTimeout(240000);
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   const portrait = await openPortrait(page);
-  const before = await seen(page, 'loaderSeen');
-  // In one task: the maker's context goes and the tank changes, so the old picture may not stay.
+  const before = await seen(page, 'loaderSeen'),
+    whole = await painted(page);
+  // In one task: the maker's context goes and the tank changes.
   const lost = await page.evaluate(() => {
     const { contexts } = (window as unknown as { __seen: Contexts }).__seen;
     const makers = contexts.filter((gl) => {
@@ -147,9 +203,11 @@ test('a lost picture context comes back behind the loader, the game keeps its ow
   });
   expect(lost).toBe(1);
   await hurt(page);
-  await expect.poll(() => seen(page, 'loaderSeen'), { timeout: 30000 }).toBeGreaterThan(before);
+  // Never a loader, never a bare canvas: the old picture, then the damaged tank.
+  await expect.poll(() => painted(page), { timeout: 90000 }).toBeLessThan(whole * 0.9);
   await expect(portrait).toHaveAttribute('data-picture', 'ready', { timeout: 90000 });
   expect(await painted(page)).toBeGreaterThan(20);
+  expect(await seen(page, 'loaderSeen')).toBe(before);
   expect(await seen(page, 'mostAlive')).toBe(2);
   expect(await page.evaluate(() => window.__soaptankPhotoreal)).toBe(true);
   expect(await page.evaluate(() => sessionStorage.getItem('soaptank.photoreal.failed'))).toBeNull();

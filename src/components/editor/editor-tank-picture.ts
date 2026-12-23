@@ -34,18 +34,9 @@ interface Shown {
   key: string;
   bubbles: readonly TankBubble[];
   look: string;
-  parts: readonly TankPart[];
   view: Readonly<EditorView>;
   viewport: Viewport;
   ratio: number;
-}
-
-const partKey = (p: TankPart) => `${p.key} ${p.type} ${p.x} ${p.y} ${p.rotation} ${p.scale}`;
-
-/** True when every part of the picture is still there, as it is (parts were only added). */
-function onlyAdded(shown: readonly TankPart[], now: readonly TankPart[]) {
-  const there = new Set(now.map(partKey));
-  return shown.every((p) => there.has(partKey(p)));
 }
 
 export class EditorTankPicture {
@@ -76,12 +67,17 @@ export class EditorTankPicture {
   }
 
   /**
-   * Draws the tank of this frame into `ctx` (in canvas pixels). True when what is drawn is the
-   * tank as it is now.
+   * Draws the tank of this frame into `ctx` (in canvas pixels): the new picture, or the last one
+   * until the new one is painted. `current`: what is drawn is the tank as it is now; `drawn`:
+   * there is a picture at all.
    */
-  draw(ctx: CanvasRenderingContext2D, frame: TankFrame): boolean {
+  draw(ctx: CanvasRenderingContext2D, frame: TankFrame): { current: boolean; drawn: boolean } {
     const { parts, view, viewport, dpr, sand } = frame;
-    if (parts.length === 0) return true;
+    if (parts.length === 0) {
+      // An empty tank's picture is an empty canvas: nothing older comes back after it.
+      this.shown = null;
+      return { current: true, drawn: true };
+    }
     const look = lookIdentity(parts),
       ratio = frame.moving && this.slow ? movingRatio(dpr) : dpr,
       key = [
@@ -98,11 +94,9 @@ export class EditorTankPicture {
         sand.offsetY,
         frame.time,
       ].join(' ');
-    let lost = false,
-      later = false;
     // The same picture (only the selection or the marquee moved) is not painted again.
     const stale = this.shown?.key !== key || this.shown.bubbles !== frame.bubbles;
-    if (stale && this.turn) later = this.owed = true;
+    if (stale && this.turn) this.owed = true;
     else if (stale) {
       const started = performance.now();
       this.took();
@@ -121,16 +115,11 @@ export class EditorTankPicture {
       );
       if (result === 'ready') {
         if (ratio === dpr) this.slow = performance.now() - started > SLOW_DRAW_MS;
-        this.shown = { key, bubbles: frame.bubbles, look, parts, view, viewport, ratio };
-      } else lost = result !== 'waiting';
+        this.shown = { key, bubbles: frame.bubbles, look, view, viewport, ratio };
+      }
     }
     const shown = this.shown;
-    if (!shown) return false;
-    const current = shown.look === look;
-    // Without a maker the last picture stays only while it shows these parts; while a new gun
-    // loads, also while the parts it shows are all still there. A paint that only waits for the
-    // next frame keeps it for that moment.
-    if (!current && !later && (lost || !onlyAdded(shown.parts, parts))) return false;
+    if (!shown) return { current: false, drawn: false };
     // A picture of another view is moved to this one.
     const k = view.zoom / shown.view.zoom,
       x =
@@ -152,7 +141,7 @@ export class EditorTankPicture {
       this.canvas.height * scale,
     );
     ctx.restore();
-    return current;
+    return { current: shown.look === look, drawn: true };
   }
 
   release() {
