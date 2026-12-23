@@ -79,6 +79,57 @@ test('library cards draw when they scroll into view, all on one canvas', async (
   expect(errors).toEqual([]);
 });
 
+// Decision 275: a page without `data-look` is photoreal, so the shell must have set it before a
+// Classic player's pictures are asked for. The test build's maker draws one exact blue.
+test('a Classic player never gets a photoreal picture, not for one frame', async ({ page }) => {
+  await page.addInitScript(
+    (tanks) => {
+      localStorage.setItem(
+        'soaptank.profile.v1',
+        JSON.stringify({
+          version: 13,
+          tankViewerHelpSeen: true,
+          creatorHelpSeen: true,
+          tanks,
+          settings: { look: 'classic' },
+        }),
+      );
+      const seen = { photoreal: 0 };
+      (window as unknown as { __classic: typeof seen }).__classic = seen;
+      const frame = () => {
+        for (const canvas of document.querySelectorAll<HTMLCanvasElement>('canvas.tank-preview')) {
+          const data = canvas
+            .getContext('2d')!
+            .getImageData(0, 0, canvas.width, canvas.height).data;
+          for (let i = 0; i < data.length; i += 4)
+            if (
+              data[i] === 42 &&
+              data[i + 1] === 123 &&
+              data[i + 2] === 216 &&
+              data[i + 3] === 255
+            ) {
+              seen.photoreal++;
+              break;
+            }
+        }
+        requestAnimationFrame(frame);
+      };
+      requestAnimationFrame(frame);
+    },
+    library.slice(0, 6),
+  );
+  await page.goto('/library');
+  await page.getByRole('button', { name: 'Play' }).click();
+  const first = page.locator('.saved-tanks article canvas.tank-preview').first();
+  await expect(first).toHaveAttribute('data-picture', 'ready');
+  expect(await page.locator('html').getAttribute('data-look')).toBe('classic');
+  expect(
+    await page.evaluate(
+      () => (window as unknown as { __classic: { photoreal: number } }).__classic.photoreal,
+    ),
+  ).toBe(0);
+});
+
 // Row D3: a card is a still picture; it plays while the pointer is over it, and a tap plays it on
 // a touch screen. Only one plays at a time.
 async function openSmallLibrary(page: import('@playwright/test').Page, count = 6) {

@@ -77,10 +77,14 @@ export function photorealIsWanted(look: Look): boolean {
   return photorealWanted(photorealSwitch().mode, look, photorealFailed());
 }
 
-/** The look on the page (`html[data-look]`, set by the shell from the profile); none is Classic. */
+/**
+ * The look on the page for the tank pictures (`html[data-look]`, set by the shell from the
+ * profile). Only an old look that is named is old: photoreal is the look (decision 275), also on a
+ * page outside the game's shell, which has no `data-look` (`/moderation`).
+ */
 function lookNow(): Look {
   const look = typeof document === 'undefined' ? undefined : document.documentElement.dataset.look;
-  return look === 'new' ? 'new' : 'classic';
+  return look === 'classic' ? 'classic' : 'new';
 }
 
 /**

@@ -79,6 +79,26 @@ test.describe('everything about the tank, in one area with the log', () => {
     await expect(detail(page).getByText('Secondary', { exact: true })).toBeVisible();
   });
 
+  // The page has no `data-look` (it is outside the game's shell): its picture is photoreal. The test
+  // build's maker draws plain circles in one blue, which no drawn art does.
+  test('the picture is the photoreal one, though the page names no look', async ({ page }) => {
+    await open(page);
+    const picture = page.locator('.mod-picture canvas.tank-preview');
+    await expect(picture).toHaveAttribute('data-picture', 'ready');
+    expect(await page.locator('html').getAttribute('data-look')).toBeNull();
+    expect(
+      await picture.evaluate((node) => {
+        const canvas = node as HTMLCanvasElement;
+        const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
+        let blue = 0;
+        for (let i = 0; i < data.length; i += 4)
+          if (data[i] === 42 && data[i + 1] === 123 && data[i + 2] === 216 && data[i + 3] === 255)
+            blue++;
+        return blue;
+      }),
+    ).toBeGreaterThan(20);
+  });
+
   test('"Open" is the tank\'s workshop page, in a new tab', async ({ page }) => {
     await open(page);
     const link = page.getByTestId('detail-open');
