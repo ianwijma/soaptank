@@ -389,4 +389,70 @@ test('a broken chooser picture and a failed request open no pop-up', async ({ pa
   await menu.locator('.upgrade-pick').first().click();
   await expect(menu).toBeHidden({ timeout: 60000 });
   await playsOn(page);
+
+  // A paint of the portrait that throws stays in its box: no pop-up, and the game goes on. The
+  // maker catches its own errors, so the throw is where the portrait clears for another tank.
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Tank info', exact: true }).click();
+  const portrait = page.locator('.tank-portrait canvas');
+  await expect(portrait).toHaveAttribute('data-picture', 'ready', { timeout: 30000 });
+  const warned = page.waitForEvent('console', {
+    predicate: (message) => message.text().includes('the portrait could not be drawn'),
+    timeout: 30000,
+  });
+  await withWorld(page, (world) => {
+    const player = world.player as { uid: number };
+    const uid = player.uid;
+    const clear = CanvasRenderingContext2D.prototype.clearRect;
+    let thrown = false,
+      reads = 0;
+    Object.defineProperty(player, 'uid', { configurable: true, get: () => uid + ++reads });
+    CanvasRenderingContext2D.prototype.clearRect = function (
+      this: CanvasRenderingContext2D,
+      ...args: Parameters<typeof clear>
+    ) {
+      if (!thrown && this.canvas.closest?.('.tank-portrait')) {
+        thrown = true;
+        Object.defineProperty(player, 'uid', { configurable: true, writable: true, value: uid });
+        throw new Error('forced portrait');
+      }
+      Reflect.apply(clear, this, args);
+    };
+  });
+  await warned;
+  await expect(portrait).toHaveAttribute('data-picture', 'ready', { timeout: 30000 });
+  await expect(page.locator('.crash-host')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await page
+    .getByRole('dialog', { name: 'Paused', exact: true })
+    .getByRole('button', { name: 'PLAY', exact: true })
+    .click();
+  await playsOn(page);
+
+  // A part icon that fails in the editor: its loader, no pop-up, and the editor goes on.
+  await page.goto('/editor');
+  await page.getByRole('button', { name: 'Play' }).click();
+  const icons = page.locator('.editor-cards canvas.editor-part-icon');
+  await expect(icons.first()).toHaveAttribute('data-picture', 'ready', { timeout: 60000 });
+  await page.evaluate(() => {
+    const draw = CanvasRenderingContext2D.prototype.drawImage;
+    CanvasRenderingContext2D.prototype.drawImage = function (
+      this: CanvasRenderingContext2D,
+      ...args: unknown[]
+    ) {
+      if (this.canvas.classList.contains('editor-part-icon')) throw new Error('forced icon');
+      Reflect.apply(draw, this, args);
+    } as typeof draw;
+  });
+  // Off the list and back: the icons are mounted again, from the pictures already made.
+  const search = page.getByRole('searchbox', { name: 'Search parts' });
+  await search.fill('no such part');
+  await expect(icons).toHaveCount(0);
+  await search.fill('');
+  await expect(page.locator('.editor-card .tank-loader').first()).toBeAttached();
+  await page.waitForTimeout(5000);
+  await expect(page.locator('.crash-host')).toHaveCount(0);
+  const card = page.locator('.editor-card:not([aria-disabled])').first();
+  await card.click();
+  await expect(card).toHaveAttribute('aria-pressed', 'true');
 });

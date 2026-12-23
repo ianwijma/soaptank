@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { CRASH_GROUP_MAX_BYTES } from '../src/game/core/crash-report';
 import { createCrashStore, runSaving, type CrashShell } from '../src/game/services/crash';
 import {
   installGameLog,
@@ -115,6 +116,26 @@ describe('the crash pop-up', () => {
     const after = new StageRuntime();
     after.rule(() => {});
     expect(after.inRule).toBe(false);
+  });
+
+  test('a component stack that comes later still leaves the group within its limit', () => {
+    resetGameLogForTests();
+    for (let n = 0; n < 50; n++) logLine(`${n} ${'l'.repeat(200)}`, n);
+    const store = createCrashStore(
+      () => 0,
+      () => true,
+    );
+    const error = new Error('down');
+    error.stack = 's'.repeat(4000);
+    store.report({ kind: 'page', error });
+    const { details } = store.get()!;
+    store.componentStack('c'.repeat(9000));
+    expect(store.get()!.details).toBe(details);
+    expect(new TextEncoder().encode(JSON.stringify(details.crash)).length).toBeLessThanOrEqual(
+      CRASH_GROUP_MAX_BYTES,
+    );
+    expect(details.crash!.componentStack!.length).toBeGreaterThan(200);
+    resetGameLogForTests();
   });
 
   test('opens also when a part of the report cannot be made', () => {

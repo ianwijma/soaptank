@@ -4,7 +4,13 @@
  * crash: the repair (10 s), the game loop and the error boundary. The shell and the viewport fill
  * in what only they can do.
  */
-import { buildCrashReport, type CrashKind, type CrashRepairLog } from '../core/crash-report';
+import {
+  buildCrashReport,
+  CRASH_STACK_MAX,
+  fitCrash,
+  type CrashKind,
+  type CrashRepairLog,
+} from '../core/crash-report';
 import type { FeedbackDetailsInput } from '../core/feedback-details';
 import type { FeedbackFileSet } from './feedback-files';
 import { lastHidden, logLine, logLines } from './game-log';
@@ -187,7 +193,10 @@ export function createCrashStore(
     /** React tells the component stack after the report was made. */
     componentStack(stack: string) {
       if (state?.details.crash && state.kind === 'page')
-        state.details.crash.componentStack = stack.slice(0, 4000);
+        state.details.crash = fitCrash({
+          ...state.details.crash,
+          componentStack: stack.slice(0, CRASH_STACK_MAX),
+        });
     },
     /** The picture is whole again. */
     healthy() {
