@@ -370,10 +370,10 @@ All users of `TankPreview` follow this change: upgrade panel, tank code dialog, 
 - `C/editor/editor-canvas.tsx` keeps its three layers in one 2D canvas: backdrop, **photoreal tank**, then rings, outlines, selection and marquee on top.
 - Only the drawing changes. Hit tests, reach and selection keep using `tankShapes`, so editing behaves the same.
 - While dragging or zooming: draw at most once per frame, and at a lower scale if a draw takes over 12 ms [value]; sharp again on release.
-- `C/editor/part-icon.tsx`: photoreal still per part, cached by part and pixel ratio, same loader box.
+- `C/editor/part-icon.tsx`: photoreal still per part, cached by part and pixel ratio, same loader box. Light, normal and dark bubble parts look the same; only the name tells them apart (291).
 - All 75 weapons have a gun model [read, by comparing the ID lists].
 - **Check first**: copy the maker's canvas straight into the 2D canvas. Film light can be brighter than its opacity; the choosers correct that pixel by pixel (`straightPixels`), which is too slow for a live canvas. If the direct copy shows pale edges, draw the backdrop colour inside the maker for the editor and portrait.
-- The editor minimap (`editor-minimap.tsx`) stays a map: ring, view frame and jump on click. In the New look its tank is the photoreal picture from the same maker, thickened, painted at most 5 times a second during a drag, and only once the parts settle where a map paint takes over 12 ms (it would hold the drag up); an old look keeps the dots.
+- The editor minimap (`editor-minimap.tsx`) stays a map: ring, view frame and jump on click. In the New look its tank is the photoreal picture from the same maker, twice as opaque so it reads at a few pixels, painted at most 5 times a second during a drag, and only once the parts settle where a map paint takes over 12 ms (it would hold the drag up); an old look keeps the dots.
 
 ---
 

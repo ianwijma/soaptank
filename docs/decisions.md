@@ -294,3 +294,4 @@ Append only. Feedback items refer to `docs/feedback-plan.md` section 12.
 | 288 | Browser tests use a very light test-only look of plain blue circles, as light as possible because CI has no GPU; players cannot reach it (user, 2026-12-22). | docs/photoreal-only-spec.md |
 | 289 | The reef on the loading screen is as bright as the starting area of the game. This replaces the reef brightness and overlay values of 278; the rest of 278 stays (user, 2026-12-23). | docs/photoreal-only-spec.md |
 | 290 | The editor's background becomes the photoreal sand, without coral, if that is possible. Adds to 285 (user, 2026-12-23). | docs/photoreal-only-spec.md |
+| 291 | Light, normal and dark bubble parts look the same in the photoreal look; only the name tells them apart (user, 2026-12-23). | docs/photoreal-only-spec.md |
