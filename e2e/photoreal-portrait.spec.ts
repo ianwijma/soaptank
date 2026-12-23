@@ -93,6 +93,62 @@ const hurt = (page: Page) =>
       if (part.type < 2000) world.player.hiddenParts.add(part.key);
   });
 
+/** Gives the parts back. */
+const heal = (page: Page) =>
+  withWorld(page, (world) => {
+    world.player.hiddenParts.clear();
+  });
+
+/** Keeps the portrait's shape as it is now, under `name`. */
+const keepShape = (page: Page, name: string) =>
+  page.locator('.tank-portrait canvas').evaluate((node, name) => {
+    const canvas = node as HTMLCanvasElement,
+      shapes = ((window as unknown as { __shapes?: Record<string, Uint8ClampedArray> }).__shapes ??=
+        {});
+    shapes[name] = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data;
+  }, name);
+
+/** How much of the portrait's shape is that of the kept one: 1 is the same, 0 nothing (or bare). */
+const likeShape = (page: Page, name: string) =>
+  page.locator('.tank-portrait canvas').evaluate((node, name) => {
+    const canvas = node as HTMLCanvasElement,
+      kept = (window as unknown as { __shapes: Record<string, Uint8ClampedArray> }).__shapes[name]!,
+      { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
+    if (data.length !== kept.length) return 0;
+    let both = 0,
+      either = 0;
+    for (let i = 3; i < data.length; i += 4) {
+      const now = data[i]! > 32,
+        then = kept[i]! > 32;
+      if (now && then) both++;
+      if (now || then) either++;
+    }
+    return either ? both / either : 0;
+  }, name);
+
+/** Counts from now on the animation frames that show a bare portrait; answers with how to read it. */
+async function watchBare(page: Page) {
+  await page.evaluate(() => {
+    const canvas = document.querySelector<HTMLCanvasElement>('.tank-portrait canvas')!,
+      kept = { bare: 0 };
+    (window as unknown as { __kept: typeof kept }).__kept = kept;
+    const copy = document.createElement('canvas'),
+      ctx = copy.getContext('2d', { willReadFrequently: true })!;
+    const frame = () => {
+      copy.width = canvas.width;
+      copy.height = canvas.height;
+      ctx.drawImage(canvas, 0, 0);
+      if (
+        !ctx.getImageData(0, 0, copy.width, copy.height).data.some((v, i) => i % 4 === 3 && v > 32)
+      )
+        kept.bare++;
+      requestAnimationFrame(frame);
+    };
+    frame();
+  });
+  return () => page.evaluate(() => (window as unknown as { __kept: { bare: number } }).__kept.bare);
+}
+
 test('the portrait shows the damaged tank, with no third context', async ({ page }) => {
   test.setTimeout(240000);
   const errors: string[] = [];
@@ -156,29 +212,10 @@ test('hidden and shown again, the portrait keeps its picture until the new one i
   await page.waitForTimeout(500);
   // The tank changes while the page is hidden.
   await hurt(page);
-  await page.evaluate(() => {
-    const canvas = document.querySelector<HTMLCanvasElement>('.tank-portrait canvas')!,
-      kept = { bare: 0 };
-    (window as unknown as { __kept: typeof kept }).__kept = kept;
-    const copy = document.createElement('canvas'),
-      ctx = copy.getContext('2d', { willReadFrequently: true })!;
-    const frame = () => {
-      copy.width = canvas.width;
-      copy.height = canvas.height;
-      ctx.drawImage(canvas, 0, 0);
-      if (
-        !ctx.getImageData(0, 0, copy.width, copy.height).data.some((v, i) => i % 4 === 3 && v > 32)
-      )
-        kept.bare++;
-      requestAnimationFrame(frame);
-    };
-    frame();
-  });
+  const bareFrames = await watchBare(page);
   await setHidden(false);
   await expect.poll(() => painted(page), { timeout: 90000 }).toBeLessThan(whole * 0.9);
-  expect(
-    await page.evaluate(() => (window as unknown as { __kept: { bare: number } }).__kept.bare),
-  ).toBe(0);
+  expect(await bareFrames()).toBe(0);
   expect(await seen(page, 'loaderSeen')).toBe(loaders);
   expect(errors).toEqual([]);
 });
@@ -192,6 +229,17 @@ test('a lost picture context keeps the last picture until the new one, the game 
   const portrait = await openPortrait(page);
   const before = await seen(page, 'loaderSeen'),
     whole = await painted(page);
+  // What the damaged tank looks like, from the maker that works; then the whole tank again.
+  await hurt(page);
+  await expect.poll(() => painted(page), { timeout: 30000 }).toBeLessThan(whole * 0.9);
+  expect(await painted(page)).toBeGreaterThan(20);
+  await keepShape(page, 'damaged');
+  await heal(page);
+  await expect.poll(() => painted(page), { timeout: 30000 }).toBeGreaterThan(whole * 0.9);
+  // Measured, as the tank moves a little by itself: the whole one is at most 0.41 like the damaged
+  // one, the damaged one at least 0.79 like itself.
+  expect(await likeShape(page, 'damaged')).toBeLessThan(0.55);
+  const bareFrames = await watchBare(page);
   // In one task: the maker's context goes and the tank changes.
   const lost = await page.evaluate(() => {
     const { contexts } = (window as unknown as { __seen: Contexts }).__seen;
@@ -204,10 +252,10 @@ test('a lost picture context keeps the last picture until the new one, the game 
   });
   expect(lost).toBe(1);
   await hurt(page);
-  // Never a loader, never a bare canvas: the old picture, then the damaged tank.
-  await expect.poll(() => painted(page), { timeout: 90000 }).toBeLessThan(whole * 0.9);
+  // Never a loader, never a bare canvas: the old picture, then the damaged tank itself.
+  await expect.poll(() => likeShape(page, 'damaged'), { timeout: 90000 }).toBeGreaterThan(0.65);
   await expect(portrait).toHaveAttribute('data-picture', 'ready', { timeout: 90000 });
-  expect(await painted(page)).toBeGreaterThan(20);
+  expect(await bareFrames()).toBe(0);
   expect(await seen(page, 'loaderSeen')).toBe(before);
   expect(await seen(page, 'mostAlive')).toBe(2);
   expect(await page.evaluate(() => window.__soaptankPhotoreal)).toBe(true);
