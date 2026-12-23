@@ -243,12 +243,19 @@ describe('savesForNewRun', () => {
     const { calls, saves } = recording();
     let resolve!: (found: SavedRun) => void;
     const answer = new Promise<SavedRun>((done) => (resolve = done));
-    savesForNewRun(1, 'ann', { replace: false, answer, saves, holds })!.write(1, save());
+    let stored = 0;
+    savesForNewRun(1, 'ann', { replace: false, answer, saves, holds })!.write(
+      1,
+      save(),
+      () => void stored++,
+    );
     await settle();
     expect(calls).toEqual([]);
     resolve(none);
     await settle();
     expect(calls).toEqual(['write 1']);
+    // Whoever asked is told when the store really took it (the crash pop-up's line about the run).
+    expect(stored).toBe(1);
   });
 
   test('after New game removes the old save first, then writes', async () => {
