@@ -448,6 +448,17 @@ test('a part past the edge blocks Save with the reason, until it is moved or rem
   await expect(saveButton(page)).toHaveText('Save');
 
   // Removing the part makes the tank saveable.
+  // The new name can change the top bar's height, and so the canvas's: wait until it has been drawn
+  // at its new size, or the press is measured against the old one.
+  await expect
+    .poll(() =>
+      page
+        .locator('.editor-canvas-draw')
+        .evaluate((node) =>
+          Math.abs((node as HTMLCanvasElement).height - node.getBoundingClientRect().height),
+        ),
+    )
+    .toBeLessThan(1);
   const spot = await at(page, FAR);
   await page.mouse.click(spot.x, spot.y);
   await expect(canvas(page)).toHaveAttribute('data-selected', '1');

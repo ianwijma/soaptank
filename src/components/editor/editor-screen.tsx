@@ -58,6 +58,7 @@ import type { AccountClient } from '@/game/services/account-client';
 import type { AccountSession } from '@/game/services/account-session';
 import type { Published } from '@/game/services/account-publish';
 import { readEditorAnimation, rememberEditorAnimation } from '@/game/services/editor-animation';
+import { photorealPicturesWantedNow } from '@/game/services/photoreal-store';
 import { savedRoles, withRoles, type TankRoles } from '@/game/services/tank-code-build';
 import { Icon } from '../ui';
 import { PublishDialog, type PublishTarget } from '../publish-dialog';
@@ -80,6 +81,7 @@ import { EditorPhoneHistory } from './editor-phone-history';
 import { EditorPhoneTabs } from './editor-phone-tabs';
 import { EditorPlaced } from './editor-placed';
 import { EditorRightDock } from './editor-right-dock';
+import { EditorSand } from './editor-sand';
 import { EditorFacts, EditorMeters, EditorStatsBar } from './editor-stats-bar';
 import { EditorTopBar } from './editor-top-bar';
 import { usePhoneUpright } from './use-phone-upright';
@@ -298,6 +300,8 @@ export function EditorScreen({
   );
   // What the last button press could not do, said in words until the next press.
   const [notice, setNotice] = useState('');
+  // The New look: the canvas lies on the sand and the tank is the photoreal one (decision 290).
+  const [photoreal] = useState(photorealPicturesWantedNow);
   // Whether the remix of a built-in has been saved (decision 73): the banner goes with the save.
   const [remixSaved, setRemixSaved] = useState(false);
   const builtInRemix =
@@ -799,151 +803,155 @@ export function EditorScreen({
   );
 
   return (
-    <div
-      className="editor-screen"
-      data-phone={phone ? '' : undefined}
-      data-run={run ? '' : undefined}
-      // What the browser tests read of the build (the parts, as `JSON.stringify` has them).
-      data-parts-json={partsNow}
-    >
-      <EditorTopBar
-        name={design.name}
-        backLabel={backLabel}
-        // A run's edit keeps no draft (Back drops it), so the bar does not say one is kept.
-        draft={run ? 'none' : deviceFailed ? 'unsaved' : resumed || touched ? 'saved' : 'none'}
-        saved={saved}
-        // A run's edit is no published tank's: it carries no link (`publish` is absent).
-        version={publish?.link?.version}
-        changed={changedSince}
-        save={{
-          state: saved ? 'saved' : saveReason ? 'blocked' : 'ready',
-          reason: saveReason ?? '',
-          onSave: saveTank,
-        }}
-        canUndo={canUndo}
-        canRedo={canRedo}
-        phone={phone}
-        run={run !== undefined}
-        animation={{ on: animate, onToggle: toggleAnimation }}
-        roles={run ? undefined : { ...shownRoles, onChange: changeRoles }}
-        onRename={rename}
-        onBack={() => onExit(true)}
-        onUndo={() => move(undoEditorStep(timeline))}
-        onRedo={() => move(redoEditorStep(timeline))}
-        onEnterCode={() => {
-          setNotice('');
-          setEntering(true);
-        }}
-        onShare={share}
-        onTest={test}
-        onPlay={play}
-        onPublish={publish && !run ? openPublish : undefined}
-        publishBlock={keptBlock ?? undefined}
-        banner={
-          builtInRemix ? (
-            <p className="editor-remix-banner" role="status" data-testid="editor-remix-banner">
-              <Icon name="remix" size={14} />
-              <span>
-                <b>Remix of {builtInRemix}.</b> Saving adds a new tank to My tanks. The built-in{' '}
-                {builtInRemix} stays as it is.
-              </span>
-            </p>
-          ) : undefined
-        }
-      />
-      {notice ? (
-        <p className="editor-notice" role="alert">
-          {notice}
-          <button type="button" aria-label="Dismiss" onClick={() => setNotice('')}>
-            <Icon name="close" size={16} />
-          </button>
-        </p>
-      ) : null}
-      {phone ? (
-        <div className="editor-phone-meters" role="group" aria-label="Gun points and complexity">
-          <EditorMeters stats={stats} />
-        </div>
-      ) : (
-        <EditorLeftDock placed={placedDock} available={availableDock} />
-      )}
-      <EditorCanvas
-        parts={design.parts}
-        tier={stats.tierNumber}
-        lines={lines}
-        invalid={invalid}
-        selection={selection}
-        onSelect={setPicked}
-        onParts={(next) => setParts(next, false)}
-        onCommit={commit}
-        animate={animate}
-        onCancel={cancelDrag}
-        onPlace={chosen === null ? undefined : place}
+    <>
+      {photoreal ? <EditorSand /> : null}
+      <div
+        className="editor-screen"
+        data-phone={phone ? '' : undefined}
+        data-run={run ? '' : undefined}
+        data-sand={photoreal ? '' : undefined}
+        // What the browser tests read of the build (the parts, as `JSON.stringify` has them).
+        data-parts-json={partsNow}
       >
-        <EditorMirrorDock mode={shownMode} onChange={chooseMirror} />
+        <EditorTopBar
+          name={design.name}
+          backLabel={backLabel}
+          // A run's edit keeps no draft (Back drops it), so the bar does not say one is kept.
+          draft={run ? 'none' : deviceFailed ? 'unsaved' : resumed || touched ? 'saved' : 'none'}
+          saved={saved}
+          // A run's edit is no published tank's: it carries no link (`publish` is absent).
+          version={publish?.link?.version}
+          changed={changedSince}
+          save={{
+            state: saved ? 'saved' : saveReason ? 'blocked' : 'ready',
+            reason: saveReason ?? '',
+            onSave: saveTank,
+          }}
+          canUndo={canUndo}
+          canRedo={canRedo}
+          phone={phone}
+          run={run !== undefined}
+          animation={{ on: animate, onToggle: toggleAnimation }}
+          roles={run ? undefined : { ...shownRoles, onChange: changeRoles }}
+          onRename={rename}
+          onBack={() => onExit(true)}
+          onUndo={() => move(undoEditorStep(timeline))}
+          onRedo={() => move(redoEditorStep(timeline))}
+          onEnterCode={() => {
+            setNotice('');
+            setEntering(true);
+          }}
+          onShare={share}
+          onTest={test}
+          onPlay={play}
+          onPublish={publish && !run ? openPublish : undefined}
+          publishBlock={keptBlock ?? undefined}
+          banner={
+            builtInRemix ? (
+              <p className="editor-remix-banner" role="status" data-testid="editor-remix-banner">
+                <Icon name="remix" size={14} />
+                <span>
+                  <b>Remix of {builtInRemix}.</b> Saving adds a new tank to My tanks. The built-in{' '}
+                  {builtInRemix} stays as it is.
+                </span>
+              </p>
+            ) : undefined
+          }
+        />
+        {notice ? (
+          <p className="editor-notice" role="alert">
+            {notice}
+            <button type="button" aria-label="Dismiss" onClick={() => setNotice('')}>
+              <Icon name="close" size={16} />
+            </button>
+          </p>
+        ) : null}
         {phone ? (
-          <EditorPhoneHistory
-            canUndo={canUndo}
-            canRedo={canRedo}
-            onUndo={() => move(undoEditorStep(timeline))}
-            onRedo={() => move(redoEditorStep(timeline))}
+          <div className="editor-phone-meters" role="group" aria-label="Gun points and complexity">
+            <EditorMeters stats={stats} />
+          </div>
+        ) : (
+          <EditorLeftDock placed={placedDock} available={availableDock} />
+        )}
+        <EditorCanvas
+          parts={design.parts}
+          tier={stats.tierNumber}
+          lines={lines}
+          invalid={invalid}
+          selection={selection}
+          onSelect={setPicked}
+          onParts={(next) => setParts(next, false)}
+          onCommit={commit}
+          animate={animate}
+          onCancel={cancelDrag}
+          onPlace={chosen === null ? undefined : place}
+        >
+          <EditorMirrorDock mode={shownMode} onChange={chooseMirror} />
+          {phone ? (
+            <EditorPhoneHistory
+              canUndo={canUndo}
+              canRedo={canRedo}
+              onUndo={() => move(undoEditorStep(timeline))}
+              onRedo={() => move(redoEditorStep(timeline))}
+            />
+          ) : null}
+        </EditorCanvas>
+        {phone ? (
+          <EditorPhoneTabs
+            placedCount={design.parts.length}
+            panels={{
+              parts: (
+                <EditorAvailable {...availableDock} placeHint="tap the canvas to place" details />
+              ),
+              placed: <EditorPlaced {...placedDock} />,
+              edit: rightDock,
+              stats: (
+                <div className="editor-phone-stats">
+                  <span className="editor-eyebrow">Live stats</span>
+                  <EditorFacts stats={stats} />
+                </div>
+              ),
+            }}
+          />
+        ) : (
+          <>
+            {rightDock}
+            <EditorStatsBar stats={stats} />
+          </>
+        )}
+        {entering ? (
+          <TankCodeDialog
+            onLoad={loadCode}
+            onReference={onReference}
+            onClose={() => setEntering(false)}
           />
         ) : null}
-      </EditorCanvas>
-      {phone ? (
-        <EditorPhoneTabs
-          placedCount={design.parts.length}
-          panels={{
-            parts: (
-              <EditorAvailable {...availableDock} placeHint="tap the canvas to place" details />
-            ),
-            placed: <EditorPlaced {...placedDock} />,
-            edit: rightDock,
-            stats: (
-              <div className="editor-phone-stats">
-                <span className="editor-eyebrow">Live stats</span>
-                <EditorFacts stats={stats} />
-              </div>
-            ),
-          }}
-        />
-      ) : (
-        <>
-          {rightDock}
-          <EditorStatsBar stats={stats} />
-        </>
-      )}
-      {entering ? (
-        <TankCodeDialog
-          onLoad={loadCode}
-          onReference={onReference}
-          onClose={() => setEntering(false)}
-        />
-      ) : null}
-      {sharing ? (
-        <SharePanel
-          tank={sharing.tank}
-          link={
-            sharing.give.kind === 'link'
-              ? tankLink(location.origin, sharing.give.id, null)
-              : undefined
-          }
-          reason={sharing.give.kind === 'code' ? sharing.give.reason : undefined}
-          onClose={() => setSharing(null)}
-        />
-      ) : null}
-      {publishing && publish ? (
-        <PublishDialog
-          session={publish.session}
-          client={publish.client}
-          target={publishing}
-          onRoles={changeRoles}
-          onClose={() => setPublishing(null)}
-          onPublished={(result) => {
-            setPublishing(null);
-            publish.onPublished(publishing.design, result);
-          }}
-        />
-      ) : null}
-    </div>
+        {sharing ? (
+          <SharePanel
+            tank={sharing.tank}
+            link={
+              sharing.give.kind === 'link'
+                ? tankLink(location.origin, sharing.give.id, null)
+                : undefined
+            }
+            reason={sharing.give.kind === 'code' ? sharing.give.reason : undefined}
+            onClose={() => setSharing(null)}
+          />
+        ) : null}
+        {publishing && publish ? (
+          <PublishDialog
+            session={publish.session}
+            client={publish.client}
+            target={publishing}
+            onRoles={changeRoles}
+            onClose={() => setPublishing(null)}
+            onPublished={(result) => {
+              setPublishing(null);
+              publish.onPublished(publishing.design, result);
+            }}
+          />
+        ) : null}
+      </div>
+    </>
   );
 }

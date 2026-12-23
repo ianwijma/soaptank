@@ -276,6 +276,64 @@ test('the cache loads a weapon once, counts its bytes and frees it when it is no
   expect(cache.want(2001, 30000)).toBeNull();
 });
 
+/** A cache with a budget of 250 bytes, whose guns are 100 bytes each (half in the page). */
+function budgeted() {
+  const made = new Map<number, ReturnType<typeof fakeGun>>();
+  const cache = new GunCache(
+    async (id) => {
+      const gun = Object.assign(fakeGun(50), { cpuBytes: 50 });
+      made.set(id, gun);
+      return gun;
+    },
+    { budgetBytes: 250, freeAfterMs: 10 },
+  );
+  const freed = () => [...made].filter(([, gun]) => gun.freed).map(([id]) => id);
+  return { cache, made, freed };
+}
+
+test('with a budget, guns nobody holds go at once, least recently wanted first', async () => {
+  const { cache, freed } = budgeted();
+  cache.hold(1, [1, 2, 3, 4]);
+  for (const id of [1, 2, 3, 4]) cache.want(id, 0);
+  await flush();
+  // All held: none goes, though they are past the budget.
+  expect(freed()).toEqual([]);
+  cache.want(1, 0);
+  // No sweep and no paint: the release frees them, down to two spare ones (200 of 250 bytes).
+  cache.release(1);
+  expect(freed()).toEqual([2, 3]);
+  expect(cache.bytes).toBe(100);
+});
+
+test('a gun a live picture needs is never freed, by the budget or by time', async () => {
+  const { cache, freed } = budgeted();
+  cache.hold(1, [1]);
+  cache.want(1, 0);
+  await flush();
+  // Stills come and go after it: the live picture's gun is the oldest.
+  for (let id = 2; id < 8; id++) {
+    cache.hold(2, [id]);
+    cache.want(id, 0);
+    await flush();
+    cache.release(2);
+  }
+  expect(freed()).toEqual([2, 3, 4, 5]);
+  // Long unwanted: the held one stays, the others go.
+  cache.sweep(1000);
+  expect(freed()).not.toContain(1);
+  expect(cache.peek(1)).not.toBeNull();
+});
+
+test('a load that arrives after its picture is gone is trimmed on arrival', async () => {
+  const { cache, freed } = budgeted();
+  cache.hold(1, [1, 2, 3]);
+  for (const id of [1, 2, 3]) cache.want(id, 0);
+  cache.release(1);
+  await flush();
+  expect(freed().length).toBe(1);
+  expect(cache.bytes).toBe(100);
+});
+
 test('a failed load keeps the ring and is tried again later', async () => {
   const warn = spyOn(console, 'warn').mockImplementation(() => {});
   let attempts = 0;

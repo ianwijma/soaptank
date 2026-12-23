@@ -2,8 +2,9 @@ import { expect, test, type Page } from '@playwright/test';
 import { builtInTanks } from './helpers/built-in-tanks';
 import type { TankDesign, TankPart } from '../src/game/core/types';
 import { watchForPageErrors } from './helpers/journey/app';
-import { openMyTanks } from './helpers/journey/editor';
+import { openMyTanks, readEditorParts } from './helpers/journey/editor';
 import { waitForMainMenu } from './helpers/main-menu';
+import { useDropLook, useRealPictures } from './helpers/photoreal';
 
 const data = builtInTanks;
 const starter: TankDesign = data.avatar_defaults[0];
@@ -222,6 +223,9 @@ test('the menu sends a row to the bottom and the draw order shows on the canvas'
   page,
 }) => {
   const errors = watchForPageErrors(page);
+  // The drawn picture of an old look: the photoreal film draws every gun over the bubbles, as the
+  // game does, whatever the order (step 9, decision 290).
+  await useDropLook(page);
   await openTank(page, overlap);
   const front = await pixel(page, SPOT);
   expect(await order(page)).toEqual(['over', 'pair', 'solo', 'bg']);
@@ -267,8 +271,105 @@ test('the menu sends a row to the bottom and the draw order shows on the canvas'
   expect(errors).toEqual([]);
 });
 
+/**
+ * The canvas's pixels in a square of `reach` CSS pixels each way round a point of the tank, once its
+ * picture is of the parts as they are now, with nothing selected.
+ */
+async function patch(page: Page, point: { x: number; y: number }, reach: number) {
+  const empty = await at(page, { x: 0, y: 120 });
+  await page.mouse.click(empty.x, empty.y);
+  await expect(canvas(page)).toHaveAttribute('data-selected', '0');
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+  );
+  await expect(page.locator('.editor-canvas-draw')).toHaveAttribute('data-picture', 'ready', {
+    timeout: 90000,
+  });
+  const spot = await at(page, point);
+  return page.locator('.editor-canvas-draw').evaluate(
+    (node, { x, y, reach }) => {
+      const element = node as HTMLCanvasElement,
+        box = element.getBoundingClientRect(),
+        ratio = element.width / box.width;
+      return Array.from(
+        element
+          .getContext('2d', { willReadFrequently: true })!
+          .getImageData(
+            Math.round((x - box.left - reach) * ratio),
+            Math.round((y - box.top - reach) * ratio),
+            Math.round(2 * reach * ratio),
+            Math.round(2 * reach * ratio),
+          ).data,
+      );
+    },
+    { ...spot, reach },
+  );
+}
+/** How many pixels of two reads of one patch differ by more than a rounding step. */
+const changed = (a: number[], b: number[]) => {
+  let count = 0;
+  for (let i = 0; i < a.length; i += 4)
+    if ([0, 1, 2, 3].some((c) => Math.abs(a[i + c]! - b[i + c]!) > 2)) count++;
+  return count;
+};
+
+/** Sends the row to the bottom of the draw order, through its menu. */
+async function sendToBottom(page: Page, key: string) {
+  await row(page, key).click({ button: 'right' });
+  await item(page, 'Send to bottom').click();
+}
+
+// The same draw orders in the photoreal film, with the real maker: it does what the game does.
+test.describe('the draw order in the photoreal film', () => {
+  test.describe.configure({ timeout: 180000 });
+
+  test('the order of two overlapping bubbles shows where they overlap', async ({ page }) => {
+    const errors = watchForPageErrors(page);
+    await useRealPictures(page);
+    await openTank(
+      page,
+      tankOf([
+        part('dark', { type: 1103, x: -12, y: 50, scale: 2 }),
+        part('light', { type: 1203, x: 12, y: 50, scale: 2 }),
+      ]),
+    );
+    const spot = { x: 0, y: 50 };
+    const before = await patch(page, spot, 20);
+    // Something is there: the film, not a clear canvas.
+    expect(before.filter((value, i) => i % 4 === 3 && value > 40).length).toBeGreaterThan(100);
+    await sendToBottom(page, 'light');
+    expect(await order(page)).toEqual(['dark', 'light']);
+    expect((await readEditorParts(page)).map((p) => p.key)).toEqual(['light', 'dark']);
+    expect(changed(before, await patch(page, spot, 20))).toBeGreaterThan(20);
+    await undo(page).click();
+    expect(await order(page)).toEqual(['light', 'dark']);
+    await expect.poll(async () => changed(before, await patch(page, spot, 20))).toBe(0);
+    expect(errors).toEqual([]);
+  });
+
+  test('a gun lies above the bubbles whatever the order', async ({ page }) => {
+    const errors = watchForPageErrors(page);
+    await useRealPictures(page);
+    await openTank(page, overlap);
+    const before = await patch(page, SPOT, 5);
+    expect(before.filter((value, i) => i % 4 === 3 && value > 200).length).toBeGreaterThan(50);
+    await sendToBottom(page, 'over');
+    expect(await order(page)).toEqual(['pair', 'solo', 'bg', 'over']);
+    expect((await readEditorParts(page)).map((p) => p.key)[0]).toBe('over');
+    // The gun's solid steel is as it was: still on top of the bubble. (Its see-through edges show
+    // the bubbles under it, whose film moves a little with their place in the parts.)
+    const after = await patch(page, SPOT, 5);
+    const solid = (read: number[]) => read.filter((_, i) => before[i - (i % 4) + 3] === 255);
+    expect(solid(before).length / 4).toBeGreaterThan(15);
+    expect(changed(solid(before), solid(after))).toBe(0);
+    expect(errors).toEqual([]);
+  });
+});
+
 test('a grouped row moves with its copy', async ({ page }) => {
   const errors = watchForPageErrors(page);
+  // As above: only an old look's drawing shows which part lies over which.
+  await useDropLook(page);
   await openTank(page, overlap);
   const front = await pixel(page, SPOT);
   // The pair goes to the front: its lower copy now lies over the cannon, not only the pair's own

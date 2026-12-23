@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { gamePicture } from './helpers/game-picture';
-import { enterRunFromLanding } from './helpers/photoreal';
+import { enterRunFromLanding, useRealPictures } from './helpers/photoreal';
 import { useClassicLook } from './helpers/journey/app';
 import { waitForMainMenu } from './helpers/main-menu';
 import { withWorld } from './helpers/wide-window';
@@ -482,29 +482,25 @@ test('with the switch the upgrade cards show tank pictures of the same size, not
   test.setTimeout(120000);
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await enterRunFromLanding(page, '/?photoreal=1');
-  await withWorld(page, (world) => {
-    world.growth = world.growthLength;
-  });
-  const menu = page.getByRole('dialog', { name: 'Upgrade your tank', exact: true });
-  await expect(menu).toBeVisible({ timeout: 60000 });
-  const pictures = menu.locator('.upgrade-card img.tank-preview');
+  const menu = await openUpgradeMenu(page);
+  const pictures = menu.locator('.upgrade-card canvas.tank-preview');
   await expect.poll(() => pictures.count(), { timeout: 30000 }).toBeGreaterThanOrEqual(2);
-  // Photoreal pictures are drawn one after another; whichever picture a card shows (the photoreal
-  // one, or the old one where it cannot be drawn), it is loaded, has pixels and keeps the card's size.
+  // Every card's picture arrives, has pixels of the tank and keeps the card's size.
   await expect
     .poll(
       () =>
-        pictures.evaluateAll((images) =>
-          images.every((node) => {
-            const image = node as HTMLImageElement;
+        pictures.evaluateAll((canvases) =>
+          canvases.every((node) => {
+            const canvas = node as HTMLCanvasElement;
+            if (canvas.dataset.picture !== 'ready') return false;
+            const { data } = canvas
+              .getContext('2d')!
+              .getImageData(0, 0, canvas.width, canvas.height);
             return (
-              image.complete &&
-              image.naturalWidth > 0 &&
-              image.naturalHeight > 0 &&
-              image.getBoundingClientRect().width > 0 &&
-              image.getAttribute('width') === '72' &&
-              image.getAttribute('height') === '72'
+              data.some((value, i) => i % 4 === 3 && value > 0) &&
+              canvas.getBoundingClientRect().width > 0 &&
+              canvas.style.width === '72px' &&
+              canvas.style.height === '72px'
             );
           }),
         ),
@@ -514,8 +510,9 @@ test('with the switch the upgrade cards show tank pictures of the same size, not
   expect(errors).toEqual([]);
 });
 
-/** A full run with the photoreal switch, and its upgrade menu open. */
+/** A full run with the photoreal switch and the real picture maker, and its upgrade menu open. */
 async function openUpgradeMenu(page: Page) {
+  await useRealPictures(page);
   await enterRunFromLanding(page, '/?photoreal=1');
   await withWorld(page, (world) => {
     world.growth = world.growthLength;
@@ -538,15 +535,12 @@ test('hovering a photoreal picture in the All tanks list plays it in a canvas (d
   for (const head of await panel.locator('.upgrade-group-head').all())
     if ((await head.getAttribute('aria-expanded')) === 'false') await head.click();
   const holder = panel.locator('.upgrade-row .tank-card-holder').first();
-  await expect(holder.locator('img.tank-preview')).toBeVisible({ timeout: 60000 });
+  const canvas = holder.locator('canvas.tank-preview');
+  await expect(canvas).toHaveAttribute('data-picture', 'ready', { timeout: 60000 });
   await holder.hover();
   await expect(holder).toHaveAttribute('data-playing', 'true', { timeout: 30000 });
-  // Once the photoreal picture is in, the play is photoreal: a canvas of the card's own size whose
-  // pixels change as the tank's art moves.
-  const canvas = holder.locator('canvas.tank-preview');
-  await expect(canvas).toBeVisible({ timeout: 60000 });
-  // The pointer is on the holder, not on the picture that was swapped under it: a pointer on a
-  // picture that is gone leaves without a word, and the card kept playing.
+  // The play paints the card's own canvas, whose pixels change as the tank's art moves.
+  // The pointer meets the holder, not the picture in it.
   expect(
     await holder.evaluate((node) => {
       const { x, y, width, height } = node.getBoundingClientRect();
@@ -567,8 +561,8 @@ test('hovering a photoreal picture in the All tanks list plays it in a canvas (d
     .toBeGreaterThanOrEqual(2);
   await page.mouse.move(2, 2);
   await expect(holder).toHaveAttribute('data-playing', 'false');
-  await expect(holder.locator('img.tank-preview')).toBeVisible();
-  await expect(holder.locator('canvas')).toHaveCount(0);
+  await expect(canvas).toHaveAttribute('data-picture', 'ready');
+  await expect(holder.locator('canvas')).toHaveCount(1);
   expect(errors).toEqual([]);
 });
 
@@ -595,9 +589,11 @@ test('letting go of the chooser renderer leaves the running game photoreal and d
   const menu = await openUpgradeMenu(page);
   // The chooser made its renderer: a card plays in a canvas. Then a card is picked and the run goes on.
   const holder = menu.locator('.upgrade-card .tank-card-holder').first();
-  await expect(holder.locator('img.tank-preview')).toBeVisible({ timeout: 60000 });
+  await expect(holder.locator('canvas.tank-preview')).toHaveAttribute('data-picture', 'ready', {
+    timeout: 60000,
+  });
   await holder.hover();
-  await expect(holder.locator('canvas.tank-preview')).toBeVisible({ timeout: 60000 });
+  await expect(holder).toHaveAttribute('data-playing', 'true', { timeout: 30000 });
   await menu.locator('.upgrade-pick').first().click();
   await expect(menu).toBeHidden({ timeout: 60000 });
   const frames = () => withWorld(page, (world) => world.stats.frames as number);
@@ -620,6 +616,202 @@ test('letting go of the chooser renderer leaves the running game photoreal and d
   expect(problems).toEqual([]);
 });
 
+/**
+ * Notes, at every animation frame from now on, what the upgrade cards show and how many GL
+ * contexts live; and keeps the contexts made that are not on the page (the picture maker's).
+ */
+async function watchPictures(page: Page) {
+  await page.addInitScript(() => {
+    type Seen = {
+      contexts: (WebGL2RenderingContext | WebGLRenderingContext)[];
+      mostAlive: number;
+      /** Card canvases seen loading with something painted on them (an older or old picture). */
+      paintedWhileLoading: number;
+      loadingSeen: number;
+      loaderSeen: number;
+      images: number;
+      pictureUrls: number;
+    };
+    const seen: Seen = {
+      contexts: [],
+      mostAlive: 0,
+      paintedWhileLoading: 0,
+      loadingSeen: 0,
+      loaderSeen: 0,
+      images: 0,
+      pictureUrls: 0,
+    };
+    (window as unknown as { __pictures: Seen }).__pictures = seen;
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (
+      this: HTMLCanvasElement,
+      ...args: unknown[]
+    ) {
+      const context = (getContext as (...a: unknown[]) => unknown).apply(this, args);
+      if (
+        context &&
+        String(args[0]).startsWith('webgl') &&
+        !seen.contexts.includes(context as WebGL2RenderingContext)
+      )
+        seen.contexts.push(context as WebGL2RenderingContext);
+      return context;
+    } as typeof getContext;
+    // The old look turns its pictures into addresses; a photoreal card never does.
+    const toDataURL = HTMLCanvasElement.prototype.toDataURL;
+    HTMLCanvasElement.prototype.toDataURL = function (...args) {
+      if (document.querySelector('.upgrade-screen')) seen.pictureUrls++;
+      return toDataURL.apply(this, args);
+    };
+    const frame = () => {
+      // (Pixi asks the GPU its limits on a context of its own, on a canvas of no size that never
+      // draws; it is neither the game's nor the pictures'.)
+      seen.mostAlive = Math.max(
+        seen.mostAlive,
+        seen.contexts.filter(
+          (context) => !context.isContextLost() && (context.canvas as HTMLCanvasElement).width > 0,
+        ).length,
+      );
+      for (const holder of document.querySelectorAll('.upgrade-card .tank-card-holder')) {
+        const canvas = holder.querySelector('canvas')!;
+        if (holder.querySelector('img')) seen.images++;
+        if (holder.querySelector('.tank-loader')) seen.loaderSeen++;
+        if (canvas.dataset.picture !== 'loading') continue;
+        seen.loadingSeen++;
+        if (!canvas.width) continue;
+        const copy = document.createElement('canvas');
+        copy.width = copy.height = 24;
+        const ctx = copy.getContext('2d', { willReadFrequently: true })!;
+        ctx.drawImage(canvas, 0, 0, 24, 24);
+        if (ctx.getImageData(0, 0, 24, 24).data.some((value) => value > 0))
+          seen.paintedWhileLoading++;
+      }
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  });
+}
+const pictureLog = <T>(page: Page, key: string) =>
+  page.evaluate(
+    (key) => (window as unknown as { __pictures: Record<string, unknown> }).__pictures[key],
+    key,
+  ) as Promise<T>;
+
+test('a card shows an empty box with a loader until its photoreal picture, never another one', async ({
+  page,
+}) => {
+  test.setTimeout(180000);
+  await watchPictures(page);
+  const menu = await openUpgradeMenu(page);
+  const cards = menu.locator('.upgrade-card canvas.tank-preview');
+  await expect.poll(() => cards.count(), { timeout: 30000 }).toBeGreaterThanOrEqual(2);
+  for (const card of await cards.all())
+    await expect(card).toHaveAttribute('data-picture', 'ready', { timeout: 60000 });
+  await expect(menu.locator('.upgrade-card .tank-loader')).toHaveCount(0);
+  expect(await pictureLog<number>(page, 'loadingSeen')).toBeGreaterThan(0);
+  expect(await pictureLog<number>(page, 'loaderSeen')).toBeGreaterThan(0);
+  expect(await pictureLog<number>(page, 'paintedWhileLoading')).toBe(0);
+  expect(await pictureLog<number>(page, 'images')).toBe(0);
+  expect(await pictureLog<number>(page, 'pictureUrls')).toBe(0);
+  // One context for the game and one for the pictures.
+  expect(await pictureLog<number>(page, 'mostAlive')).toBeLessThanOrEqual(2);
+});
+
+test('a lost picture context is made again, the pictures come and the run goes on', async ({
+  page,
+}) => {
+  test.setTimeout(180000);
+  const problems: string[] = [];
+  page.on('pageerror', (error) => problems.push(error.message));
+  await watchPictures(page);
+  const menu = await openUpgradeMenu(page);
+  await expect(menu.locator('.upgrade-card canvas.tank-preview').first()).toHaveAttribute(
+    'data-picture',
+    'ready',
+    { timeout: 60000 },
+  );
+  const lost = await page.evaluate(() => {
+    const { contexts } = (
+      window as unknown as { __pictures: { contexts: WebGL2RenderingContext[] } }
+    ).__pictures;
+    const makers = contexts.filter(
+      (gl) =>
+        !gl.isContextLost() &&
+        !(gl.canvas as HTMLCanvasElement).isConnected &&
+        (gl.canvas as HTMLCanvasElement).width > 0,
+    );
+    for (const gl of makers) gl.getExtension('WEBGL_lose_context')!.loseContext();
+    return makers.length;
+  });
+  expect(lost).toBe(1);
+  // The list's rows are new pictures: they need a new maker.
+  await menu.getByRole('button', { name: /^Browse and search all \d+ tanks/ }).click();
+  const panel = menu.getByRole('region', { name: 'All tanks' });
+  for (const head of await panel.locator('.upgrade-group-head').all())
+    if ((await head.getAttribute('aria-expanded')) === 'false') await head.click();
+  await expect(panel.locator('.upgrade-row canvas.tank-preview').first()).toHaveAttribute(
+    'data-picture',
+    'ready',
+    { timeout: 60000 },
+  );
+  expect(await pictureLog<number>(page, 'mostAlive')).toBeLessThanOrEqual(2);
+  await panel.locator('.upgrade-row-pick').first().click();
+  await expect(menu).toBeHidden({ timeout: 60000 });
+  const frames = () => withWorld(page, (world) => world.stats.frames as number);
+  const before = await frames();
+  await expect.poll(frames, { timeout: 60000 }).toBeGreaterThan(before + 20);
+  expect(await page.evaluate(() => window.__soaptankPhotoreal)).toBe(true);
+  expect(await page.evaluate(() => sessionStorage.getItem('soaptank.photoreal.failed'))).toBeNull();
+  expect(problems).toEqual([]);
+});
+
+test('no picture maker is made while a run plays past 80 % growth; the menu then makes it', async ({
+  page,
+}) => {
+  test.setTimeout(180000);
+  await smallWindow(page);
+  await watchPictures(page);
+  await useRealPictures(page);
+  // Every frame is told as 16 ms after the one before, so that anything which waits for frames in
+  // time (as drawing ahead did) sees them in software GL too.
+  await page.addInitScript(() => {
+    const request = window.requestAnimationFrame.bind(window);
+    let real = -1,
+      told = 0;
+    window.requestAnimationFrame = (run) =>
+      request((time) => {
+        if (time !== real) {
+          real = time;
+          told += 16;
+        }
+        run(told);
+      });
+  });
+  await enterRunFromLanding(page, '/?photoreal=1');
+  const contexts = () =>
+    page.evaluate(
+      () =>
+        (window as unknown as { __pictures: { contexts: unknown[] } }).__pictures.contexts.length,
+    );
+  const frames = () => withWorld(page, (world) => world.stats.frames as number);
+  const before = await contexts();
+  await withWorld(page, (world) => {
+    world.growth = world.growthLength * 0.9;
+  });
+  const start = await frames();
+  await expect.poll(frames, { timeout: 90000 }).toBeGreaterThan(start + 240);
+  expect(await contexts()).toBe(before);
+  await withWorld(page, (world) => {
+    world.growth = world.growthLength;
+  });
+  const menu = page.getByRole('dialog', { name: 'Upgrade your tank', exact: true });
+  await expect(menu.locator('.upgrade-card canvas.tank-preview').first()).toHaveAttribute(
+    'data-picture',
+    'ready',
+    { timeout: 60000 },
+  );
+  expect(await contexts()).toBeGreaterThan(before);
+});
+
 test.describe('on a touch screen', () => {
   test.use({ hasTouch: true });
   test('a tap on a photoreal picture plays it, and the card is picked once, at once (decisions 272, 274)', async ({
@@ -628,10 +820,11 @@ test.describe('on a touch screen', () => {
     test.setTimeout(120000);
     const menu = await openUpgradeMenu(page);
     const holder = menu.locator('.upgrade-card .tank-card-holder').first();
-    await expect(holder.locator('img.tank-preview')).toBeVisible({ timeout: 60000 });
-    // The photoreal picture is in once a play shows its canvas.
+    await expect(holder.locator('canvas.tank-preview')).toHaveAttribute('data-picture', 'ready', {
+      timeout: 60000,
+    });
     await holder.hover();
-    await expect(holder.locator('canvas.tank-preview')).toBeVisible({ timeout: 60000 });
+    await expect(holder).toHaveAttribute('data-playing', 'true', { timeout: 30000 });
     await page.mouse.move(2, 2);
     await expect(holder).toHaveAttribute('data-playing', 'false');
     // Recorders in the page, so a slow machine cannot hide what happened between two polls. A pick

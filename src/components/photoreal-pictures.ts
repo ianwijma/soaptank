@@ -1,33 +1,37 @@
 import type { TankDesign } from '@/game/core/types';
-import { TankPose, type TankBubble } from '@/game/render/tank-shapes';
+import {
+  frameRequest,
+  iconRequest,
+  stillRequest,
+  type PaintResult,
+  type PictureMaker,
+  type PictureRequest,
+  type PictureTarget,
+  type SandRequest,
+} from '@/game/render/photoreal/picture-request';
+import { TankPose } from '@/game/render/tank-shapes';
 import {
   browserClock,
   CARD_FRAME_MS,
   CARD_MAX_STALL_MS,
   cardKey,
-  PictureCache,
   type CardClock,
 } from './tank-card-renderer';
 
 /*
- * The photoreal tank pictures of the tank choosers (decision 237): a queue and a cache in front of
- * one hidden GL renderer (`game/render/photoreal/thumbnail.ts`). No WebGL and no DOM here, so the
- * rules (one picture at a time, one draw for equal asks, fall back on failure, let go of the
- * renderer when idle) are tested without a GPU.
+ * The photoreal tank pictures (decision 237, docs/photoreal-only-spec.md section 5): one queue, one
+ * cache and one GL context (the maker, `game/render/photoreal/thumbnail.ts`) for every tank picture
+ * of the choosers, and for a live picture (portrait, editor) that paints into its own canvas. No
+ * WebGL and no DOM here, so the rules are tested without a GPU.
+ *
+ * The rules: the order is a live picture, then the asks of the screen. Nothing is drawn ahead: no
+ * maker is made, no gun loaded and no picture drawn for a screen that is not there. A picture
+ * that cannot be made is never given up: the maker is dropped (a context or maker failure) or the
+ * ask goes to the back of the queue (a bad design), and it is tried again after a growing pause, as
+ * long as somebody waits for it. Nothing here touches the game, and nothing here draws the old tank.
  */
 
-/** What draws a picture: the browser's GL renderer, or a test's stand-in. */
-export interface PictureMaker {
-  /** A PNG data URL of the design in a square of `size` card pixels at `scale` pixels per pixel. */
-  render(design: TankDesign, size: number, scale: number, signal?: AbortSignal): Promise<string>;
-  /**
-   * One frame of the animation (decision 272) with the pose's bubbles, drawn at once; null when it
-   * cannot be drawn this time (gun models still loading). Optional: a maker without it cannot play.
-   */
-  frame?(design: TankDesign, size: number, scale: number, bubbles: TankBubble[]): ImageData | null;
-  /** Frees the GL context and everything made on it. */
-  release(): void;
-}
+export type { PictureMaker, PictureTarget };
 
 export interface PictureTimers {
   set(run: () => void, ms: number): unknown;
@@ -39,78 +43,293 @@ const browserTimers: PictureTimers = {
   clear: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
 };
 
-/** A picture that takes longer than this (the atlas, the gun models, the shader) is given up. */
+/** Everything the queue takes from the page, so a test can stand in for it. */
+export interface PictureEnv {
+  timers: PictureTimers;
+  now(): number;
+  /** Resolves at the next animation frame. */
+  frame(): Promise<void>;
+  makeTarget(): PictureTarget;
+  /** Frees the pixels of a target. */
+  closeTarget(target: PictureTarget): void;
+  /** How many gun textures may go up to the GPU in one turn. */
+  uploads(): number;
+  /** True while a game draws behind: then one picture a frame, else several in one turn. */
+  busy(): boolean;
+}
+
+const browserEnv: PictureEnv = {
+  timers: browserTimers,
+  now: () => performance.now(),
+  frame: () =>
+    new Promise<void>((resolve) =>
+      typeof requestAnimationFrame === 'function'
+        ? requestAnimationFrame(() => resolve())
+        : setTimeout(resolve, 16),
+    ),
+  makeTarget: () => document.createElement('canvas'),
+  closeTarget: (target) => {
+    // A canvas of no size holds no pixels.
+    target.width = target.height = 0;
+  },
+  uploads: () => 1,
+  busy: () => true,
+};
+
+/** A picture that is still waiting for its guns after this long is a failed try (a design). */
 export const PICTURE_TIMEOUT_MS = 5000;
-/** The renderer is let go this long after the last request. */
+/** A maker that is not there after this long is given up: a slow phone compiling is not. */
+export const PICTURE_LOAD_TIMEOUT_MS = 20000;
+/** With no game drawing behind, pictures are painted for about this long before a frame is waited for. */
+export const PICTURE_TURN_MS = 8;
+/** The maker is let go this long after the last hold, ask or play. */
 export const PICTURE_IDLE_MS = 10000;
+/** The pause after a failure: this, doubling each time, at most `PICTURE_PAUSE_MAX_MS`. */
+export const PICTURE_PAUSE_MS = 250;
+export const PICTURE_PAUSE_MAX_MS = 30000;
+/**
+ * How often a picture whose gun fails is tried: then it is left alone (no timer, load or paint)
+ * until a new occasion: opened again, the page shown again, `online`, or other guns.
+ */
+export const PICTURE_TRIES = 5;
+/** The finished pictures are kept up to this many bytes of pixels (decision: 24 MB). */
+export const PICTURE_CACHE_BYTES = 24 * 1024 * 1024;
+
+/** A tank card's picture fills its box; a part's icon is drawn at the icons' size rule. */
+export type PictureKind = 'card' | 'icon';
 
 /** The cache key of a picture: what it shows, its size and the pixels per card pixel. */
-export const pictureKey = (design: Pick<TankDesign, 'parts'>, size: number, scale: number) =>
-  `${cardKey(design, size)}x${scale}`;
+export const pictureKey = (
+  design: Pick<TankDesign, 'parts'>,
+  size: number,
+  scale: number,
+  kind: PictureKind = 'card',
+) => `${cardKey(design, size)}x${scale}${kind === 'card' ? '' : `:${kind}`}`;
 
-/**
- * True when the error says the device cannot draw (no WebGL2, no context, a lost context). The
- * maker marks these with a `device` flag (`DeviceFailureError` in `game/render/photoreal/thumbnail.ts`),
- * read here by shape so this file does not load the GL code.
- */
-export const isDeviceFailure = (error: unknown): boolean =>
-  error instanceof Error &&
-  ((error as { device?: unknown }).device === true || /context lost/i.test(error.message));
-
-const TIMEOUT_MESSAGE = 'photoreal picture timed out';
-
-/** The renderer finished loading after a release, with nobody waiting: it was let go, not broken. */
-class RendererReleasedError extends Error {
-  constructor() {
-    super('photoreal renderer released while loading');
+/** The finished pictures as pixels, forgotten by bytes (oldest asked first) and closed when forgotten. */
+export class PictureStore {
+  private readonly entries = new Map<string, { target: PictureTarget; bytes: number }>();
+  private total = 0;
+  constructor(
+    readonly limitBytes: number,
+    private readonly close: (target: PictureTarget) => void,
+  ) {}
+  get size() {
+    return this.entries.size;
+  }
+  get bytes() {
+    return this.total;
+  }
+  has(key: string) {
+    return this.entries.has(key);
+  }
+  get(key: string): PictureTarget | undefined {
+    const entry = this.entries.get(key);
+    if (!entry) return undefined;
+    // Asked for now: it moves to the end of the order.
+    this.entries.delete(key);
+    this.entries.set(key, entry);
+    return entry.target;
+  }
+  set(key: string, target: PictureTarget) {
+    const old = this.entries.get(key);
+    if (old) {
+      this.total -= old.bytes;
+      if (old.target !== target) this.close(old.target);
+    }
+    const bytes = target.width * target.height * 4;
+    this.entries.delete(key);
+    this.entries.set(key, { target, bytes });
+    this.total += bytes;
+    // The one just made stays, however large.
+    while (this.total > this.limitBytes && this.entries.size > 1) {
+      const [oldKey, oldest] = this.entries.entries().next().value!;
+      this.entries.delete(oldKey);
+      this.total -= oldest.bytes;
+      this.close(oldest.target);
+    }
   }
 }
 
-interface Job {
+/** One timer for everything that waits for a time: pauses, the maker's start, the idle release. */
+class Wakes {
+  private readonly entries = new Map<number, { at: number; run: () => void }>();
+  private next = 1;
+  private handle: unknown = null;
+  constructor(
+    private readonly timers: PictureTimers,
+    private readonly now: () => number,
+  ) {}
+  /** Runs `run` at `at`; returns the function that takes it back. */
+  at(at: number, run: () => void): () => void {
+    const id = this.next++;
+    this.entries.set(id, { at, run });
+    this.arm();
+    return () => {
+      if (this.entries.delete(id)) this.arm();
+    };
+  }
+  get pending() {
+    return this.entries.size;
+  }
+  private arm() {
+    if (this.handle !== null) this.timers.clear(this.handle);
+    this.handle = null;
+    let first = Infinity;
+    for (const entry of this.entries.values()) first = Math.min(first, entry.at);
+    if (first === Infinity) return;
+    this.handle = this.timers.set(() => this.fire(), Math.max(0, first - this.now()));
+  }
+  private fire() {
+    this.handle = null;
+    const now = this.now();
+    for (const [id, entry] of [...this.entries])
+      if (entry.at <= now) {
+        this.entries.delete(id);
+        entry.run();
+      }
+    this.arm();
+  }
+}
+
+/** The maker finished loading after it was let go, with nobody waiting: not a failure. */
+class MakerReleasedError extends Error {
+  constructor() {
+    super('picture maker released while loading');
+  }
+}
+
+interface Waiter {
+  resolve: (picture: PictureTarget | null) => void;
+}
+
+interface Job extends Tries {
   key: string;
   design: TankDesign;
   size: number;
   scale: number;
-  settle: (src: string | null) => void;
-  /** Set when the draw only timed out: a later ask may try again (nothing is wrong with the design). */
-  retry?: boolean;
+  kind: PictureKind;
+  waiters: Set<Waiter>;
+  /** The place in the queue; a failed design goes to the back by taking a new one. */
+  seq: number;
 }
+
+/** The answer of an ask: the picture, or null when nobody waits for it any more. */
+export interface PictureAsk {
+  done: Promise<PictureTarget | null>;
+  /** The caller left (unmounted, scrolled away): the ask leaves the queue when nobody else waits. */
+  cancel(): void;
+}
+
+/** What a live picture's paint says. `unavailable`: no maker now (it is being made, or lost). */
+export type LivePaint = PaintResult | 'unavailable';
+
+/** A screen that paints a tank into its own canvas at each draw (the portrait, the editor). */
+export interface LivePictures {
+  paint(target: PictureTarget, request: PictureRequest): LivePaint;
+  /** Paints the still sand (the editor's background), by the same rules as `paint`. */
+  sand(target: PictureTarget, request: SandRequest): LivePaint;
+  /**
+   * Calls `listener` when painting again makes sense after a paint that was not `ready`: the maker
+   * is there (again), the guns may be in, or a pause after a failure is over. A screen that only
+   * draws on a change needs this. Returns the function that stops it.
+   */
+  subscribe(listener: () => void): () => void;
+  /**
+   * The screen shows no tank now (it is empty, or not visible): the guns of the last paint are let
+   * go, and no call comes until the next paint. The maker stays.
+   */
+  clear(): void;
+  /** Lets the maker go (10 s later, if nothing else holds it). */
+  release(): void;
+}
+
+/** A picture's tries with its guns: how many failed, and when the next may be. */
+interface Tries {
+  failures: number;
+  /** Not tried before this time; never again (until a new occasion) when infinite. */
+  notBefore: number;
+}
+
+/** What the queue keeps for one live picture. */
+interface Listening extends Tries {
+  /** The guns of its last paint: other ones start the tries again. */
+  guns: string;
+  listeners: Set<() => void>;
+  /** The last paint was not `ready`. */
+  wants: boolean;
+  /** Takes back the call that is on its way. */
+  pending: (() => void) | null;
+}
+
+export type PictureOptions = Partial<PictureEnv> & {
+  loadTimeoutMs?: number;
+  timeoutMs?: number;
+  idleMs?: number;
+  cacheBytes?: number;
+};
 
 export class PhotorealPictures {
   /** The finished pictures. */
-  readonly pictures = new PictureCache<string>(400);
-  /** How many pictures the maker was asked for (not found in the cache or already asked). */
+  readonly store: PictureStore;
+  /** How many makers were made. */
   made = 0;
   private maker: PictureMaker | null = null;
-  /** Set when the maker could not be made at all (no WebGL2, shader, atlas) or the device failed: nothing is retried. */
-  private broken = false;
-  private readonly failed = new Set<string>();
-  private readonly asked = new Map<string, Promise<string | null>>();
-  private readonly queue: Job[] = [];
-  private running = false;
-  /**
-   * The renderer is to be dropped as soon as nothing draws and nothing plays: a play's frame failed
-   * while a still was drawn, or a still timed out while a play was running.
-   */
-  private dropWhenFree = false;
-  /** Counts the releases: a renderer that finishes loading after one, with nobody waiting, is not kept. */
-  private generation = 0;
-  private readonly discarded = new WeakSet<PictureMaker>();
-  private idle: unknown = null;
   private making: Promise<PictureMaker> | null = null;
-  /** Stops the tank that plays now, if one does. */
-  private playing: (() => void) | null = null;
+  /** A load that was given up and has not settled yet: no other one starts before. */
+  private stale: Promise<void> | null = null;
+  private readonly lives = new Set<Listening>();
+  private cancelLiveWake: (() => void) | null = null;
+  private readonly env: PictureEnv;
+  private readonly loadTimeoutMs: number;
+  private readonly timeoutMs: number;
+  private readonly idleMs: number;
+  private readonly wakes: Wakes;
+  private readonly jobs = new Map<string, Job>();
+  private seq = 0;
+  /** Numbers the pictures that hold guns in the maker (`PictureRequest.holder`). */
+  private holders = 0;
+  /** Counts the drops of the maker: a loop of an older one stops at its next look. */
+  private generation = 0;
+  private loopGeneration: number | null = null;
+  private current: Job | null = null;
+  private visible = true;
+  private holds = 0;
+  private readonly plays = new Set<() => void>();
+  /** The pause after the last maker failure; 0 after a success. */
+  private backoff = 0;
+  private blockedUntil = 0;
+  /**
+   * The picture whose paint broke the maker last: while it still waits, only its own success makes
+   * the pause short again, or another picture's success would let it break a maker every 250 ms.
+   */
+  private culprit: Listening | Job | null = null;
+  private cancelRetry: (() => void) | null = null;
+  private cancelIdleWake: (() => void) | null = null;
+  private scheduled = false;
 
   constructor(
     private readonly load: () => Promise<PictureMaker>,
-    private readonly timeoutMs = PICTURE_TIMEOUT_MS,
-    private readonly idleMs = PICTURE_IDLE_MS,
-    private readonly timers: PictureTimers = browserTimers,
-  ) {}
+    options: PictureOptions = {},
+  ) {
+    this.env = { ...browserEnv, ...options };
+    this.loadTimeoutMs = options.loadTimeoutMs ?? PICTURE_LOAD_TIMEOUT_MS;
+    this.timeoutMs = options.timeoutMs ?? PICTURE_TIMEOUT_MS;
+    this.idleMs = options.idleMs ?? PICTURE_IDLE_MS;
+    this.wakes = new Wakes(this.env.timers, () => this.env.now());
+    this.store = new PictureStore(options.cacheBytes ?? PICTURE_CACHE_BYTES, (t) =>
+      this.env.closeTarget(t),
+    );
+  }
 
   /** The picture if it is already made, else undefined. Never starts anything. */
-  peek(design: TankDesign, size: number, scale: number): string | undefined {
-    return this.pictures.get(pictureKey(design, size, scale));
+  peek(
+    design: TankDesign,
+    size: number,
+    scale: number,
+    kind: PictureKind = 'card',
+  ): PictureTarget | undefined {
+    return this.store.get(pictureKey(design, size, scale, kind));
   }
 
   /** True while a maker (a GL context) is held. */
@@ -118,63 +337,268 @@ export class PhotorealPictures {
     return this.maker !== null;
   }
 
-  /**
-   * The photoreal picture, or null when it cannot be made (the caller keeps the old one). Pictures
-   * are drawn one at a time in the order asked; asking twice for the same one draws it once.
-   */
-  request(design: TankDesign, size: number, scale: number): Promise<string | null> {
-    const key = pictureKey(design, size, scale),
-      known = this.pictures.get(key);
-    if (known !== undefined) return Promise.resolve(known);
-    if (this.broken || this.failed.has(key)) return Promise.resolve(null);
-    const pending = this.asked.get(key);
-    if (pending) return pending;
-    const promise = new Promise<string | null>((settle) => {
-      this.queue.push({ key, design, size, scale, settle });
-    });
-    this.asked.set(key, promise);
-    this.cancelIdle();
-    void this.run();
-    return promise;
+  /** How many asks are in the queue. */
+  get queued() {
+    return this.jobs.size;
+  }
+
+  /** The timers waiting right now; at most one is real (see `Wakes`). */
+  get wakesPending() {
+    return this.wakes.pending;
   }
 
   /**
-   * Plays a tank (decision 272), as `TankCardRenderer.play` does with the old look: `onFrame` gets
-   * the photoreal frame of every step the art moves on, from the second frame (the first is the
-   * still picture). One tank plays at a time: a new play stops the one before. `onEnd` is called
-   * once when this one stops, however it stops, also when the renderer cannot be made. It draws on
-   * the one shared renderer, so there is at most one loop and one GL context. Frames are not kept.
-   * Returns the function that stops it.
+   * Asks for the picture of a design in a square of `size` card pixels at `scale` canvas pixels per
+   * pixel. It answers with the picture once made, however long that takes; asking twice for the
+   * same one makes it once.
+   */
+  ask(
+    design: TankDesign,
+    size: number,
+    scale: number,
+    options: { kind?: PictureKind } = {},
+  ): PictureAsk {
+    const kind = options.kind ?? 'card',
+      key = pictureKey(design, size, scale, kind),
+      known = this.store.get(key);
+    if (known) return { done: Promise.resolve(known), cancel() {} };
+    let job = this.jobs.get(key);
+    if (!job) {
+      job = {
+        key,
+        design,
+        size,
+        scale,
+        kind,
+        waiters: new Set(),
+        seq: ++this.seq,
+        failures: 0,
+        notBefore: 0,
+      };
+      this.jobs.set(key, job);
+    } else if (job.notBefore === Infinity) {
+      // Opened again: the tries start over.
+      job.failures = 0;
+      job.notBefore = 0;
+    }
+    const waiter = {} as Waiter,
+      made = job;
+    const done = new Promise<PictureTarget | null>((resolve) => {
+      waiter.resolve = resolve;
+    });
+    made.waiters.add(waiter);
+    this.cancelIdle();
+    this.schedule();
+    return {
+      done,
+      cancel: () => {
+        if (!made.waiters.delete(waiter)) return;
+        waiter.resolve(null);
+        this.leave(made);
+      },
+    };
+  }
+
+  /**
+   * A screen with pictures keeps the maker while it is open: the maker is made now (its context,
+   * its shader, the atlas), not at the first ask. Returns the function that lets it go; the maker
+   * goes `idleMs` after the last hold, ask or play.
+   */
+  hold(): () => void {
+    this.holds++;
+    this.cancelIdle();
+    this.warm();
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      this.holds--;
+      this.armIdle();
+    };
+  }
+
+  /**
+   * A live picture (step 8, 9): paints into the caller's canvas at the caller's own pace, with the
+   * caller's identity (`uid`, `layout`) and transform. It holds the maker while it lives. It goes
+   * before every ask: a paint is made in the caller's frame, and the queue draws only between frames.
+   */
+  live(): LivePictures {
+    const release = this.hold();
+    const self: Listening = {
+      listeners: new Set(),
+      wants: false,
+      pending: null,
+      guns: '',
+      failures: 0,
+      notBefore: 0,
+    };
+    this.lives.add(self);
+    const holder = ++this.holders;
+    const settle = (result: LivePaint) => {
+      self.wants = result !== 'ready';
+      if (result === 'unavailable') this.wakeLive();
+      else if (result === 'waiting') this.tellLater(self, result);
+      return result;
+    };
+    /** A paint of this picture, unless it waits for its next try. */
+    const attempt = (paint: (maker: PictureMaker) => PaintResult): LivePaint => {
+      if (this.env.now() < self.notBefore) return 'failed';
+      const result = settle(this.paintLive(self, paint));
+      if (result === 'ready') {
+        self.failures = 0;
+        self.notBefore = 0;
+      } else if (result === 'failed') {
+        this.failedTry(self);
+        // The last try: nothing is left to tell or to make a maker for.
+        if (self.notBefore === Infinity) self.wants = false;
+        else this.tellLater(self, result);
+      }
+      return result;
+    };
+    const clear = () => {
+      self.wants = false;
+      self.pending?.();
+      this.maker?.drop?.(holder);
+    };
+    return {
+      paint: (target, request) => {
+        const guns = [...(request.circles?.weapons ?? [])].sort().join();
+        if (guns !== self.guns) {
+          self.guns = guns;
+          self.failures = 0;
+          self.notBefore = 0;
+        }
+        return attempt((maker) =>
+          maker.paint(target, { ...request, holder, uploads: this.env.uploads() }),
+        );
+      },
+      sand: (target, request) => attempt((maker) => maker.paintSand?.(target, request) ?? 'failed'),
+      subscribe: (listener) => {
+        self.listeners.add(listener);
+        return () => void self.listeners.delete(listener);
+      },
+      clear,
+      release: () => {
+        clear();
+        self.listeners.clear();
+        this.lives.delete(self);
+        release();
+      },
+    };
+  }
+
+  private paintLive(who: Listening, paint: (maker: PictureMaker) => PaintResult): LivePaint {
+    const maker = this.maker;
+    if (!this.visible || !maker) return 'unavailable';
+    try {
+      const result = paint(maker);
+      if (result === 'ready') this.succeeded(who);
+      return result;
+    } catch {
+      this.makerFailed(who);
+      return 'unavailable';
+    }
+  }
+
+  /** A paint came through: the next maker failure pauses briefly again (see `culprit`). */
+  private succeeded(who: Listening | Job | null) {
+    const culprit = this.culprit;
+    const waits =
+      culprit !== null &&
+      culprit !== who &&
+      ('listeners' in culprit ? this.lives.has(culprit) : this.jobs.get(culprit.key) === culprit);
+    if (waits) return;
+    this.culprit = null;
+    this.backoff = 0;
+  }
+
+  /** A gun failed: the next try after a doubling pause, none after `PICTURE_TRIES`. */
+  private failedTry(tries: Tries) {
+    tries.failures++;
+    tries.notBefore =
+      tries.failures < PICTURE_TRIES
+        ? this.env.now() + PICTURE_PAUSE_MS * 2 ** (tries.failures - 1)
+        : Infinity;
+  }
+
+  private tell(self: Listening) {
+    if (!self.wants) return;
+    self.wants = false;
+    for (const listener of [...self.listeners]) listener();
+  }
+
+  /** `waiting`: at the next frame. `failed` (the gun is asked for again): when its next try is due. */
+  private tellLater(self: Listening, result: 'waiting' | 'failed') {
+    if (self.pending) return;
+    const run = () => {
+      self.pending = null;
+      this.tell(self);
+    };
+    if (result === 'failed') {
+      const cancel = this.wakes.at(self.notBefore, run);
+      self.pending = () => {
+        self.pending = null;
+        cancel();
+      };
+      return;
+    }
+    let alive = true;
+    self.pending = () => {
+      alive = false;
+      self.pending = null;
+    };
+    void this.env.frame().then(() => {
+      if (alive) run();
+    });
+  }
+
+  /** A live picture waits for a maker: make one, now or when the pause after a failure is over. */
+  private wakeLive() {
+    if (!this.visible || this.maker || this.making || this.cancelLiveWake) return;
+    if (![...this.lives].some((live) => live.wants)) return;
+    if (this.env.now() < this.blockedUntil) {
+      this.cancelLiveWake = this.wakes.at(this.blockedUntil, () => {
+        this.cancelLiveWake = null;
+        this.wakeLive();
+      });
+      return;
+    }
+    this.warm();
+  }
+
+  /**
+   * Plays a tank (decision 272): paints each step of its art into `target` (the card's own canvas)
+   * from the second frame (the first is the still picture). `onFrame` is called after each painted
+   * frame; `onEnd` once when it stops, however it stops. One tank plays at a time: a new play stops
+   * the one before. Returns the function that stops it.
    */
   play(
     design: TankDesign,
     size: number,
     scale: number,
-    onFrame: (image: ImageData) => void,
+    target: PictureTarget,
+    onFrame: () => void,
     onEnd: () => void,
     clock: CardClock = browserClock,
   ): () => void {
     const pose = new TankPose(design),
-      previous = this.playing;
+      previous = [...this.plays];
     let last: number | null = null,
       owed = 0,
       request = 0,
-      nullSince: number | null = null,
+      waitingSince: number | null = null,
       stopped = false,
-      maker: PictureMaker | null = null;
+      maker: PictureMaker | null = null,
+      base: PictureRequest | null = null;
+    const holder = ++this.holders,
+      tries: Tries = { failures: 0, notBefore: 0 };
     const stop = () => {
       if (stopped) return;
       stopped = true;
+      this.maker?.drop?.(holder);
       clock.cancel(request);
-      if (this.playing === stop) this.playing = null;
-      if (this.dropWhenFree && !this.running && !this.playing) {
-        // A failure was held back for this play: nothing runs or plays now, so the renderer goes.
-        this.dropWhenFree = false;
-        this.release();
-      } else {
-        // Whenever nothing else plays or draws, the renderer is let go after a while.
-        this.armIdle();
-      }
+      this.plays.delete(stop);
+      this.armIdle();
       onEnd();
     };
     const tick = (now: number) => {
@@ -185,63 +609,309 @@ export class PhotorealPictures {
       if (!frames) return;
       owed -= frames * CARD_FRAME_MS;
       for (let i = 0; i < frames; i++) pose.step();
-      let image: ImageData | null;
+      if (this.env.now() < tries.notBefore) return;
+      let result: PaintResult;
       try {
-        image = maker!.frame!(design, size, scale, pose.bubbles());
+        result = maker!.paint(target, {
+          ...frameRequest(base!, pose.bubbles()),
+          holder,
+          uploads: this.env.uploads(),
+        });
       } catch {
-        // A lost context: the play ends and this renderer is dropped, the next ask makes a new one.
-        // A still being drawn is not killed by it: the renderer is dropped when that is done.
-        this.dropWhenFree = true;
+        // A lost context: the play ends and the maker is dropped; the next ask makes a new one.
+        this.makerFailed();
         stop();
         return;
       }
-      if (image) {
-        nullSince = null;
-        onFrame(image);
+      if (result === 'ready') {
+        waitingSince = null;
+        tries.failures = tries.notBefore = 0;
+        onFrame();
         return;
       }
-      // Null: not drawable this time (guns still loading); the next frame tries again, for a while.
-      nullSince ??= now;
-      if (now - nullSince >= this.timeoutMs) stop();
+      if (result === 'failed') {
+        this.failedTry(tries);
+        if (tries.notBefore === Infinity) stop();
+        return;
+      }
+      // The guns are still loading: the next frame tries again.
+      waitingSince ??= now;
+      if (now - waitingSince >= this.timeoutMs) stop();
     };
-    // Registered before the one before it ends, so an `onEnd` that starts another tank ends this
-    // one in turn, and never leaves two loops running.
-    this.playing = stop;
+    // Registered before the ones before end, so an `onEnd` that starts another tank ends this one
+    // in turn, and never leaves two loops running.
+    this.plays.add(stop);
     this.cancelIdle();
-    previous?.();
+    for (const other of previous) other();
     if (stopped) return stop;
-    if (this.broken) {
+    if (!this.visible) {
       stop();
       return stop;
     }
-    void this.getMaker().then(
+    this.getMaker().then(
       (made) => {
         if (stopped) return this.armIdle();
-        if (!made.frame) return stop();
         maker = made;
+        base = stillRequest(design, size, scale, 1);
         request = clock.request(tick);
       },
       (error: unknown) => {
-        // Let go while it loaded and nobody waits: not a failure, the next ask makes a new one.
-        if (error instanceof RendererReleasedError) return stop();
-        // The renderer cannot start here: as for a still, every later ask gets the old picture.
-        this.broken = true;
-        this.maker = null;
-        this.drain();
+        if (!(error instanceof MakerReleasedError)) this.makerFailed();
         stop();
       },
     );
     return stop;
   }
 
-  /** Lets go of the GL context now (page hidden, or idle). A queued picture still comes: it remakes it. */
+  /** The page is hidden: the context goes, the asks stay and go on when it is visible again. */
+  suspend() {
+    this.visible = false;
+    this.dropMaker();
+  }
+
+  unsuspend() {
+    if (this.visible) return;
+    this.visible = true;
+    this.retry();
+  }
+
+  /**
+   * A new occasion (the page shown again, `online`): no pause and no given-up picture is left from
+   * before. A screen that holds the maker gets it at once, and its live pictures are told when it
+   * is there, whether they tried to paint meanwhile or not.
+   */
+  retry() {
+    if (!this.visible) return;
+    this.backoff = this.blockedUntil = 0;
+    this.culprit = null;
+    this.cancelLiveWake?.();
+    this.cancelLiveWake = null;
+    for (const job of this.jobs.values()) job.failures = job.notBefore = 0;
+    for (const live of this.lives) {
+      live.pending?.();
+      live.failures = live.notBefore = 0;
+      live.wants = true;
+    }
+    if (this.holds > 0) this.warm();
+    if (this.maker) for (const live of this.lives) this.tell(live);
+    this.schedule();
+    this.wakeLive();
+  }
+
+  /** Lets go of the GL context now. Plays end; the asks stay (a later one makes a new maker). */
   release() {
-    // A play cannot go on without the renderer.
+    this.dropMaker();
+    this.schedule();
+  }
+
+  // ---- the queue ----
+
+  private warm() {
+    if (!this.visible || this.maker || this.making || this.env.now() < this.blockedUntil) return;
+    this.getMaker().catch((error: unknown) => {
+      if (!(error instanceof MakerReleasedError)) this.makerFailed();
+      else this.wakeLive();
+    });
+  }
+
+  private wanted(job: Job) {
+    return job.waiters.size > 0;
+  }
+
+  /** An ask nobody waits for any more leaves the queue (unless it is being made now). */
+  private leave(job: Job) {
+    if (!this.wanted(job) && job !== this.current) this.forget(job);
+    this.armIdle();
+    this.schedule();
+  }
+
+  /** Takes this very job out of the queue: a later ask for the same picture has the same key. */
+  private forget(job: Job) {
+    if (this.jobs.get(job.key) === job) this.jobs.delete(job.key);
+  }
+
+  private schedule() {
+    if (this.scheduled) return;
+    this.scheduled = true;
+    queueMicrotask(() => {
+      this.scheduled = false;
+      this.step();
+    });
+  }
+
+  private nextDue(): Job | null {
+    const now = this.env.now();
+    let best: Job | null = null;
+    for (const job of this.jobs.values()) {
+      if (!this.wanted(job) || job.notBefore > now) continue;
+      if (!best || job.seq < best.seq) best = job;
+    }
+    return best;
+  }
+
+  private step() {
+    if (this.cancelRetry) {
+      this.cancelRetry();
+      this.cancelRetry = null;
+    }
+    if (!this.visible) return;
+    if (this.loopGeneration === this.generation) return;
+    const now = this.env.now();
+    if (!this.nextDue()) {
+      // Nothing due: wait for the first that will be, and let the maker go when nothing is left.
+      let first = Infinity;
+      for (const job of this.jobs.values())
+        if (this.wanted(job)) first = Math.min(first, job.notBefore);
+      if (first < Infinity) this.cancelRetry = this.wakes.at(first, () => this.step());
+      else this.armIdle();
+      return;
+    }
+    if (now < this.blockedUntil) {
+      this.cancelRetry = this.wakes.at(this.blockedUntil, () => this.step());
+      return;
+    }
+    void this.run();
+  }
+
+  private async run() {
+    const generation = this.generation;
+    this.loopGeneration = generation;
+    try {
+      /** When this turn's painting began (null: not yet). */
+      let turn: number | null = null;
+      for (;;) {
+        if (!this.visible || generation !== this.generation) return;
+        const job = this.nextDue();
+        if (!job) return;
+        let maker: PictureMaker;
+        try {
+          maker = await this.getMaker();
+        } catch (error) {
+          if (generation === this.generation && !(error instanceof MakerReleasedError))
+            this.makerFailed();
+          return;
+        }
+        if (generation !== this.generation) return;
+        turn ??= this.env.now();
+        this.current = job;
+        let outcome: 'done' | 'failed' | 'gone' | 'stale';
+        try {
+          outcome = await this.paintJob(maker, job, generation);
+        } catch {
+          // The device cannot draw, or the maker broke: drop it, keep the ask, make a new one later.
+          if (generation === this.generation) this.makerFailed(job);
+          return;
+        } finally {
+          // (After a drop of the maker a newer loop may already paint another one.)
+          if (this.current === job) this.current = null;
+          // Left while it was being made: it goes now, however this try ended.
+          if (!this.wanted(job)) this.leave(job);
+        }
+        if (outcome === 'stale') return;
+        if (outcome === 'failed') this.designFailed(job);
+        // With a game behind one picture a frame, else as many asks as fit in a short turn. The
+        // page and a live picture are drawn in between.
+        const more =
+          !this.env.busy() && this.nextDue() !== null && this.env.now() - turn < PICTURE_TURN_MS;
+        if (more) continue;
+        await this.env.frame();
+        turn = null;
+      }
+    } finally {
+      if (this.loopGeneration === generation) this.loopGeneration = null;
+      if (generation === this.generation) {
+        this.armIdle();
+        this.schedule();
+      }
+    }
+  }
+
+  private async paintJob(
+    maker: PictureMaker,
+    job: Job,
+    generation: number,
+  ): Promise<'done' | 'failed' | 'gone' | 'stale'> {
+    let request: PictureRequest;
+    try {
+      const build = job.kind === 'icon' ? iconRequest : stillRequest;
+      request = build(job.design, job.size, job.scale, this.env.uploads());
+    } catch {
+      return 'failed';
+    }
+    const holder = ++this.holders;
+    request.holder = holder;
+    try {
+      return await this.paintStill(maker, job, request, generation);
+    } finally {
+      // Made or given up: its guns go by the budget now, not at some later paint.
+      if (generation === this.generation) maker.drop?.(holder);
+    }
+  }
+
+  private async paintStill(
+    maker: PictureMaker,
+    job: Job,
+    request: PictureRequest,
+    generation: number,
+  ): Promise<'done' | 'failed' | 'gone' | 'stale'> {
+    const target = this.env.makeTarget(),
+      started = this.env.now();
+    for (;;) {
+      if (generation !== this.generation) {
+        this.env.closeTarget(target);
+        return 'stale';
+      }
+      if (!this.wanted(job)) {
+        this.env.closeTarget(target);
+        return 'gone';
+      }
+      let result: PaintResult;
+      try {
+        result = maker.paint(target, { ...request, uploads: this.env.uploads() });
+      } catch (error) {
+        this.env.closeTarget(target);
+        throw error;
+      }
+      if (result === 'ready') {
+        this.store.set(job.key, target);
+        this.succeeded(job);
+        this.forget(job);
+        for (const waiter of job.waiters) waiter.resolve(target);
+        job.waiters.clear();
+        return 'done';
+      }
+      if (result === 'failed' || this.env.now() - started > this.timeoutMs) {
+        this.env.closeTarget(target);
+        return 'failed';
+      }
+      await this.env.frame();
+    }
+  }
+
+  /** A bad design (a gun that cannot be had): to the back, tried again after its own pause. */
+  private designFailed(job: Job) {
+    job.seq = ++this.seq;
+    this.failedTry(job);
+  }
+
+  /** A context or maker failure: the maker goes, the asks stay, a new one is made after a pause. */
+  private makerFailed(culprit: Listening | Job | null = null) {
+    this.culprit = culprit;
+    this.dropMaker();
+    this.backoff = this.backoff
+      ? Math.min(PICTURE_PAUSE_MAX_MS, this.backoff * 2)
+      : PICTURE_PAUSE_MS;
+    this.blockedUntil = this.env.now() + this.backoff;
+    this.schedule();
+    this.wakeLive();
+  }
+
+  private dropMaker() {
     this.generation++;
-    this.playing?.();
     this.cancelIdle();
     const maker = this.maker;
     this.maker = null;
+    for (const stop of [...this.plays]) stop();
     if (maker) {
       try {
         maker.release();
@@ -252,168 +922,76 @@ export class PhotorealPictures {
   }
 
   private cancelIdle() {
-    if (this.idle !== null) this.timers.clear(this.idle);
-    this.idle = null;
+    this.cancelIdleWake?.();
+    this.cancelIdleWake = null;
   }
 
-  /** The renderer is let go after a while with no ask and nothing playing. */
+  /** The maker is let go `idleMs` after the last hold, ask or play. */
   private armIdle() {
-    if (!this.maker || this.idle !== null || this.running || this.playing) return;
-    this.idle = this.timers.set(() => {
-      this.idle = null;
-      if (!this.running && !this.playing && this.queue.length === 0) this.release();
-    }, this.idleMs);
-  }
-
-  /** The one renderer: made at the first need, and not twice when a still and a play ask together. */
-  private async getMaker(): Promise<PictureMaker> {
-    if (this.maker) return this.maker;
-    this.making ??= this.timed(this.load(), (late) => late.release()).finally(() => {
-      this.making = null;
+    if (!this.maker || this.cancelIdleWake || this.holds > 0 || this.plays.size > 0) return;
+    if (this.busyJobs() || this.loopGeneration === this.generation) return;
+    this.cancelIdleWake = this.wakes.at(this.env.now() + this.idleMs, () => {
+      this.cancelIdleWake = null;
+      if (this.holds === 0 && this.plays.size === 0 && !this.busyJobs()) this.release();
     });
-    const generation = this.generation,
-      made = await this.making;
-    if (this.maker) return this.maker;
-    if (
-      generation !== this.generation &&
-      !this.running &&
-      this.queue.length === 0 &&
-      !this.playing
-    ) {
-      // Let go while it loaded and nobody waits for it: no live context is kept while hidden.
-      if (!this.discarded.has(made)) {
-        this.discarded.add(made);
-        try {
-          made.release();
-        } catch {
-          // Already gone.
-        }
-      }
-      throw new RendererReleasedError();
-    }
-    return (this.maker = made);
   }
 
-  private async run() {
-    if (this.running) return;
-    this.running = true;
-    try {
-      for (let job = this.queue.shift(); job; job = this.queue.shift()) {
-        const src = await this.draw(job);
-        if (src !== null) this.pictures.set(job.key, src);
-        else if (!job.retry) this.failed.add(job.key);
-        this.asked.delete(job.key);
-        job.settle(src);
-      }
-    } finally {
-      this.running = false;
-    }
-    if (this.dropWhenFree && !this.playing) {
-      this.dropWhenFree = false;
-      this.release();
-    }
-    // Idle: nothing queued. The maker is let go after a while with no ask.
-    this.armIdle();
+  /** True while an ask still has a try to come. */
+  private busyJobs() {
+    return [...this.jobs.values()].some((job) => job.notBefore !== Infinity);
   }
 
-  private async draw(job: Job): Promise<string | null> {
-    let maker: PictureMaker;
-    try {
-      maker = await this.getMaker();
-    } catch (error) {
-      // Let go while it loaded (not possible while a still runs, but never a failure).
-      if (error instanceof RendererReleasedError) return null;
-      // The renderer cannot start here: every later ask is answered at once with the old picture.
-      this.broken = true;
-      this.maker = null;
-      // Whatever the cause (no WebGL2, no context, a shader that does not compile, a slow start),
-      // it stays in the choosers: the game's photoreal is never marked as failed from here.
-      this.drain();
-      return null;
-    }
-    this.made++;
-    // A timed-out still stops its own draw loop (the abort); the renderer and a play are not touched.
-    const abort = new AbortController();
-    try {
-      return await this.timed(
-        maker.render(job.design, job.size, job.scale, abort.signal),
-        undefined,
-        () => abort.abort(),
-      );
-    } catch (error) {
-      abort.abort();
-      if (!isDeviceFailure(error) && error instanceof Error && error.message === TIMEOUT_MESSAGE) {
-        job.retry = true;
-      }
-      if (isDeviceFailure(error)) {
-        // A lost context: this renderer is dropped (which also ends a play), the choosers give up
-        // photoreal (the game is not told): no new renderer, and what is queued gets the old picture.
-        this.release();
-        this.broken = true;
-        this.drain();
-      } else if (this.playing) {
-        // A timeout while a tank plays: the play is healthy and keeps the renderer. It is dropped
-        // when the play ends (the next ask then makes a new one).
-        this.dropWhenFree = true;
-      } else {
-        // A timeout alone: this renderer is dropped, the next ask makes a new one.
-        this.release();
-      }
-      return null;
-    }
-  }
-
-  /** Answers everything still queued with null (the renderer is broken). */
-  private drain() {
-    for (let job = this.queue.shift(); job; job = this.queue.shift()) {
-      this.asked.delete(job.key);
-      job.settle(null);
-    }
-  }
-
-  private timed<T>(
-    work: Promise<T>,
-    late?: (value: T) => void,
-    onTimeout?: () => void,
-  ): Promise<T> {
-    return new Promise<T>((resolve, reject) => {
+  /** The one maker: made at the first need, never twice at once, and the old context is gone first. */
+  private getMaker(): Promise<PictureMaker> {
+    if (this.maker) return Promise.resolve(this.maker);
+    if (this.making) return this.making;
+    const generation = this.generation;
+    // A given-up load may still hold a context: wait until it has settled and let it go.
+    if (this.stale)
+      return this.stale.then(() => {
+        if (!this.visible || generation !== this.generation) throw new MakerReleasedError();
+        return this.getMaker();
+      });
+    this.making = new Promise<PictureMaker>((resolve, reject) => {
       let over = false;
-      const handle = this.timers.set(() => {
+      const cancel = this.wakes.at(this.env.now() + this.loadTimeoutMs, () => {
         over = true;
-        onTimeout?.();
-        reject(new Error(TIMEOUT_MESSAGE));
-      }, this.timeoutMs);
-      work.then(
-        (value) => {
-          this.timers.clear(handle);
-          // Came after the give-up: nobody wants it.
-          if (over) late?.(value);
-          else resolve(value);
+        this.stale = settled.then(() => {
+          this.stale = null;
+        });
+        reject(new Error('picture maker timed out'));
+      });
+      const settled: Promise<void> = this.load().then(
+        (made) => {
+          cancel();
+          // Came after the give-up, or after a release with nobody waiting: nobody wants it.
+          if (over || generation !== this.generation) {
+            try {
+              made.release();
+            } catch {
+              // Already gone.
+            }
+            if (!over) reject(new MakerReleasedError());
+            return;
+          }
+          this.maker = made;
+          this.made++;
+          resolve(made);
+          queueMicrotask(() => {
+            if (this.maker !== made) return;
+            for (const live of this.lives) this.tell(live);
+            // The screen it was made for may have closed meanwhile.
+            this.armIdle();
+          });
         },
         (error: unknown) => {
-          this.timers.clear(handle);
+          cancel();
           reject(error);
         },
       );
+    }).finally(() => {
+      this.making = null;
     });
-  }
-}
-
-/**
- * The photoreal picture when the look is on, else null without touching anything: `load` (which
- * brings in the GL code) is not called with the switch off.
- */
-export async function askPhotorealPicture(
-  on: boolean,
-  load: () => Promise<PhotorealPictures>,
-  design: TankDesign,
-  size: number,
-  scale: number,
-): Promise<string | null> {
-  if (!on) return null;
-  try {
-    return await (await load()).request(design, size, scale);
-  } catch {
-    return null;
+    return this.making;
   }
 }

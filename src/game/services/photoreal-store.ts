@@ -9,6 +9,7 @@ import {
   PHOTOREAL_FAILED_KEY,
   PHOTOREAL_STORAGE_KEY,
   parsePhotoreal,
+  photorealPicturesWanted,
   photorealWanted,
   type PhotorealSwitch,
 } from '../core/photoreal-switch';
@@ -77,10 +78,19 @@ export function photorealIsWanted(look: Look): boolean {
 }
 
 /**
- * The same for the look on the page (`html[data-look]`, set by the shell from the profile): for the
- * choosers. No look on the page counts as Classic.
+ * The look on the page for the tank pictures (`html[data-look]`, set by the shell from the
+ * profile). Only an old look that is named is old: photoreal is the look (decision 275), also on a
+ * page outside the game's shell, which has no `data-look` (`/moderation`).
  */
-export function photorealWantedNow(): boolean {
+function lookNow(): Look {
   const look = typeof document === 'undefined' ? undefined : document.documentElement.dataset.look;
-  return photorealIsWanted(look === 'new' ? 'new' : 'classic');
+  return look === 'classic' ? 'classic' : 'new';
+}
+
+/**
+ * Whether the tank pictures are photoreal now (`photorealPicturesWanted`): not changed by the
+ * game's own failure.
+ */
+export function photorealPicturesWantedNow(): boolean {
+  return photorealPicturesWanted(photorealSwitch().mode, lookNow());
 }

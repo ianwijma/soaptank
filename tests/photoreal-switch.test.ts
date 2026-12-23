@@ -12,7 +12,7 @@ import {
   photorealFailed,
   photorealIsWanted,
   photorealSwitch,
-  photorealWantedNow,
+  photorealPicturesWantedNow,
   readPhotorealStored,
   resetPhotorealSwitch,
   writePhotorealStored,
@@ -151,17 +151,19 @@ test('a failed tab is drop-style New, and the look decides the rest', () => {
   expect(photorealIsWanted('new')).toBe(false);
 });
 
-test('the choosers read the look on the page: Classic (or none) is never wanted', () => {
+test('the choosers read the look on the page: only a named Classic look is not photoreal', () => {
   (globalThis as { window?: unknown }).window = { location: { search: '' } };
   const html = { dataset: {} as Record<string, string> };
   (globalThis as { document?: unknown }).document = { documentElement: html };
-  expect(photorealWantedNow()).toBe(false);
+  // A page outside the game's shell names no look (decision 275).
+  expect(photorealPicturesWantedNow()).toBe(true);
   html.dataset.look = 'classic';
-  expect(photorealWantedNow()).toBe(false);
+  expect(photorealPicturesWantedNow()).toBe(false);
   html.dataset.look = 'new';
-  expect(photorealWantedNow()).toBe(true);
+  expect(photorealPicturesWantedNow()).toBe(true);
+  // The game's own failure does not change the pictures.
   markPhotorealFailed();
-  expect(photorealWantedNow()).toBe(false);
+  expect(photorealPicturesWantedNow()).toBe(true);
 });
 
 test('test mode never brings photoreal to the Classic look; in New it stays wanted after a failure', () => {

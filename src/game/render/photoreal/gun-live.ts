@@ -39,7 +39,9 @@ import {
   gunPose,
   gunScale,
   type GunPose,
+  BASE_BOOST,
 } from './gun-geometry';
+import type { GunBox } from './picture-request';
 import {
   GUN_MANIFEST_FILE,
   GunCache,
@@ -63,6 +65,8 @@ export const MAX_GUN_INSTANCES = 128;
 /** Where the shadow falls, in units of the part's radius (lower right, the light is top left). */
 const SHADOW_DX = 0.1;
 const SHADOW_DY = 0.14;
+/** How far the shadow's soft edge shows past the gun's own, in the same units. */
+const SHADOW_BLUR = 0.25;
 
 /** The side colours of the sprite's accent (the shader has its own, in linear light). */
 const SIDE_COLOUR = [0x3d86ff, 0xff5fb0] as const;
@@ -105,6 +109,8 @@ export function gunShaderWorks(gl: WebGL2RenderingContext): { ok: boolean; log: 
 interface GunAsset extends CachedGun {
   /** How far the housing reaches, in units (for the fit inside the bubble). */
   readonly bodyRadius: number;
+  /** How far the whole gun reaches from its pivot, in units (for the fit inside an icon). */
+  readonly extent: GunBox;
   /** Triangles one instance draws. */
   readonly triangles: number;
   /**
@@ -154,7 +160,10 @@ async function decode(image: GltfImage | undefined, base: string): Promise<Image
 class LiveGun implements GunAsset {
   readonly triangles: number;
   readonly bodyRadius: number;
+  readonly extent: GunBox;
   readonly bytes: number;
+  readonly cpuBytes: number;
+  private readonly bitmaps: ImageBitmap[];
   count = 0;
   private readonly instances = new Float32Array(MAX_GUN_INSTANCES * GUN_INSTANCE_FLOATS);
   private readonly instanceBuffer: Buffer;
@@ -170,6 +179,14 @@ class LiveGun implements GunAsset {
   ) {
     this.triangles = geometry.triangles;
     this.bodyRadius = geometry.bodyRadius;
+    this.extent = geometry.extent;
+    this.bitmaps = [bitmaps.base, bitmaps.normal, bitmaps.orm];
+    // The three decoded maps, and the copy of the geometry the buffers keep.
+    this.cpuBytes =
+      this.bitmaps.reduce((n, b) => n + b.width * b.height * 4, 0) +
+      geometry.vertices.byteLength +
+      geometry.indices.byteLength +
+      geometry.mask.byteLength;
     const vertices = new Buffer({
       data: geometry.vertices,
       usage: BufferUsage.VERTEX | BufferUsage.COPY_DST,
@@ -296,12 +313,16 @@ class LiveGun implements GunAsset {
     this.shader.destroy();
     this.geometry.destroy(true);
     for (const source of this.sources) source.destroy();
+    // The decoded maps go now, not at some later collection.
+    for (const bitmap of this.bitmaps) bitmap.close?.();
   }
 }
 
 /** One model as its baked sprite: the picture and its accent layer, a shadow copy under them. */
 class SpriteGun implements GunAsset {
   readonly triangles = 2;
+  /** A frame is 2.8 by 2 units, its pivot 1 unit from the left and from the top. */
+  readonly extent: GunBox = { minX: -1, maxX: 1.8, minY: -1, maxY: 1 };
   readonly bytes: number;
   count = 0;
   private readonly shadows: Sprite[] = [];
@@ -485,6 +506,8 @@ export class GunLive {
     mode: GunMode,
     gl?: WebGL2RenderingContext | null,
     private readonly renderer: WebGLRenderer | null = null,
+    /** The picture maker's: guns no picture holds are kept up to this many bytes (`GunCache`). */
+    private readonly budgetBytes?: number,
   ) {
     this.asked = mode;
     const checked = gl ? gunShaderWorks(gl) : { ok: false, log: 'no WebGL2 context' };
@@ -492,22 +515,72 @@ export class GunLive {
       console.warn('photoreal: gun shader failed, using sprites', checked.log);
     this.liveOk = checked.ok;
     // The full export's table, when it is served; until then (or without it) the proof's three.
-    if (mode !== 'ring' && typeof fetch === 'function' && renderer) {
-      this.manifestSettled = false;
-      void photorealJson<unknown>(GUN_MANIFEST_FILE)
-        .then((json) => {
-          const manifest = parseGunManifest(json);
-          if (manifest) this.models.set(manifest);
-        })
-        .catch(() => undefined)
-        .finally(() => {
-          this.manifestSettled = true;
-        });
-    }
+    if (mode !== 'ring' && typeof fetch === 'function' && renderer) this.loadManifest();
+  }
+
+  private loadManifest() {
+    this.manifestSettled = false;
+    this.manifestFailed = false;
+    void photorealJson<unknown>(GUN_MANIFEST_FILE)
+      .then((json) => {
+        const manifest = parseGunManifest(json);
+        if (manifest) this.models.set(manifest);
+        else this.manifestFailed = true;
+      })
+      .catch(() => {
+        this.manifestFailed = true;
+      })
+      .finally(() => {
+        this.manifestSettled = true;
+      });
   }
 
   /** False while the table of the gun models is still being fetched. */
   private manifestSettled = true;
+  /** True when the table could not be read: no weapon has a model then, which is not "no gun". */
+  private manifestFailed = false;
+
+  /**
+   * The picture maker's question (it never draws a ring or the old gun art): are the guns of these
+   * weapons all in (`ready`), still to come (`waiting`) or is one lost (`failed`)? A failed one is
+   * asked for again at once, so the caller's next ask is a retry. Weapons the table has no model for
+   * (the enemy behaviours) are not guns. The ring route has no guns, so it cannot make a picture.
+   */
+  status(partTypes: Iterable<number>): 'ready' | 'waiting' | 'failed' {
+    if (!this.manifestSettled) return 'waiting';
+    if (this.manifestFailed) {
+      this.loadManifest();
+      return 'failed';
+    }
+    const cache = this.cacheFor(this.mode);
+    if (!cache) return 'failed';
+    const now = renderTimeMs();
+    let waiting = false,
+      failed = false;
+    for (const type of partTypes) {
+      if (!this.models.has(type)) continue;
+      const asset = cache.want(type, now);
+      if (cache.state(type) === 'failed') {
+        cache.retry(type);
+        failed = true;
+      } else if (!asset || !this.ready.has(asset)) waiting = true;
+    }
+    return failed ? 'failed' : waiting ? 'waiting' : 'ready';
+  }
+
+  /**
+   * Puts up to `count` loaded guns' next textures on the GPU, without a draw (with nothing else
+   * running behind, the maker can take several in one turn).
+   */
+  warmSome(count: number) {
+    for (const cache of Object.values(this.caches))
+      cache.each((asset) => {
+        while (count > 0 && !this.ready.has(asset)) {
+          count--;
+          if (asset.warm(this.renderer)) this.ready.add(asset);
+        }
+      });
+  }
 
   /**
    * True while a gun of these weapons is still to come: the table is not in, or a model is loading
@@ -579,8 +652,18 @@ export class GunLive {
     if (mode === 'ring') return null;
     return (this.caches[mode] ??= new GunCache<GunAsset>(
       (id) => (mode === 'live' ? this.loadLive(id) : this.loadSprite(id)),
-      { has: (id) => this.models.has(id) },
+      { has: (id) => this.models.has(id), budgetBytes: this.budgetBytes },
     ));
+  }
+
+  /** The picture `holder` needs these weapons: they are not freed while it does. */
+  hold(holder: number, partTypes: Iterable<number>) {
+    this.cacheFor(this.mode)?.hold(holder, partTypes);
+  }
+
+  /** The picture `holder` is done with its weapons; what is past the budget is freed at once. */
+  releaseHold(holder: number) {
+    this.eachCache((cache) => cache.release(holder));
   }
 
   private eachCache(visit: (cache: GunCache<GunAsset>) => void) {
@@ -655,6 +738,24 @@ export class GunLive {
   private put(asset: GunAsset, type: number, pose: GunPose, alpha: number, side: number) {
     pose.scale *= this.models.scale(type);
     asset.add(pose, alpha, side, this.models.accent(type));
+  }
+
+  /**
+   * How far a loaded gun and its shadow reach from the pivot, per unit of its fixed radius; null
+   * while it is not in.
+   */
+  boxOf(type: number): GunBox | null {
+    const asset = this.cacheFor(this.mode)?.want(type, renderTimeMs());
+    if (!asset) return null;
+    const k = BASE_BOOST * this.models.scale(type),
+      { minX, maxX, minY, maxY } = asset.extent;
+    return {
+      minX: minX * k,
+      // The blurred shadow falls to the lower right, past the gun itself.
+      maxX: maxX * k + (SHADOW_DX + SHADOW_BLUR) * k,
+      minY: minY * k,
+      maxY: maxY * k + (SHADOW_DY + SHADOW_BLUR) * k,
+    };
   }
 
   /** The world light now, once per draw. */

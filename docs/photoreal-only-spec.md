@@ -1,6 +1,6 @@
 # Spec: photoreal is the only look
 
-Ian's answers are decisions **275 to 289** in `docs/decisions.md`. Where this spec differs, the decisions win.
+Ian's answers are decisions **275 to 290** in `docs/decisions.md`. Where this spec differs, the decisions win.
 
 Line numbers and counts were read at `cb0b6cc1` (PR #455). Later commits moved some lines a little.
 Already done, not part of this work: releasing the chooser renderer no longer breaks the game (`a68227da`, PR #455), and a chooser failure never marks the game as failed (`a7664d6c`).
@@ -349,7 +349,7 @@ Known: 339 and 499 ms for the two upgrade cards and 270 to 500 ms for list rows,
 Do these, they follow from the code:
 1. Files are already in memory (section 1): no download wait.
 2. Make the maker when a screen with tank pictures opens, and keep it while that screen is open.
-3. Draw the coming upgrade cards before the menu opens, once growth passes 80 % [value]. This holds a second context during play, so only start it when frame time allows; drop it if the iPhone measurement shows stutter.
+3. Nothing is drawn ahead: no maker, gun or picture is made for coming cards while the run is played. Making them then can stutter the game, and loader boxes in the menu beat a stutter. A visible card starts as soon as the menu opens.
 4. Do not turn a card picture into a PNG address: put the pixels straight into the card's canvas.
 5. Poll guns per frame and upload several small ones per turn when no game is running behind.
 
@@ -366,13 +366,14 @@ All users of `TankPreview` follow this change: upgrade panel, tank code dialog, 
 
 ### Editor canvas and part icons
 
+- The editor's background is the photoreal sand, without coral, if that is possible (290).
 - `C/editor/editor-canvas.tsx` keeps its three layers in one 2D canvas: backdrop, **photoreal tank**, then rings, outlines, selection and marquee on top.
 - Only the drawing changes. Hit tests, reach and selection keep using `tankShapes`, so editing behaves the same.
 - While dragging or zooming: draw at most once per frame, and at a lower scale if a draw takes over 12 ms [value]; sharp again on release.
-- `C/editor/part-icon.tsx`: photoreal still per part, cached by part and pixel ratio, same loader box.
+- `C/editor/part-icon.tsx`: photoreal still per part, cached by part and pixel ratio, same loader box. Light, normal and dark bubble parts look the same; only the name tells them apart (291).
 - All 75 weapons have a gun model [read, by comparing the ID lists].
 - **Check first**: copy the maker's canvas straight into the 2D canvas. Film light can be brighter than its opacity; the choosers correct that pixel by pixel (`straightPixels`), which is too slow for a live canvas. If the direct copy shows pale edges, draw the backdrop colour inside the maker for the editor and portrait.
-- The editor minimap (`editor-minimap.tsx`) stays a map.
+- The editor minimap (`editor-minimap.tsx`) stays a map: ring, view frame and jump on click. In the New look its tank is the photoreal picture from the same maker, twice as opaque so it reads at a few pixels, painted at most 5 times a second during a drag, and only once the parts settle where a map paint takes over 12 ms (it would hold the drag up); an old look keeps the dots.
 
 ---
 
@@ -564,9 +565,11 @@ Every step: `bun run check`, `bun run format`, only the affected browser specs l
 
 ### PR 3: Pictures
 
+Built before PR 2 (steps 7 to 9, then 4 to 6). Step 7 needed only one piece of step 6: the picture maker never draws the gold ring or the old gun art, so it waits for its guns and retries a failed one (`GunLive.status`). The rest of step 6 is unchanged.
+
 | Step | Files | Needs | Tests | Done when |
 | --- | --- | --- | --- | --- |
-| **7. Shared maker and choosers** | `P/thumbnail.ts`, `C/photoreal-pictures*.ts`, `C/tank-preview.tsx`, `C/upgrade-panel.tsx` | 1, 6 | unit: queue order, retry, release; browser: loader box, no drawn picture | phase timings before and after are in the PR; at most 2 contexts |
+| **7. Shared maker and choosers** | `P/thumbnail.ts`, `C/photoreal-pictures*.ts`, `C/tank-preview.tsx` | 1 | unit: queue order, retry, release; browser: loader box, no drawn picture | phase timings before and after are in the PR; at most 2 contexts |
 | **8. Portrait** | `C/tank-portrait.tsx` | 7 | browser: damage visible, no third context | no `new Application` left in `C/` |
 | **9. Editor canvas and icons** | `C/editor/editor-canvas.tsx`, `part-icon.tsx` | 7 | existing editor specs unchanged in behaviour; drag timing | pictures approved by Ian |
 

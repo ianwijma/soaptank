@@ -73,6 +73,16 @@ export function photorealWanted(mode: PhotorealMode, look: Look, failed: boolean
   return mode === 'test' || (mode === 'auto' && !failed);
 }
 
+/**
+ * Whether the tank pictures (cards, portrait, editor) are photoreal: with the New look always, also
+ * when the game's own photoreal failed in this tab (a picture that cannot be made waits and tries
+ * again, it never falls back to the drawn tank). Only an explicitly chosen old look keeps today's
+ * drawn pictures: the Classic look, or the developer's drop switch (`off`).
+ */
+export function photorealPicturesWanted(mode: PhotorealMode, look: Look): boolean {
+  return look === 'new' && mode !== 'off';
+}
+
 /** Whether a value is one of the depths the readout offers. */
 export function isPhotorealDepth(value: unknown): value is PhotorealDepth {
   return PHOTOREAL_DEPTHS.some((d) => d === value);

@@ -52,6 +52,26 @@ async function onCanvas(page: Page, dx: number, dy: number) {
   return { x: box.width / 2 + dx, y: box.height / 2 + dy };
 }
 
+test('a part icon out of sight in its list is not asked for until it comes near', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  await page.setViewportSize({ width: 1200, height: 600 });
+  await openNewEditor(page);
+  await pill(page, 'Weapons').click();
+  const icons = page.locator('.editor-cards canvas.editor-part-icon');
+  await expect(icons.first()).toHaveAttribute('data-picture', 'ready');
+  await expect(icons.last()).toHaveAttribute('data-picture', 'loading');
+  await page.waitForTimeout(500);
+  await expect(icons.last()).toHaveAttribute('data-picture', 'loading');
+  await icons.last().scrollIntoViewIfNeeded();
+  await expect(icons.last()).toHaveAttribute('data-picture', 'ready');
+  // A finished icon stays when it leaves.
+  await icons.first().scrollIntoViewIfNeeded();
+  await expect(icons.last()).toHaveAttribute('data-picture', 'ready');
+  expect(errors).toEqual([]);
+});
+
 test('the available tab lists the parts of the role with their costs, and search narrows them', async ({
   page,
 }) => {
@@ -321,6 +341,12 @@ for (const ratio of [1, 2])
       for (const name of ['Body', 'Weapons', 'Behavior']) {
         await pill(page, name).click();
         await expect(page.locator('.editor-card').first()).toBeVisible();
+        // The pictures come from the shared maker, each once its card is near: bring every card into
+        // view.
+        for (const icon of await page.locator('.editor-card canvas.editor-part-icon').all()) {
+          await icon.scrollIntoViewIfNeeded();
+          await expect(icon).toHaveAttribute('data-picture', 'ready');
+        }
         bad.push(
           ...(await page.locator('.editor-card').evaluateAll((cards) =>
             cards.flatMap((card) => {

@@ -707,14 +707,14 @@ for (const { deviceScaleFactor, stage, change } of [
       await menu.getByRole('button', { name: /^Browse and search all/ }).click();
       await expect(menu.getByRole('region', { name: 'All tanks' })).toBeVisible();
       const sharp = () =>
-        menu.locator('img.tank-preview').evaluateAll((images) =>
+        menu.locator('canvas.tank-preview').evaluateAll((images) =>
           images.map((node) => {
-            const image = node as HTMLImageElement;
+            const canvas = node as HTMLCanvasElement;
             return {
-              size: Number(image.getAttribute('width')),
-              shown: image.getBoundingClientRect().width * window.devicePixelRatio,
-              pixels: image.naturalWidth,
-              loaded: image.complete,
+              size: parseFloat(canvas.style.width),
+              shown: canvas.getBoundingClientRect().width * window.devicePixelRatio,
+              pixels: canvas.width,
+              loaded: canvas.dataset.picture === 'ready',
             };
           }),
         );

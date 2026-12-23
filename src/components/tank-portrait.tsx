@@ -4,19 +4,17 @@ import type { AssetPack } from '@/game/assets/asset-pack';
 import type { PoseReader } from '@/game/core/art/pose-store';
 import { VISIBLE_AREA } from '@/game/core/constants';
 import type { Tank } from '@/game/core/types';
+import { NO_FIELD_LIGHT } from '@/game/core/world-light';
 import type { RenderScaleSource } from '@/game/services/render-scale';
+import { photorealPicturesWantedNow } from '@/game/services/photoreal-store';
 import type { StageRuntime } from '@/game/services/stage-runtime';
 import { useOffscreenResolution } from './offscreen-resolution';
+import { livePictures } from './photoreal-pictures-live';
 
-/** The current mounted tank above the blurred field; child clips keep their stage clock. */
-export function TankPortrait({
-  pack,
-  poses,
-  tank,
-  stage,
-  renderScale,
-  efficient = false,
-}: {
+/** A portrait that is not there after this long shows the loader, as the tank cards do. */
+const LOADER_AFTER_MS = 150;
+
+interface PortraitProps {
   pack: AssetPack;
   /** The world's poses: the portrait reads the tank's pose and keeps none of its own. */
   poses: PoseReader;
@@ -24,88 +22,146 @@ export function TankPortrait({
   stage?: StageRuntime;
   renderScale?: RenderScaleSource;
   efficient?: boolean;
-}) {
-  const host = useRef<HTMLSpanElement>(null);
-  const resolution = useOffscreenResolution(
-    renderScale,
-    efficient,
-    VISIBLE_AREA.width,
-    VISIBLE_AREA.height,
-  );
+}
+
+/** The current mounted tank above the blurred field; child clips keep their stage clock. */
+export function TankPortrait(props: PortraitProps) {
+  const [photoreal] = useState(photorealPicturesWantedNow);
+  return photoreal ? <PhotorealPortrait {...props} /> : <DrawnPortrait {...props} />;
+}
+
+function useResolution({ renderScale, efficient = false }: PortraitProps) {
+  return useOffscreenResolution(renderScale, efficient, VISIBLE_AREA.width, VISIBLE_AREA.height);
+}
+
+const label = (tank: Tank) => `${tank.design.name} current appearance`;
+const failure = <span role="alert">Tank preview could not start.</span>;
+
+/**
+ * The portrait in the photoreal film: the shared picture maker paints the live tank into this
+ * canvas at each stage draw. While it cannot (no maker yet, a lost context, guns loading), the
+ * last picture of this tank stays; the loader shows only while there was never one.
+ */
+function PhotorealPortrait(props: PortraitProps) {
+  const { pack, poses, tank, stage } = props;
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const resolution = useResolution(props);
+  const [ready, setReady] = useState(false);
+  // The canvas holds a picture of this tank, current or not.
+  const [pictured, setPictured] = useState(false);
+  const [slow, setSlow] = useState(false);
   const [error, setError] = useState(false);
+  // The tank the canvas holds a picture of (null: none).
+  const shownTank = useRef<number | null>(null);
   useEffect(() => {
     let cancelled = false;
     let dispose: (() => void) | undefined;
-    const release = () => {
-      const cleanup = dispose;
-      dispose = undefined;
-      cleanup?.();
-    };
-    async function render() {
-      const [{ Application }, { TankView }, { ArtTextures }] = await Promise.all([
-        import('pixi.js'),
-        import('@/game/render/tank-view'),
-        import('@/game/render/art-textures'),
-      ]);
-      if (cancelled) return;
-      const app = new Application(),
-        textures = new ArtTextures();
-      await app.init({
-        width: VISIBLE_AREA.width,
-        height: VISIBLE_AREA.height,
-        resolution: resolution.current,
-        backgroundAlpha: 0,
-        antialias: true,
-        autoStart: false,
-        preference: 'webgl',
-        powerPreference: 'low-power',
-        preserveDrawingBuffer: true,
-      });
-      const view = new TankView(tank.design, pack, textures, poses);
-      const unsubscribe = stage?.subscribe({
-        draw: () => {
-          if (app.renderer.resolution !== resolution.current)
-            app.renderer.resize(VISIBLE_AREA.width, VISIBLE_AREA.height, resolution.current);
-          view.update(tank);
-          app.render();
-        },
-      });
-      dispose = () => {
-        unsubscribe?.();
-        view.destroy();
-        app.destroy({ removeView: true }, { children: true });
-        textures.destroy();
+    async function start() {
+      const { createPortraitView } = await import('@/game/render/portrait-view');
+      const node = canvas.current;
+      if (cancelled || !node) return;
+      const view = createPortraitView(tank, pack, poses),
+        live = livePictures.live();
+      // The state of the tank the last paint was of (empty: none yet).
+      let shown = '',
+        seen = typeof IntersectionObserver === 'undefined';
+      const draw = () => {
+        if (!seen) return;
+        const light = stage?.backgroundLight(stage.alpha) ?? NO_FIELD_LIGHT,
+          request = view.read(tank, resolution.current, light),
+          state = `${request.uid}/${request.layout}/${request.shields?.length ?? 0}`;
+        // Another tank's picture does not stay.
+        if (shownTank.current !== null && shownTank.current !== request.uid) {
+          node.getContext('2d')?.clearRect(0, 0, node.width, node.height);
+          shownTank.current = null;
+          shown = '';
+        }
+        if (live.paint(node, request) === 'ready') {
+          shown = state;
+          shownTank.current = request.uid;
+        }
+        setReady(shown === state);
+        setPictured(shownTank.current !== null);
       };
-      if (cancelled) {
-        release();
-        return;
-      }
-      app.canvas.setAttribute('aria-hidden', 'true');
-      app.canvas.style.width = `${VISIBLE_AREA.width}px`;
-      app.canvas.style.height = `${VISIBLE_AREA.height}px`;
-      host.current?.appendChild(app.canvas);
-      view.container.position.set(VISIBLE_AREA.cx, VISIBLE_AREA.cy);
-      view.update(tank);
-      app.stage.addChild(view.container);
-      app.render();
+      const unsubscribe = stage?.subscribe({ draw }),
+        stopListening = live.subscribe(draw),
+        // The piece slides in and out: off screen it is not drawn.
+        watch =
+          typeof IntersectionObserver === 'undefined'
+            ? null
+            : new IntersectionObserver((entries) => {
+                seen = entries[entries.length - 1]!.isIntersecting;
+                draw();
+              });
+      watch?.observe(node);
+      dispose = () => {
+        watch?.disconnect();
+        unsubscribe?.();
+        stopListening();
+        live.release();
+        view.destroy();
+      };
+      draw();
     }
-    void render().catch(() => {
-      release();
+    void start().catch(() => {
       if (!cancelled) setError(true);
     });
     return () => {
       cancelled = true;
-      release();
+      dispose?.();
+    };
+  }, [pack, poses, tank, stage, resolution]);
+  useEffect(() => {
+    setSlow(false);
+    if (pictured) return;
+    const timer = setTimeout(() => setSlow(true), LOADER_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [pictured]);
+  return (
+    <span className="tank-portrait" aria-label={label(tank)} role="img">
+      <canvas
+        ref={canvas}
+        aria-hidden="true"
+        style={{ width: VISIBLE_AREA.width, height: VISIBLE_AREA.height }}
+        data-picture={ready ? 'ready' : 'loading'}
+      />
+      {!pictured && slow && !error ? <span className="tank-loader" aria-hidden="true" /> : null}
+      {error ? failure : null}
+    </span>
+  );
+}
+
+/** The portrait of a chosen old look (`game/render/old-portrait.ts`). */
+function DrawnPortrait(props: PortraitProps) {
+  const { pack, poses, tank, stage } = props;
+  const host = useRef<HTMLSpanElement>(null);
+  const resolution = useResolution(props);
+  const [error, setError] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    let dispose: (() => void) | undefined;
+    async function start() {
+      const { createOldPortrait } = await import('@/game/render/old-portrait');
+      if (cancelled) return;
+      const portrait = await createOldPortrait(tank, pack, poses, stage, resolution);
+      if (cancelled) return portrait.destroy();
+      dispose = portrait.destroy;
+      portrait.canvas.setAttribute('aria-hidden', 'true');
+      portrait.canvas.style.width = `${VISIBLE_AREA.width}px`;
+      portrait.canvas.style.height = `${VISIBLE_AREA.height}px`;
+      host.current?.appendChild(portrait.canvas);
+    }
+    void start().catch(() => {
+      if (!cancelled) setError(true);
+    });
+    return () => {
+      cancelled = true;
+      dispose?.();
     };
   }, [pack, poses, tank, stage, resolution]);
   return (
-    <span
-      ref={host}
-      className="tank-portrait"
-      aria-label={`${tank.design.name} current appearance`}
-      role="img"
-    >
-      {error ? <span role="alert">Tank preview could not start.</span> : null}
+    <span ref={host} className="tank-portrait" aria-label={label(tank)} role="img">
+      {error ? failure : null}
     </span>
   );
 }

@@ -1,23 +1,29 @@
+import { importPictureMaker } from '@/game/render/look';
+import { gameBusy } from '@/game/render/game-busy';
 import { PhotorealPictures } from './photoreal-pictures';
 
 /*
- * The browser's photoreal picture maker (decision 237). Only this file brings in the GL code, and
- * it is only fetched, by `import()`, where photoreal is wanted (never in the Classic look). Made on
- * the first ask; the GL context it draws on is let go when the page is hidden (and, by the queue,
- * when idle). A chooser failure (no WebGL2, a lost context) never marks photoreal as failed in this
- * tab: only the game's own renderer does that (`game-viewport.tsx`).
+ * The browser's photoreal picture maker (decision 237). Only this file brings in the maker, by
+ * `importPictureMaker` of `render/look` (the test build gives it a very light one). Made at the
+ * first hold, ask or play; its GL context is let go when the page is hidden and, by the queue,
+ * 10 s after the last use. A failure here never marks the game's photoreal as failed
+ * (`game-viewport.tsx` alone does that).
  */
-export const livePictures = new PhotorealPictures(async () => {
-  const { createThumbnailMaker } = await import(
-    /* webpackChunkName: "photoreal" */ '@/game/render/photoreal/thumbnail'
-  );
-  return createThumbnailMaker();
+
+export const livePictures = new PhotorealPictures(() => importPictureMaker(), {
+  // With a run drawing behind, one gun texture a turn; with none, several.
+  uploads: () => (gameBusy() ? 1 : 4),
+  busy: () => gameBusy(),
 });
 
 if (typeof document !== 'undefined') {
-  const letGo = () => {
-    if (document.visibilityState === 'hidden') livePictures.release();
+  const follow = () => {
+    if (document.visibilityState === 'hidden') livePictures.suspend();
+    else livePictures.unsuspend();
   };
-  document.addEventListener('visibilitychange', letGo);
-  window.addEventListener('pagehide', () => livePictures.release());
+  document.addEventListener('visibilitychange', follow);
+  window.addEventListener('pagehide', () => livePictures.suspend());
+  window.addEventListener('pageshow', follow);
+  // Back on the network: what was given up is tried again.
+  window.addEventListener('online', () => livePictures.retry());
 }
