@@ -259,7 +259,6 @@ test('a lost picture context keeps the last picture until the new one, the game 
   expect(await seen(page, 'loaderSeen')).toBe(before);
   expect(await seen(page, 'mostAlive')).toBe(2);
   expect(await page.evaluate(() => window.__soaptankPhotoreal)).toBe(true);
-  expect(await page.evaluate(() => sessionStorage.getItem('soaptank.photoreal.failed'))).toBeNull();
   expect(
     await page
       .locator('.game-canvas canvas')

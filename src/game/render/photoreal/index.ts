@@ -159,6 +159,8 @@ export interface PhotorealHandle {
    * context a gun out of view must be up too before `readiness` is `ready`.
    */
   warmGuns(): void;
+  /** The share of the field's guns that are up on the GPU, 0 to 1. */
+  progress(world: World): number;
   /** Shows the readout, which starts hidden so it does not show over the wait for the first frame. */
   reveal(): void;
   /** Called after each render of the picture. */
@@ -479,6 +481,9 @@ export function attachPhotoreal(
     },
     warmGuns() {
       gunLive.warmSome(1);
+    },
+    progress(world) {
+      return gunLive.progress(fieldWeapons(world));
     },
     frame(world) {
       readout?.hide(world.mapMode === 2);

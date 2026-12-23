@@ -294,7 +294,6 @@ test('again and again: with the upgrade menu, in a hidden page and after failed 
   await repaired(page, 3);
   await playsOn(page);
   expect(await page.evaluate(() => window.__soaptankPhotoreal)).toBe(true);
-  expect(await page.evaluate(() => sessionStorage.getItem('soaptank.photoreal.failed'))).toBeNull();
   expect((await seen(page)).mostGameAlive, 'one game context at a time').toBe(1);
   expect(errors).toEqual([]);
 });

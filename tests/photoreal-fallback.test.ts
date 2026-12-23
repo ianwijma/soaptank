@@ -6,12 +6,12 @@ import { GameRenderer } from '../src/game/render/pixi-renderer';
 import type { Readiness } from '../src/game/render/photoreal/first-frame';
 import { World } from '../src/game/simulation/world';
 
-// Decision 268: every way photoreal can fail detaches it and tells the tab. No GPU is needed: a
-// stand-in handle is put on a renderer that was never started.
+// Decisions 275 and 281: no failure of photoreal leads to another look; only the player's Classic
+// takes it off. No GPU is needed: a stand-in handle is put on a renderer that was never started.
 
 function fixture(readiness: Readiness = 'wait', test = false) {
   const renderer = new GameRenderer({} as AssetPack, true);
-  const state = { failed: 0, destroyed: 0 };
+  const state = { destroyed: 0 };
   const layer = () => new Container();
   const handle = {
     background: layer(),
@@ -25,81 +25,17 @@ function fixture(readiness: Readiness = 'wait', test = false) {
       state.destroyed++;
     },
   };
-  const inner = renderer as unknown as {
-    photorealHandle?: unknown;
-    photorealStartedAt?: number;
-  };
+  const inner = renderer as unknown as { photorealHandle?: unknown };
   inner.photorealHandle = handle;
-  inner.photorealStartedAt = performance.now();
   renderer.photoreal = true;
   renderer.photorealTest = test;
-  renderer.onPhotorealFailed = () => state.failed++;
   return { renderer, inner, state, handle };
 }
 
 const world = new World([], [], 4);
 const settings = (look: 'classic' | 'new') => ({ look }) as Settings;
 
-test('the wait reporting failed detaches photoreal and marks the tab failed', async () => {
-  const f = fixture('failed');
-  await f.renderer.awaitPhotoreal(world, settings('new'));
-  expect(f.inner.photorealHandle).toBeUndefined();
-  expect(f.renderer.photoreal).toBe(false);
-  expect(f.state).toEqual({ failed: 1, destroyed: 1 });
-});
-
-test('a timeout detaches photoreal too: late pictures no longer replace the look', async () => {
-  const f = fixture('wait');
-  // The startup began 9 s ago: the 8 s bound is over at the first check.
-  f.inner.photorealStartedAt = performance.now() - 9000;
-  await f.renderer.awaitPhotoreal(world, settings('new'));
-  expect(f.inner.photorealHandle).toBeUndefined();
-  expect(f.state).toEqual({ failed: 1, destroyed: 1 });
-});
-
-test('a wait that throws detaches photoreal and marks the tab failed', async () => {
-  const f = fixture('wait');
-  f.handle.readiness = () => {
-    throw new Error('broken');
-  };
-  // There is no canvas on a renderer that was never started.
-  f.renderer.showPhotoreal = () => {};
-  await f.renderer.awaitPhotoreal(world, settings('new'));
-  expect(f.inner.photorealHandle).toBeUndefined();
-  expect(f.state.failed).toBe(1);
-});
-
-test('a ready photoreal stays attached and nothing is marked', async () => {
-  const f = fixture('ready');
-  await f.renderer.awaitPhotoreal(world, settings('new'));
-  expect(f.inner.photorealHandle).toBe(f.handle);
-  expect(f.state).toEqual({ failed: 0, destroyed: 0 });
-});
-
-test('a renderer that is gone while waiting marks nothing', async () => {
-  const f = fixture('wait');
-  (f.renderer as unknown as { destroyed: boolean }).destroyed = true;
-  await f.renderer.awaitPhotoreal(world, settings('new'));
-  expect(f.state.failed).toBe(0);
-});
-
-test('three draws in a row that throw detach photoreal and mark the tab failed', () => {
-  // The renderer was never started, so every draw throws.
-  const f = fixture('ready');
-  f.renderer.draw(world, settings('new'));
-  f.renderer.draw(world, settings('new'));
-  expect(f.state.failed).toBe(0);
-  expect(f.inner.photorealHandle).toBe(f.handle);
-  try {
-    f.renderer.draw(world, settings('new'));
-  } catch {
-    // The normal look's draw also needs a started renderer.
-  }
-  expect(f.inner.photorealHandle).toBeUndefined();
-  expect(f.state).toEqual({ failed: 1, destroyed: 1 });
-});
-
-test('New to Classic detaches photoreal at once and is not a failure', () => {
+test('New to Classic detaches photoreal at once', () => {
   const f = fixture('ready');
   try {
     f.renderer.draw(world, settings('classic'));
@@ -107,7 +43,7 @@ test('New to Classic detaches photoreal at once and is not a failure', () => {
     // Not started: the normal draw throws, the detach came first.
   }
   expect(f.inner.photorealHandle).toBeUndefined();
-  expect(f.state).toEqual({ failed: 0, destroyed: 1 });
+  expect(f.state).toEqual({ destroyed: 1 });
 });
 
 test('a held picture is built again when photoreal leaves, and what it hid is shown', () => {
@@ -170,7 +106,7 @@ test('test mode does not keep photoreal in the Classic look either (Classic neve
     // Not started: the normal draw throws, the detach came first.
   }
   expect(f.inner.photorealHandle).toBeUndefined();
-  expect(f.state).toEqual({ failed: 0, destroyed: 1 });
+  expect(f.state).toEqual({ destroyed: 1 });
 });
 
 /** A renderer with a stage as `init` leaves it, a stand-in photoreal module and no GPU. */
@@ -274,13 +210,11 @@ test('attach twice and detach twice are safe, and a second attach orders the lay
   expect(f.order()).toEqual(ATTACHED);
 });
 
-test('in a run no failure changes the look: it is only reported', () => {
+test('with an owner no failure changes the look: it is only reported', () => {
   const f = stageFixture();
   const told: string[] = [];
   f.renderer.attachLayer();
-  f.renderer.inRun = true;
   f.renderer.onContext = (event) => told.push(event);
-  f.renderer.onPhotorealFailed = () => told.push('failed');
   f.inner.drawFrame = () => {
     throw new Error('broken');
   };
@@ -301,6 +235,16 @@ test('in a run no failure changes the look: it is only reported', () => {
   f.renderer.reattach();
   expect(f.renderer.draw(world, settings('new'))).toBe('ok');
   expect(f.renderer.pictureLost).toBe(false);
+});
+
+test('a layer that lacks a part is no layer: it cannot be attached', () => {
+  const f = stageFixture();
+  let destroyed = 0;
+  f.inner.photorealModule = {
+    attachPhotoreal: () => ({ broken: true, destroy: () => void destroyed++ }),
+  };
+  expect(() => f.renderer.attachLayer()).toThrow('a part of the photoreal layer');
+  expect([destroyed, f.renderer.photoreal]).toEqual([1, true]);
 });
 
 test('a restored context gets a new layer and holds the picture until it is ready and drawn', () => {

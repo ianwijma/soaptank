@@ -141,7 +141,7 @@ import {
   isPhotorealDepth,
   photorealWanted,
 } from '@/game/core/photoreal-switch';
-import { photorealFailed, photorealSwitch } from '@/game/services/photoreal-store';
+import { photorealSwitch } from '@/game/services/photoreal-store';
 import {
   adoptInRunSave,
   gatedProfileUpdate,
@@ -2805,6 +2805,7 @@ export default function GameShell() {
                   onChange={refresh}
                   // A run whose picture is broken is saved at once: it may never go on.
                   onHold={() => keeper.current?.holdSave()}
+                  onReport={openLoadingReport}
                   onReady={() => {
                     if (startingWorld.current !== world) return;
                     startingWorld.current = null;
@@ -2815,7 +2816,7 @@ export default function GameShell() {
                     setFramedWorld(world);
                   }}
                 />
-                {photorealWanted(photoreal.mode, profile.settings.look, photorealFailed()) &&
+                {photorealWanted(photoreal.mode, profile.settings.look) &&
                 framedWorld !== world ? null : (
                   <GameHud
                     world={world}

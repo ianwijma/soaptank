@@ -568,6 +568,20 @@ export class GunLive {
     return failed ? 'failed' : waiting ? 'waiting' : 'ready';
   }
 
+  /** Of the guns of these weapons that have a model, the share that is up on the GPU, 0 to 1. */
+  progress(partTypes: Iterable<number>): number {
+    const cache = this.cacheFor(this.mode);
+    if (!this.manifestSettled || !cache) return 0;
+    const now = renderTimeMs(),
+      types = [...new Set(partTypes)].filter((type) => this.models.has(type));
+    if (!types.length) return 1;
+    const up = types.filter((type) => {
+      const asset = cache.want(type, now);
+      return cache.state(type) === 'failed' || (!!asset && this.ready.has(asset));
+    });
+    return up.length / types.length;
+  }
+
   /**
    * Puts up to `count` loaded guns' next textures on the GPU, without a draw (with nothing else
    * running behind, the maker can take several in one turn).

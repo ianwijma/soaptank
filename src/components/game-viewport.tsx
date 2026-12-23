@@ -1,5 +1,8 @@
 'use client';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { LoadingReportFacts } from '@/game/core/loading-report';
+import { startFailureMark } from '@/game/services/start-failure';
+import { RunStartScreen, type RunStart } from './run-start-screen';
 import type { AssetPack } from '@/game/assets/asset-pack';
 import {
   DEFAULT_HUD_LAYOUT,
@@ -21,11 +24,7 @@ import { GamePicture } from '@/game/services/game-picture';
 import { livePictures } from './photoreal-pictures-live';
 import { GamepadDevice } from '@/game/services/gamepad-device';
 import { photorealWanted } from '@/game/core/photoreal-switch';
-import {
-  markPhotorealFailed,
-  photorealFailed,
-  photorealSwitch,
-} from '@/game/services/photoreal-store';
+import { photorealSwitch } from '@/game/services/photoreal-store';
 import { coveredByDialog } from '@/game/services/keyboard-mouse-device';
 import { SlowMotion, type Pace } from '@/game/services/slow-motion';
 import type { World } from '@/game/simulation/world';
@@ -39,6 +38,8 @@ import type { WindowViewSource } from '@/game/services/window-view';
 import { paintTouchSticks, TouchSticksLayer } from './touch-sticks';
 
 const NO_INSETS: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
+/** "Try again" stays busy at least this long (ms). */
+const TRY_AGAIN_MIN_MS = 500;
 
 /** The modes in which a panel stands over the run. */
 const screenOverRun = (mode: World['mode']) =>
@@ -72,6 +73,7 @@ export function GameViewport({
   onReady,
   onShown,
   onHold,
+  onReport,
   isUpgradeOpen,
   closePause,
   layout = DEFAULT_HUD_LAYOUT,
@@ -103,6 +105,8 @@ export function GameViewport({
   onShown?: () => void;
   /** The picture broke and the run is held while it is repaired (decision 281). */
   onHold?: () => void;
+  /** "Report a problem" was pressed on a run that will not start: the form is the shell's. */
+  onReport?: (facts: LoadingReportFacts) => void;
   isUpgradeOpen?: () => boolean;
   /** Closes the pause menu, for the gamepad's pause button. */
   closePause?: () => void;
@@ -140,7 +144,12 @@ export function GameViewport({
     closePauseRef = useRef(closePause),
     insetsRef = useRef(insets),
     stickHeldRef = useRef(onStickHeld),
-    [error, setError] = useState('');
+    // Set while the run has no first picture yet.
+    [starting, setStarting] = useState<RunStart | null>(null),
+    // A start that could not even make the picture is run again by making all of this anew.
+    [attempt, setAttempt] = useState(0),
+    pictureRef = useRef<{ retry(): void; progress(): number }>(null),
+    progress = useCallback(() => pictureRef.current?.progress() ?? 0, []);
   useLayoutEffect(() => {
     insetsRef.current = insets;
   }, [insets]);
@@ -218,31 +227,43 @@ export function GameViewport({
       // The renderer, which a repair replaces: nothing here may hold on to one of them.
       picture: GamePicture<import('@/game/render/pixi-renderer').GameRenderer> | undefined,
       input: GameInput | undefined,
-      stickHeld = false;
+      stickHeld = false,
+      // "Try again": when it was pressed, and the failures on this screen.
+      pressedAt: number | undefined,
+      failures = 0,
+      busyTimer: ReturnType<typeof setTimeout> | undefined;
+    const cannotStart = (error: unknown) => {
+      const show = () => {
+        pressedAt = undefined;
+        const retried = startFailureMark.recordFailure('run');
+        setStarting({ failure: { error, retried, count: ++failures }, busy: false });
+      };
+      // Busy for a moment, so that a quick second failure is seen as a new try.
+      const rest = pressedAt === undefined ? 0 : pressedAt + TRY_AGAIN_MIN_MS - performance.now();
+      busyTimer = setTimeout(show, Math.max(0, rest));
+    };
     const reportStick = (held: boolean) => {
       if (held === stickHeld) return;
       stickHeld = held;
       stickHeldRef.current?.(held);
     };
     async function start() {
+      // A new try after a failure keeps its "cannot start" screen until it is decided.
+      setStarting((now) => (now?.failure ? { ...now, busy: true } : { busy: false }));
       const { GameRenderer } = await import('@/game/render/pixi-renderer');
       if (cancelled || !host.current) return;
       const create = () => {
         const renderer = new GameRenderer(pack, true);
-        // Photoreal is the New look (decision 267): wanted when the look is New and it has not
-        // failed in this tab; `?photoreal=1` is the test mode (New look only, readout). Else the
-        // renderer is as before.
+        // Photoreal is the New look (decision 267); `?photoreal=1` is the test mode (New look only,
+        // readout). Else the renderer is as before.
         const photorealMode = photorealSwitch().mode;
-        renderer.photoreal = photorealWanted(
-          photorealMode,
-          settingsRef.current.look,
-          photorealFailed(),
-        );
+        renderer.photoreal = photorealWanted(photorealMode, settingsRef.current.look);
         renderer.photorealTest = photorealMode === 'test';
         renderer.photorealFilm = photorealSwitch().film;
-        renderer.onPhotorealFailed = markPhotorealFailed;
         return renderer;
       };
+      // What the first picture turns on; set below, run by `onStarted`.
+      let begin = () => {};
       const game = new GamePicture({
         create,
         host: host.current,
@@ -268,8 +289,19 @@ export function GameViewport({
           input?.clear();
           holdRef.current?.();
         },
+        onStarted: () => begin(),
+        onCannotStart: cannotStart,
       });
       picture = game;
+      pictureRef.current = {
+        retry: () => {
+          if (pressedAt !== undefined) return;
+          pressedAt = performance.now();
+          setStarting((now) => now && { ...now, busy: true });
+          game.start();
+        },
+        progress: () => game.progress(),
+      };
       const fallbackView = viewGeometry(),
         currentView = () => views?.current ?? fallbackView;
       game.setView(currentView());
@@ -286,66 +318,65 @@ export function GameViewport({
         if (placed) game.setHudLayout(placed);
         if (ready) game.draw();
       });
-      try {
-        if (renderScale) {
-          game.setRenderScale(renderScale.current);
-          unsubscribeScale = renderScale.subscribe((scale) => game.setRenderScale(scale));
-        }
-        if (!(await game.open()) || cancelled) return;
-        // What the map action closes the large map to.
-        let mapBefore: MapMode = 1;
-        const surface = host.current;
-        input = new GameInput(
-          surface,
-          () => settingsRef.current,
-          () => {
-            world.command({ type: 'pause' });
-            input?.clear(false);
+      if (renderScale) {
+        game.setRenderScale(renderScale.current);
+        unsubscribeScale = renderScale.subscribe((scale) => game.setRenderScale(scale));
+      }
+      // What the map action closes the large map to.
+      let mapBefore: MapMode = 1;
+      const surface = host.current;
+      input = new GameInput(
+        surface,
+        () => settingsRef.current,
+        () => {
+          world.command({ type: 'pause' });
+          input?.clear(false);
+          changeRef.current();
+        },
+        () => {
+          world.command({ type: 'cycle-lock' });
+          changeRef.current();
+        },
+        () => world.command({ type: 'release-fire' }),
+        {
+          view: currentView,
+          // Between two renderers there is no canvas; the box stands in the same place.
+          area: () => game.renderer?.app.canvas ?? surface,
+          devices: [
+            (emit) =>
+              new GamepadDevice(emit, {
+                blocked: () => coveredByDialog(surface),
+                closePause: () => closePauseRef.current?.(),
+              }),
+          ],
+          insets: () => insetsRef.current,
+          // The touch button is only there while the player's tank has a secondary weapon.
+          secondary: () => secondaryRate(world.player) > 0,
+          onMap: () => {
+            const next = toggleLargeMap(world.mapMode, mapBefore);
+            mapBefore = next.before;
+            for (let i = 0; i < next.cycles; i++) world.command({ type: 'cycle-map' });
             changeRef.current();
           },
-          () => {
-            world.command({ type: 'cycle-lock' });
-            changeRef.current();
-          },
-          () => world.command({ type: 'release-fire' }),
-          {
-            view: currentView,
-            // Between two renderers there is no canvas; the box stands in the same place.
-            area: () => game.renderer?.app.canvas ?? surface,
-            devices: [
-              (emit) =>
-                new GamepadDevice(emit, {
-                  blocked: () => coveredByDialog(surface),
-                  closePause: () => closePauseRef.current?.(),
-                }),
-            ],
-            insets: () => insetsRef.current,
-            // The touch button is only there while the player's tank has a secondary weapon.
-            secondary: () => secondaryRate(world.player) > 0,
-            onMap: () => {
-              const next = toggleLargeMap(world.mapMode, mapBefore);
-              mapBefore = next.before;
-              for (let i = 0; i < next.cycles; i++) world.command({ type: 'cycle-map' });
-              changeRef.current();
-            },
-            // For aim assist, read only: the living enemies of the player's field, as seen from
-            // the tank. Between steps both are in the field's own pixels, like the aim.
-            enemies: () =>
-              world.currentWrapper.enemies.flatMap((enemy) =>
-                enemy.dead ? [] : [{ x: enemy.x - world.player.x, y: enemy.y - world.player.y }],
-              ),
-          },
-        );
-        game.setHudLayout(layoutRef.current);
-        // Photoreal switch on: the canvas, the readout and (in the shell) the HUD stay hidden, and the
-        // stage's background keeps what the menu had, while the world is drawn unseen (and not
-        // stepped) until the photoreal look can be the first frame. So the player sees the menu, then
-        // photoreal; never the normal look. Off: returns at once.
-        await game.awaitFirst();
-        if (cancelled) return;
+          // For aim assist, read only: the living enemies of the player's field, as seen from
+          // the tank. Between steps both are in the field's own pixels, like the aim.
+          enemies: () =>
+            world.currentWrapper.enemies.flatMap((enemy) =>
+              enemy.dead ? [] : [{ x: enemy.x - world.player.x, y: enemy.y - world.player.y }],
+            ),
+        },
+      );
+      game.setHudLayout(layoutRef.current);
+      const slow = new SlowMotion();
+      let lastRevision = -1,
+        shown = false;
+      // The first picture: until then the canvas, the readout and (in the shell) the HUD stay
+      // hidden, the stage's background keeps what the menu had and the world is not stepped.
+      begin = () => {
+        startFailureMark.recordSuccess('run');
+        setStarting(null);
         world.onCameraMove = (x, y) => stage.background.move(x, y);
         const still = stage.cameraLag;
-        const slow = new SlowMotion();
         stage.cameraLag = (alpha) => game.cameraLag(slow.blend(alpha));
         const stillLight = stage.backgroundLight;
         // `alpha` is ignored: the HUD reads the same latest-step light (see `StageRuntime`).
@@ -354,8 +385,7 @@ export function GameViewport({
           stage.cameraLag = still;
           stage.backgroundLight = stillLight;
         };
-        host.current.focus({ preventScroll: true });
-        game.run();
+        if (!coveredByDialog(surface)) surface.focus({ preventScroll: true });
         ready = true;
         const painted = stage.flashesHeld;
         stage.flashesHeld = () => screenHoldsFlashes(world.mode);
@@ -367,73 +397,78 @@ export function GameViewport({
           if (stage.presentPicture === present) stage.presentPicture = presented;
         };
         readyRef.current?.();
-        let lastRevision = -1,
-          shown = false;
-        unsubscribe = stage.subscribe({
-          mainStep: () => {
-            // While the picture is lost or being repaired the world gets no frame, so nobody is
-            // played against unseen; it goes on by itself once the picture is whole again. No pause
-            // command: that would open the pause menu, which stays until the player closes it.
-            if (game.held) return;
-            // A step slow motion leaves out: only the pad's pause button is still read.
-            if (!slow.tick(paceRef.current)) {
-              input!.watch();
-              return;
-            }
-            world.viewZoom = 1;
-            world.viewArea = currentView().visible;
-            // Choose once at entry: a newly born menu does not interrupt this world's run.
-            if (upgradeOpenRef.current?.()) {
-              input!.watch();
-              world.artworkFrame();
-            } else {
-              world.step(input!.frame());
-              // Real simulation steps only: a tick the pace skips, or an artwork-only frame, is not one.
-              if (DEV_TOOLS_ENABLED) getPerfMonitor().step(performance.now());
-            }
-            // Every frame of the world, a step or an artwork-only one: a world that holds still
-            // then has the same placement before and after, so any alpha draws it still.
-            game.frame();
-            audio?.playEvents(world.drainEvents(), settingsRef.current);
-          },
-          draw: (alpha) => {
-            game.setHudLayout(layoutRef.current);
-            game.captionsHidden = hideCaptionsRef.current;
-            game.avatarHidden = hideAvatarRef.current;
-            game.draw(slow.blend(alpha));
-            // The first draw after the start flash began: the held picture is shown in the very
-            // frame the flash first paints, so no sharp frame comes before the flash.
-            if (!shown) {
-              shown = true;
-              game.show();
-              shownRef.current?.();
-            }
-            // No touch controls while a screen is up over the run: nothing there is to be driven.
-            const touching =
-              upgradeOpenRef.current?.() || screenOverRun(world.mode) ? null : input!.sticks();
-            if (sticks.current) paintTouchSticks(sticks.current, touching);
-            reportStick(!!(touching?.move || touching?.aim));
-            // Without a renderer the picture shown is the old one: its marks stay.
-            if (!game.renderer) return;
-            const captions = game.captionsShown ? 'shown' : 'hidden';
-            if (host.current && host.current.dataset.captions !== captions)
-              host.current.dataset.captions = captions;
-            const avatar = game.avatarShown ? 'shown' : 'hidden';
-            if (host.current && host.current.dataset.avatar !== avatar)
-              host.current.dataset.avatar = avatar;
-            if (world.revision !== lastRevision) {
-              lastRevision = world.revision;
-              changeRef.current();
-            }
-          },
-        });
-      } catch (e) {
-        if (!cancelled) setError(e instanceof Error ? e.message : 'Graphics could not start.');
-      }
+      };
+      unsubscribe = stage.subscribe({
+        mainStep: () => {
+          // While the picture is not there yet, lost or being repaired the world gets no frame, so
+          // nobody is played against unseen; it goes on by itself once the picture is whole. No
+          // pause command: that would open the pause menu, which stays until the player closes it.
+          if (game.held) return;
+          // A step slow motion leaves out: only the pad's pause button is still read.
+          if (!slow.tick(paceRef.current)) {
+            input!.watch();
+            return;
+          }
+          world.viewZoom = 1;
+          world.viewArea = currentView().visible;
+          // Choose once at entry: a newly born menu does not interrupt this world's run.
+          if (upgradeOpenRef.current?.()) {
+            input!.watch();
+            world.artworkFrame();
+          } else {
+            world.step(input!.frame());
+            // Real simulation steps only: a tick the pace skips, or an artwork-only frame, is not one.
+            if (DEV_TOOLS_ENABLED) getPerfMonitor().step(performance.now());
+          }
+          // Every frame of the world, a step or an artwork-only one: a world that holds still
+          // then has the same placement before and after, so any alpha draws it still.
+          game.frame();
+          audio?.playEvents(world.drainEvents(), settingsRef.current);
+        },
+        draw: (alpha) => {
+          game.setHudLayout(layoutRef.current);
+          game.captionsHidden = hideCaptionsRef.current;
+          game.avatarHidden = hideAvatarRef.current;
+          game.draw(slow.blend(alpha));
+          // The first draw after the start flash began: the held picture is shown in the very
+          // frame the flash first paints, so no sharp frame comes before the flash.
+          if (ready && !shown) {
+            shown = true;
+            game.show();
+            shownRef.current?.();
+          }
+          // No touch controls while a screen is up over the run: nothing there is to be driven.
+          const touching =
+            upgradeOpenRef.current?.() || screenOverRun(world.mode) ? null : input!.sticks();
+          if (sticks.current) paintTouchSticks(sticks.current, touching);
+          reportStick(!!(touching?.move || touching?.aim));
+          // Without a renderer the picture shown is the old one: its marks stay.
+          if (!game.renderer) return;
+          const captions = game.captionsShown ? 'shown' : 'hidden';
+          if (host.current && host.current.dataset.captions !== captions)
+            host.current.dataset.captions = captions;
+          const avatar = game.avatarShown ? 'shown' : 'hidden';
+          if (host.current && host.current.dataset.avatar !== avatar)
+            host.current.dataset.avatar = avatar;
+          if (world.revision !== lastRevision) {
+            lastRevision = world.revision;
+            changeRef.current();
+          }
+        },
+      });
+      game.start();
     }
-    void start();
+    void start().catch((error: unknown) => {
+      if (cancelled) return;
+      console.warn('the game could not be set up', error);
+      // Nothing to start again on: everything is made anew.
+      pictureRef.current = { retry: () => setAttempt((n) => n + 1), progress: () => 0 };
+      cannotStart(error);
+    });
     return () => {
       cancelled = true;
+      clearTimeout(busyTimer);
+      pictureRef.current = null;
       releaseFlashes?.();
       releaseCameraLag?.();
       unsubscribe?.();
@@ -444,23 +479,26 @@ export function GameViewport({
       world.onCameraMove = () => {};
       picture?.destroy();
     };
-  }, [world, pack, audio, stage, renderScale, views]);
+  }, [world, pack, audio, stage, renderScale, views, attempt]);
   return (
-    <div
-      ref={host}
-      className="game-canvas"
-      tabIndex={0}
-      role="application"
-      aria-label="Soap Tank. WASD to move, mouse to aim and fire, Space for secondary weapons, P or Escape to pause."
-    >
-      {error ? (
-        <div role="alert" className="graphics-error">
-          Graphics could not start: {error}
-          <br />
-          This game needs a browser with WebGL enabled.
-        </div>
+    <>
+      <div
+        ref={host}
+        className="game-canvas"
+        tabIndex={0}
+        role="application"
+        aria-label="Soap Tank. WASD to move, mouse to aim and fire, Space for secondary weapons, P or Escape to pause."
+      >
+        <TouchSticksLayer ref={sticks} />
+      </div>
+      {starting ? (
+        <RunStartScreen
+          start={starting}
+          progress={progress}
+          onTryAgain={() => pictureRef.current?.retry()}
+          onReport={onReport}
+        />
       ) : null}
-      <TouchSticksLayer ref={sticks} />
-    </div>
+    </>
   );
 }

@@ -4,6 +4,10 @@
 //
 // Step A: the photoreal layer is attached again on the same context (without a layer: the picture
 // is drawn again). Step B: a new renderer with a new canvas for the same World.
+//
+// The start of a run is such a hold too (`start`): its first try is the first renderer. Until the
+// first picture no try has a time limit and there is no crash, and when the quick tries after it
+// have failed, it gives up instead of going on at the slow pace.
 
 import { DRAW_FAILURE_LIMIT } from './photoreal/startup-guard';
 
@@ -36,6 +40,8 @@ export type TryEnd = 'ok' | 'lost' | 'draw' | 'attach' | 'init' | 'timeout';
 export type RepairEvent =
   | { type: 'lost' | 'restored' | 'drawFailed' | 'drawOk' | 'attachFailed' | 'tryOk' }
   | { type: 'tryFailed'; reason: TryEnd }
+  /** The first renderer is being made: nothing is on screen yet. */
+  | { type: 'start' }
   | { type: 'hidden' | 'visible' | 'input' | 'tick' };
 
 export type RepairCommand =
@@ -43,7 +49,9 @@ export type RepairCommand =
   /** A failed try leaves nothing behind: the renderer goes, whole. */
   | { type: 'cleanUp' }
   | { type: 'crash' }
-  | { type: 'healthy' };
+  | { type: 'healthy' }
+  /** No first picture came: nothing more is tried until another `start`. */
+  | { type: 'giveUp' };
 
 /** What the crash report tells of the repair. Times are of the given clock. */
 export interface RepairLog {
@@ -72,6 +80,8 @@ export class Repair {
   private paceStart = 0;
   private atOnceAt = -Infinity;
   private goodSince: number | null = null;
+  /** True until the first picture of the run. */
+  private starting = false;
 
   /** `hasLayer`: whether there is a photoreal layer that step A could attach again. */
   constructor(private readonly hasLayer: () => boolean = () => true) {}
@@ -99,6 +109,15 @@ export class Repair {
     }
     const time = this.visibleTime(now);
     switch (event.type) {
+      case 'start':
+        this.starting = true;
+        this.holdStart = this.due = this.lostAt = null;
+        this.failedDraws = this.made = 0;
+        this.atOnceAt = -Infinity;
+        this.goodSince = null;
+        this.begin(time);
+        this.trying = { step: 'B', since: time, start: now };
+        break;
       case 'lost':
         if (this.lostAt !== null) break;
         this.lostAt = time;
@@ -107,13 +126,13 @@ export class Repair {
         this.begin(time);
         if (this.trying) this.end('lost', time, out);
         // The wait for the browser counts from the loss, also before an already planned try.
-        this.plan(time);
+        this.plan(time, out);
         break;
       case 'restored':
         this.lostAt = null;
         note(this.log.restored, now);
         this.begin(time);
-        this.plan(time);
+        this.plan(time, out);
         this.atOnce(time);
         break;
       case 'drawOk':
@@ -125,13 +144,13 @@ export class Repair {
         this.begin(time);
         if (!this.hasLayer()) this.fresh = true;
         if (this.trying) this.end('draw', time, out);
-        this.plan(time);
+        this.plan(time, out);
         break;
       case 'attachFailed':
         this.begin(time);
         this.fresh = true;
         if (this.trying) this.end('attach', time, out);
-        this.plan(time);
+        this.plan(time, out);
         break;
       case 'tryOk':
         if (this.trying) this.recover(time, out);
@@ -139,7 +158,7 @@ export class Repair {
       case 'tryFailed':
         if (!this.trying) break;
         this.end(event.reason, time, out);
-        this.plan(time);
+        this.plan(time, out);
         break;
       case 'visible':
       case 'input':
@@ -154,9 +173,10 @@ export class Repair {
   nextWake(now: number): number | null {
     if (this.hiddenAt !== null || this.holdStart === null) return null;
     const waits: number[] = [];
-    if (this.trying) waits.push(this.trying.since + TRY_LIMIT_MS);
-    else if (this.due !== null) waits.push(this.startable(this.due));
-    if (!this.crashed) waits.push(this.holdStart + CRASH_AFTER_MS);
+    if (this.trying) {
+      if (!this.starting) waits.push(this.trying.since + TRY_LIMIT_MS);
+    } else if (this.due !== null) waits.push(this.startable(this.due));
+    if (!this.crashed && !this.starting) waits.push(this.holdStart + CRASH_AFTER_MS);
     return waits.length ? Math.max(0, Math.min(...waits) - this.visibleTime(now)) : null;
   }
 
@@ -183,8 +203,14 @@ export class Repair {
     return SLOW_PAUSES_MS[this.made - QUICK_PAUSES_MS.length] ?? SLOW_PAUSE_MS;
   }
 
-  private plan(time: number) {
-    if (!this.trying) this.due ??= time + this.pause(time);
+  private plan(time: number, out: RepairCommand[]) {
+    if (this.trying) return;
+    if (this.starting && this.made >= QUICK_PAUSES_MS.length) {
+      this.holdStart = this.due = null;
+      out.push({ type: 'giveUp' });
+      return;
+    }
+    this.due ??= time + this.pause(time);
   }
 
   private atOnce(time: number) {
@@ -205,12 +231,21 @@ export class Repair {
 
   private end(reason: TryEnd, time: number, out: RepairCommand[]) {
     this.note(reason, time);
-    // A lost context may still come back to this renderer; anything else leaves nothing of it.
-    if (reason !== 'lost') out.push({ type: 'cleanUp' });
+    // At the start a try cut off by a hidden page is not counted: it runs again on return.
+    if (this.starting && this.hiddenAt !== null && this.made > 0) this.made--;
+    // A lost context may still come back to this renderer; anything else leaves nothing of it,
+    // so that the next try must be a new one.
+    if (reason !== 'lost') {
+      this.fresh = true;
+      out.push({ type: 'cleanUp' });
+    }
   }
 
   private recover(time: number, out: RepairCommand[]) {
-    this.note('ok', time);
+    // A start that went well at once is no repair.
+    if (this.starting && this.made === 0) this.trying = null;
+    else this.note('ok', time);
+    this.starting = false;
     this.holdStart = this.due = this.lostAt = null;
     this.failedDraws = 0;
     this.goodSince = time;
@@ -219,11 +254,11 @@ export class Repair {
 
   private advance(now: number, time: number, out: RepairCommand[]) {
     if (this.hiddenAt !== null || this.holdStart === null) return;
-    if (this.trying && time - this.trying.since >= TRY_LIMIT_MS) {
+    if (this.trying && !this.starting && time - this.trying.since >= TRY_LIMIT_MS) {
       this.end('timeout', time, out);
-      this.plan(time);
+      this.plan(time, out);
     }
-    if (!this.crashed && time - this.holdStart >= CRASH_AFTER_MS) {
+    if (!this.crashed && !this.starting && time - this.holdStart >= CRASH_AFTER_MS) {
       this.crashed = true;
       out.push({ type: 'crash' });
     }

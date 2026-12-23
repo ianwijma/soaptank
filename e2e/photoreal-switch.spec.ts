@@ -607,12 +607,10 @@ test('letting go of the chooser renderer leaves the running game photoreal and d
   await page.evaluate(() =>
     (window as unknown as { __setHidden: (on: boolean) => void }).__setHidden(false),
   );
-  // The run goes on drawing: frames keep advancing, and the game stays photoreal (not the old look,
-  // no failed mark in the tab).
+  // The run goes on drawing: frames keep advancing, and the game stays photoreal.
   await expect.poll(frames, { timeout: 60000 }).toBeGreaterThan(before + 20);
   await page.waitForTimeout(1500);
   expect(await page.evaluate(() => window.__soaptankPhotoreal)).toBe(true);
-  expect(await page.evaluate(() => sessionStorage.getItem('soaptank.photoreal.failed'))).toBeNull();
   expect(problems).toEqual([]);
 });
 
@@ -760,7 +758,6 @@ test('a lost picture context is made again, the pictures come and the run goes o
   const before = await frames();
   await expect.poll(frames, { timeout: 60000 }).toBeGreaterThan(before + 20);
   expect(await page.evaluate(() => window.__soaptankPhotoreal)).toBe(true);
-  expect(await page.evaluate(() => sessionStorage.getItem('soaptank.photoreal.failed'))).toBeNull();
   expect(problems).toEqual([]);
 });
 

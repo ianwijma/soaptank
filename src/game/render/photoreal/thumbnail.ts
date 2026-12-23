@@ -21,6 +21,7 @@ import {
   type WebGLRenderer,
 } from 'pixi.js';
 import { NO_FIELD_LIGHT } from '../../core/world-light';
+import { requireContext } from '../context-probe';
 import type { FilmTank } from '../tank-film-hook';
 import { THUMBNAIL_RENDERER_RESOLUTION } from '../sharpness';
 import { loadFilmAtlas, type FilmAtlas } from './film-atlas';
@@ -60,6 +61,7 @@ export async function createPictureMaker(givenUp?: () => boolean): Promise<Pictu
   if (givenUp?.()) throw new Error('picture maker given up before it started');
   let renderer: WebGLRenderer;
   try {
+    requireContext();
     renderer = (await autoDetectRenderer({
       width: 64,
       height: 64,

@@ -25,7 +25,8 @@ export type PictureRenderer = Pick<
   | 'setView'
   | 'setRenderScale'
   | 'setHudLayout'
-  | 'awaitPhotoreal'
+  | 'loadProgress'
+  | 'failure'
   | 'showPhotoreal'
   | 'unsee'
   | 'reattach'
@@ -37,7 +38,6 @@ export type PictureRenderer = Pick<
   | 'avatarHidden'
   | 'holdBehindScreens'
   | 'menuOpen'
-  | 'inRun'
   | 'onContext'
   | 'rendered'
   | 'photoreal'
@@ -108,7 +108,11 @@ export interface GamePictureOptions<R extends PictureRenderer> {
   block?(): () => void;
   /** After `block`: a promise while one of those contexts may still be on its way. */
   settled?(): Promise<void> | null;
-  /** The run is held from now on: input goes and the run is saved. */
+  /** The first picture is drawn (in this very task): the run can begin. */
+  onStarted?(): void;
+  /** No first picture came, also not from the quick tries. `start` tries anew. */
+  onCannotStart?(failure: unknown): void;
+  /** The run is held from now on: input goes and the run is saved. Not at the start. */
   onHold?(): void;
   /** The hold has lasted 10 s of visible time (once per hold). */
   onCrash?(): void;
@@ -121,8 +125,12 @@ export class GamePicture<R extends PictureRenderer = PictureRenderer> {
   private building?: R;
   /** Counts the renderers dropped: a start that was given up finds it changed. */
   private dropped = 0;
-  /** True from the first picture on: from then a failure is repaired here. */
+  /** True from `start` on, until it gave up: a failure is repaired here. */
   private running = false;
+  /** True until the first picture. */
+  private starting = false;
+  /** What the latest failed try threw, for the report. */
+  private failure: unknown;
   private destroyed = false;
   private kept = 0;
   private repair: Repair;
@@ -175,42 +183,30 @@ export class GamePicture<R extends PictureRenderer = PictureRenderer> {
     return this.still ?? null;
   }
 
-  /** Makes and starts the first renderer. False when this was destroyed meanwhile. */
-  async open() {
-    const renderer = this.make();
-    this.building = renderer;
-    await renderer.init(this.options.host, this.options.settings());
-    if (this.destroyed) return false;
-    this.building = undefined;
-    this.current = renderer;
-    this.options.attached?.(renderer);
-    return true;
-  }
-
-  /** With photoreal: waits, drawing unseen, until it can be the first picture. */
-  async awaitFirst() {
-    const renderer = this.current;
-    if (renderer?.photoreal)
-      await renderer.awaitPhotoreal(this.options.world, this.options.settings());
-  }
-
-  /** Draws the first picture; from here on a broken picture is repaired. */
-  run() {
-    const renderer = this.current;
-    if (!renderer || this.destroyed) return;
-    renderer.draw(this.options.world, this.options.settings());
-    this.hadLayer = renderer.photoreal;
-    this.running = true;
-    this.wire(renderer);
-    this.unlisten.push(
-      this.env.onVisibility(() => this.visibility()),
-      this.env.onInput(this.options.host, () => {
-        if (this.repair.holding) this.feed({ type: 'input' });
-      }),
-    );
+  /**
+   * Makes the first renderer, or makes it again after `onCannotStart`. The run is held, unseen, until
+   * `draw` has made a whole picture (`onStarted`), however long that takes; what fails on the way is
+   * repaired as in a run.
+   */
+  start() {
+    if (this.destroyed) return;
+    this.running = this.starting = true;
+    this.failure = undefined;
+    if (!this.unlisten.length)
+      this.unlisten.push(
+        this.env.onVisibility(() => this.visibility()),
+        this.env.onInput(this.options.host, () => {
+          if (this.repair.holding) this.feed({ type: 'input' });
+        }),
+      );
     if (this.env.hidden()) this.feed({ type: 'hidden' });
-    // Lost, or restored and not yet whole, on the way here.
-    if (renderer.pictureLost) this.feed({ type: renderer.contextLost ? 'lost' : 'restored' });
+    this.feed({ type: 'start' });
+    void this.rebuild(false);
+  }
+
+  /** How far the start is: the share of the first field's guns that are up. */
+  progress() {
+    return this.current?.loadProgress(this.options.world) ?? 0;
   }
 
   /** Shows the canvas that `init` held. */
@@ -302,19 +298,18 @@ export class GamePicture<R extends PictureRenderer = PictureRenderer> {
     if (this.view) renderer.setView(this.view);
     if (this.scale) renderer.setRenderScale(this.scale);
     if (this.layout) renderer.setHudLayout(this.layout);
-    return renderer;
-  }
-
-  private wire(renderer: R) {
-    renderer.inRun = true;
+    // It has an owner from the start: it reports what fails and drops nothing by itself.
     renderer.onContext = (type) => {
       if (renderer === this.current) this.feed({ type });
     };
+    return renderer;
   }
 
   private drawn(renderer: R, outcome: DrawOutcome) {
-    if (outcome === 'failed') return this.feed({ type: 'drawFailed' });
-    if (outcome === 'layer-failed') return this.feed({ type: 'attachFailed' });
+    if (outcome === 'failed' || outcome === 'layer-failed') {
+      this.failure = renderer.failure;
+      return this.feed({ type: outcome === 'failed' ? 'drawFailed' : 'attachFailed' });
+    }
     if (outcome !== 'ok' || !this.running || renderer.pictureLost) return;
     this.feed({ type: 'drawOk' });
     // The picture is whole: the frozen copy goes in this same task.
@@ -355,7 +350,8 @@ export class GamePicture<R extends PictureRenderer = PictureRenderer> {
     if (!this.running) return;
     const was = this.repair.holding;
     const commands = this.repair.handle(event, this.env.now());
-    if (!was && this.repair.holding) {
+    // At the start there is no picture to freeze, and nothing has been played that needs saving.
+    if (!was && this.repair.holding && !this.starting) {
       if (this.still) this.options.host.appendChild(this.still);
       this.options.onHold?.();
     }
@@ -368,7 +364,17 @@ export class GamePicture<R extends PictureRenderer = PictureRenderer> {
       case 'healthy':
         this.still?.remove();
         this.release();
-        this.options.onHealthy?.();
+        this.hadLayer = this.current?.photoreal ?? false;
+        if (this.starting) {
+          this.starting = false;
+          this.options.onStarted?.();
+        } else this.options.onHealthy?.();
+        break;
+      case 'giveUp':
+        this.running = false;
+        this.drop();
+        this.release();
+        this.options.onCannotStart?.(this.failure);
         break;
       case 'crash':
         this.options.onCrash?.();
@@ -384,6 +390,7 @@ export class GamePicture<R extends PictureRenderer = PictureRenderer> {
             this.current?.reattach();
           } catch (error) {
             console.warn('the photoreal layer could not be attached again', error);
+            this.failure = error;
             this.feed({ type: 'attachFailed' });
           }
     }
@@ -419,32 +426,34 @@ export class GamePicture<R extends PictureRenderer = PictureRenderer> {
     }
   }
 
-  /** Step B: a new renderer and canvas for the same World, after the old one is gone. */
-  private async rebuild() {
+  /**
+   * Step B: a new renderer and canvas for the same World, after the old one is gone. A repair takes
+   * the other graphics contexts away (`block`); the first renderer of a start leaves them.
+   */
+  private async rebuild(block = true) {
     this.drop();
     this.release();
     const attempt = this.dropped;
     try {
-      this.unblock = this.options.block?.();
+      if (block) this.unblock = this.options.block?.();
       // A context that is being made this moment lets go first: never two beside the new one.
-      const wait = this.options.settled?.();
+      const wait = block ? this.options.settled?.() : null;
       if (wait) {
         await wait;
         if (attempt !== this.dropped) return;
       }
       const renderer = this.make();
-      // No failure of this one leads to another look.
-      renderer.inRun = true;
       this.building = renderer;
       await renderer.init(this.options.host, this.options.settings());
       // Given up meanwhile: `drop` has destroyed it, and `init` then takes down what it made.
       if (attempt !== this.dropped) return;
       this.building = undefined;
       this.current = renderer;
-      this.wire(renderer);
-      // Unseen until whole, like a layer that was attached again.
+      this.hadLayer = renderer.photoreal;
+      // Unseen until whole, like a layer that was attached again. At the start the canvas stays
+      // hidden until `show`.
       renderer.unsee();
-      renderer.showPhotoreal();
+      if (!this.starting) renderer.showPhotoreal();
       // Over the new canvas until that one has the picture.
       if (this.still?.parentNode) this.options.host.appendChild(this.still);
       this.options.attached?.(renderer);
@@ -452,6 +461,7 @@ export class GamePicture<R extends PictureRenderer = PictureRenderer> {
     } catch (error) {
       if (attempt !== this.dropped) return;
       console.warn('a new renderer could not start', error);
+      this.failure = error;
       this.feed({ type: 'tryFailed', reason: 'init' });
     }
   }

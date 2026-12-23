@@ -1,5 +1,5 @@
 // The photoreal switch (docs/photoreal-test-spec.md, sections 2 and 12): `auto` is the player's
-// case (photoreal exactly when the look is New, unless it failed in this tab), `?photoreal=0` is
+// case (photoreal exactly when the look is New), `?photoreal=0` is
 // the developer's `off` (drop-style New look) and `?photoreal=1` the developer's `test` mode
 // (photoreal whatever the look, with readout, depth buttons and the test run). Pure parsing, no
 // browser; the tab's storage is `services/photoreal-store.ts`. It is not a setting and never part
@@ -8,8 +8,6 @@ import type { Look } from './types';
 
 /** The tab's `sessionStorage` key. */
 export const PHOTOREAL_STORAGE_KEY = 'soaptank.photoreal';
-/** The tab's mark that photoreal could not start (decision 268): drop-style New until the tab closes. */
-export const PHOTOREAL_FAILED_KEY = 'soaptank.photoreal.failed';
 
 /** The start depths the readout offers (fields from the centre). */
 export const PHOTOREAL_DEPTHS = [0, 20, 40, 60] as const;
@@ -64,22 +62,12 @@ export function parsePhotoreal(search: string, stored: string | null): Photoreal
 }
 
 /**
- * Whether photoreal is the picture now. Never in the Classic look, whatever the mode or address
- * (Classic players never get photoreal). In the New look: test mode always, `auto` when photoreal
- * has not failed in this tab, `off` never.
+ * Whether photoreal is the picture, of the game and of the tank pictures (cards, portrait, editor):
+ * with the New look. Never in the Classic look, whatever the mode or address (Classic players never
+ * get photoreal), and never with the developer's drop switch (`off`). No failure changes it: what
+ * cannot be drawn is tried again.
  */
-export function photorealWanted(mode: PhotorealMode, look: Look, failed: boolean): boolean {
-  if (look !== 'new') return false;
-  return mode === 'test' || (mode === 'auto' && !failed);
-}
-
-/**
- * Whether the tank pictures (cards, portrait, editor) are photoreal: with the New look always, also
- * when the game's own photoreal failed in this tab (a picture that cannot be made waits and tries
- * again, it never falls back to the drawn tank). Only an explicitly chosen old look keeps today's
- * drawn pictures: the Classic look, or the developer's drop switch (`off`).
- */
-export function photorealPicturesWanted(mode: PhotorealMode, look: Look): boolean {
+export function photorealWanted(mode: PhotorealMode, look: Look): boolean {
   return look === 'new' && mode !== 'off';
 }
 

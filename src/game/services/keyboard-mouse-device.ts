@@ -138,7 +138,8 @@ export class KeyboardMouseDevice implements InputDevice {
     window.addEventListener(
       'keydown',
       (e) => {
-        if ((e.target as HTMLElement).closest('input,select,textarea')) return;
+        // Also the buttons of a run that will not start: Space and Enter press them.
+        if ((e.target as HTMLElement).closest('input,select,textarea,.run-start')) return;
         const within = stage();
         if (coveredByDialog(host)) return;
         if (!within.contains(document.activeElement) && document.activeElement !== document.body)

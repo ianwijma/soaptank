@@ -27,6 +27,8 @@ function fixture({ layer = true, copyCost = 0 } = {}) {
     reattachFails: false,
     blocks: 0,
     settled: null as Promise<void> | null,
+    started: 0,
+    cannot: [] as unknown[],
   };
   const onPage: unknown[] = [];
   const element = () => {
@@ -71,7 +73,8 @@ function fixture({ layer = true, copyCost = 0 } = {}) {
       calls: [] as string[],
       app: { canvas },
       photoreal: layer,
-      inRun: false,
+      failure: undefined as unknown,
+      loadProgress: () => 0.5,
       onContext: undefined as ((event: 'lost' | 'restored') => void) | undefined,
       holdBehindScreens: false,
       menuOpen: () => false,
@@ -95,11 +98,13 @@ function fixture({ layer = true, copyCost = 0 } = {}) {
       async init() {
         events.push(`init ${name}`);
         if (state.init === 'fails') throw new Error('no context');
-        if (state.init === 'hangs') await new Promise<void>((resolve) => (finish = resolve));
+        if (state.init === 'hangs') {
+          await new Promise<void>((resolve) => (finish = resolve));
+          if ((state.init as string) === 'fails') throw new Error('no context');
+        }
         if (!renderer.destroyed) host.appendChild(canvas);
       },
       finish: () => finish?.(),
-      async awaitPhotoreal() {},
       showPhotoreal: () => void renderer.calls.push('show'),
       unsee: () => void (renderer.unseen = true),
       reattach() {
@@ -161,6 +166,8 @@ function fixture({ layer = true, copyCost = 0 } = {}) {
       onHold: () => events.push('hold'),
       onCrash: () => events.push('crash'),
       onHealthy: () => events.push('healthy'),
+      onStarted: () => void state.started++,
+      onCannotStart: (failure) => void state.cannot.push(failure),
     },
     {
       now: () => clock.now,
@@ -192,9 +199,9 @@ function fixture({ layer = true, copyCost = 0 } = {}) {
     }
   };
   const start = async () => {
-    await picture.open();
-    await picture.awaitFirst();
-    picture.run();
+    picture.start();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    picture.draw();
   };
   const last = () => made.at(-1)!;
   const alive = () => made.filter((r) => !r.destroyed);
@@ -262,7 +269,6 @@ test('no restore: step B, the old renderer gone first, the new one follows every
     captionsHidden: true,
     avatarHidden: true,
     holdBehindScreens: true,
-    inRun: true,
   });
   expect(f.last().menuOpen()).toBe(true);
   expect(f.last().calls).toContain('show');
@@ -396,6 +402,102 @@ test('a hidden page gets a copy first, and no try until it is shown again', asyn
   visibility!();
   await f.pass(3100);
   expect(f.made).toHaveLength(2);
+});
+
+test('a slow start is waited for without limit: held, unseen, no crash and nothing saved', async () => {
+  const f = fixture();
+  f.state.init = 'hangs';
+  await f.start();
+  await f.pass(120000, 1000);
+  expect([f.made.length, f.picture.held, f.state.started]).toEqual([1, true, 0]);
+  f.state.outcome = 'waiting';
+  f.state.init = 'ok';
+  f.last().finish();
+  await f.pass(120000, 1000);
+  expect([f.made.length, f.picture.progress()]).toEqual([1, 0.5]);
+  // The canvas stays hidden until the viewport shows it.
+  expect(f.last().calls).not.toContain('show');
+  f.state.outcome = 'ok';
+  await f.pass(100);
+  expect([f.picture.held, f.state.started, f.state.cannot.length]).toEqual([false, 1, 0]);
+  expect(f.events).toEqual(['init 0', 'attached 0']);
+  expect(f.picture.log.tries).toEqual([]);
+  expect(f.timers.size).toBe(0);
+});
+
+test('a start that fails gives up after the quick tries, and starts anew when asked', async () => {
+  const f = fixture();
+  f.state.init = 'fails';
+  await f.start();
+  await f.pass(10000);
+  expect(f.made).toHaveLength(4);
+  expect(f.alive()).toEqual([]);
+  expect(f.state.cannot.map(String)).toEqual(['Error: no context']);
+  expect([f.picture.held, f.state.blocks, f.timers.size]).toEqual([true, 0, 0]);
+  expect(f.events).not.toContain('hold');
+  await f.pass(60000, 1000);
+  expect(f.made).toHaveLength(4);
+  f.state.init = 'ok';
+  await f.start();
+  expect([f.made.length, f.picture.held, f.state.started]).toEqual([5, false, 1]);
+  // And from here on a broken picture is repaired as ever.
+  f.last().lose();
+  await f.pass(3200);
+  expect([f.made.length, f.picture.held]).toEqual([6, false]);
+  f.picture.destroy();
+  expect(f.listeners.size).toBe(0);
+});
+
+test('draws and layers that fail at the start are repaired like in a run', async () => {
+  for (const outcome of ['failed', 'layer-failed'] as const) {
+    const f = fixture();
+    f.state.outcome = outcome;
+    await f.start();
+    await f.pass(600);
+    expect(f.made.length).toBeGreaterThan(1);
+    f.state.outcome = 'ok';
+    await f.pass(5000);
+    expect([f.state.started, f.picture.held, f.state.cannot.length]).toEqual([1, false, 0]);
+    expect(f.events).not.toContain('hold');
+  }
+});
+
+test('a context lost during the start is repaired, restored or not', async () => {
+  for (const restored of [true, false]) {
+    const f = fixture();
+    f.state.outcome = 'waiting';
+    await f.start();
+    f.last().lose();
+    f.state.outcome = 'ok';
+    if (restored) f.last().restore();
+    await f.pass(3200);
+    expect([f.made.length, f.state.started, f.picture.held]).toEqual([restored ? 1 : 2, 1, false]);
+    if (restored) expect(f.last().calls).toContain('reattach');
+  }
+});
+
+test('a try at the start that fails while the page is hidden is not counted', async () => {
+  const f = fixture();
+  f.state.init = 'fails';
+  await f.start();
+  await f.pass(1500);
+  expect(f.made).toHaveLength(3);
+  // The last quick try is still on its way when the page is hidden, and fails there.
+  f.state.init = 'hangs';
+  await f.pass(3000);
+  expect(f.made).toHaveLength(4);
+  const [visibility] = f.listeners;
+  f.state.hidden = true;
+  visibility!();
+  f.state.init = 'fails';
+  f.last().finish();
+  await f.pass(60000, 1000);
+  expect([f.made.length, f.state.cannot.length]).toEqual([4, 0]);
+  f.state.init = 'ok';
+  f.state.hidden = false;
+  visibility!();
+  await f.pass(6000);
+  expect([f.made.length, f.state.started, f.state.cannot.length]).toEqual([5, 1, 0]);
 });
 
 /** A keeper over a store that answers each write with `answer`. */
@@ -576,8 +678,8 @@ test('the frozen copy is taken as often as its cost allows: 1 ms a second, 1 to 
     [50, 10000],
   ] as const) {
     const f = fixture({ copyCost });
+    // The first picture of the start is copied.
     await f.start();
-    await f.pass(100);
     expect(f.state.copies).toBe(1);
     await f.pass(pause - 100);
     expect(f.state.copies).toBe(1);

@@ -8,7 +8,7 @@ import {
   type PictureTarget,
 } from '../src/components/photoreal-pictures';
 import { CARD_FRAME_MS, type CardClock } from '../src/components/tank-card-renderer';
-import { photorealPicturesWanted, type PhotorealMode } from '../src/game/core/photoreal-switch';
+import { photorealWanted, type PhotorealMode } from '../src/game/core/photoreal-switch';
 import type { Look, TankDesign } from '../src/game/core/types';
 import { AVATARS } from '../src/game/data/catalog';
 import {
@@ -22,7 +22,7 @@ import {
 import { solidPixel } from '../src/game/render/photoreal/solid-pass';
 import { TankPose, tankBubbles, tankShapes } from '../src/game/render/tank-shapes';
 import { gameBusy, GAME_BUSY_MS, markGameDraw } from '../src/game/render/game-busy';
-import { photorealFailed, resetPhotorealSwitch } from '../src/game/services/photoreal-store';
+import { resetPhotorealSwitch } from '../src/game/services/photoreal-store';
 
 // Decision 237: the photoreal tank pictures. The queue and the cache are tested here with a
 // stand-in maker (no WebGL), its own clock, timers and frames.
@@ -372,7 +372,6 @@ test('a maker failure drops the maker, keeps the ask and pauses longer each time
   const loads = f.counts.loads;
   await f.clock.advance(250);
   expect(f.counts.loads).toBe(loads + 1);
-  expect(photorealFailed()).toBe(false);
 });
 
 test('a shown page with a screen on it has its maker at once, and tells its live pictures', async () => {
@@ -525,7 +524,6 @@ test('a slow maker is waited for 20 s; no other one starts until it settled and 
   expect(f.counts.loads).toBe(2);
   gates[1]!();
   expect(await ask.done).not.toBeNull();
-  expect(photorealFailed()).toBe(false);
 });
 
 test('a picture waits for its guns, but not for ever', async () => {
@@ -659,17 +657,16 @@ test('a live picture is told when painting again makes sense', async () => {
   expect(f.pictures.holding).toBe(false);
 });
 
-test('the browser maker, without WebGL2, keeps trying and never marks the game as failed', async () => {
+test('the browser maker, without WebGL2, keeps trying', async () => {
   const { livePictures } = await import('../src/components/photoreal-pictures-live');
   const ask = livePictures.ask(one, 72, 2);
   await settle();
   ask.cancel();
   expect(await ask.done).toBeNull();
   expect(livePictures.holding).toBe(false);
-  expect(photorealFailed()).toBe(false);
 });
 
-test('the pictures are photoreal with the New look, also after the game failed', () => {
+test('the pictures are photoreal with the New look', () => {
   const rows: [PhotorealMode, Look, boolean][] = [
     ['auto', 'classic', false],
     ['auto', 'new', true],
@@ -678,7 +675,7 @@ test('the pictures are photoreal with the New look, also after the game failed',
     ['test', 'new', true],
   ];
   for (const [mode, look, wanted] of rows)
-    expect([mode, look, photorealPicturesWanted(mode, look)]).toEqual([mode, look, wanted]);
+    expect([mode, look, photorealWanted(mode, look)]).toEqual([mode, look, wanted]);
 });
 
 test('the game counts as busy for a short while after it built a picture', () => {
@@ -889,7 +886,6 @@ test('a play that throws (lost context) ends once and drops the maker', async ()
   for (let i = 0; i < 5; i++) c.advance();
   expect([count.ends, c.live(), f.counts.released]).toEqual([1, 0, 1]);
   expect(f.pictures.holding).toBe(false);
-  expect(photorealFailed()).toBe(false);
 });
 
 test('hiding the page ends a play; a maker that arrives afterwards is let go', async () => {
