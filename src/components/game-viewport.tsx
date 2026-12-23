@@ -401,7 +401,10 @@ export function GameViewport({
         const stillLight = stage.backgroundLight;
         // `alpha` is ignored: the HUD reads the same latest-step light (see `StageRuntime`).
         stage.backgroundLight = () => fieldLight(world);
+        const moving = stage.held;
+        stage.held = () => game.held;
         releaseCameraLag = () => {
+          stage.held = moving;
           stage.cameraLag = still;
           stage.backgroundLight = stillLight;
         };

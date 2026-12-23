@@ -203,8 +203,14 @@ test('a lost context is repaired silently: restored, or with a new canvas', asyn
   await lose(page);
   await expect(page.locator('.frozen-picture')).toHaveCount(1);
   const held = await frames(page);
+  const background = () =>
+    page
+      .locator('.main-background canvas')
+      .evaluate((node) => (node as HTMLCanvasElement).toDataURL());
+  const still = await background();
   await page.waitForTimeout(700);
   expect(await frames(page), 'the world stands still').toBe(held);
+  expect((await background()) === still, 'and its background').toBe(true);
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByRole('alert').filter({ hasText: /./ })).toHaveCount(0);
   await restore(page);

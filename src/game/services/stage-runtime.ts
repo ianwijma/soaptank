@@ -17,6 +17,8 @@ interface StageListener {
    * never guesses past the latest step.
    */
   draw?: (alpha: number) => void;
+  /** Like `draw`, for the background: not called while the run is held. */
+  backdrop?: (alpha: number) => void;
 }
 
 const STEP_MILLISECONDS = 1000 / STEPS_PER_SECOND;
@@ -33,6 +35,12 @@ export class StageRuntime {
    * them again on top. The viewport supplies it while a run is on screen.
    */
   flashesHeld: () => boolean = () => false;
+  /**
+   * True while the run is held (repair, crash pop-up, not yet continued): the background then
+   * stands still with it. The stage's flashes still run out. The viewport supplies it once a run
+   * has its first picture; a start and a normal pause are no hold.
+   */
+  held: () => boolean = () => false;
   /**
    * How far a draw at `alpha` holds the camera behind its latest place, for the background's
    * smooth motion. The viewport supplies it while a run is on screen.
@@ -110,7 +118,7 @@ export class StageRuntime {
       for (const listener of frameListeners)
         if (this.listeners.has(listener)) listener.mainStep?.();
       // Apply camera shifts after Main/world updates in the shared clock.
-      this.background.advance();
+      if (!this.held()) this.background.advance();
       // Later-created child menus run after the retained background recipients.
       for (const listener of frameListeners) if (this.listeners.has(listener)) listener.step?.();
       this.accumulator = Math.max(0, this.accumulator - step);
@@ -118,6 +126,9 @@ export class StageRuntime {
     // Render currently attached views, including those created during the last step.
     if (!draw) return;
     const alpha = this.alpha;
-    for (const listener of this.listeners) listener.draw?.(alpha);
+    for (const listener of this.listeners) {
+      listener.draw?.(alpha);
+      if (listener.backdrop && !this.held()) listener.backdrop(alpha);
+    }
   }
 }
