@@ -47,10 +47,13 @@
 .editor-screen[data-sand] .editor-remix-banner {
   background: #0c3f52e6;
 }
-/* What floats on the sand: its dark fill stands out on the light patches, a light edge on the
-   darker ones (both 3:1). */
+/* What lies on the sand (the controls, the docks and sheets): its dark fill stands out on the light
+   patches, a light edge on the darker ones (both 3:1). */
 .editor-screen[data-sand]
   :is(.editor-pill, .editor-orb, .editor-name, .editor-zoom, .editor-mirror),
+.editor-screen[data-sand]
+  :is(.editor-dock, .editor-stats, .editor-phone-meters, .editor-phone-sheet, .editor-phone-bar),
+.editor-screen[data-sand] .editor-remix-banner,
 .editor-screen[data-sand] .editor-minimap {
   border-color: #d9f6ff;
 }
@@ -1590,4 +1593,42 @@
   min-width: 0;
   padding: 0 6px;
   font-size: 11px;
+}
+
+/* --- Part cards and rows of the New look ---------------------------------------------------------
+   The photoreal bubbles are see-through: on the old blue they were hardly seen, so their tiles are
+   navy (the panels' input colour), where a rim is read at 3:1 and every word at 4.5:1. Hover is
+   lighter, the chosen one dark orange inside an orange edge, one that cannot be placed darker with a
+   dashed edge. */
+.editor-screen[data-sand] .editor-card {
+  background: #071f2c;
+  border-color: #2f6a86;
+}
+.editor-screen[data-sand] .editor-card:hover:not([aria-disabled='true'], [aria-pressed='true']) {
+  background: #0d2c3d;
+  border-color: #9fe3f5;
+}
+.editor-screen[data-sand] .editor-card[aria-disabled='true'] {
+  background: #02131f;
+  border-style: dashed;
+  border-color: #4a7387;
+}
+.editor-screen[data-sand] .editor-card[aria-disabled='true'] .editor-part-icon {
+  opacity: 0.7;
+}
+.editor-screen[data-sand] .editor-card[aria-pressed='true'] {
+  background: #3d1f00;
+  border-color: #ffb45c;
+  box-shadow: inset 0 0 0 1px #ffb45c;
+}
+.editor-screen[data-sand] .editor-row {
+  background: #071f2c;
+}
+.editor-screen[data-sand] .editor-row:hover:not([data-selected]) {
+  background: #0d2c3d;
+}
+.editor-screen[data-sand] .editor-row[data-selected] {
+  background: #3d1f00;
+  border-color: #ffb45c;
+  box-shadow: inset 0 0 0 1px #ffb45c;
 }

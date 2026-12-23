@@ -140,6 +140,23 @@ test('dragging one part leaves the other bubbles as they were, on the sand', asy
   const errors = watchForPageErrors(page);
   await useRealPictures(page);
   await watchContexts(page);
+  // The reads below compare pixels of two draws, so both must be rasterised the same way: Chrome
+  // moves a canvas from the GPU to the CPU once it is read a few times, which changes how the edges
+  // of the rings come out. Ask for the CPU from the start.
+  await page.addInitScript(() => {
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (
+      this: HTMLCanvasElement,
+      type: string,
+      options?: object,
+    ) {
+      return (getContext as (...a: unknown[]) => unknown).call(
+        this,
+        type,
+        type === '2d' ? { ...options, willReadFrequently: true } : options,
+      );
+    } as typeof getContext;
+  });
   await openTank(page);
   await ready(page);
   // No mirror: the line across the middle would else go when the lone part is picked.
