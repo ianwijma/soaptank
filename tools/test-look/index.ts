@@ -34,12 +34,17 @@ const lightMaker = (): PictureMaker => ({
     ctx.clearRect(0, 0, w, h);
     ctx.fillStyle = '#2a7bd8';
     const { circles, count } = request.circles;
+    const turn = request.rotation ?? 0,
+      cos = Math.cos(turn) * request.scale,
+      sin = Math.sin(turn) * request.scale;
     for (let i = 0; i < count; i++) {
-      const o = i * FILM_STRIDE;
+      const o = i * FILM_STRIDE,
+        x = circles[o + FILM_X]!,
+        y = circles[o + FILM_Y]!;
       ctx.beginPath();
       ctx.arc(
-        (circles[o + FILM_X]! * request.scale + request.originX) * request.pixelRatio,
-        (circles[o + FILM_Y]! * request.scale + request.originY) * request.pixelRatio,
+        (x * cos - y * sin + request.originX) * request.pixelRatio,
+        (x * sin + y * cos + request.originY) * request.pixelRatio,
         Math.max(0.5, circles[o + FILM_R]! * request.scale * request.pixelRatio),
         0,
         Math.PI * 2,

@@ -203,10 +203,13 @@ export async function createPictureMaker(): Promise<PictureMaker> {
         light: request.light,
       });
       gunsNow.setLight(request.light);
+      const turn = request.rotation ?? 0,
+        cos = Math.cos(turn) * request.scale,
+        sin = Math.sin(turn) * request.scale;
       filmNow.beginFrame();
       filmNow.drawTank(
         keptFor(request),
-        { a: request.scale, b: 0, c: 0, d: request.scale, tx: 0, ty: 0 },
+        { a: cos, b: sin, c: -sin, d: cos, tx: 0, ty: 0 },
         circles.circles.slice(),
         circles.count,
       );

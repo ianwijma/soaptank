@@ -1,0 +1,141 @@
+import { expect, test, type Page } from '@playwright/test';
+import { enterRunFromLanding, useRealPictures } from './helpers/photoreal';
+import { withWorld } from './helpers/wide-window';
+
+// The tank information portrait in the photoreal film (step 8): a live picture of the tank in the
+// shared picture maker, over a paused photoreal run.
+
+type Contexts = { contexts: WebGL2RenderingContext[]; mostAlive: number; loaderSeen: number };
+
+/** Keeps every GL context made and notes, at each animation frame, how many of them live. */
+async function watchContexts(page: Page) {
+  await page.addInitScript(() => {
+    const seen: Contexts = { contexts: [], mostAlive: 0, loaderSeen: 0 };
+    (window as unknown as { __seen: Contexts }).__seen = seen;
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (
+      this: HTMLCanvasElement,
+      ...args: unknown[]
+    ) {
+      const context = (getContext as (...a: unknown[]) => unknown).apply(this, args);
+      if (
+        context &&
+        String(args[0]).startsWith('webgl') &&
+        !seen.contexts.includes(context as WebGL2RenderingContext)
+      )
+        seen.contexts.push(context as WebGL2RenderingContext);
+      return context;
+    } as typeof getContext;
+    const frame = () => {
+      // (A canvas of no size is Pixi asking the GPU its limits; it never draws.)
+      seen.mostAlive = Math.max(
+        seen.mostAlive,
+        seen.contexts.filter(
+          (gl) => !gl.isContextLost() && (gl.canvas as HTMLCanvasElement).width > 0,
+        ).length,
+      );
+      if (document.querySelector('.tank-portrait .tank-loader')) seen.loaderSeen++;
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  });
+}
+
+const seen = <K extends 'mostAlive' | 'loaderSeen'>(page: Page, key: K) =>
+  page.evaluate((key) => (window as unknown as { __seen: Contexts }).__seen[key], key);
+
+/** A paused photoreal run with the tank information open and its portrait drawn. */
+async function openPortrait(page: Page) {
+  await useRealPictures(page);
+  await watchContexts(page);
+  await page.setViewportSize({ width: 600, height: 400 });
+  await enterRunFromLanding(page, '/');
+  await expect
+    .poll(() => page.evaluate(() => window.__soaptankPhotoreal), { timeout: 30000 })
+    .toBe(true);
+  // The Basic tank has nothing to lose: take the first upgrade, a tank with body parts.
+  await withWorld(page, (world) => {
+    world.growth = world.growthLength;
+  });
+  const menu = page.getByRole('dialog', { name: 'Upgrade your tank', exact: true });
+  await expect(menu).toBeVisible({ timeout: 60000 });
+  await menu.locator('.upgrade-pick').first().click();
+  await expect(menu).toBeHidden({ timeout: 60000 });
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'Paused', exact: true })).toBeVisible({
+    timeout: 30000,
+  });
+  await page.getByRole('button', { name: 'Tank info', exact: true }).click();
+  const portrait = page.locator('.tank-portrait canvas');
+  await expect(portrait).toHaveAttribute('data-picture', 'ready', { timeout: 90000 });
+  return portrait;
+}
+
+/** How many pixels of the portrait show the tank. */
+const painted = (page: Page) =>
+  page.locator('.tank-portrait canvas').evaluate((node) => {
+    const canvas = node as HTMLCanvasElement;
+    const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
+    let count = 0;
+    for (let i = 3; i < data.length; i += 4) if (data[i]! > 32) count++;
+    return count;
+  });
+
+/**
+ * Takes half of the tank's body parts away, as a degraded tank has them (`hiddenParts`). Set by
+ * hand: a hit takes only life from the player's own tank, never a part.
+ */
+const hurt = (page: Page) =>
+  withWorld(page, (world) => {
+    const bodies = world.player.design.parts.filter((p: { type: number }) => p.type < 2000);
+    for (const part of bodies.slice(0, Math.ceil(bodies.length / 2)))
+      world.player.hiddenParts.add(part.key);
+  });
+
+test('the portrait shows the damaged tank, with no third context', async ({ page }) => {
+  test.setTimeout(240000);
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await openPortrait(page);
+  await expect(page.locator('.tank-portrait .tank-loader')).toHaveCount(0);
+  const whole = await painted(page);
+  expect(whole).toBeGreaterThan(100);
+  await hurt(page);
+  await expect.poll(() => painted(page), { timeout: 30000 }).toBeLessThan(whole * 0.9);
+  expect(await seen(page, 'mostAlive')).toBe(2);
+  expect(errors).toEqual([]);
+});
+
+test('a lost picture context comes back behind the loader, the game keeps its own', async ({
+  page,
+}) => {
+  test.setTimeout(240000);
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  const portrait = await openPortrait(page);
+  const before = await seen(page, 'loaderSeen');
+  // In one task: the maker's context goes and the tank changes, so the old picture may not stay.
+  const lost = await page.evaluate(() => {
+    const { contexts } = (window as unknown as { __seen: Contexts }).__seen;
+    const makers = contexts.filter((gl) => {
+      const canvas = gl.canvas as HTMLCanvasElement;
+      return !gl.isContextLost() && !canvas.isConnected && canvas.width > 0;
+    });
+    for (const gl of makers) gl.getExtension('WEBGL_lose_context')!.loseContext();
+    return makers.length;
+  });
+  expect(lost).toBe(1);
+  await hurt(page);
+  await expect.poll(() => seen(page, 'loaderSeen'), { timeout: 30000 }).toBeGreaterThan(before);
+  await expect(portrait).toHaveAttribute('data-picture', 'ready', { timeout: 90000 });
+  expect(await painted(page)).toBeGreaterThan(20);
+  expect(await seen(page, 'mostAlive')).toBe(2);
+  expect(await page.evaluate(() => window.__soaptankPhotoreal)).toBe(true);
+  expect(await page.evaluate(() => sessionStorage.getItem('soaptank.photoreal.failed'))).toBeNull();
+  expect(
+    await page
+      .locator('.game-canvas canvas')
+      .evaluate((node) => (node as HTMLCanvasElement).getContext('webgl2')!.isContextLost()),
+  ).toBe(false);
+  expect(errors).toEqual([]);
+});

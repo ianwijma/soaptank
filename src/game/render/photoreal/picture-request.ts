@@ -46,6 +46,17 @@ export function filmCircles(
   return { circles, count: bubbles.length, weapons: [...weapons] };
 }
 
+/** The circles a tank view handed the film (its own reused array), as a request takes them. */
+export function viewCircles(buffer: Float64Array, count: number): FilmCircles {
+  const circles = buffer.slice(0, count * FILM_STRIDE),
+    weapons = new Set<number>();
+  for (let i = 0; i < count; i++) {
+    const type = circles[i * FILM_STRIDE + FILM_TYPE]!;
+    if (type >= 2000) weapons.add(type);
+  }
+  return { circles, count, weapons: [...weapons] };
+}
+
 /** The pixels left free round the tank's real bounds: room for the rim light. */
 export const PICTURE_MARGIN = 5;
 /** A slightly deeper light than shallow water: reads better at chooser size. */
@@ -86,7 +97,8 @@ export function pictureFrame(
  * - `layout` says which parts there are and where: it changes when parts are added, removed, moved
  *   or changed by hand, and stays when only the art moves (an animation). The maker drops what it
  *   kept per tank (neighbours, gun anchors, pop state) when it changes.
- * - Tank space goes to the picture as `x * scale + originX`, in CSS pixels from the top left.
+ * - Tank space is turned by `rotation`, scaled by `scale` and moved to (`originX`, `originY`), in
+ *   CSS pixels from the top left.
  */
 export interface PictureRequest {
   uid: number;
@@ -101,6 +113,8 @@ export interface PictureRequest {
   scale: number;
   originX: number;
   originY: number;
+  /** The tank's heading in radians (a live tank's); none for a still. */
+  rotation?: number;
   /** The world light, 1 in light water down to 0 in the abyss. */
   light: number;
   /** Lifts the faint film (cards and icons). */
@@ -181,6 +195,61 @@ export function stillRequest(
     thicken: true,
     background: 'none',
     uploads,
+  };
+}
+
+/** A live tank's parts as they are now: what is built, and which parts of it are drawn. */
+export interface LiveTankParts {
+  design: Pick<TankDesign, 'parts'>;
+  displayChildren: readonly string[];
+  hiddenParts: ReadonlySet<string>;
+  removedParts: ReadonlySet<string>;
+}
+
+/**
+ * The layout of a live tank: it changes when parts are added, removed, moved, hidden or shown,
+ * and not while only the art or a gun's heading moves.
+ */
+export function liveLayout(tank: LiveTankParts): string {
+  const drawn = tank.design.parts.map((part) =>
+    tank.displayChildren.includes(`part:${part.key}`) &&
+    !tank.hiddenParts.has(part.key) &&
+    !tank.removedParts.has(part.key)
+      ? '1'
+      : '0',
+  );
+  return `${lookIdentity(tank.design.parts)}/${drawn.join('')}`;
+}
+
+/**
+ * The picture of a live tank as its view placed it: the matrix takes the tank's space into the
+ * picture (position, scale and heading). The film is not thickened.
+ */
+export function liveRequest(live: {
+  tank: LiveTankParts & { uid: number };
+  circles: FilmCircles;
+  matrix: { a: number; b: number; tx: number; ty: number };
+  width: number;
+  height: number;
+  pixelRatio: number;
+  light: number;
+}): PictureRequest {
+  const { tank, matrix } = live;
+  return {
+    uid: tank.uid,
+    layout: liveLayout(tank),
+    design: tank.design,
+    circles: live.circles,
+    width: live.width,
+    height: live.height,
+    pixelRatio: live.pixelRatio,
+    scale: Math.hypot(matrix.a, matrix.b),
+    rotation: Math.atan2(matrix.b, matrix.a),
+    originX: matrix.tx,
+    originY: matrix.ty,
+    light: live.light,
+    thicken: false,
+    background: 'none',
   };
 }
 
