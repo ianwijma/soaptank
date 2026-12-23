@@ -30,11 +30,22 @@ function fixture({ layer = true, copyCost = 0 } = {}) {
     settled: null as Promise<void> | null,
     started: 0,
     cannot: [] as unknown[],
+    copyFails: false,
+    presentFails: false,
   };
   const onPage: unknown[] = [];
   const element = () => {
+    let width = 100;
     const self = {
-      width: 100,
+      /** The number of the copy the canvas holds; a new size clears it. */
+      holds: 0,
+      get width() {
+        return width;
+      },
+      set width(value: number) {
+        width = value;
+        self.holds = 0;
+      },
       height: 60,
       className: '',
       dataset: {} as Record<string, string>,
@@ -49,6 +60,8 @@ function fixture({ layer = true, copyCost = 0 } = {}) {
         drawImage: () => {
           clock.now += copyCost;
           state.copies++;
+          if (state.copyFails) throw new Error('copy failed');
+          self.holds = state.copies;
         },
       }),
     };
@@ -123,7 +136,10 @@ function fixture({ layer = true, copyCost = 0 } = {}) {
         }
         return state.outcome;
       },
-      present: () => !renderer.pictureLost,
+      present: () => {
+        if (state.presentFails) throw new Error('present failed');
+        return !renderer.pictureLost;
+      },
       frame() {},
       cameraLag: () => ({ x: name, y: 0 }),
       destroy() {
@@ -403,6 +419,45 @@ test('a hidden page gets a copy first, and no try until it is shown again', asyn
   visibility!();
   await f.pass(3100);
   expect(f.made).toHaveLength(2);
+});
+
+test('a hidden page is heard of even when presenting or copying it throws', async () => {
+  for (const broken of ['presentFails', 'copyFails'] as const) {
+    const f = fixture();
+    await f.start();
+    const [visibility] = f.listeners;
+    await f.pass(100);
+    f.state[broken] = true;
+    f.state.hidden = true;
+    expect(() => visibility!()).not.toThrow();
+    f.last().lose();
+    await f.pass(60000, 1000);
+    // Hidden: no timer and no try.
+    expect([f.timers.size, f.made.length]).toEqual([0, 1]);
+  }
+});
+
+test('a copy that fails leaves the draws going and the last good copy whole', async () => {
+  const f = fixture();
+  await f.start();
+  const good = () => f.picture.frozen as unknown as { holds: number; width: number };
+  expect(good().holds).toBe(1);
+  f.state.copyFails = true;
+  await f.pass(1100);
+  expect(f.state.copies).toBe(2);
+  expect([good().holds, good().width, f.picture.held]).toEqual([1, 50, false]);
+  // The next try keeps the pause between copies, also for a picture that is held.
+  f.state.rendered = 'held';
+  await f.pass(800);
+  expect(f.state.copies).toBe(2);
+  f.state.rendered = 'live';
+  f.state.copyFails = false;
+  await f.pass(300);
+  expect([f.state.copies, good().holds]).toEqual([3, 3]);
+  // For good over the canvas: a failure here throws nothing either.
+  f.state.presentFails = true;
+  expect(() => f.picture.freeze()).not.toThrow();
+  expect(f.shown()).toBe(true);
 });
 
 test('a slow start is waited for without limit: held, unseen, no crash and nothing saved', async () => {

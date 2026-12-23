@@ -146,6 +146,9 @@ export class GamePicture<R extends PictureRenderer = PictureRenderer> {
   private hideAvatar = false;
   private lag: Readonly<Vec> = NO_SHAKE;
   private still?: HTMLCanvasElement;
+  /** The next copy is made here, so that one that fails leaves the last good one whole. */
+  private spare?: HTMLCanvasElement;
+  private copyFailed = false;
   private nextCopy = 0;
 
   constructor(
@@ -194,12 +197,7 @@ export class GamePicture<R extends PictureRenderer = PictureRenderer> {
    * going. A newer copy is taken when the picture can still be read; during a hold it is there.
    */
   freeze() {
-    if (!this.repair.holding)
-      try {
-        if (this.current?.present()) this.copy(this.current);
-      } catch (error) {
-        console.warn('the last picture could not be copied', error);
-      }
+    if (!this.repair.holding && this.present() && this.current) this.copy(this.current);
     if (this.still) this.options.host.appendChild(this.still);
   }
 
@@ -249,7 +247,12 @@ export class GamePicture<R extends PictureRenderer = PictureRenderer> {
   /** False when the canvas holds no picture to read. */
   present() {
     if (!this.current || this.repair.holding) return false;
-    return this.current.present();
+    try {
+      return this.current.present();
+    } catch (error) {
+      console.warn('the picture could not be presented', error);
+      return false;
+    }
   }
 
   /** The background stands still with the picture. */
@@ -303,9 +306,10 @@ export class GamePicture<R extends PictureRenderer = PictureRenderer> {
     for (const off of this.unlisten) off();
     this.drop();
     this.release();
-    if (this.still) {
-      this.still.remove();
-      this.still.width = this.still.height = 0;
+    for (const canvas of [this.still, this.spare]) {
+      if (!canvas) continue;
+      canvas.remove();
+      canvas.width = canvas.height = 0;
     }
   }
 
@@ -335,35 +339,56 @@ export class GamePicture<R extends PictureRenderer = PictureRenderer> {
     // The picture is whole: the frozen copy goes in this same task.
     if (this.repair.step) this.feed({ type: 'tryOk' });
     if (this.repair.holding || !renderer.rendered) return;
-    if (renderer.rendered === 'held' || this.env.now() >= this.nextCopy) this.copy(renderer);
+    // A newly built held picture does not wait, unless copying has just failed.
+    const due = renderer.rendered === 'held' && !this.copyFailed;
+    if (due || this.env.now() >= this.nextCopy) this.copy(renderer);
   }
 
-  /** Call in the same task as a render: a shown WebGL canvas reads empty. */
+  /**
+   * Call in the same task as a render: a shown WebGL canvas reads empty. It never throws: a copy
+   * that fails is noted and the last good one stays.
+   */
   private copy(renderer: R) {
     const source = renderer.app.canvas;
     if (!source.width || !source.height) return;
     const start = this.env.now();
-    let still = this.still;
-    if (!still) {
-      still = this.still = this.env.createCanvas();
-      still.className = 'frozen-picture';
-      still.setAttribute('aria-hidden', 'true');
+    let copied: HTMLCanvasElement | undefined;
+    try {
+      const canvas = (this.spare ??= this.env.createCanvas());
+      canvas.className = 'frozen-picture';
+      canvas.setAttribute('aria-hidden', 'true');
+      canvas.width = Math.ceil(source.width / 2);
+      canvas.height = Math.ceil(source.height / 2);
+      const context = canvas.getContext('2d');
+      if (!context) throw new Error('no 2D context');
+      context.drawImage(source, 0, 0, canvas.width, canvas.height);
+      copied = canvas;
+    } catch (error) {
+      console.warn('the picture could not be copied', error);
     }
-    still.width = Math.ceil(source.width / 2);
-    still.height = Math.ceil(source.height / 2);
-    still.getContext('2d')?.drawImage(source, 0, 0, still.width, still.height);
     const now = this.env.now(),
       cost = now - start;
-    still.dataset.copyMs = cost.toFixed(2);
+    this.copyFailed = !copied;
     this.nextCopy =
       now + Math.min(COPY_PAUSE_MAX_MS, Math.max(COPY_PAUSE_MIN_MS, cost * COPY_COST_FACTOR));
+    if (!copied) return;
+    copied.dataset.copyMs = cost.toFixed(2);
+    const before = this.still;
+    this.still = copied;
+    this.spare = before;
+    // On the page only after `freeze`: the new one takes its place.
+    if (before?.parentNode) {
+      before.remove();
+      this.options.host.appendChild(copied);
+    }
   }
 
   private visibility() {
     if (!this.env.hidden()) return this.feed({ type: 'visible' });
-    // The usual moment a phone takes the context: the copy is made while it is there.
-    if (!this.repair.holding && this.current?.present()) this.copy(this.current);
+    // First, so that nothing a copy does can keep the repair from hearing of it.
     this.feed({ type: 'hidden' });
+    // The usual moment a phone takes the context: the copy is made while it is there.
+    if (!this.repair.holding && this.present() && this.current) this.copy(this.current);
   }
 
   private feed(event: RepairEvent) {
