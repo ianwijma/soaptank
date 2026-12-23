@@ -271,6 +271,8 @@ export class PhotorealPictures {
   private readonly wakes: Wakes;
   private readonly jobs = new Map<string, Job>();
   private seq = 0;
+  /** Numbers the pictures that hold guns in the maker (`PictureRequest.holder`). */
+  private holders = 0;
   /** Counts the drops of the maker: a loop of an older one stops at its next look. */
   private generation = 0;
   private loopGeneration: number | null = null;
@@ -399,6 +401,7 @@ export class PhotorealPictures {
     const release = this.hold();
     const self: Listening = { listeners: new Set(), wants: false, pending: null };
     this.lives.add(self);
+    const holder = ++this.holders;
     const settle = (result: LivePaint) => {
       self.wants = result !== 'ready';
       if (result === 'unavailable') this.wakeLive();
@@ -409,7 +412,7 @@ export class PhotorealPictures {
       paint: (target, request) =>
         settle(
           this.paintLive((maker) =>
-            maker.paint(target, { ...request, uploads: this.env.uploads() }),
+            maker.paint(target, { ...request, holder, uploads: this.env.uploads() }),
           ),
         ),
       sand: (target, request) =>
@@ -423,6 +426,7 @@ export class PhotorealPictures {
         self.pending?.();
         self.listeners.clear();
         this.lives.delete(self);
+        this.maker?.drop?.(holder);
         release();
       },
     };
@@ -510,9 +514,11 @@ export class PhotorealPictures {
       stopped = false,
       maker: PictureMaker | null = null,
       base: PictureRequest | null = null;
+    const holder = ++this.holders;
     const stop = () => {
       if (stopped) return;
       stopped = true;
+      this.maker?.drop?.(holder);
       clock.cancel(request);
       this.plays.delete(stop);
       this.armIdle();
@@ -530,6 +536,7 @@ export class PhotorealPictures {
       try {
         result = maker!.paint(target, {
           ...frameRequest(base!, pose.bubbles()),
+          holder,
           uploads: this.env.uploads(),
         });
       } catch {
@@ -718,6 +725,22 @@ export class PhotorealPictures {
     } catch {
       return 'failed';
     }
+    const holder = ++this.holders;
+    request.holder = holder;
+    try {
+      return await this.paintStill(maker, job, request, generation);
+    } finally {
+      // Made or given up: its guns go by the budget now, not at some later paint.
+      if (generation === this.generation) maker.drop?.(holder);
+    }
+  }
+
+  private async paintStill(
+    maker: PictureMaker,
+    job: Job,
+    request: PictureRequest,
+    generation: number,
+  ): Promise<'done' | 'failed' | 'gone' | 'stale'> {
     const target = this.env.makeTarget(),
       started = this.env.now();
     for (;;) {

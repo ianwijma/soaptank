@@ -162,6 +162,8 @@ class LiveGun implements GunAsset {
   readonly bodyRadius: number;
   readonly extent: GunBox;
   readonly bytes: number;
+  readonly cpuBytes: number;
+  private readonly bitmaps: ImageBitmap[];
   count = 0;
   private readonly instances = new Float32Array(MAX_GUN_INSTANCES * GUN_INSTANCE_FLOATS);
   private readonly instanceBuffer: Buffer;
@@ -178,6 +180,13 @@ class LiveGun implements GunAsset {
     this.triangles = geometry.triangles;
     this.bodyRadius = geometry.bodyRadius;
     this.extent = geometry.extent;
+    this.bitmaps = [bitmaps.base, bitmaps.normal, bitmaps.orm];
+    // The three decoded maps, and the copy of the geometry the buffers keep.
+    this.cpuBytes =
+      this.bitmaps.reduce((n, b) => n + b.width * b.height * 4, 0) +
+      geometry.vertices.byteLength +
+      geometry.indices.byteLength +
+      geometry.mask.byteLength;
     const vertices = new Buffer({
       data: geometry.vertices,
       usage: BufferUsage.VERTEX | BufferUsage.COPY_DST,
@@ -304,6 +313,8 @@ class LiveGun implements GunAsset {
     this.shader.destroy();
     this.geometry.destroy(true);
     for (const source of this.sources) source.destroy();
+    // The decoded maps go now, not at some later collection.
+    for (const bitmap of this.bitmaps) bitmap.close?.();
   }
 }
 
@@ -495,6 +506,8 @@ export class GunLive {
     mode: GunMode,
     gl?: WebGL2RenderingContext | null,
     private readonly renderer: WebGLRenderer | null = null,
+    /** The picture maker's: guns no picture holds are kept up to this many bytes (`GunCache`). */
+    private readonly budgetBytes?: number,
   ) {
     this.asked = mode;
     const checked = gl ? gunShaderWorks(gl) : { ok: false, log: 'no WebGL2 context' };
@@ -639,8 +652,18 @@ export class GunLive {
     if (mode === 'ring') return null;
     return (this.caches[mode] ??= new GunCache<GunAsset>(
       (id) => (mode === 'live' ? this.loadLive(id) : this.loadSprite(id)),
-      { has: (id) => this.models.has(id) },
+      { has: (id) => this.models.has(id), budgetBytes: this.budgetBytes },
     ));
+  }
+
+  /** The picture `holder` needs these weapons: they are not freed while it does. */
+  hold(holder: number, partTypes: Iterable<number>) {
+    this.cacheFor(this.mode)?.hold(holder, partTypes);
+  }
+
+  /** The picture `holder` is done with its weapons; what is past the budget is freed at once. */
+  releaseHold(holder: number) {
+    this.eachCache((cache) => cache.release(holder));
   }
 
   private eachCache(visit: (cache: GunCache<GunAsset>) => void) {

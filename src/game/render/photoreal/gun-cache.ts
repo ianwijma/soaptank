@@ -86,7 +86,9 @@ export function parseGunManifest(value: unknown): GunManifest | null {
 export interface CachedGun {
   /** The graphics memory the entry holds, in bytes. */
   readonly bytes: number;
-  /** Frees its GPU buffers and textures. */
+  /** The decoded pictures it keeps in the page's memory besides, in bytes. */
+  readonly cpuBytes?: number;
+  /** Frees its GPU buffers and textures, and its decoded pictures. */
   destroy(): void;
 }
 
@@ -101,6 +103,8 @@ interface Entry<T> {
   state: 'loading' | 'ready' | 'failed';
   value?: T;
   wanted: number;
+  /** The order of the last `want`, for the budget's least recently used. */
+  used: number;
   failedAt?: number;
 }
 
@@ -109,6 +113,11 @@ export interface GunCacheOptions {
   retryAfterMs?: number;
   /** Which part IDs have a model; others are never loaded (they keep the gold ring). */
   has?: (partType: number) => boolean;
+  /**
+   * With a budget (the picture maker): the entries nobody holds are kept up to this many bytes,
+   * least recently wanted freed first, at once when a hold ends or a load arrives.
+   */
+  budgetBytes?: number;
 }
 
 export class GunCache<T extends CachedGun> {
@@ -117,6 +126,10 @@ export class GunCache<T extends CachedGun> {
   private readonly retryAfter: number;
   private readonly has: (partType: number) => boolean;
   private destroyed = false;
+  private readonly budget: number;
+  /** The weapons each picture needs, by its holder: never freed while held. */
+  private readonly holds = new Map<number, ReadonlySet<number>>();
+  private uses = 0;
 
   constructor(
     private readonly load: (partType: number) => Promise<T>,
@@ -125,6 +138,38 @@ export class GunCache<T extends CachedGun> {
     this.freeAfter = options.freeAfterMs ?? FREE_AFTER_MS;
     this.retryAfter = options.retryAfterMs ?? RETRY_AFTER_MS;
     this.has = options.has ?? (() => true);
+    this.budget = options.budgetBytes ?? Infinity;
+  }
+
+  /** `holder` needs these weapons (and no others) from now on. */
+  hold(holder: number, partTypes: Iterable<number>) {
+    this.holds.set(holder, new Set(partTypes));
+    this.trim();
+  }
+
+  /** `holder` needs nothing any more. */
+  release(holder: number) {
+    if (this.holds.delete(holder)) this.trim();
+  }
+
+  private held(partType: number): boolean {
+    for (const types of this.holds.values()) if (types.has(partType)) return true;
+    return false;
+  }
+
+  /** Frees the loaded entries nobody holds that are past the budget, least recently wanted first. */
+  private trim() {
+    if (this.budget === Infinity) return;
+    const spare = [...this.entries]
+      .filter(([id, entry]) => entry.value && !this.held(id))
+      .sort((a, b) => b[1].used - a[1].used);
+    let total = 0;
+    for (const [id, entry] of spare) {
+      total += entry.value!.bytes + (entry.value!.cpuBytes ?? 0);
+      if (total <= this.budget) continue;
+      this.entries.delete(id);
+      entry.value!.destroy();
+    }
   }
 
   /**
@@ -140,7 +185,7 @@ export class GunCache<T extends CachedGun> {
       entry = undefined;
     }
     if (!entry) {
-      entry = { state: 'loading', wanted: now };
+      entry = { state: 'loading', wanted: now, used: 0 };
       this.entries.set(partType, entry);
       const made = entry;
       let promise: Promise<T>;
@@ -158,6 +203,7 @@ export class GunCache<T extends CachedGun> {
           }
           made.state = 'ready';
           made.value = value;
+          this.trim();
         },
         (error: unknown) => {
           if (this.entries.get(partType) !== made) return;
@@ -168,6 +214,7 @@ export class GunCache<T extends CachedGun> {
       );
     }
     entry.wanted = now;
+    entry.used = ++this.uses;
     return entry.state === 'ready' ? (entry.value ?? null) : null;
   }
 
@@ -195,7 +242,7 @@ export class GunCache<T extends CachedGun> {
   sweep(now: number): number {
     let freed = 0;
     for (const [id, entry] of this.entries) {
-      if (now - entry.wanted < this.freeAfter) continue;
+      if (now - entry.wanted < this.freeAfter || this.held(id)) continue;
       this.entries.delete(id);
       // A load still running frees its result when it arrives (see `want`).
       entry.value?.destroy();

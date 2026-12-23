@@ -44,6 +44,8 @@ export { DeviceFailureError, isDeviceFailure } from './picture-request';
 
 /** The tanks the maker keeps something for (neighbours, gun anchors, pop state), most recent last. */
 const KEPT_TANKS = 128;
+/** The guns no picture holds are kept up to this many bytes, for the next one that wants them. */
+const SPARE_GUN_BYTES = 24 * 1024 * 1024;
 
 interface Kept {
   tank: FilmTank & { design: PictureRequest['design'] };
@@ -118,7 +120,7 @@ export async function createPictureMaker(): Promise<PictureMaker> {
     const motion = new FilmMotion();
     motion.setRules(motionRules(true, true));
     // Always the live guns (the sprites when its shader does not link): never a ring.
-    guns = new GunLive('live', gl, renderer);
+    guns = new GunLive('live', gl, renderer, SPARE_GUN_BYTES);
     film = new ShaderFilm(() => renderer.resolution, motion, guns);
     film.setAtlas(atlas);
     stage.addChild(film.root);
@@ -242,6 +244,8 @@ export async function createPictureMaker(): Promise<PictureMaker> {
     paint(into: PictureTarget, asked: PictureRequest): PaintResult {
       check();
       const { circles } = asked;
+      // Held before they are asked for, so none is freed as it arrives.
+      if (asked.holder !== undefined) gunsNow.hold(asked.holder, circles.weapons);
       gunsNow.prefetch(circles.weapons);
       gunsNow.warmSome(asked.uploads ?? 1);
       const status = gunsNow.status(circles.weapons);
@@ -298,6 +302,9 @@ export async function createPictureMaker(): Promise<PictureMaker> {
       solidUniforms.update();
       renderer.render({ container: solidRoot });
       return copy(into);
+    },
+    drop(holder) {
+      if (!released) gunsNow.releaseHold(holder);
     },
     release,
   };

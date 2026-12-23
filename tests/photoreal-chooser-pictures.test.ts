@@ -173,6 +173,73 @@ test('with a game behind one picture a frame; with none, several in one turn', a
   expect(idle.counts.frames).toBe(1);
 });
 
+/** A maker that notes who holds guns: each paint's holder, less those dropped. */
+function holding(script: Script = {}) {
+  const held = new Set<number>(),
+    seen: number[] = [];
+  const pictures = new PhotorealPictures(
+    async () => ({
+      paint(target, request) {
+        held.add(request.holder!);
+        seen.push(request.holder!);
+        const result = script.paint?.(request.design) ?? 'ready';
+        if (result === 'ready') target.width = target.height = 1;
+        return result;
+      },
+      drop: (holder) => void held.delete(holder),
+      release() {},
+    }),
+    {
+      timers: time().timers,
+      frame: tick,
+      makeTarget: () => ({ width: 0, height: 0 }) as PictureTarget,
+    },
+  );
+  return { pictures, held, seen };
+}
+
+test('a still holds its guns only while it is made; a live picture and a play until they end', async () => {
+  const f = holding();
+  const live = f.pictures.live(),
+    target = { width: 0, height: 0 } as PictureTarget,
+    request = { design: one } as unknown as PictureRequest;
+  await settle();
+  live.paint(target, request);
+  await f.pictures.ask(two, 72, 2).done;
+  await settle();
+  // Only the live picture holds; the still dropped its own at once.
+  expect([...f.held]).toEqual([f.seen[0]!]);
+  const c = fakeClock();
+  const stop = f.pictures.play(
+    three,
+    72,
+    2,
+    target,
+    () => {},
+    () => {},
+    c.clock,
+  );
+  await settle();
+  c.advance();
+  c.advance();
+  expect(f.held.size).toBe(2);
+  stop();
+  expect([...f.held]).toEqual([f.seen[0]!]);
+  live.release();
+  expect(f.held.size).toBe(0);
+  expect(new Set(f.seen).size).toBe(3);
+});
+
+test('a still given up also drops its guns', async () => {
+  const f = holding({ paint: () => 'waiting' });
+  const ask = f.pictures.ask(one, 72, 2);
+  await settle(3);
+  expect(f.held.size).toBe(1);
+  ask.cancel();
+  await settle(3);
+  expect(f.held.size).toBe(0);
+});
+
 test('a bad design goes to the back, is tried again after its pause and blocks nothing', async () => {
   let bad = true;
   const f = fixture({ paint: (d) => (bad && d.parts === one.parts ? 'failed' : 'ready') });

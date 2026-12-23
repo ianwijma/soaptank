@@ -134,6 +134,11 @@ export interface PictureRequest {
   time?: number;
   /** The gun textures that may go up to the GPU in this turn (default 1). */
   uploads?: number;
+  /**
+   * Who paints (a live picture, a play, a still in the making): its guns are not freed until
+   * `PictureMaker.drop` or its next paint with others.
+   */
+  holder?: number;
   /** An icon: shrink and centre what would cross the edge (`fitRequest`), once the guns are in. */
   fit?: boolean;
 }
@@ -237,6 +242,8 @@ export interface PictureMaker {
   paint(target: PictureTarget, request: PictureRequest): PaintResult;
   /** Draws the sand (opaque) and copies it into `target`, as `paint` does for a tank. */
   paintSand?(target: PictureTarget, request: SandRequest): PaintResult;
+  /** `holder` is done: its guns may be freed. Optional: the light maker has none. */
+  drop?(holder: number): void;
   /** Frees the GL context and everything made on it. */
   release(): void;
 }

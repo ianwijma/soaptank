@@ -28,30 +28,60 @@ export function PartIcon({ type }: { type: number }) {
 
 type Design = Pick<TankDesign, 'parts'>;
 
+/** How far past the list's edge an icon asks for its picture: about a row. */
+const AHEAD = '100px';
+
+/**
+ * The box that scrolls an icon. The phone's sheet comes first: the lists in it grow to their
+ * content.
+ */
+const scroller = (node: Element) =>
+  node.closest('.editor-phone-sheet') ?? node.closest('.editor-placed-scroll, .editor-cards');
+
 /** The part in the photoreal film: a still from the shared picture maker and its cache. */
 function PhotorealIcon({ design }: { design: Design }) {
   const canvas = useRef<HTMLCanvasElement>(null),
     dpr = usePixelRatio(),
     [ready, setReady] = useState(false),
     [slow, setSlow] = useState(false),
+    // In view in its list, or nearly: only then is the picture asked for.
+    [near, setNear] = useState(false),
+    // What the canvas holds (the part and the pixel ratio).
+    drawn = useRef(''),
     // Raised to ask again for a picture whose pixels were dropped from the cache.
     [again, setAgain] = useState(0);
+  useEffect(() => {
+    const node = canvas.current;
+    if (!node || typeof IntersectionObserver === 'undefined') return setNear(true);
+    const watch = new IntersectionObserver(
+      (seen) => setNear(seen[seen.length - 1]!.isIntersecting),
+      { root: scroller(node), rootMargin: AHEAD },
+    );
+    watch.observe(node);
+    return () => watch.disconnect();
+  }, []);
   // A layout effect: a picture already made is there in the icon's first frame.
   useLayoutEffect(() => {
+    const key = `${design.parts[0]!.type}x${dpr}`;
     const show = (picture: PictureTarget) => {
       const node = canvas.current;
       if (!node || !picture.width) return false;
       node.width = picture.width;
       node.height = picture.height;
       node.getContext('2d')?.drawImage(picture, 0, 0);
+      drawn.current = key;
       setReady(true);
       return true;
     };
+    // A finished icon stays.
+    if (drawn.current === key) return;
     // A tank of this one part: a picture reads nothing of a design but its parts.
     const alone = design as TankDesign;
     const made = livePictures.peek(alone, SIZE, dpr, 'icon');
     if (made && show(made)) return;
     setReady(false);
+    // Leaving before the picture is made takes the ask back.
+    if (!near) return;
     let current = true;
     const ask = livePictures.ask(alone, SIZE, dpr, { kind: 'icon' });
     void ask.done.then((picture) => {
@@ -61,7 +91,7 @@ function PhotorealIcon({ design }: { design: Design }) {
       current = false;
       ask.cancel();
     };
-  }, [design, dpr, again]);
+  }, [design, dpr, again, near]);
   useEffect(() => {
     setSlow(false);
     if (ready) return;
