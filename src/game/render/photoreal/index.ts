@@ -1,11 +1,10 @@
 // The photoreal test's renderer module (docs/photoreal-test-spec.md): loaded by one dynamic
 // `import()` in `pixi-renderer.ts`, only with the hidden switch on. Without the switch nothing of
 // it is fetched. It draws the readout (package 1), the reef background and the giant arena
-// bubble's wall (package 4), and the tanks' soap film (package 8): the live film shader (route B,
-// the default) or baked sprites (route A, the fallback), both through the tank views' film hook.
+// bubble's wall (package 4), and the tanks' soap film and guns (packages 8 and 9): live shaders,
+// through the tank views' film hook.
 
 import { Container, Texture, type WebGLRenderer } from 'pixi.js';
-import type { PhotorealFilm } from '../../core/photoreal-switch';
 import type { Field } from '../../core/types';
 import type { World } from '../../simulation/world';
 import type { TankFilmHook, TankShieldHook } from '../tank-film-hook';
@@ -22,17 +21,16 @@ import { depthOf, requestDepthJump } from './depth-jump';
 import { DrawCounter } from './draw-counter';
 import { loadFilmAtlas, type FilmAtlas } from './film-atlas';
 import { FilmMotion, motionRules } from './film-motion';
-import { pickBackdrop, pickRoute } from './film-route';
-import { filmShaderWorks, ShaderFilm } from './film-shader';
+import { filmShaderWorks, pickBackdrop, ShaderFilm } from './film-shader';
 import { JourneyFilm, journeyShaderWorks } from './journey-film';
 import { ownBubbleRadius } from './journey-state';
 import { ShotWatch, type ShotLike } from './ripple';
 import { ShotLayer } from './shot-layer';
 import type { ShotInput, ShotMoved, ShotPlace, SpecialExtras } from './shot-pack';
 import { renderTimeMs } from '../render-clock';
-import { SpriteFilm } from './tank-film-sprites';
 import { FrameStats, memoryMegabytes, Readout } from './readout';
-import { GunLive, gunModeFromSearch, textureBytes, type FiredShot } from './gun-live';
+import { GunLive, gunShaderWorks, textureBytes, type FiredShot } from './gun-live';
+import { upcomingWeapons } from './upcoming-guns';
 import { firstFrameReadiness, type Readiness } from './first-frame';
 import { ReefAnchor, type FieldPlace } from './reef-keys';
 import { destroyReefPictures, loadReefSteps, ReefView } from './reef';
@@ -87,8 +85,8 @@ export interface PhotorealHandle {
   readonly walls: Container;
   /** The tanks' soap film: the renderer puts it above the tanks and below the shots. */
   readonly filmLayer: Container;
-  /** The hook the tank views hand their bubbles to; undefined when no film can be drawn. */
-  readonly film: TankFilmHook | undefined;
+  /** The hook the tank views hand their bubbles to. */
+  readonly film: TankFilmHook;
   /**
    * The shield dome (decision 232): the renderer hands it to the tank views, which then leave
    * out today's flat circle. Its layer is part of `filmLayer`.
@@ -199,10 +197,20 @@ export function* fieldWeapons(world: World): Generator<number> {
 export function attachPhotoreal(
   renderer: WebGLRenderer,
   host: HTMLElement,
-  filmChoice: PhotorealFilm = 'shader',
   /** The readout and its depth buttons: test mode (`?photoreal=1`) only. */
   showReadout = false,
 ): PhotorealHandle {
+  // Without the tanks' film and their guns there is no layer: this attach fails, before anything
+  // is made, and the repair handles it (photoreal-only spec, section 6). Both need WebGL2.
+  const gl = renderer.gl as WebGL2RenderingContext;
+  if (renderer.context.webGLVersion !== 2) throw new Error('photoreal: no WebGL2');
+  for (const [name, check] of [
+    ['film', filmShaderWorks],
+    ['gun', gunShaderWorks],
+  ] as const) {
+    const { ok, log } = check(gl);
+    if (!ok) throw new Error(`photoreal: ${name} shader failed: ${log}`);
+  }
   window.__soaptankPhotoreal = true;
   const counter = new DrawCounter(renderer.gl);
   const stats = new FrameStats();
@@ -214,50 +222,35 @@ export function attachPhotoreal(
   const pickupGlow = new PickupGlow();
   const anchor = new ReefAnchor();
   let destroyed = false;
-  // The reef's shader is GLSL ES 3.00: on WebGL1 nothing is loaded and today's look stays.
-  const webgl2 = renderer.context.webGLVersion === 2;
-  // The tanks' film: route B when the switch asks for it and the shader really compiles and links
-  // on this GL context (a phone that refuses it falls back to A, with the reason in the readout).
-  const gl = renderer.gl as WebGL2RenderingContext;
-  const shader = filmChoice === 'shader' && webgl2 ? filmShaderWorks(gl) : { ok: false, log: '' };
-  const choice = pickRoute({ film: filmChoice, webgl2, shaderOk: shader.ok });
-  if (shader.log) console.warn('photoreal: film shader failed, using sprites', shader.log);
   const resolution = () => renderer.resolution;
-  // The wobble, dents and ripples (package 5): one motion for whichever route draws the film.
+  // The wobble, dents and ripples (package 5).
   const motion = new FilmMotion();
   const watches = new WeakMap<Field, ShotWatch>();
-  // The guns (package 9): live models, baked sprites or today's rings (`guns=` in the address).
-  const gunLive = new GunLive(
-    gunModeFromSearch(window.location.search),
-    webgl2 ? gl : null,
-    renderer,
-  );
-  const shaderFilm = choice.route === 'B' ? new ShaderFilm(resolution, motion, gunLive) : null;
-  const spriteFilm = choice.route === 'A' ? new SpriteFilm(resolution, motion, gunLive) : null;
+  // The guns (package 9): live models.
+  const gunLive = new GunLive(renderer);
+  const shaderFilm = new ShaderFilm(resolution, motion, gunLive);
   // The piñata's green halo lies under the film (decisions 240 and 242); the hook adds it.
   const pinataGlow = new PinataGlow();
-  const hook: TankFilmHook = withPinataGlow((shaderFilm ?? spriteFilm)!, pinataGlow);
+  const hook: TankFilmHook = withPinataGlow(shaderFilm, pinataGlow);
   const filmLayer = new Container();
-  filmLayer.addChild(pinataGlow.layer, (shaderFilm ?? spriteFilm)!.root);
+  filmLayer.addChild(pinataGlow.layer, shaderFilm.root);
   // The shield domes lie over the film: today's circle lay over the tank's parts as well.
   const shields = new ShieldLayer(() => hook.active);
   filmLayer.addChild(shields.root);
   // The pinch-off journey (package 7b): its shader must compile and link here, else the crossing is
   // today's slide with the new arena edge.
-  const journeyCheck = webgl2 ? journeyShaderWorks(gl) : { ok: false, log: '' };
+  const journeyCheck = journeyShaderWorks(gl);
   if (journeyCheck.log)
     console.warn('photoreal: journey shader failed, no journey', journeyCheck.log);
   const journey = journeyCheck.ok ? new JourneyFilm(resolution) : null;
-  // The steel tracers: instanced shaders on this GL context, so WebGL2 only; else today's shots.
+  // The steel tracers: instanced shaders on this GL context. Without them the layer is `broken`.
   let shotLayer: ShotLayer | null = null;
   const shotRoot = new Container();
-  if (webgl2) {
-    try {
-      shotLayer = new ShotLayer();
-      shotRoot.addChild(shotLayer.root);
-    } catch (error) {
-      console.warn('photoreal: shot layer failed, today’s shots stay', error);
-    }
+  try {
+    shotLayer = new ShotLayer();
+    shotRoot.addChild(shotLayer.root);
+  } catch (error) {
+    console.warn('photoreal: shot layer failed', error);
   }
   const walls = new Container();
   walls.addChild(film.root);
@@ -265,8 +258,8 @@ export function attachPhotoreal(
   let atlas: FilmAtlas | null = null;
   // What the first frame waits for (`readiness`).
   let atlasState: 'loading' | 'loaded' | 'failed' = 'loading',
-    pictures: 'loading' | 'loaded' | 'failed' = webgl2 ? 'loading' : 'loaded';
-  // The bubble atlas: the film sprites of route A, the gun collars of both routes.
+    pictures: 'loading' | 'loaded' | 'failed' = 'loading';
+  // The bubble atlas: the gun collars come from it.
   void loadFilmAtlas().then(
     (loaded) => {
       atlasState = 'loaded';
@@ -275,11 +268,10 @@ export function attachPhotoreal(
         return;
       }
       atlas = loaded;
-      shaderFilm?.setAtlas(loaded);
-      spriteFilm?.setAtlas(loaded);
+      shaderFilm.setAtlas(loaded);
     },
     (error: unknown) => {
-      // Route A's film sprites and both routes' gun collars need it: the look fails (drop-style stays).
+      // The gun collars need it: the look fails.
       atlasState = 'failed';
       console.warn('photoreal: bubble atlas not loaded', error);
     },
@@ -289,37 +281,36 @@ export function attachPhotoreal(
    * 1x1 picture with the lens off while the reef gives none.
    */
   const reefBackdrop = () => pickBackdrop<Texture>(reef, Texture.WHITE);
-  if (webgl2)
-    void Promise.allSettled([
-      loadReefSteps(),
-      loadPicture(ARENA_FILM_FILE, {
-        addressModeU: 'repeat',
-        addressModeV: 'clamp-to-edge',
-        autoGenerateMipmaps: false,
-      }),
-    ]).then(([keysResult, stripResult]) => {
-      const keys = keysResult.status === 'fulfilled' ? keysResult.value : null,
-        strip = stripResult.status === 'fulfilled' ? stripResult.value : null;
-      if (!keys || !strip || destroyed) {
-        // One load failing (or the handle gone) frees the one that did load.
-        if (keys) destroyReefPictures(keys);
-        if (strip) strip.source.destroy();
-        if (destroyed) return;
-        pictures = 'failed';
-        const failure =
-          keysResult.status === 'rejected'
-            ? keysResult.reason
-            : stripResult.status === 'rejected'
-              ? stripResult.reason
-              : null;
-        console.warn('photoreal: pictures not loaded, today’s look stays', failure);
-        return;
-      }
-      reef.setKeys(keys);
-      film.setStrip(strip);
-      journey?.setStrip(strip);
-      pictures = 'loaded';
-    });
+  void Promise.allSettled([
+    loadReefSteps(),
+    loadPicture(ARENA_FILM_FILE, {
+      addressModeU: 'repeat',
+      addressModeV: 'clamp-to-edge',
+      autoGenerateMipmaps: false,
+    }),
+  ]).then(([keysResult, stripResult]) => {
+    const keys = keysResult.status === 'fulfilled' ? keysResult.value : null,
+      strip = stripResult.status === 'fulfilled' ? stripResult.value : null;
+    if (!keys || !strip || destroyed) {
+      // One load failing (or the handle gone) frees the one that did load.
+      if (keys) destroyReefPictures(keys);
+      if (strip) strip.source.destroy();
+      if (destroyed) return;
+      pictures = 'failed';
+      const failure =
+        keysResult.status === 'rejected'
+          ? keysResult.reason
+          : stripResult.status === 'rejected'
+            ? stripResult.reason
+            : null;
+      console.warn('photoreal: pictures not loaded', failure);
+      return;
+    }
+    reef.setKeys(keys);
+    film.setStrip(strip);
+    journey?.setStrip(strip);
+    pictures = 'loaded';
+  });
   // Scratch records of `drawScene`, reused every frame (nothing keeps them past the call).
   const places: FieldPlace[] = [],
     fallbackOrigin = { x: 0, y: 0 },
@@ -333,7 +324,8 @@ export function attachPhotoreal(
     frames = 0,
     callsInWindow = 0,
     framesInWindow = 0,
-    bubbles = 0;
+    bubbles = 0,
+    crossing: Field | undefined;
   return {
     background: reef.root,
     walls,
@@ -349,7 +341,6 @@ export function attachPhotoreal(
     },
     drawScene(world, fields, view, efficient, reduced = false, journeyDraw) {
       const light = fieldLight(world);
-      spriteFilm?.setLight(light);
       // Efficiency Mode: no wobble, no ripple animation; reduced motion: no wobble, dent or ripple.
       const rules = motionRules(efficient, reduced);
       motion.setRules(rules);
@@ -435,7 +426,7 @@ export function attachPhotoreal(
         film.setBubble(bubbleScratch);
       } else film.setBubble(null);
       motion.setArenas(film.placed);
-      shaderFilm?.setScene({
+      shaderFilm.setScene({
         background: backdrop.picture.source,
         lens: backdrop.lens,
         rootX: view.rootX,
@@ -455,7 +446,7 @@ export function attachPhotoreal(
       watch.update(shots, field.scale, (angle) => film.ripple(field, angle, renderTimeMs()));
     },
     shotLayer: shotRoot,
-    broken: webgl2 && !shotLayer,
+    broken: !shotLayer,
     pickupGlow,
     beginShots() {
       shotLayer?.begin();
@@ -471,7 +462,6 @@ export function attachPhotoreal(
     },
     readiness(world) {
       return firstFrameReadiness({
-        loads: webgl2,
         pictures,
         atlas: atlasState,
         reefReady: reef.ready,
@@ -492,11 +482,17 @@ export function attachPhotoreal(
       last = now;
       callsInWindow += counter.take();
       framesInWindow++;
-      if (frames++ % COUNT_EVERY_FRAMES === 0) {
+      // (At once when a crossing starts: the next field's guns go first.)
+      const next = world.transit?.next;
+      if (frames++ % COUNT_EVERY_FRAMES === 0 || next !== crossing) {
+        crossing = next;
         bubbles = visibleBubbles(world);
         // The weapons of every tank of the field, in view or not, are about to come: load their guns.
         gunLive.prefetch(fieldWeapons(world));
+        gunLive.setUpcoming(upcomingWeapons(world));
       }
+      // Then those of the tanks that can appear soon, one at a time (decision 287).
+      gunLive.loadUpcoming();
       if (!readout || now - textAt < TEXT_EVERY_MS) return;
       textAt = now;
       readout.show({
@@ -504,19 +500,16 @@ export function attachPhotoreal(
         worstMs: stats.worst(now),
         drawCalls: framesInWindow > 0 ? callsInWindow / framesInWindow : 0,
         bubbles,
-        route: choice.route,
-        reason: choice.reason,
         depth: depthOf(world),
         memoryMb: memoryMegabytes({
           // The reef's pieces and its film-sized picture, the film's data texture and the arena
           // strip, the bubble atlas, and the loaded guns: what was made.
           reef: reef.bytes,
-          film: (shaderFilm?.dataBytes ?? 0) + (film.ready ? textureBytes(1024, 64) : 0),
+          film: shaderFilm.dataBytes + (film.ready ? textureBytes(1024, 64) : 0),
           atlas: atlas ? textureBytes(2048, 2048) : 0,
           guns: gunLive.bytes,
         }),
         guns: {
-          mode: gunLive.mode,
           triangles: gunLive.triangles,
           instances: gunLive.instances,
           warmMs: gunLive.worstWarmMs,
@@ -528,8 +521,7 @@ export function attachPhotoreal(
     destroy() {
       destroyed = true;
       // The renderer drops its handle with this call, so the tank views get no hook after it.
-      shaderFilm?.destroy();
-      spriteFilm?.destroy();
+      shaderFilm.destroy();
       shields.destroy();
       filmLayer.destroy({ children: true });
       gunLive.destroy();

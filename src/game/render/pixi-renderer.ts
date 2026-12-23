@@ -371,7 +371,6 @@ export class GameRenderer {
     const handle = module.attachPhotoreal(
       this.app.renderer as WebGLRenderer,
       this.host,
-      this.photorealFilm,
       this.photorealTest,
     );
     // A layer that lacks a part is no layer.
@@ -450,7 +449,7 @@ export class GameRenderer {
   photoreal = false;
   /**
    * The developer's test mode (`?photoreal=1`, New look only): photoreal with the readout and
-   * depth buttons, and today's route A on a context without WebGL2.
+   * depth buttons.
    */
   photorealTest = false;
   /** How far the first picture is: the share of the field's guns that are up, 0 to 1. */
@@ -466,8 +465,6 @@ export class GameRenderer {
     this.app.canvas.style.visibility = '';
     this.photorealHandle?.reveal();
   }
-  /** Which route the photoreal test draws the tank film with (the switch's `film`). */
-  photorealFilm: 'sprite' | 'shader' = 'shader';
   private photorealHandle?: import('./photoreal/index').PhotorealHandle;
   /** The player chose the Classic look: the photoreal layers leave the stage for good. */
   private disablePhotoreal() {

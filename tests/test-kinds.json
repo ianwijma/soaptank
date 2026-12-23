@@ -228,6 +228,7 @@
     "photoreal-special-shots.test.ts": "presentation",
     "photoreal-reef.test.ts": "presentation",
     "photoreal-switch.test.ts": "engine",
+    "photoreal-upcoming-guns.test.ts": "presentation",
     "photoreal-test-run.test.ts": "engine",
     "pickup-display.test.ts": "engine",
     "pickup-playback.test.ts": "presentation",

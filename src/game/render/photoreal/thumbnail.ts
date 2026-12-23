@@ -27,7 +27,7 @@ import { THUMBNAIL_RENDERER_RESOLUTION } from '../sharpness';
 import { loadFilmAtlas, type FilmAtlas } from './film-atlas';
 import { FilmMotion, motionRules } from './film-motion';
 import { filmShaderWorks, ShaderFilm } from './film-shader';
-import { GunLive } from './gun-live';
+import { GunLive, gunShaderWorks } from './gun-live';
 import { ShieldLayer } from './shield-layer';
 import {
   DeviceFailureError,
@@ -117,6 +117,8 @@ export async function createPictureMaker(givenUp?: () => boolean): Promise<Pictu
     const gl = renderer.gl as WebGL2RenderingContext,
       shader = filmShaderWorks(gl);
     if (!shader.ok) throw new Error(`film shader failed: ${shader.log}`);
+    const gunShader = gunShaderWorks(gl);
+    if (!gunShader.ok) throw new Error(`gun shader failed: ${gunShader.log}`);
     renderer.canvas.addEventListener('webglcontextlost', (event) => {
       event.preventDefault();
       lost = true;
@@ -125,8 +127,7 @@ export async function createPictureMaker(givenUp?: () => boolean): Promise<Pictu
     // Steady: no wobble, no dent, no ripple, as with reduced motion.
     const motion = new FilmMotion();
     motion.setRules(motionRules(true, true));
-    // Always the live guns (the sprites when its shader does not link): never a ring.
-    guns = new GunLive('live', gl, renderer, SPARE_GUN_BYTES);
+    guns = new GunLive(renderer, SPARE_GUN_BYTES);
     film = new ShaderFilm(() => renderer.resolution, motion, guns);
     film.setAtlas(atlas);
     stage.addChild(film.root);

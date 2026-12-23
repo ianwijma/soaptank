@@ -34,8 +34,8 @@ test('the draw counter wraps the draw calls of a context and puts them back', ()
   expect(() => new DrawCounter(null)).not.toThrow();
 });
 
-test('the readout text names fps, worst frame, draws, bubbles, route and depth', () => {
-  expect(
-    readoutText({ fps: 58, worstMs: 21.04, drawCalls: 4.5, bubbles: 37, route: 'A', depth: 40 }),
-  ).toBe('fps 58\nworst 21.0 ms\ndraws 4.5\nbubbles 37\nroute A\ndepth 40');
+test('the readout text names fps, worst frame, draws, bubbles and depth', () => {
+  expect(readoutText({ fps: 58, worstMs: 21.04, drawCalls: 4.5, bubbles: 37, depth: 40 })).toBe(
+    'fps 58\nworst 21.0 ms\ndraws 4.5\nbubbles 37\ndepth 40',
+  );
 });

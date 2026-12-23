@@ -16,8 +16,8 @@ import {
 } from '../src/game/services/photoreal-store';
 
 test('the switch parses the address and the stored value', () => {
-  const test_: PhotorealSwitch = { mode: 'test', depth: null, film: 'shader', store: '1' };
-  const off: PhotorealSwitch = { mode: 'off', depth: null, film: 'shader', store: '0' };
+  const test_: PhotorealSwitch = { mode: 'test', depth: null, store: '1' };
+  const off: PhotorealSwitch = { mode: 'off', depth: null, store: '0' };
   const rows: [string, string | null, PhotorealSwitch][] = [
     ['', null, PHOTOREAL_AUTO],
     ['?photoreal=1', null, test_],
@@ -41,19 +41,13 @@ test('the switch parses the address and the stored value', () => {
     ['?photoreal=1&depth=30', null, test_],
     ['?photoreal=1&depth=-20', null, test_],
     ['?photoreal=1&depth=abc', null, test_],
-    ['?photoreal=1&film=shader', null, test_],
-    ['?photoreal=1&film=sprite', null, { ...test_, film: 'sprite' }],
-    ['?photoreal=1&film=other', null, test_],
-    // The film choice counts in test mode only.
-    ['?photoreal=0&film=sprite', null, off],
-    ['?film=sprite', null, PHOTOREAL_AUTO],
   ];
   for (const [search, stored, expected] of rows)
     expect([search, stored, parsePhotoreal(search, stored)]).toEqual([search, stored, expected]);
 });
 
-test('with nothing asked the mode is auto, with no depth, no film change and nothing stored', () => {
-  expect(PHOTOREAL_AUTO).toEqual({ mode: 'auto', depth: null, film: 'shader', store: null });
+test('with nothing asked the mode is auto, with no depth and nothing stored', () => {
+  expect(PHOTOREAL_AUTO).toEqual({ mode: 'auto', depth: null, store: null });
 });
 
 test('photoreal is never wanted in Classic; in New always, except with the drop switch', () => {

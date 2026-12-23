@@ -17,6 +17,8 @@ Without the switch the game, its download and its tests stay exactly as today.
 
 ## 3. Rendering route (decided: B, live film shader; A is the fallback)
 
+**Route A is gone** (decision 286, 2026-12-23; `docs/photoreal-only-spec.md`, section 6): no baked sprite tanks or guns, no `film=` or `guns=`. A device that cannot draw route B gets "cannot start". What this document says about route A is history.
+
 Decision 250: the live film shader (route B) is the default. The phone speed page (`design/photoreal-lab/live/phone-test/`) held 60 fps with 400 live-film bubbles on the user's iPhone; slower phones were not measured. Baked sprites (route A) stay as the fallback: when WebGL2 is missing, when a shader fails to compile or link, and with `film=sprite`. Package 8 builds B; package 3 is the fallback and is kept simple.
 
 |                  | A. Baked sprites + light by alpha                                                                                                                                                                                                                                   | B. Per-tank film shader (lab route)                                                                                                        |

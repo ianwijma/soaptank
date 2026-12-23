@@ -515,7 +515,7 @@ test('the film data holds the pop state in the sixth texel, and the shader reads
   buildNeighbours(cache, c, 2);
   const out = new Float32Array(2 * FILM_FLOATS).fill(-9);
   const pops = new Float32Array([0, 0, 0, 0, 0.5, 0.25, 1.5, 0]);
-  packTank(out, 0, cache, 1, 0, M, c, 2, false, 100, null, null, pops);
+  packTank(out, 0, cache, 1, 0, M, c, 2, false, 100, null, pops);
   expect([...out.slice(FILM_FLOATS + FILM_POP_AT, FILM_FLOATS + FILM_POP_AT + 4)]).toEqual([
     0.5, 0.25, 1.5, 0,
   ]);

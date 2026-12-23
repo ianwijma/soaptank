@@ -9,7 +9,7 @@ import { photorealBlob, photorealJson } from './file-loader';
 /** The giant arena bubble's film strip. */
 export const ARENA_FILM_FILE = 'arena-film.webp';
 
-/** The bubble atlas (film and rim sprites of route A, the gun collars of both routes) and its frames. */
+/** The bubble atlas (the gun collars) and its frames. */
 export const BUBBLE_ATLAS_FILE = 'bubbles.webp';
 export const BUBBLE_ATLAS_FRAMES = 'bubbles.json';
 

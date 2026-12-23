@@ -5,7 +5,6 @@ import {
 } from '../src/game/render/photoreal/first-frame';
 
 const all: FirstFrameParts = {
-  loads: true,
   pictures: 'loaded',
   atlas: 'loaded',
   reefReady: true,
@@ -22,12 +21,9 @@ test('the first frame is ready only when every picture, the atlas and the guns a
   expect(firstFrameReadiness({ ...all, gunsPending: true })).toBe('wait');
 });
 
-test('failed pictures end the wait at once; no WebGL2 has nothing to wait for', () => {
+test('failed pictures end the wait at once', () => {
   expect(firstFrameReadiness({ ...all, pictures: 'failed', gunsPending: true })).toBe('failed');
-  // A bubble atlas that did not load fails the look (both film routes draw from it).
+  // A bubble atlas that did not load fails the look (the gun collars come from it).
   expect(firstFrameReadiness({ ...all, atlas: 'failed' })).toBe('failed');
   expect(firstFrameReadiness({ ...all, atlas: 'failed', reefReady: false })).toBe('failed');
-  expect(firstFrameReadiness({ ...all, loads: false, pictures: 'loading', reefReady: false })).toBe(
-    'ready',
-  );
 });

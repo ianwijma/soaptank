@@ -146,8 +146,6 @@ test('with the switch the readout shows and its numbers change', async ({ page }
   await expect(readout(page)).toHaveAttribute('data-photoreal-readout', '');
   await expect(readout(page)).toHaveAttribute('aria-hidden', 'true');
   const first = await readout(page).innerText();
-  // The live film shader is the default route (decision 250).
-  expect(first).toContain('route B');
   expect(first).toContain('depth 0');
   await expect
     .poll(async () => (await readout(page).innerText()) !== first, { timeout: 4000 })
@@ -166,21 +164,44 @@ test('with the switch the readout shows and its numbers change', async ({ page }
   }).toPass({ timeout: 40000 });
 });
 
-test('film=sprite draws the tanks with the baked sprites (route A) and says why', async ({
-  page,
-}) => {
-  await enterRunFromLanding(page, '/?photoreal=1&film=sprite');
+test('an enemy met after a crossing has its gun in its first drawn frame', async ({ page }) => {
+  test.setTimeout(150000);
+  await smallWindow(page);
+  await enterRunFromLanding(page, '/?photoreal=1');
   await expect(readout(page)).toBeVisible({ timeout: 30000 });
-  await expect(readout(page)).toContainText('route A (film=sprite)');
-});
-
-test('film=shader draws the tanks with the live film shader (route B), not the sprites', async ({
-  page,
-}) => {
-  await enterRunFromLanding(page, '/?photoreal=1&film=shader');
-  await expect(readout(page)).toBeVisible({ timeout: 30000 });
-  await expect(readout(page)).toContainText('route B');
-  await expect(readout(page)).not.toContainText('route A');
+  // An enemy with a gun nobody here carries, waiting in the field to the right: made and put away
+  // in one go, so it is never drawn before the crossing.
+  // It is the player's own tank with an enemy's gun (4001) in place of its own.
+  const uid = await withWorld(page, (world) => {
+    const own = world.player.design;
+    const design = {
+      ...own,
+      parts: own.parts.map((part: { type: number }) =>
+        part.type >= 2000 ? { ...part, type: 4001 } : part,
+      ),
+    };
+    const enemy = world.spawnEnemy(design, { x: 0, y: 0 });
+    const here = world.currentWrapper.enemies;
+    here.splice(here.indexOf(enemy), 1);
+    world.actorParents.detach(enemy);
+    world.cache.store({ col: 1, row: 0, scale: 1, enemies: [enemy] }, 1, 0);
+    return enemy.uid as number;
+  });
+  // Time for its gun to come ahead of it: a few frames each.
+  const start = await withWorld(page, (world) => world.stats.frames as number);
+  await expect
+    .poll(() => withWorld(page, (world) => world.stats.frames as number), { timeout: 60000 })
+    .toBeGreaterThan(start + 150);
+  await page.evaluate(() => (window.__soaptankGunLog = []));
+  await withWorld(page, (world) => world.jump({ x: 1, y: 0 }));
+  const drawn = () =>
+    page.evaluate(
+      (uid) =>
+        window.__soaptankGunLog!.filter(([tank]) => tank === uid).map(([, , drawn]) => drawn),
+      uid,
+    );
+  await expect.poll(async () => (await drawn()).length, { timeout: 60000 }).toBeGreaterThan(0);
+  expect(await drawn()).not.toContain(false);
 });
 
 test('with the switch the reef and arena pictures load, within the 20 MB budget', async ({

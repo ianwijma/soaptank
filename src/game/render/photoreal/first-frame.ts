@@ -7,11 +7,9 @@ export type Readiness = 'wait' | 'ready' | 'failed';
 
 /** What the first picture needs, as the handle knows it. */
 export interface FirstFrameParts {
-  /** False on a context without WebGL2 (the test mode's route A): nothing is loaded there. */
-  loads: boolean;
   /** The reef and arena pictures: loaded, still loading, or failed. */
   pictures: 'loading' | 'loaded' | 'failed';
-  /** The bubble atlas: both film routes draw from it (sprites, gun collars), so a failed one fails the look. */
+  /** The bubble atlas: the gun collars come from it, so a failed one fails the look. */
   atlas: 'loading' | 'loaded' | 'failed';
   /** The reef and the arena film hold their pictures. */
   reefReady: boolean;
@@ -21,7 +19,6 @@ export interface FirstFrameParts {
 }
 
 export function firstFrameReadiness(parts: FirstFrameParts): Readiness {
-  if (!parts.loads) return 'ready';
   if (parts.pictures === 'failed' || parts.atlas === 'failed') return 'failed';
   if (parts.pictures === 'loading' || !parts.reefReady || !parts.filmReady) return 'wait';
   if (parts.atlas === 'loading' || parts.gunsPending) return 'wait';

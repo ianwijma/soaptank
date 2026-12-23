@@ -267,7 +267,6 @@ export function GameViewport({
         const photorealMode = photorealSwitch().mode;
         renderer.photoreal = photorealWanted(photorealMode, settingsRef.current.look);
         renderer.photorealTest = photorealMode === 'test';
-        renderer.photorealFilm = photorealSwitch().film;
         return renderer;
       };
       // What the first picture turns on; set below, run by `onStarted`.
