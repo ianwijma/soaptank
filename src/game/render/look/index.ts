@@ -1,5 +1,6 @@
 import type { DeviceCheckResult } from '../photoreal/device-check';
 import { photorealFiles } from '../photoreal/file-loader';
+import type { PictureMaker } from '../photoreal/picture-request';
 
 /*
  * What the start screen does before Play shows: the one place the test build swaps
@@ -16,6 +17,18 @@ export interface StartLook {
   /** Whether the start screen shows its reef and icon (decisions 278 and 289). */
   readonly backdrop: boolean;
 }
+
+/**
+ * The picture maker of the tank pictures (decision 288): the real one, a chunk of its own. The test
+ * build swaps this module for a very light maker (plain blue circles), and gives the real one only
+ * to a spec that asks for it.
+ */
+export const importPictureMaker = async (): Promise<PictureMaker> => {
+  const { createPictureMaker } = await import(
+    /* webpackChunkName: "photoreal" */ '../photoreal/thumbnail'
+  );
+  return createPictureMaker();
+};
 
 export const startLook: StartLook = {
   importDeviceCheck: () => import('../photoreal/device-check'),

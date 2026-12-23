@@ -1,0 +1,190 @@
+// What a picture of a tank is asked for, and what a picture maker is (docs/photoreal-only-spec.md,
+// section 5). Types and pure helpers only: no Pixi, no DOM, so the queue in
+// `components/photoreal-pictures.ts`, the light maker of the test build and the unit tests can use
+// them without the GL code.
+
+import { lookIdentity } from '../../core/tank-build';
+import type { TankDesign } from '../../core/types';
+import {
+  FILM_ALPHA,
+  FILM_ANGLE,
+  FILM_PART,
+  FILM_R,
+  FILM_STRIDE,
+  FILM_TYPE,
+  FILM_X,
+  FILM_Y,
+} from '../tank-film-hook';
+import { tankBubbles, type TankBubble } from '../tank-shapes';
+
+/** The circles of a tank as the film takes them: `FILM_STRIDE` numbers each. */
+export interface FilmCircles {
+  circles: Float64Array;
+  count: number;
+  /** The weapon part types among them (2000 and up). */
+  weapons: number[];
+}
+
+/** The circles of a design as the film takes them (the pose's bubbles when given). */
+export function filmCircles(
+  design: Pick<TankDesign, 'parts'>,
+  bubbles: readonly TankBubble[] = tankBubbles(design),
+): FilmCircles {
+  const circles = new Float64Array(bubbles.length * FILM_STRIDE),
+    weapons = new Set<number>();
+  bubbles.forEach((b, i) => {
+    const o = i * FILM_STRIDE;
+    circles[o + FILM_X] = b.x;
+    circles[o + FILM_Y] = b.y;
+    circles[o + FILM_R] = b.r;
+    circles[o + FILM_PART] = b.part;
+    circles[o + FILM_TYPE] = b.type;
+    circles[o + FILM_ANGLE] = b.angle;
+    circles[o + FILM_ALPHA] = b.alpha;
+    if (b.type >= 2000) weapons.add(b.type);
+  });
+  return { circles, count: bubbles.length, weapons: [...weapons] };
+}
+
+/** The pixels left free round the tank's real bounds: room for the rim light. */
+export const PICTURE_MARGIN = 5;
+/** A slightly deeper light than shallow water: reads better at chooser size. */
+export const PICTURE_LIGHT = 0.55;
+
+/**
+ * Where a tank sits in a square of `size` pixels (decision 270): the scale and the centre of its
+ * real bounds (its bubbles, not its parts' reach from the origin), so it fills the box and is
+ * centred in it, whatever its shape.
+ */
+export function pictureFrame(
+  design: Pick<TankDesign, 'parts'>,
+  size: number,
+): { fit: number; cx: number; cy: number } {
+  let minX = Infinity,
+    minY = Infinity,
+    maxX = -Infinity,
+    maxY = -Infinity;
+  for (const b of tankBubbles(design)) {
+    minX = Math.min(minX, b.x - b.r);
+    maxX = Math.max(maxX, b.x + b.r);
+    minY = Math.min(minY, b.y - b.r);
+    maxY = Math.max(maxY, b.y + b.r);
+  }
+  if (!(maxX > minX && maxY > minY)) return { fit: 1, cx: 0, cy: 0 };
+  const span = Math.max(maxX - minX, maxY - minY);
+  return {
+    fit: Math.min(1.5, (size - 2 * PICTURE_MARGIN) / span),
+    cx: (minX + maxX) / 2,
+    cy: (minY + maxY) / 2,
+  };
+}
+
+/**
+ * One picture. A live picture (portrait, editor) asks again at every draw with the same `uid`.
+ * - `uid` is the tank's identity: the bubble seeds come from it, so a dragged or animated tank keeps
+ *   one uid and its film does not change at every step.
+ * - `layout` says which parts there are and where: it changes when parts are added, removed, moved
+ *   or changed by hand, and stays when only the art moves (an animation). The maker drops what it
+ *   kept per tank (neighbours, gun anchors, pop state) when it changes.
+ * - Tank space goes to the picture as `x * scale + originX`, in CSS pixels from the top left.
+ */
+export interface PictureRequest {
+  uid: number;
+  layout: string;
+  /** The parts, for the size of each gun (the design's part scale). */
+  design: Pick<TankDesign, 'parts'>;
+  circles: FilmCircles;
+  /** The picture's size in CSS pixels, and the canvas pixels per CSS pixel. */
+  width: number;
+  height: number;
+  pixelRatio: number;
+  scale: number;
+  originX: number;
+  originY: number;
+  /** The world light, 1 in light water down to 0 in the abyss. */
+  light: number;
+  /** Lifts the faint film (cards and icons). */
+  thicken: boolean;
+  /** What is behind the tank. Only "none" (transparent) so far; the editor's sand comes with it. */
+  background: 'none';
+  /** The gun textures that may go up to the GPU in this turn (default 1). */
+  uploads?: number;
+}
+
+/** A canvas the maker paints into (a card's, or a detached one for the cache). */
+export type PictureTarget = HTMLCanvasElement | OffscreenCanvas;
+
+/** `ready`: painted. `waiting`: the guns are still loading, nothing painted. `failed`: a gun failed. */
+export type PaintResult = 'ready' | 'waiting' | 'failed';
+
+export interface PictureMaker {
+  /**
+   * Draws the tank and copies it into `target` (resized to the picture's pixels) in this same task:
+   * no readback, no PNG. Throws when the device cannot draw (no context, a lost context); then the
+   * maker is to be dropped.
+   */
+  paint(target: PictureTarget, request: PictureRequest): PaintResult;
+  /**
+   * Loads and uploads the guns of these weapons without drawing (prewarm): one step per call, says
+   * whether they are in. Optional: the light maker of the test build has no guns.
+   */
+  warmGuns?(weapons: number[], uploads?: number): PaintResult;
+  /** Frees the GL context and everything made on it. */
+  release(): void;
+}
+
+/**
+ * The device cannot draw: no WebGL2, no context, or a lost one. The queue drops the maker and tries
+ * again later; it never marks the game's photoreal as failed.
+ */
+export class DeviceFailureError extends Error {
+  readonly device = true;
+  constructor(message: string) {
+    super(message);
+    this.name = 'DeviceFailureError';
+  }
+}
+
+/** True for an error that says the device cannot draw (see `DeviceFailureError`). */
+export const isDeviceFailure = (error: unknown): boolean =>
+  error instanceof Error &&
+  ((error as { device?: unknown }).device === true || /context lost/i.test(error.message));
+
+/** A small stable number for a look: the same design look always gets the same bubble seeds. */
+export function lookUid(identity: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < identity.length; i++) h = Math.imul(h ^ identity.charCodeAt(i), 16777619);
+  return 1 + ((h >>> 0) % 99991);
+}
+
+/** The still picture of a design in a square of `size` CSS pixels at `pixelRatio`. */
+export function stillRequest(
+  design: TankDesign,
+  size: number,
+  pixelRatio: number,
+  uploads = 1,
+): PictureRequest {
+  const look = lookIdentity(design.parts),
+    { fit, cx, cy } = pictureFrame(design, size);
+  return {
+    uid: lookUid(look),
+    layout: look,
+    design,
+    circles: filmCircles(design),
+    width: size,
+    height: size,
+    pixelRatio,
+    scale: fit,
+    originX: size / 2 - cx * fit,
+    originY: size / 2 - cy * fit,
+    light: PICTURE_LIGHT,
+    thicken: true,
+    background: 'none',
+    uploads,
+  };
+}
+
+/** The same picture at another moment of the tank's animation (the pose's bubbles). */
+export function frameRequest(base: PictureRequest, bubbles: readonly TankBubble[]): PictureRequest {
+  return { ...base, circles: filmCircles(base.design, bubbles) };
+}

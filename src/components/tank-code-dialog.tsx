@@ -8,7 +8,7 @@ import {
 } from '@/game/core/workshop-reference';
 import { decodeTankCode } from '@/game/services/tank-code';
 import { tankStats } from '@/game/simulation/tank-stats';
-import { TankPreview } from './tank-preview';
+import { TankPreview, usePictureHold } from './tank-preview';
 import { Dialog } from './ui';
 
 /** What a pasted tank is, as the window shows it beside its picture. */
@@ -68,6 +68,8 @@ export function TankCodeDialog({
     // A bare tank id (decision 191) is said as one; a link is said as a link.
     bareId = useMemo(() => isPastedBareId(code), [code]);
   const open = useRef(true);
+  // The picture shows as the code is pasted: the maker is there before.
+  usePictureHold();
   useEffect(() => {
     open.current = true;
     return () => {

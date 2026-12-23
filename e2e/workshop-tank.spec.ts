@@ -35,7 +35,10 @@ test('the page shows the tank drawn live, its uses, its numbers and its versions
   await expect(page.locator('.wk-tank-head .editor-version')).toHaveText(
     `v${playerOnly.version} · latest`,
   );
-  await expect(page.locator('.wk-drawing img.tank-preview')).toBeVisible();
+  await expect(page.locator('.wk-drawing canvas.tank-preview')).toHaveAttribute(
+    'data-picture',
+    'ready',
+  );
   await expect(page.getByTestId('tank-uses-total')).toHaveText(/^[\d.,]+k?$/);
   // The part count and both point costs are among the numbers (decision 105).
   const facts = page.getByTestId('tank-facts');
@@ -228,7 +231,10 @@ test('on a phone held upright the page scrolls, nothing runs off the side, the a
   await page.setViewportSize({ width: 390, height: 844 });
   await fakeWorkshop(page, CARDS);
   await openTank(page, `/workshop/tank/${playerOnly.id}`);
-  await expect(page.locator('.wk-drawing img.tank-preview')).toBeVisible();
+  await expect(page.locator('.wk-drawing canvas.tank-preview')).toHaveAttribute(
+    'data-picture',
+    'ready',
+  );
   const fit = await page.evaluate(() => {
     const tank = document.querySelector('.wk-tank')!;
     return {

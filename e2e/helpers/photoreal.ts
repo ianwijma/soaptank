@@ -18,6 +18,16 @@ export async function useDropLook(page: Page) {
 }
 
 /**
+ * The real tank pictures in the test build, whose own picture maker draws plain circles (decision
+ * 288, `tools/test-look/index.ts`). For specs that check the pictures themselves.
+ */
+export async function useRealPictures(page: Page) {
+  await page.addInitScript(() => {
+    (window as unknown as { __soaptankRealPictures: boolean }).__soaptankRealPictures = true;
+  });
+}
+
+/**
  * Opens an address, goes through the landing page and the menu as a new visitor does, and presses
  * PLAY: the run is on screen when this returns. `url` is where the page is opened, with or
  * without the photoreal switch. The start screen loads the photoreal files before Play shows

@@ -35,6 +35,9 @@ import { DEV_TOOLS_ENABLED } from './dev-tools/enabled';
 import { getRenderProbe, setRenderProbe } from '@/game/services/render-probe';
 import type { WindowViewSource } from '@/game/services/window-view';
 import { paintTouchSticks, TouchSticksLayer } from './touch-sticks';
+import { livePictures } from './photoreal-pictures-live';
+import { upgradeCardScale, upgradePrewarm } from './upgrade-prewarm';
+import { photorealPicturesWantedNow } from '@/game/services/photoreal-store';
 
 const NO_INSETS: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
 
@@ -343,6 +346,10 @@ export function GameViewport({
         readyRef.current?.();
         let lastRevision = -1,
           shown = false;
+        // The coming upgrade cards' pictures, drawn as the growth bar fills up.
+        const prewarm = upgradePrewarm(livePictures, photorealPicturesWantedNow, () =>
+          upgradeCardScale(renderScale?.current.cssScale ?? 1),
+        );
         unsubscribe = stage.subscribe({
           mainStep: () => {
             // While the picture is lost the world gets no frame, so nobody is played against
@@ -362,6 +369,7 @@ export function GameViewport({
               world.artworkFrame();
             } else {
               world.step(input!.frame());
+              prewarm(world);
               // Real simulation steps only: a tick the pace skips, or an artwork-only frame, is not one.
               if (DEV_TOOLS_ENABLED) getPerfMonitor().step(performance.now());
             }

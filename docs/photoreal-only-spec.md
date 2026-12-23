@@ -1,6 +1,6 @@
 # Spec: photoreal is the only look
 
-Ian's answers are decisions **275 to 289** in `docs/decisions.md`. Where this spec differs, the decisions win.
+Ian's answers are decisions **275 to 290** in `docs/decisions.md`. Where this spec differs, the decisions win.
 
 Line numbers and counts were read at `cb0b6cc1` (PR #455). Later commits moved some lines a little.
 Already done, not part of this work: releasing the chooser renderer no longer breaks the game (`a68227da`, PR #455), and a chooser failure never marks the game as failed (`a7664d6c`).
@@ -366,6 +366,7 @@ All users of `TankPreview` follow this change: upgrade panel, tank code dialog, 
 
 ### Editor canvas and part icons
 
+- The editor's background is the photoreal sand, without coral, if that is possible (290).
 - `C/editor/editor-canvas.tsx` keeps its three layers in one 2D canvas: backdrop, **photoreal tank**, then rings, outlines, selection and marquee on top.
 - Only the drawing changes. Hit tests, reach and selection keep using `tankShapes`, so editing behaves the same.
 - While dragging or zooming: draw at most once per frame, and at a lower scale if a draw takes over 12 ms [value]; sharp again on release.
@@ -564,9 +565,11 @@ Every step: `bun run check`, `bun run format`, only the affected browser specs l
 
 ### PR 3: Pictures
 
+Built before PR 2 (steps 7 to 9, then 4 to 6). Step 7 needed only one piece of step 6: the picture maker never draws the gold ring or the old gun art, so it waits for its guns and retries a failed one (`GunLive.status`). The rest of step 6 is unchanged.
+
 | Step | Files | Needs | Tests | Done when |
 | --- | --- | --- | --- | --- |
-| **7. Shared maker and choosers** | `P/thumbnail.ts`, `C/photoreal-pictures*.ts`, `C/tank-preview.tsx`, `C/upgrade-panel.tsx` | 1, 6 | unit: queue order, retry, release; browser: loader box, no drawn picture | phase timings before and after are in the PR; at most 2 contexts |
+| **7. Shared maker and choosers** | `P/thumbnail.ts`, `C/photoreal-pictures*.ts`, `C/tank-preview.tsx`, `C/upgrade-prewarm.ts` | 1 | unit: queue order, retry, release; browser: loader box, no drawn picture | phase timings before and after are in the PR; at most 2 contexts |
 | **8. Portrait** | `C/tank-portrait.tsx` | 7 | browser: damage visible, no third context | no `new Application` left in `C/` |
 | **9. Editor canvas and icons** | `C/editor/editor-canvas.tsx`, `part-icon.tsx` | 7 | existing editor specs unchanged in behaviour; drag timing | pictures approved by Ian |
 

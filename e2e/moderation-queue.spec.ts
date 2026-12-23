@@ -68,7 +68,10 @@ test.describe('the inbox', () => {
 test.describe('everything about the tank, in one area with the log', () => {
   test('the tank is drawn live from its code, with its facts', async ({ page }) => {
     await open(page);
-    await expect(page.locator('.mod-picture img.tank-preview')).toBeVisible();
+    await expect(page.locator('.mod-picture canvas.tank-preview')).toHaveAttribute(
+      'data-picture',
+      'ready',
+    );
     await expect(page.getByTestId('detail-publisher')).toHaveText('published by suds_lord');
     await expect(page.getByTestId('fact-level')).toHaveText('level 9');
     await expect(page.getByTestId('fact-uses')).toHaveText('9,420');

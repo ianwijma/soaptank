@@ -171,6 +171,16 @@ export class GunCache<T extends CachedGun> {
     return entry.state === 'ready' ? (entry.value ?? null) : null;
   }
 
+  /**
+   * Forgets a failed load so the next `want` tries again at once, not after `RETRY_AFTER_MS`.
+   * True when there was one.
+   */
+  retry(partType: number): boolean {
+    if (this.entries.get(partType)?.state !== 'failed') return false;
+    this.entries.delete(partType);
+    return true;
+  }
+
   /** The loaded entry, without marking it wanted (null while loading, failed or not there). */
   peek(partType: number): T | null {
     const entry = this.entries.get(partType);

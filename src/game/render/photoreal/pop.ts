@@ -229,6 +229,12 @@ export class PopSystem {
     this.fx.clear();
   }
 
+  /** Forgets one tank: its bubbles were changed by hand, so what changed is no pop. */
+  forget(uid: number) {
+    this.states.delete(uid);
+    this.seen.delete(uid);
+  }
+
   /** How many tanks have a state. */
   get tankCount(): number {
     return this.states.size;

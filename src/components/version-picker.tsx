@@ -6,7 +6,7 @@ import { PICKER_ROWS, pickerBanner, pickerCells, pickerColumns } from '@/game/co
 import type { WorkshopTank } from '@/game/core/workshop-api';
 import { loadPickerVersions } from '@/game/services/version-picker-data';
 import { subscriptionDesign } from '@/game/services/workshop-library';
-import { TankPreview } from './tank-preview';
+import { TankPreview, usePictureHold } from './tank-preview';
 import { Dialog, Icon } from './ui';
 import './version-picker.css';
 
@@ -76,6 +76,8 @@ export function VersionPicker({
   const callbacks = useRef({ onLatest });
   callbacks.current = { onLatest };
   const id = subscription.id;
+  // The versions' pictures come with the workshop's answer: the maker is there before.
+  usePictureHold();
   useEffect(() => {
     let open = true;
     void loadPickerVersions(id, {

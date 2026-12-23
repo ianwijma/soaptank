@@ -158,6 +158,15 @@ export class FilmMotion {
       for (const [uid, tm] of this.tanks) if (tm.seen < this.frame - 240) this.tanks.delete(uid);
   }
 
+  /**
+   * Forgets what is kept for the tank `uid` (springs, dents, pop state): its parts were added,
+   * removed or moved by hand, and the new build must not inherit the old one's motion or pops.
+   */
+  forget(uid: number) {
+    this.tanks.delete(uid);
+    this.pops.forget(uid);
+  }
+
   private tankOf(uid: number): TankMotion {
     let tm = this.tanks.get(uid);
     if (!tm) this.tanks.set(uid, (tm = new TankMotion()));

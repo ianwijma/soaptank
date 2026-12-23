@@ -81,11 +81,9 @@ for (const [place, open] of Object.entries(entries))
     await field.fill(pasted.sourceCode);
     await expect(alert).toHaveCount(0);
     await expect(shown).toContainText(pasted.name);
-    await expect(shown.locator('.tank-preview')).toBeVisible();
+    await expect(shown.locator('.tank-preview')).toHaveAttribute('data-picture', 'ready');
     await expect
-      .poll(() =>
-        shown.locator('.tank-preview').evaluate((img: HTMLImageElement) => img.naturalWidth),
-      )
+      .poll(() => shown.locator('.tank-preview').evaluate((node: HTMLCanvasElement) => node.width))
       .toBe(220);
     const facts = Object.fromEntries(
       (await shown.locator('dl > div').allInnerTexts()).map((row) => row.split('\n')),

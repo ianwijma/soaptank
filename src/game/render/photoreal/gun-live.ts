@@ -492,22 +492,72 @@ export class GunLive {
       console.warn('photoreal: gun shader failed, using sprites', checked.log);
     this.liveOk = checked.ok;
     // The full export's table, when it is served; until then (or without it) the proof's three.
-    if (mode !== 'ring' && typeof fetch === 'function' && renderer) {
-      this.manifestSettled = false;
-      void photorealJson<unknown>(GUN_MANIFEST_FILE)
-        .then((json) => {
-          const manifest = parseGunManifest(json);
-          if (manifest) this.models.set(manifest);
-        })
-        .catch(() => undefined)
-        .finally(() => {
-          this.manifestSettled = true;
-        });
-    }
+    if (mode !== 'ring' && typeof fetch === 'function' && renderer) this.loadManifest();
+  }
+
+  private loadManifest() {
+    this.manifestSettled = false;
+    this.manifestFailed = false;
+    void photorealJson<unknown>(GUN_MANIFEST_FILE)
+      .then((json) => {
+        const manifest = parseGunManifest(json);
+        if (manifest) this.models.set(manifest);
+        else this.manifestFailed = true;
+      })
+      .catch(() => {
+        this.manifestFailed = true;
+      })
+      .finally(() => {
+        this.manifestSettled = true;
+      });
   }
 
   /** False while the table of the gun models is still being fetched. */
   private manifestSettled = true;
+  /** True when the table could not be read: no weapon has a model then, which is not "no gun". */
+  private manifestFailed = false;
+
+  /**
+   * The picture maker's question (it never draws a ring or the old gun art): are the guns of these
+   * weapons all in (`ready`), still to come (`waiting`) or is one lost (`failed`)? A failed one is
+   * asked for again at once, so the caller's next ask is a retry. Weapons the table has no model for
+   * (the enemy behaviours) are not guns. The ring route has no guns, so it cannot make a picture.
+   */
+  status(partTypes: Iterable<number>): 'ready' | 'waiting' | 'failed' {
+    if (!this.manifestSettled) return 'waiting';
+    if (this.manifestFailed) {
+      this.loadManifest();
+      return 'failed';
+    }
+    const cache = this.cacheFor(this.mode);
+    if (!cache) return 'failed';
+    const now = renderTimeMs();
+    let waiting = false,
+      failed = false;
+    for (const type of partTypes) {
+      if (!this.models.has(type)) continue;
+      const asset = cache.want(type, now);
+      if (cache.state(type) === 'failed') {
+        cache.retry(type);
+        failed = true;
+      } else if (!asset || !this.ready.has(asset)) waiting = true;
+    }
+    return failed ? 'failed' : waiting ? 'waiting' : 'ready';
+  }
+
+  /**
+   * Puts up to `count` loaded guns' next textures on the GPU, without a draw (with nothing else
+   * running behind, the maker can take several in one turn).
+   */
+  warmSome(count: number) {
+    for (const cache of Object.values(this.caches))
+      cache.each((asset) => {
+        while (count > 0 && !this.ready.has(asset)) {
+          count--;
+          if (asset.warm(this.renderer)) this.ready.add(asset);
+        }
+      });
+  }
 
   /**
    * True while a gun of these weapons is still to come: the table is not in, or a model is loading

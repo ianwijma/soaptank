@@ -12,7 +12,7 @@ import {
   photorealFailed,
   photorealIsWanted,
   photorealSwitch,
-  photorealWantedNow,
+  photorealPicturesWantedNow,
   readPhotorealStored,
   resetPhotorealSwitch,
   writePhotorealStored,
@@ -155,13 +155,14 @@ test('the choosers read the look on the page: Classic (or none) is never wanted'
   (globalThis as { window?: unknown }).window = { location: { search: '' } };
   const html = { dataset: {} as Record<string, string> };
   (globalThis as { document?: unknown }).document = { documentElement: html };
-  expect(photorealWantedNow()).toBe(false);
+  expect(photorealPicturesWantedNow()).toBe(false);
   html.dataset.look = 'classic';
-  expect(photorealWantedNow()).toBe(false);
+  expect(photorealPicturesWantedNow()).toBe(false);
   html.dataset.look = 'new';
-  expect(photorealWantedNow()).toBe(true);
+  expect(photorealPicturesWantedNow()).toBe(true);
+  // The game's own failure does not change the pictures.
   markPhotorealFailed();
-  expect(photorealWantedNow()).toBe(false);
+  expect(photorealPicturesWantedNow()).toBe(true);
 });
 
 test('test mode never brings photoreal to the Classic look; in New it stays wanted after a failure', () => {

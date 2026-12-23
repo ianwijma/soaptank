@@ -1746,17 +1746,17 @@ export class World {
    * what the level unlocks, so a run that was downgraded still lists the tanks its kept unlocks
    * allow (the same list the creator edits with).
    */
-  usableOffers(): UsableTank[] {
+  usableOffers(level = unlockLevel(this)): UsableTank[] {
     const byId = new Map<string, UsableTank>();
     // A copy of the run's unlocks taken through this level: nothing of the run is changed.
     const unlocks = new RunPartUnlocks();
     unlocks.restore(this.partUnlocks.parts);
-    unlocks.unlockThrough(unlockLevel(this));
+    unlocks.unlockThrough(level);
     // Usable first, then one entry per id: a library form that is not usable (a locked weapon)
     // must not hide the built-in tank of the same id.
     for (const found of usableTanks(
       [...AVATARS, ...this.avatarLibrary],
-      unlockLevel(this),
+      level,
       unlocks.parts,
       unlockBossBeaten(this),
     ))
@@ -1793,8 +1793,11 @@ export class World {
    * default tank of `getOffers` and its fallback. They are drawn before this runs, so nothing
    * random is drawn here.
    */
-  private suggestTanks(): TankDesign[] {
-    const usable = this.usableOffers();
+  private suggestTanks(
+    usable = this.usableOffers(),
+    rng = this.suggestRng,
+    offers: readonly TankDesign[] = this.offers,
+  ): TankDesign[] {
     // Favourites and "never the driven tank" go by tank identity (decision 179): a favourite on a
     // hidden copy counts for the kept copy, and the driven tank's twin is not suggested either.
     const drivenIdentity = tankIdentity(this.player.design);
@@ -1809,11 +1812,11 @@ export class World {
       this.player.design.id,
       ...usable.filter((found) => sameBuild(found.tank, drivenIdentity)).map((f) => f.tank.id),
     ];
-    const picked = pickSuggested(usable, favorites, this.suggestRng, driven);
+    const picked = pickSuggested(usable, favorites, rng, driven);
     // The built-in tier 7 and 8 tanks offered at levels 7 and 8 (decision 58) are always among the
     // suggestions, not left to the draw: they take the last slots, after the favorites. The draw
     // itself is made as before.
-    const required = this.offers.filter(
+    const required = offers.filter(
       (offer) =>
         offer.classId >= 7 &&
         offer.id !== this.player.design.id &&
@@ -1827,7 +1830,20 @@ export class World {
       );
       return [...rest.slice(0, Math.max(0, SUGGESTED_COUNT - required.length)), ...required];
     }
-    return picked.length ? picked : [...this.offers];
+    return picked.length ? picked : [...offers];
+  }
+  /**
+   * What the next upgrade will suggest, so that its pictures can be drawn ahead: null when no menu
+   * opens at the next level. It reads only: the draws come from a copy of the suggestions' stream
+   * and nothing is unlocked. The built-in tier 7 and 8 offers are drawn by the rules' stream and so
+   * are not known before.
+   */
+  upcomingSuggested(): TankDesign[] | null {
+    const level = this.progression.level;
+    const mayRise = level < FIRST_BOSS_LEVEL || (level < PLAYER_MAX_LEVEL && this.firstBossBeaten);
+    if (!mayRise || this.progression.history[level + 1]) return null;
+    const next = Math.min(PLAYER_MAX_LEVEL, unlockLevel(this) + 1);
+    return this.suggestTanks(this.usableOffers(next), new Random(this.suggestRng.state), []);
   }
   /** Whether the design's calculated class is one the current level allows (`classLimitForLevel`). */
   private withinClassLimit(design: TankDesign) {

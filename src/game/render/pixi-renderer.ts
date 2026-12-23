@@ -65,6 +65,7 @@ import { blendProjectile, MotionView, recordWorld, tetherTarget } from './motion
 import type { Placement } from './motion-history';
 import { projectEffects, projectLowerEffectMasks } from './effect-projection';
 import { HeldPicture, screenHoldsFlashes, screenHoldsPicture } from './held-picture';
+import { markGameDraw } from './game-busy';
 import { FieldUnderAvatarView } from './field-under-avatar-view';
 
 export class GameRenderer {
@@ -840,6 +841,7 @@ export class GameRenderer {
       ],
       this.textureSwaps,
     );
+    if (action === 'draw') markGameDraw();
     // On an upright phone the pause pieces would lie on the field's hint text and the large map's
     // frame, so the picture held behind pause is without them.
     const bare = held && this.hudLayout.upright && world.mode === 'paused' && !this.menuOpen();
