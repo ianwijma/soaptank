@@ -46,6 +46,8 @@ export interface GamepadOptions {
    * else in a menu (decided by the maintainer on 2026-12-04).
    */
   closePause?: () => void;
+  /** True while the pause button does nothing either: the crash pop-up is up. */
+  silenced?: () => boolean;
 }
 
 /** None where there is no Gamepad API, or the page may not use it. */
@@ -135,13 +137,20 @@ export class GamepadDevice implements InputDevice {
   private pads: () => ArrayLike<Gamepad | null>;
   private blocked: () => boolean;
   private closePause: () => void;
+  private silenced: () => boolean;
   constructor(
     private emit: (action: DeviceAction) => void,
-    { pads = browserPads, blocked = () => false, closePause = () => {} }: GamepadOptions = {},
+    {
+      pads = browserPads,
+      blocked = () => false,
+      closePause = () => {},
+      silenced = () => false,
+    }: GamepadOptions = {},
   ) {
     this.pads = pads;
     this.blocked = blocked;
     this.closePause = closePause;
+    this.silenced = silenced;
     // Focus loss clears input; the keyboard device asks for the pause.
     const signal = this.abort.signal;
     window.addEventListener('blur', () => this.release(), { signal });
@@ -193,10 +202,18 @@ export class GamepadDevice implements InputDevice {
     this.last = now;
     return { now, before, pushed: sticks.includes(true) };
   }
-  watch() {
-    this.take();
+  watch(pause?: Settings) {
+    const { now, before } = this.take();
     // No step fires during these frames: a pad gone now has no fire for a disconnect to stop.
     this.firing = false;
+    const button = pause && padButton(pause[padSetting('h5')]);
+    if (button != null && now.buttons.has(button) && !before.buttons.has(button))
+      this.act(['pause']);
+  }
+  /** The actions of the buttons pressed anew; over a dialog only pause, which closes the menu. */
+  private act(actions: readonly DeviceAction[]) {
+    if (!this.blocked()) for (const action of actions) this.emit(action);
+    else if (actions.includes('pause') && !this.silenced()) this.closePause();
   }
   poll(settings: Settings, view: ViewGeometry = viewGeometry()): DeviceInput {
     const { now, before, pushed } = this.take();
@@ -227,10 +244,7 @@ export class GamepadDevice implements InputDevice {
         ['h5', 'pause'],
       ] as const
     ).flatMap(([key, action]) => (pressed(key) ? [action] : []));
-    if (actions.length) {
-      if (!this.blocked()) for (const action of actions) this.emit(action);
-      else if (actions.includes('pause')) this.closePause();
-    }
+    if (actions.length) this.act(actions);
     if (has(before, 'h7') && !held('h7')) this.emit('release-fire');
     return input;
   }

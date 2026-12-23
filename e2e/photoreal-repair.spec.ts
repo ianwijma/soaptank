@@ -298,6 +298,47 @@ test('again and again: with the upgrade menu, in a hidden page and after failed 
   expect(errors).toEqual([]);
 });
 
+test('the pad pauses and resumes during a hold', async ({ page }) => {
+  test.setTimeout(240000);
+  const errors = watchErrors(page);
+  // A pad with the standard mapping, which a headless browser does not have.
+  await page.addInitScript(() => {
+    const buttons = Array.from({ length: 17 }, () => ({ pressed: false }));
+    const pad = { index: 0, connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons };
+    Object.assign(window, { __buttons: buttons });
+    navigator.getGamepads = () => [pad as unknown as Gamepad];
+  });
+  /** Start, held for a few steps and let go. */
+  const press = async () => {
+    for (const pressed of [true, false]) {
+      await page.evaluate((pressed) => {
+        (window as unknown as { __buttons: { pressed: boolean }[] }).__buttons[9]!.pressed =
+          pressed;
+      }, pressed);
+      await page.waitForTimeout(500);
+    }
+  };
+  await start(page);
+  await watchHolds(page);
+  await playsOn(page);
+  // Hidden, so that no try ends the hold in the middle of this.
+  await page.evaluate(() => {
+    (window as unknown as Probe).__repair.visibility = 'hidden';
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  // Hiding paused the run: the pad closes that menu again.
+  const menu = page.getByRole('dialog', { name: 'Paused', exact: true });
+  await expect(menu).toBeVisible();
+  await lose(page);
+  await expect(page.locator('.frozen-picture')).toHaveCount(1);
+  await press();
+  await expect(menu).toBeHidden({ timeout: 30000 });
+  await press();
+  await expect(menu).toBeVisible({ timeout: 30000 });
+  await expect(page.locator('.frozen-picture')).toHaveCount(1);
+  expect(errors).toEqual([]);
+});
+
 test('the run is saved as the hold begins, and Continue goes on from there', async ({ page }) => {
   test.setTimeout(240000);
   const errors = watchErrors(page);

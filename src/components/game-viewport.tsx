@@ -26,7 +26,7 @@ import { livePictures } from './photoreal-pictures-live';
 import { GamepadDevice } from '@/game/services/gamepad-device';
 import { photorealWanted } from '@/game/core/photoreal-switch';
 import { photorealSwitch } from '@/game/services/photoreal-store';
-import { coveredByDialog } from '@/game/services/keyboard-mouse-device';
+import { coveredByCrash, coveredByDialog } from '@/game/services/keyboard-mouse-device';
 import { SlowMotion, type Pace } from '@/game/services/slow-motion';
 import type { World } from '@/game/simulation/world';
 import type { AudioManager } from '@/game/services/audio';
@@ -367,6 +367,7 @@ export function GameViewport({
               new GamepadDevice(emit, {
                 blocked: () => coveredByDialog(surface),
                 closePause: () => closePauseRef.current?.(),
+                silenced: () => coveredByCrash(surface),
               }),
           ],
           insets: () => insetsRef.current,
@@ -423,10 +424,14 @@ export function GameViewport({
           // While the picture is not there yet, lost or being repaired the world gets no frame, so
           // nobody is played against unseen; it goes on by itself once the picture is whole. No
           // pause command: that would open the pause menu, which stays until the player closes it.
-          if (game.held) return;
-          // A step slow motion leaves out: only the pad's pause button is still read.
+          // Only the pad's pause button still acts, once there has been a picture to pause over.
+          if (game.held) {
+            input!.watch(ready && !upgradeOpenRef.current?.());
+            return;
+          }
+          // The same in a step slow motion leaves out.
           if (!slow.tick(paceRef.current)) {
-            input!.watch();
+            input!.watch(!upgradeOpenRef.current?.());
             return;
           }
           world.viewZoom = 1;

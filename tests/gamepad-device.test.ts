@@ -56,6 +56,112 @@ afterEach(() => {
   dom.restore();
 });
 
+/** A game input over the test's pad, with what it asked the game for. */
+function padGame(options: { blocked?: () => boolean; silenced?: () => boolean } = {}) {
+  const asked: string[] = [];
+  const game = new GameInput(
+    dom.hostElement,
+    () => settings,
+    () => {
+      asked.push('pause');
+      // As the viewport does.
+      game.clear(false);
+    },
+    () => asked.push('lock'),
+    () => asked.push('release-fire'),
+    {
+      onMap: () => asked.push('map'),
+      devices: [
+        (emit) =>
+          new GamepadDevice(emit, {
+            pads: () => pads,
+            closePause: () => asked.push('close'),
+            ...options,
+          }),
+      ],
+    },
+  );
+  return { game, asked };
+}
+
+test('a frame without a step: only the pause button acts, and one press once', () => {
+  const { game, asked } = padGame();
+  for (const button of ['fire', 'secondary', 'lock', 'map'] as const) pad.hold(button);
+  pad.left(1, 0);
+  game.watch(true);
+  expect(asked).toEqual([]);
+  pad.hold('pause');
+  game.watch(true);
+  game.watch(true);
+  expect(asked).toEqual(['pause']);
+  // The run goes on with everything still held: no second pause, no shot, no movement.
+  expect(game.frame()).toMatchObject({ fire: false, secondary: false, move: { x: 0, y: 0 } });
+  expect(asked).toEqual(['pause']);
+  // Without the flag (the upgrade menu) a press is only kept track of.
+  pad.hold('pause', false);
+  game.watch();
+  pad.hold('pause');
+  game.watch();
+  game.frame();
+  expect(asked).toEqual(['pause']);
+  game.dispose();
+});
+
+test('what is held into a hold and let go in it does not stick', () => {
+  const { game, asked } = padGame();
+  pad.hold('fire');
+  expect(game.frame().fire).toBe(true);
+  game.clear();
+  asked.length = 0;
+  game.watch(true);
+  // Still held when the run goes on: it shoots only after a new press.
+  expect(game.frame().fire).toBe(false);
+  pad.hold('fire', false);
+  game.watch(true);
+  expect(game.frame().fire).toBe(false);
+  pad.hold('fire');
+  expect(game.frame().fire).toBe(true);
+  expect(asked).toEqual([]);
+  game.dispose();
+});
+
+test('a pad unplugged during a hold leaves nothing held, and pauses once when back', () => {
+  const { game, asked } = padGame();
+  pad.hold('fire');
+  pad.left(1, 0);
+  game.frame();
+  game.clear();
+  asked.length = 0;
+  const plugged = pads;
+  pads = [];
+  game.watch(true);
+  pad.hold('fire', false);
+  pad.left(0, 0);
+  pad.hold('pause');
+  pads = plugged;
+  game.watch(true);
+  game.watch(true);
+  expect(asked).toEqual(['pause']);
+  pad.hold('pause', false);
+  expect(game.frame()).toMatchObject({ fire: false, move: { x: 0, y: 0 } });
+  game.dispose();
+});
+
+test('over a dialog the pause button closes the menu, over the crash pop-up it does nothing', () => {
+  let crashed = false;
+  const { game, asked } = padGame({ blocked: () => true, silenced: () => crashed });
+  for (const press of [() => game.watch(true), () => void game.frame()])
+    for (const up of [false, true]) {
+      crashed = up;
+      pad.hold('pause');
+      press();
+      pad.hold('pause', false);
+      press();
+    }
+  expect(asked).toEqual(['close', 'close']);
+  game.dispose();
+});
+
 test('a stick inside the dead zone neither moves, aims nor counts as used', () => {
   const rest = {
     move: { x: 0, y: 0 },
