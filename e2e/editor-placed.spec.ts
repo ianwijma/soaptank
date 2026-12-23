@@ -4,6 +4,7 @@ import type { TankDesign, TankPart } from '../src/game/core/types';
 import { watchForPageErrors } from './helpers/journey/app';
 import { openMyTanks } from './helpers/journey/editor';
 import { waitForMainMenu } from './helpers/main-menu';
+import { useDropLook } from './helpers/photoreal';
 
 const data = builtInTanks;
 const starter: TankDesign = data.avatar_defaults[0];
@@ -222,6 +223,9 @@ test('the menu sends a row to the bottom and the draw order shows on the canvas'
   page,
 }) => {
   const errors = watchForPageErrors(page);
+  // The drawn picture of an old look: the photoreal film draws every gun over the bubbles, as the
+  // game does, whatever the order (step 9, decision 290).
+  await useDropLook(page);
   await openTank(page, overlap);
   const front = await pixel(page, SPOT);
   expect(await order(page)).toEqual(['over', 'pair', 'solo', 'bg']);
@@ -269,6 +273,8 @@ test('the menu sends a row to the bottom and the draw order shows on the canvas'
 
 test('a grouped row moves with its copy', async ({ page }) => {
   const errors = watchForPageErrors(page);
+  // As above: only an old look's drawing shows which part lies over which.
+  await useDropLook(page);
   await openTank(page, overlap);
   const front = await pixel(page, SPOT);
   // The pair goes to the front: its lower copy now lies over the cannon, not only the pair's own

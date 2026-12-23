@@ -1,11 +1,13 @@
 import type { TankDesign } from '@/game/core/types';
 import {
   frameRequest,
+  iconRequest,
   stillRequest,
   type PaintResult,
   type PictureMaker,
   type PictureRequest,
   type PictureTarget,
+  type SandRequest,
 } from '@/game/render/photoreal/picture-request';
 import { TankPose } from '@/game/render/tank-shapes';
 import {
@@ -90,9 +92,16 @@ export const PICTURE_PAUSE_MAX_MS = 30000;
 /** The finished pictures are kept up to this many bytes of pixels (decision: 24 MB). */
 export const PICTURE_CACHE_BYTES = 24 * 1024 * 1024;
 
+/** A tank card's picture fills its box; a part's icon is drawn at the icons' size rule. */
+export type PictureKind = 'card' | 'icon';
+
 /** The cache key of a picture: what it shows, its size and the pixels per card pixel. */
-export const pictureKey = (design: Pick<TankDesign, 'parts'>, size: number, scale: number) =>
-  `${cardKey(design, size)}x${scale}`;
+export const pictureKey = (
+  design: Pick<TankDesign, 'parts'>,
+  size: number,
+  scale: number,
+  kind: PictureKind = 'card',
+) => `${cardKey(design, size)}x${scale}${kind === 'card' ? '' : `:${kind}`}`;
 
 /** The finished pictures as pixels, forgotten by bytes (oldest asked first) and closed when forgotten. */
 export class PictureStore {
@@ -198,6 +207,7 @@ interface Job {
   design: TankDesign;
   size: number;
   scale: number;
+  kind: PictureKind;
   priority: Priority;
   waiters: Set<Waiter>;
   /** The place in the queue; a failed design goes to the back by taking a new one. */
@@ -220,6 +230,8 @@ export type LivePaint = PaintResult | 'unavailable';
 /** A screen that paints a tank into its own canvas at each draw (the portrait, the editor). */
 export interface LivePictures {
   paint(target: PictureTarget, request: PictureRequest): LivePaint;
+  /** Paints the still sand (the editor's background), by the same rules as `paint`. */
+  sand(target: PictureTarget, request: SandRequest): LivePaint;
   /**
    * Calls `listener` when painting again makes sense after a paint that was not `ready`: the maker
    * is there (again), the guns may be in, or a pause after a failure is over. A screen that only
@@ -293,8 +305,13 @@ export class PhotorealPictures {
   }
 
   /** The picture if it is already made, else undefined. Never starts anything. */
-  peek(design: TankDesign, size: number, scale: number): PictureTarget | undefined {
-    return this.store.get(pictureKey(design, size, scale));
+  peek(
+    design: TankDesign,
+    size: number,
+    scale: number,
+    kind: PictureKind = 'card',
+  ): PictureTarget | undefined {
+    return this.store.get(pictureKey(design, size, scale, kind));
   }
 
   /** True while a maker (a GL context) is held. */
@@ -322,9 +339,10 @@ export class PhotorealPictures {
     design: TankDesign,
     size: number,
     scale: number,
-    options: { priority?: Priority } = {},
+    options: { priority?: Priority; kind?: PictureKind } = {},
   ): PictureAsk {
-    const key = pictureKey(design, size, scale),
+    const kind = options.kind ?? 'card',
+      key = pictureKey(design, size, scale, kind),
       priority = options.priority ?? 'view',
       known = this.store.get(key);
     if (known) return { done: Promise.resolve(known), cancel() {} };
@@ -335,6 +353,7 @@ export class PhotorealPictures {
         design,
         size,
         scale,
+        kind,
         priority,
         waiters: new Set(),
         seq: ++this.seq,
@@ -393,14 +412,21 @@ export class PhotorealPictures {
     const release = this.hold();
     const self: Listening = { listeners: new Set(), wants: false, pending: null };
     this.lives.add(self);
+    const settle = (result: LivePaint) => {
+      self.wants = result !== 'ready';
+      if (result === 'unavailable') this.wakeLive();
+      else if (result !== 'ready') this.tellLater(self, result);
+      return result;
+    };
     return {
-      paint: (target, request) => {
-        const result = this.paintLive(target, request);
-        self.wants = result !== 'ready';
-        if (result === 'unavailable') this.wakeLive();
-        else if (result !== 'ready') this.tellLater(self, result);
-        return result;
-      },
+      paint: (target, request) =>
+        settle(
+          this.paintLive((maker) =>
+            maker.paint(target, { ...request, uploads: this.env.uploads() }),
+          ),
+        ),
+      sand: (target, request) =>
+        settle(this.paintLive((maker) => maker.paintSand?.(target, request) ?? 'failed')),
       subscribe: (listener) => {
         self.listeners.add(listener);
         return () => void self.listeners.delete(listener);
@@ -415,11 +441,11 @@ export class PhotorealPictures {
     };
   }
 
-  private paintLive(target: PictureTarget, request: PictureRequest): LivePaint {
+  private paintLive(paint: (maker: PictureMaker) => PaintResult): LivePaint {
     const maker = this.maker;
     if (!this.visible || !maker) return 'unavailable';
     try {
-      const result = maker.paint(target, { ...request, uploads: this.env.uploads() });
+      const result = paint(maker);
       if (result === 'ready') this.backoff = 0;
       return result;
     } catch {
@@ -736,7 +762,8 @@ export class PhotorealPictures {
   ): Promise<'done' | 'failed' | 'gone' | 'stale'> {
     let request: PictureRequest;
     try {
-      request = stillRequest(job.design, job.size, job.scale, this.env.uploads());
+      const build = job.kind === 'icon' ? iconRequest : stillRequest;
+      request = build(job.design, job.size, job.scale, this.env.uploads());
     } catch {
       return 'failed';
     }

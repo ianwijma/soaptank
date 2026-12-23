@@ -20,6 +20,7 @@ import {
   Texture,
   type WebGLRenderer,
 } from 'pixi.js';
+import { NO_FIELD_LIGHT } from '../../core/world-light';
 import type { FilmTank } from '../tank-film-hook';
 import { THUMBNAIL_RENDERER_RESOLUTION } from '../sharpness';
 import { loadFilmAtlas, type FilmAtlas } from './film-atlas';
@@ -33,7 +34,9 @@ import {
   type PictureMaker,
   type PictureRequest,
   type PictureTarget,
+  type SandRequest,
 } from './picture-request';
+import { ReefView, sandPictures } from './reef';
 import { SOLID_FRAGMENT, SOLID_VERTEX } from './solid-pass';
 
 export { DeviceFailureError, isDeviceFailure } from './picture-request';
@@ -73,6 +76,8 @@ export async function createPictureMaker(): Promise<PictureMaker> {
     solidShader: Shader | null = null,
     // Made at the first request that has a shield (a live tank's): cards never do.
     shields: ShieldLayer | null = null,
+    // Made at the first request with the sand behind (the editor's).
+    reef: ReefView | null = null,
     lost = false,
     released = false;
   const stage = new Container(),
@@ -85,6 +90,7 @@ export async function createPictureMaker(): Promise<PictureMaker> {
       guns?.destroy();
       atlas?.destroy();
       shields?.destroy();
+      reef?.destroy();
       stage.destroy({ children: true });
       solid?.destroy();
       solidRoot.destroy();
@@ -176,19 +182,73 @@ export async function createPictureMaker(): Promise<PictureMaker> {
     return entry.tank;
   };
 
-  let sized = '';
+  let sized = '',
+    sandSized = '';
+  const check = () => {
+    if (released) throw new Error('released');
+    if (lost || renderer.gl.isContextLost()) throw new DeviceFailureError('GL context lost');
+  };
+  /** Sizes the renderer's canvas; answers with the canvas pixels per CSS pixel. */
+  const size = ({ width, height, pixelRatio }: SandRequest) => {
+    const resolution = Math.ceil(width * pixelRatio) / width;
+    renderer.resize(width, height, resolution);
+    return resolution;
+  };
+  /** The still sand of this size (no reef pieces, the light standing still), drawn once. */
+  const sandOf = (request: SandRequest) => {
+    const key = `${request.width}x${request.height}x${request.pixelRatio}`;
+    if (!reef) {
+      reef = new ReefView(renderer);
+      reef.setKeys(sandPictures());
+    }
+    if (key !== sandSized) {
+      size(request);
+      const view = { rootX: 0, rootY: 0, width: request.width, height: request.height };
+      // In the light of a run's start (`NO_FIELD_LIGHT`).
+      reef.update(
+        view,
+        { x: request.width / 2, y: request.height / 2 },
+        NO_FIELD_LIGHT,
+        false,
+        [],
+        true,
+      );
+      sandSized = key;
+    }
+    return reef;
+  };
+  /** Copies the renderer's canvas into the target, in the task that drew it. */
+  const copy = (into: PictureTarget): PaintResult => {
+    const canvas = renderer.canvas as HTMLCanvasElement;
+    if (into.width !== canvas.width) into.width = canvas.width;
+    if (into.height !== canvas.height) into.height = canvas.height;
+    const ctx = into.getContext('2d') as CanvasRenderingContext2D | null;
+    if (!ctx) throw new Error('no 2D context to paint into');
+    // Straight into the target (the buffer is not kept).
+    ctx.globalCompositeOperation = 'copy';
+    ctx.drawImage(canvas, 0, 0);
+    ctx.globalCompositeOperation = 'source-over';
+    return 'ready';
+  };
   return {
+    paintSand(into: PictureTarget, request: SandRequest): PaintResult {
+      check();
+      const sand = sandOf(request);
+      size(request);
+      renderer.render({ container: sand.root });
+      return copy(into);
+    },
     paint(into: PictureTarget, request: PictureRequest): PaintResult {
-      if (released) throw new Error('released');
-      if (lost || renderer.gl.isContextLost()) throw new DeviceFailureError('GL context lost');
-      const { circles, width, height } = request;
+      check();
+      const { circles, width, height, background } = request;
       gunsNow.prefetch(circles.weapons);
       gunsNow.warmSome(request.uploads ?? 1);
       const status = gunsNow.status(circles.weapons);
       // Nothing is drawn until every gun is in: no ring, no old gun art, ever.
       if (status !== 'ready') return status;
-      const resolution = Math.ceil(width * request.pixelRatio) / width;
-      renderer.resize(width, height, resolution);
+      // Before the canvas takes the picture's size: the sand is drawn at its own.
+      const sand = background === 'none' ? null : sandOf(background);
+      const resolution = size(request);
       const key = `${width}x${height}x${resolution}`;
       if (key !== sized) {
         sized = key;
@@ -197,14 +257,17 @@ export async function createPictureMaker(): Promise<PictureMaker> {
       }
       // The layer's origin is the tank's centre place in the picture.
       stage.position.set(request.originX, request.originY);
+      // With the sand behind, the film refracts it: its whole screen, the picture's offset in it.
+      const behind = background === 'none' ? null : background;
       filmNow.setScene({
-        background: Texture.WHITE.source,
-        lens: false,
-        rootX: request.originX,
-        rootY: request.originY,
-        width,
-        height,
+        background: sand?.filmBackdrop?.source ?? Texture.WHITE.source,
+        lens: sand !== null,
+        rootX: request.originX + (behind?.offsetX ?? 0),
+        rootY: request.originY + (behind?.offsetY ?? 0),
+        width: behind?.width ?? width,
+        height: behind?.height ?? height,
         light: request.light,
+        time: request.time,
       });
       gunsNow.setLight(request.light);
       const turn = request.rotation ?? 0,
@@ -230,20 +293,10 @@ export async function createPictureMaker(): Promise<PictureMaker> {
       (solidUniforms.uniforms.uSolid as Float32Array)[0] = request.thicken ? 1 : 0;
       solidUniforms.update();
       renderer.render({ container: solidRoot });
-      const canvas = renderer.canvas as HTMLCanvasElement;
-      if (into.width !== canvas.width) into.width = canvas.width;
-      if (into.height !== canvas.height) into.height = canvas.height;
-      const ctx = into.getContext('2d') as CanvasRenderingContext2D | null;
-      if (!ctx) throw new Error('no 2D context to paint into');
-      // Straight into the target, in the task that drew it (the buffer is not kept).
-      ctx.globalCompositeOperation = 'copy';
-      ctx.drawImage(canvas, 0, 0);
-      ctx.globalCompositeOperation = 'source-over';
-      return 'ready';
+      return copy(into);
     },
     warmGuns(weapons, uploads = 1) {
-      if (released) throw new Error('released');
-      if (lost || renderer.gl.isContextLost()) throw new DeviceFailureError('GL context lost');
+      check();
       gunsNow.prefetch(weapons);
       gunsNow.warmSome(uploads);
       return gunsNow.status(weapons);

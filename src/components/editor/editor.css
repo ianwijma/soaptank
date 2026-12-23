@@ -25,6 +25,49 @@
   background: linear-gradient(180deg, rgb(7 163 180) 0%, rgb(6 61 96) 100%);
 }
 
+/*
+ * The New look: the editor lies on the game's sand (decision 290), a still picture behind the whole
+ * screen (`editor-sand.tsx`); until it is painted the canvas is the sand's plain colour. What had a
+ * see-through fill gets the panels' own, so that its words are read on the light sand.
+ */
+.editor-sand {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: #8f9c89;
+}
+.editor-screen[data-sand] {
+  background: none;
+}
+.editor-screen[data-sand] .editor-pill,
+.editor-screen[data-sand] .editor-orb,
+.editor-screen[data-sand] .editor-remix-banner {
+  background: #0c3f52e6;
+}
+/* What floats on the sand: its dark fill stands out on the light patches, a light edge on the
+   darker ones (both 3:1). */
+.editor-screen[data-sand]
+  :is(.editor-pill, .editor-orb, .editor-name, .editor-zoom, .editor-mirror),
+.editor-screen[data-sand] .editor-minimap {
+  border-color: #d9f6ff;
+}
+.editor-screen[data-sand] .editor-pill:hover:not(:disabled),
+.editor-screen[data-sand] .editor-orb:hover:not(:disabled) {
+  background: #17607af2;
+}
+.editor-screen[data-sand] .editor-pill.primary,
+.editor-screen[data-sand] .editor-orb.primary {
+  background: #1b6b80f2;
+}
+
+/* The faint note of an empty dock is under 4.5:1 on a panel that the light sand shows through. */
+.editor-screen[data-sand] .editor-empty {
+  color: #b9e5ef;
+}
+
 /* --- Top bar ---------------------------------------------------------------------------------- */
 .editor-top {
   grid-column: 1 / -1;

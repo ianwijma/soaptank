@@ -281,6 +281,13 @@ function pieceTexture(bitmap: ImageBitmap): Texture {
   return new Texture({ source });
 }
 
+/** The sand alone, with no pieces on it: the same shader and colours, and no file to load. */
+export const sandPictures = (): ReefPictures => ({
+  set: { pxPerMetre: 0, pieces: [] },
+  pieces: [],
+  steps: REEF_SAND_COLOURS.map((colours) => ({ colours })),
+});
+
 /** The pieces and the five depth steps' colours. */
 export async function loadReefSteps(): Promise<ReefPictures> {
   const set = await photorealJson<ReefPieceSet>(REEF_PIECES_FILE);

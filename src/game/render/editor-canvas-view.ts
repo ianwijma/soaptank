@@ -47,6 +47,27 @@ export function artworkReach(
 const INK = '210 251 255';
 const rgba = (alpha: number) => `rgb(${INK} / ${alpha})`;
 
+/*
+ * On the light sand of the photoreal editor (decision 290) a light line alone cannot be told from
+ * the floor, so every line there has a dark edge. The `onSand` argument of the functions below
+ * asks for that; the shapes, widths' order and dashes stay as they are without it.
+ */
+const EDGE = 'rgb(3 22 34 / 0.95)';
+const LIGHT = 'rgb(233 252 255)';
+
+/** Strokes the current path; with `edge`, a line of `under` shows `edge` wide on both sides. */
+function stroke(ctx: CanvasRenderingContext2D, edge: number, under = EDGE) {
+  if (edge > 0) {
+    const { lineWidth, strokeStyle } = ctx;
+    ctx.lineWidth = lineWidth + edge * 2;
+    ctx.strokeStyle = under;
+    ctx.stroke();
+    ctx.lineWidth = lineWidth;
+    ctx.strokeStyle = strokeStyle;
+  }
+  ctx.stroke();
+}
+
 export interface BackdropOptions {
   /** The radius of each tier's ring, tier 1 first. */
   rings: readonly number[];
@@ -63,6 +84,7 @@ export function drawBackdrop(
   viewport: Viewport,
   dpr: number,
   { rings, tier, lines }: BackdropOptions,
+  onSand = false,
 ) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, viewport.width, viewport.height);
@@ -76,13 +98,21 @@ export function drawBackdrop(
       ctx.fill();
     }
     ctx.lineWidth = current ? 2 : 1;
-    ctx.strokeStyle = rgba(current ? 0.5 : 0.2);
-    ctx.stroke();
+    if (onSand) {
+      // On sand the rings are dark: the tank's own is wide with light edges, the others thin.
+      // (The reverse of the selection's light line with dark edges, so the two are told apart.)
+      ctx.lineWidth = current ? 2.5 : 1.25;
+      ctx.strokeStyle = current ? EDGE : 'rgb(3 22 34 / 0.8)';
+      stroke(ctx, current ? 1 : 0, LIGHT);
+    } else {
+      ctx.strokeStyle = rgba(current ? 0.5 : 0.2);
+      ctx.stroke();
+    }
   });
   ctx.save();
   ctx.setLineDash([9, 7]);
   ctx.lineWidth = 2;
-  ctx.strokeStyle = 'rgb(141 233 248 / 0.85)';
+  ctx.strokeStyle = onSand ? 'rgb(170 242 255)' : 'rgb(141 233 248 / 0.85)';
   ctx.fillStyle = 'rgb(141 233 248 / 0.95)';
   ctx.font = '13px Verdana, Arial, sans-serif';
   for (const line of lines) {
@@ -94,11 +124,20 @@ export function drawBackdrop(
       ctx.moveTo(middle.x, 0);
       ctx.lineTo(middle.x, viewport.height);
     }
-    ctx.stroke();
+    stroke(ctx, onSand ? 1 : 0);
   }
   if (lines.length) {
     ctx.setLineDash([]);
-    ctx.fillText('mirror axis', 10, Math.min(viewport.height - 6, Math.max(16, middle.y - 8)));
+    const y = Math.min(viewport.height - 6, Math.max(16, middle.y - 8));
+    if (onSand) {
+      // The words get a plate of their own: no one colour of text reads on all of the sand.
+      ctx.fillStyle = EDGE;
+      ctx.beginPath();
+      ctx.roundRect(4, y - 14, ctx.measureText('mirror axis').width + 12, 20, 10);
+      ctx.fill();
+      ctx.fillStyle = 'rgb(170 242 255)';
+    }
+    ctx.fillText('mirror axis', 10, y);
   }
   ctx.restore();
 }
@@ -121,19 +160,20 @@ export function drawHitRings(
   viewport: Viewport,
   dpr: number,
   parts: readonly Pick<TankPart, 'x' | 'y' | 'radius' | 'scale' | 'hit'>[],
+  onSand = false,
 ) {
   ctx.save();
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.lineWidth = 1.5;
   ctx.setLineDash([]);
-  ctx.strokeStyle = 'rgb(255 205 70 / 0.85)';
+  ctx.strokeStyle = onSand ? 'rgb(255 214 92)' : 'rgb(255 205 70 / 0.85)';
   for (const part of parts) {
     const radius = hitRingRadius(part) * view.zoom;
     if (radius <= 0) continue;
     const at = tankToScreen(view, viewport, part);
     ctx.beginPath();
     ctx.arc(at.x, at.y, radius, 0, Math.PI * 2);
-    ctx.stroke();
+    stroke(ctx, onSand ? 1.25 : 0);
   }
   ctx.restore();
 }
@@ -146,20 +186,21 @@ export function drawInvalidOutlines(
   dpr: number,
   parts: readonly Pick<TankPart, 'key' | 'x' | 'y' | 'radius' | 'scale'>[],
   reach: ReadonlyMap<string, number>,
+  onSand = false,
 ) {
   ctx.save();
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.setLineDash([6, 4]);
-  ctx.lineWidth = 2;
+  ctx.lineWidth = onSand ? 2.5 : 2;
   ctx.strokeStyle = '#ff6b5a';
-  ctx.fillStyle = 'rgb(255 107 90 / 0.14)';
+  ctx.fillStyle = onSand ? 'rgb(255 70 50 / 0.22)' : 'rgb(255 107 90 / 0.14)';
   for (const part of parts) {
     const at = tankToScreen(view, viewport, part),
       radius = (reach.get(part.key) ?? Math.abs(part.radius * part.scale)) * view.zoom + 4;
     ctx.beginPath();
     ctx.arc(at.x, at.y, Math.max(radius, 6), 0, Math.PI * 2);
     ctx.fill();
-    ctx.stroke();
+    stroke(ctx, onSand ? 1.5 : 0);
   }
   ctx.restore();
 }
@@ -176,6 +217,7 @@ export function drawSelection(
   parts: readonly Pick<TankPart, 'key' | 'x' | 'y' | 'radius' | 'scale'>[],
   ghosts: ReadonlySet<string>,
   reach: ReadonlyMap<string, number>,
+  onSand = false,
 ) {
   ctx.save();
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -188,18 +230,26 @@ export function drawSelection(
       ),
       copy = ghosts.has(part.key);
     ctx.setLineDash(copy ? [4, 4] : []);
-    ctx.strokeStyle = copy ? 'rgb(210 251 255 / 0.6)' : '#ffffff';
+    ctx.strokeStyle = copy ? (onSand ? LIGHT : 'rgb(210 251 255 / 0.6)') : '#ffffff';
     ctx.fillStyle = copy ? 'rgb(210 251 255 / 0.06)' : 'rgb(210 251 255 / 0.14)';
+    // The one that leads is the wider line; its copies are thinner and dashed.
+    if (onSand) ctx.lineWidth = copy ? 1.5 : 2.5;
     ctx.beginPath();
     ctx.arc(at.x, at.y, radius, 0, Math.PI * 2);
     ctx.fill();
-    ctx.stroke();
+    stroke(ctx, onSand ? 1.5 : 0);
   }
   ctx.restore();
 }
 
 /** The rectangle of a marquee being dragged, between two points in canvas pixels. */
-export function drawMarquee(ctx: CanvasRenderingContext2D, dpr: number, from: Vec, to: Vec) {
+export function drawMarquee(
+  ctx: CanvasRenderingContext2D,
+  dpr: number,
+  from: Vec,
+  to: Vec,
+  onSand = false,
+) {
   ctx.save();
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.setLineDash([5, 4]);
@@ -211,7 +261,11 @@ export function drawMarquee(ctx: CanvasRenderingContext2D, dpr: number, from: Ve
     width = Math.abs(from.x - to.x),
     height = Math.abs(from.y - to.y);
   ctx.fillRect(x, y, width, height);
-  ctx.strokeRect(x, y, width, height);
+  if (onSand) {
+    ctx.beginPath();
+    ctx.rect(x, y, width, height);
+    stroke(ctx, 1.5);
+  } else ctx.strokeRect(x, y, width, height);
   ctx.restore();
 }
 

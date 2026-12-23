@@ -39,11 +39,16 @@ import {
   hitRingRadius,
   type MirrorLine,
 } from '@/game/render/editor-canvas-view';
-import { TankPose, type TankShape } from '@/game/render/tank-shapes';
+import { TankPose, type TankBubble, type TankShape } from '@/game/render/tank-shapes';
+import { photorealPicturesWantedNow } from '@/game/services/photoreal-store';
 import { dragPress, pressAt, releasePress, type Press } from '@/game/simulation/editor-gesture';
 import { type PartSelection, emptySelection } from '@/game/simulation/editor-selection';
 import { CARD_FRAME_MS, CARD_MAX_STALL_MS, paintShapes } from '../tank-card-renderer';
 import { EditorMinimap } from './editor-minimap';
+import { EditorTankPicture } from './editor-tank-picture';
+
+/** A picture that is not there after this long shows the loader, as the tank cards do. */
+const LOADER_AFTER_MS = 150;
 
 /** Pixels a press may move and still be a click. */
 const TAP_SLOP = 5;
@@ -141,11 +146,26 @@ export function EditorCanvas({
   // only the drawing follows. An edit makes a new pose, so the animation starts again.
   const pose = useMemo(() => new TankPose({ parts: [...parts] }), [parts]),
     shapes = useMemo(() => pose.shapes(), [pose]),
+    bubbles = useMemo(() => pose.bubbles(), [pose]),
     reach = useMemo(() => artworkReach(shapes, parts), [shapes, parts]),
     ring = CLASS_RINGS[Math.max(0, Math.min(CLASS_RINGS.length, tier) - 1)];
   // The frame last drawn, and the pose it is of: another pose (an edit, the switch off and on) draws
-  // the still shapes until its own first frame.
-  const [played, setPlayed] = useState<{ pose: TankPose; shapes: TankShape[] } | null>(null);
+  // the still tank until its own first frame.
+  const [played, setPlayed] = useState<{
+    pose: TankPose;
+    shapes: TankShape[];
+    bubbles: TankBubble[];
+    time: number;
+  } | null>(null);
+  // The New look's photoreal tank on the sand; an old look keeps the drawn one.
+  const [photoreal] = useState(photorealPicturesWantedNow),
+    picture = useRef<EditorTankPicture | null>(null),
+    [picturePending, setPicturePending] = useState(photoreal),
+    [slowLoad, setSlowLoad] = useState(false),
+    // The wheel turned a moment ago: the picture counts as moving, like under a finger.
+    wheeled = useRef<ReturnType<typeof setTimeout> | null>(null),
+    // Draws the whole canvas with the newest state.
+    redraw = useRef<() => void>(() => {});
   useEffect(() => {
     if (!animate) return;
     let last: number | null = null,
@@ -159,12 +179,17 @@ export function EditorCanvas({
       if (!frames) return;
       owed -= frames * CARD_FRAME_MS;
       for (let i = 0; i < frames; i++) pose.step();
-      setPlayed({ pose, shapes: pose.shapes() });
+      setPlayed(
+        photoreal
+          ? { pose, shapes, bubbles: pose.bubbles(), time: now / 1000 }
+          : { pose, shapes: pose.shapes(), bubbles, time: 0 },
+      );
     };
     request = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(request);
   }, [animate, pose]);
-  const drawn = animate && played?.pose === pose ? played.shapes : shapes;
+  const playing = animate && played?.pose === pose ? played : null,
+    drawn = playing ? playing.shapes : shapes;
   const fit = (size: Viewport): EditorView => {
     const reachOf = new Map(parts.map((p) => [p, reach.get(p.key)] as const));
     return fitTank(parts, size, ring, (part) =>
@@ -201,7 +226,7 @@ export function EditorCanvas({
   }, [viewport]);
 
   // Everything on the canvas, drawn again whenever what it shows changes.
-  useEffect(() => {
+  redraw.current = () => {
     const element = canvas.current;
     if (!element || !viewport || viewport.width < 1 || viewport.height < 1) return;
     const pixels = {
@@ -214,17 +239,38 @@ export function EditorCanvas({
     }
     const ctx = element.getContext('2d');
     if (!ctx) return;
-    drawBackdrop(ctx, view, viewport, dpr, { rings: CLASS_RINGS, tier, lines });
-    paintShapes(
-      ctx,
-      drawn,
-      {
-        x: (viewport.width / 2 - view.centerX * view.zoom) * dpr,
-        y: (viewport.height / 2 - view.centerY * view.zoom) * dpr,
-      },
-      view.zoom * dpr,
-    );
-    drawHitRings(ctx, view, viewport, dpr, parts);
+    drawBackdrop(ctx, view, viewport, dpr, { rings: CLASS_RINGS, tier, lines }, photoreal);
+    if (picture.current) {
+      const screen = element.closest('.editor-screen')!.getBoundingClientRect(),
+        at = element.getBoundingClientRect(),
+        ready = picture.current.draw(ctx, {
+          parts,
+          bubbles: playing ? playing.bubbles : bubbles,
+          view,
+          viewport,
+          dpr,
+          moving: pointers.current.size > 0 || wheeled.current !== null || playing !== null,
+          time: playing?.time ?? 0,
+          sand: {
+            width: screen.width,
+            height: screen.height,
+            offsetX: at.left - screen.left,
+            offsetY: at.top - screen.top,
+          },
+        });
+      element.dataset.picture = ready ? 'ready' : 'loading';
+      setPicturePending(!ready);
+    } else if (!photoreal)
+      paintShapes(
+        ctx,
+        drawn,
+        {
+          x: (viewport.width / 2 - view.centerX * view.zoom) * dpr,
+          y: (viewport.height / 2 - view.centerY * view.zoom) * dpr,
+        },
+        view.zoom * dpr,
+      );
+    drawHitRings(ctx, view, viewport, dpr, parts, photoreal);
     drawInvalidOutlines(
       ctx,
       view,
@@ -232,6 +278,7 @@ export function EditorCanvas({
       dpr,
       parts.filter((p) => invalid.has(p.key)),
       reach,
+      photoreal,
     );
     drawSelection(
       ctx,
@@ -241,9 +288,60 @@ export function EditorCanvas({
       parts.filter((p) => selected.has(p.key)),
       ghosts,
       reach,
+      photoreal,
     );
-    if (marquee) drawMarquee(ctx, dpr, marquee.from, marquee.to);
-  }, [view, viewport, drawn, reach, parts, tier, lines, invalid, selected, ghosts, marquee, dpr]);
+    if (marquee) drawMarquee(ctx, dpr, marquee.from, marquee.to, photoreal);
+  };
+  // The maker's picture of this editor, held while it is open. Declared before the drawing effect,
+  // so that the first draw has it.
+  useEffect(() => {
+    if (!photoreal) return;
+    const again = () => redraw.current(),
+      made = new EditorTankPicture(again),
+      stop = made.subscribe(again),
+      screen = holder.current?.closest('.editor-screen'),
+      // The canvas moves over the sand when the screen scrolls or what lies round it grows.
+      watch = new ResizeObserver(again);
+    picture.current = made;
+    screen?.addEventListener('scroll', again);
+    if (screen) watch.observe(screen);
+    return () => {
+      screen?.removeEventListener('scroll', again);
+      watch.disconnect();
+      stop();
+      made.release();
+      picture.current = null;
+    };
+  }, [photoreal]);
+  useEffect(() => {
+    redraw.current();
+  }, [
+    view,
+    viewport,
+    drawn,
+    playing,
+    reach,
+    parts,
+    tier,
+    lines,
+    invalid,
+    selected,
+    ghosts,
+    marquee,
+    dpr,
+  ]);
+  useEffect(
+    () => () => {
+      if (wheeled.current) clearTimeout(wheeled.current);
+    },
+    [],
+  );
+  useEffect(() => {
+    setSlowLoad(false);
+    if (!picturePending) return;
+    const timer = setTimeout(() => setSlowLoad(true), LOADER_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [picturePending]);
 
   // The wheel zooms around the pointer. It is a native listener: a React one cannot stop the page
   // from scrolling.
@@ -255,6 +353,11 @@ export function EditorCanvas({
       if (!size) return;
       event.preventDefault();
       const rect = element.getBoundingClientRect();
+      if (wheeled.current) clearTimeout(wheeled.current);
+      wheeled.current = setTimeout(() => {
+        wheeled.current = null;
+        redraw.current();
+      }, 200);
       setView(
         zoomByFactor(
           viewRef.current,
@@ -412,6 +515,8 @@ export function EditorCanvas({
   function up(event: PointerEvent<HTMLCanvasElement>) {
     pointers.current.delete(event.pointerId);
     endPress(event.pointerId, local(event));
+    // Let go: a picture that was drawn small while it moved is drawn sharp.
+    if (photoreal) redraw.current();
   }
   /**
    * A press is cancelled (Escape, a pointer cancel, a finger that left): a part drag jumps back to
@@ -432,6 +537,7 @@ export function EditorCanvas({
   function cancel(event: PointerEvent<HTMLCanvasElement>) {
     pointers.current.delete(event.pointerId);
     cancelPress(event.pointerId);
+    if (photoreal) redraw.current();
   }
   // The capture is gone without an up (the finger left the screen, the page lost the pointer): the
   // press is still open, so it is cancelled. After a normal up the press is already closed.
@@ -505,6 +611,9 @@ export function EditorCanvas({
         onPointerCancel={cancel}
         onLostPointerCapture={lostCapture}
       />
+      {photoreal && picturePending && slowLoad ? (
+        <span className="tank-loader" aria-hidden="true" />
+      ) : null}
       <div className="editor-zoom" role="group" aria-label="Zoom">
         <button
           type="button"

@@ -5,6 +5,8 @@
 
 import { lookIdentity } from '../../core/tank-build';
 import type { TankDesign } from '../../core/types';
+import { NO_FIELD_LIGHT } from '../../core/world-light';
+import { iconScale } from '../part-icon-scale';
 import {
   FILM_ALPHA,
   FILM_ANGLE,
@@ -16,7 +18,7 @@ import {
   FILM_Y,
   type ShieldCircle,
 } from '../tank-film-hook';
-import { tankBubbles, type TankBubble } from '../tank-shapes';
+import { tankBubbles, tankShapes, type TankBubble } from '../tank-shapes';
 
 /** The circles of a tank as the film takes them: `FILM_STRIDE` numbers each. */
 export interface FilmCircles {
@@ -122,10 +124,28 @@ export interface PictureRequest {
   light: number;
   /** Lifts the faint film (cards and icons). */
   thicken: boolean;
-  /** What is behind the tank. Only "none" (transparent) so far; the editor's sand comes with it. */
-  background: 'none';
+  /**
+   * What is behind the tank: nothing, or the editor's sand, which the film then refracts. The
+   * picture itself stays transparent either way.
+   */
+  background: 'none' | SandBehind;
+  /** The film's own time in seconds (its slow sheen); the clock when not given. */
+  time?: number;
   /** The gun textures that may go up to the GPU in this turn (default 1). */
   uploads?: number;
+}
+
+/** A still picture of the sand: its size in CSS pixels and the canvas pixels per CSS pixel. */
+export interface SandRequest {
+  width: number;
+  height: number;
+  pixelRatio: number;
+}
+
+/** The sand behind a picture, and where in it the picture's top left corner lies. */
+export interface SandBehind extends SandRequest {
+  offsetX: number;
+  offsetY: number;
 }
 
 /** A canvas the maker paints into (a card's, or a detached one for the cache). */
@@ -146,6 +166,8 @@ export interface PictureMaker {
    * whether they are in. Optional: the light maker of the test build has no guns.
    */
   warmGuns?(weapons: number[], uploads?: number): PaintResult;
+  /** Draws the sand (opaque) and copies it into `target`, as `paint` does for a tank. */
+  paintSand?(target: PictureTarget, request: SandRequest): PaintResult;
   /** Frees the GL context and everything made on it. */
   release(): void;
 }
@@ -176,7 +198,7 @@ export function lookUid(identity: string): number {
 
 /** The still picture of a design in a square of `size` CSS pixels at `pixelRatio`. */
 export function stillRequest(
-  design: TankDesign,
+  design: Pick<TankDesign, 'parts'>,
   size: number,
   pixelRatio: number,
   uploads = 1,
@@ -255,6 +277,64 @@ export function liveRequest(live: {
     light: live.light,
     thicken: false,
     background: 'none',
+  };
+}
+
+/**
+ * The edited tank's uid in the picture maker: one number through every drag and undo, so the film's
+ * bubbles keep their look. Outside the numbers `lookUid` gives, so no card shares it.
+ */
+export const EDITOR_UID = 100003;
+
+/**
+ * The editor canvas's picture: the tank as the editor's view shows it, on the sand of the whole
+ * screen. Not thickened; the sand is in the light of a run's start.
+ */
+export function editorRequest(editor: {
+  design: Pick<TankDesign, 'parts'>;
+  bubbles: readonly TankBubble[];
+  view: { zoom: number; centerX: number; centerY: number };
+  width: number;
+  height: number;
+  pixelRatio: number;
+  sand: SandBehind;
+  time: number;
+}): PictureRequest {
+  const { design, view, width, height } = editor;
+  return {
+    uid: EDITOR_UID,
+    layout: lookIdentity(design.parts),
+    design,
+    circles: filmCircles(design, editor.bubbles),
+    width,
+    height,
+    pixelRatio: editor.pixelRatio,
+    scale: view.zoom,
+    originX: width / 2 - view.centerX * view.zoom,
+    originY: height / 2 - view.centerY * view.zoom,
+    light: NO_FIELD_LIGHT,
+    thicken: true,
+    background: editor.sand,
+    time: editor.time,
+  };
+}
+
+/**
+ * A part's icon: the part alone, its own origin in the middle of a square of `size` CSS pixels, at
+ * the size rule of the icons (`iconScale`).
+ */
+export function iconRequest(
+  design: Pick<TankDesign, 'parts'>,
+  size: number,
+  pixelRatio: number,
+  uploads = 1,
+): PictureRequest {
+  const still = stillRequest(design, size, pixelRatio, uploads);
+  return {
+    ...still,
+    scale: iconScale(design.parts[0]!.type, tankShapes(design), size),
+    originX: size / 2,
+    originY: size / 2,
   };
 }
 

@@ -66,6 +66,17 @@ const lightMaker = (): PictureMaker => ({
     }
     return 'ready';
   },
+  /** A flat sand colour. */
+  paintSand(target, request) {
+    const w = Math.ceil(request.width * request.pixelRatio),
+      h = Math.ceil(request.height * request.pixelRatio);
+    if (target.width !== w) target.width = w;
+    if (target.height !== h) target.height = h;
+    const ctx = target.getContext('2d') as CanvasRenderingContext2D;
+    ctx.fillStyle = '#8f9c89';
+    ctx.fillRect(0, 0, w, h);
+    return 'ready';
+  },
   release() {},
 });
 
