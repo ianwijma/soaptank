@@ -20,11 +20,14 @@ self.addEventListener('install', (event) => {
       .open(CACHE)
       .then(async (cache) => {
         // First, before anything else is stored: from now on no other build's tidy removes the
-        // photoreal files this build lists (see `neededPhotorealUrls`).
-        await cache.put(
-          PHOTOREAL_RECORD,
-          new Response(JSON.stringify(PHOTOREAL_FILES.map((file) => file.url))),
-        );
+        // photoreal files this build lists (see `neededPhotorealUrls`). In turn with a tidy that is
+        // busy: it either sees this list, or is done before this install looks at what is stored.
+        const record = () =>
+          cache.put(
+            PHOTOREAL_RECORD,
+            new Response(JSON.stringify(PHOTOREAL_FILES.map((file) => file.url))),
+          );
+        await (locks() ? locks().request(PHOTOREAL_CACHE, record) : record());
         await cache.addAll(requests);
       })
       .then(updatePhotorealFiles),
@@ -34,6 +37,11 @@ self.addEventListener('install', (event) => {
 // Kept in a build's own cache: the addresses of the photoreal files that build lists. A build's
 // files stay in the shared cache as long as its cache exists, also while it only waits.
 const PHOTOREAL_RECORD = '/photoreal-urls';
+
+// The lock, named after the shared cache, that a build holds while it writes its list and that
+// whoever removes photoreal files (a worker, or a page's loader) holds from reading the lists until
+// the last file is gone. Where a browser has no locks, nothing is removed.
+const locks = () => self.navigator?.locks;
 
 const keyOf = (request) => {
   const { pathname, search } = new URL(request.url, 'https://game.invalid');
@@ -51,9 +59,12 @@ const keyOf = (request) => {
 // can end in two ways other than "all stored": a full disk does not fail the install, and after
 // `PHOTOREAL_MIGRATION_TRIES` installs that failed on the network the update goes through without
 // the files (the page then loads them), so a bad connection or a broken file never stops updating.
+// That holds for the migration only. Once a build with a shared cache has been in charge, an old
+// cache can still be there (a window of v0.6.0 is open): then this is an update like any other.
 async function updatePhotorealFiles() {
   if (!self.registration?.active) return;
-  const legacy = await legacyCacheNames();
+  const old = await legacyCacheNames();
+  const legacy = old.length && !(await migrationDone()) ? old : [];
   const shared = await caches.has(PHOTOREAL_CACHE);
   if (!shared && !legacy.length) return;
   const cache = await caches.open(PHOTOREAL_CACHE);
@@ -104,6 +115,20 @@ async function legacyCacheNames() {
     if (!(await caches.match(PHOTOREAL_RECORD, { cacheName: name }))) legacy.push(name);
   }
   return legacy;
+}
+
+// Whether a build that keeps its files in the shared cache has been in charge: its own cache then
+// holds its list and the record of its takeover. A failed install leaves only the list.
+async function migrationDone() {
+  for (const name of await caches.keys()) {
+    if (!name.startsWith(CACHE_PREFIX) || name === CACHE) continue;
+    if (
+      (await caches.match(PHOTOREAL_RECORD, { cacheName: name })) &&
+      (await caches.match(OLD_WINDOWS, { cacheName: name }))
+    )
+      return true;
+  }
+  return false;
 }
 
 // A file of the list that an older build stored, when it is the very file (size and hash).
@@ -210,7 +235,8 @@ async function removeOldPhotorealFiles() {
   const requests = await cache.keys();
   const stored = new Set(requests.map(keyOf));
   if (!PHOTOREAL_FILES.every((file) => stored.has(file.url))) return;
-  await removeUnneededPhotorealFiles(cache);
+  // Not waited for when another one is at it: the takeover of this worker waits for this tidy.
+  await removeUnneededPhotorealFiles(cache, { ifAvailable: true });
 }
 
 // The addresses of the photoreal files that any build still needs: this build's, and those of every
@@ -232,11 +258,15 @@ async function neededPhotorealUrls() {
   return needed;
 }
 
-async function removeUnneededPhotorealFiles(cache) {
-  const needed = await neededPhotorealUrls();
-  if (!needed) return;
-  const requests = await cache.keys();
-  await Promise.all(requests.filter((r) => !needed.has(keyOf(r))).map((r) => cache.delete(r)));
+// Under the lock: a build that writes its list meanwhile would count on a file that is about to go.
+async function removeUnneededPhotorealFiles(cache, options = {}) {
+  await locks()?.request(PHOTOREAL_CACHE, options, async (lock) => {
+    if (!lock) return;
+    const needed = await neededPhotorealUrls();
+    if (!needed) return;
+    const requests = await cache.keys();
+    await Promise.all(requests.filter((r) => !needed.has(keyOf(r))).map((r) => cache.delete(r)));
+  });
 }
 
 self.addEventListener('activate', (event) => {
@@ -272,14 +302,14 @@ self.addEventListener('fetch', (event) => {
 
 // The stored copy of the file with this hash, else the network (not kept: the page does that). A
 // window of an older build asks without a hash: any stored copy is better than none.
-// A stored copy that cannot be read is removed and the network answers: otherwise every try would
-// meet the same broken entry.
+// A stored copy that cannot be read is removed (only that one: other hashes of the path are other
+// files) and the next copy or the network answers: otherwise every try would meet the same broken
+// entry.
 async function answerPhotoreal(request, url) {
-  const base = { cacheName: PHOTOREAL_CACHE, ignoreVary: true };
-  const lookups = [base];
-  if (!url.searchParams.has('v')) lookups.push({ ...base, ignoreSearch: true });
-  for (const options of lookups) {
-    const stored = await caches.match(request.url, options).catch(() => undefined);
+  for (const address of await storedPhotorealAddresses(request, url).catch(() => [])) {
+    const stored = await caches
+      .match(address, { cacheName: PHOTOREAL_CACHE, ignoreVary: true })
+      .catch(() => undefined);
     if (!stored) continue;
     try {
       return new Response(await stored.blob(), {
@@ -289,10 +319,19 @@ async function answerPhotoreal(request, url) {
       });
     } catch {
       const cache = await caches.open(PHOTOREAL_CACHE);
-      await cache.delete(request.url, options).catch(() => false);
+      await cache.delete(address, { ignoreVary: true }).catch(() => false);
     }
   }
   return fetch(request);
+}
+
+// The full addresses that can answer a request, best first: its own, and for one without a hash
+// every stored copy of that path.
+async function storedPhotorealAddresses(request, url) {
+  if (url.searchParams.has('v') || !(await caches.has(PHOTOREAL_CACHE))) return [request.url];
+  const cache = await caches.open(PHOTOREAL_CACHE);
+  const copies = await cache.keys(request.url, { ignoreSearch: true, ignoreVary: true });
+  return [request.url, ...copies.map((copy) => copy.url).filter((copy) => copy !== request.url)];
 }
 
 // The stored copy, or the network when the browser has cleared it.

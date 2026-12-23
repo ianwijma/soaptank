@@ -115,6 +115,12 @@ export interface PhotorealEnv {
   hash(blob: Blob): Promise<string | null>;
   /** The builds that store files (their worker caches), oldest first; null without Cache Storage. */
   buildRecords(): Promise<PhotorealBuildRecord[] | null>;
+  /**
+   * Runs `remove`, which reads the builds' lists and removes stored files by them, while no worker
+   * writes its list and nobody else removes: a new build would count on a file that is about to go.
+   * Where a browser has no locks it is not run: then nothing is removed.
+   */
+  whileNoListChanges(remove: () => Promise<void>): Promise<void>;
 }
 
 /** What a build's worker wrote about its files; `urls` is null while it is not written yet. */
@@ -182,6 +188,11 @@ const browserEnv: PhotorealEnv = {
         }
       }),
     );
+  },
+  // The worker (`src/app/sw.js/worker.js`) takes the same lock, by the name of the shared cache.
+  whileNoListChanges: async (remove) => {
+    if (typeof navigator !== 'undefined' && navigator.locks)
+      await navigator.locks.request(PHOTOREAL_CACHE, remove);
   },
 };
 
@@ -554,42 +565,50 @@ export class PhotorealFiles {
   private async keep(entry: PhotorealFileEntry, blob: Blob) {
     const cache = await this.openCache();
     if (!cache) return;
-    let room: Room | null | undefined;
-    let freed = 0;
     try {
-      for (;;) {
-        try {
-          await cache.put(
-            photorealAddress(entry),
-            new Response(blob, { headers: { 'Content-Type': blob.type } }),
-          );
-          this.stored.add(entry.path);
-          return;
-        } catch (error) {
-          // Any other fault is no reason to remove what is stored: the file stays in memory.
-          if (!isQuotaError(error)) return;
-        }
-        room ??= (await this.removable(cache)) ?? { free: [], older: [] };
-        const garbage = room.free.shift();
-        if (garbage) {
-          await cache.delete(garbage);
-          continue;
-        }
-        if (this.roomUseless) return;
-        // Enough was freed and it still does not fit: the disk is full of something else. No more of
-        // the older builds' files go, for this file or for the ones after it.
-        if (freed >= blob.size) {
-          this.roomUseless = true;
-          return;
-        }
-        const old = room.older.shift();
-        if (!old) return;
-        freed += (await (await cache.match(old))?.blob())?.size ?? 0;
-        await cache.delete(old);
-      }
+      if (await this.put(cache, entry, blob)) return;
+      await this.env.whileNoListChanges(() => this.makeRoomFor(cache, entry, blob));
     } catch {
-      // It stays in memory.
+      // It stays in memory. A fault other than a full disk is no reason to remove what is stored.
     }
+  }
+
+  /** Writes a file into the shared cache; false when the disk is full, throws for any other fault. */
+  private async put(cache: Cache, entry: PhotorealFileEntry, blob: Blob): Promise<boolean> {
+    try {
+      await cache.put(
+        photorealAddress(entry),
+        new Response(blob, { headers: { 'Content-Type': blob.type } }),
+      );
+    } catch (error) {
+      if (isQuotaError(error)) return false;
+      throw error;
+    }
+    this.stored.add(entry.path);
+    return true;
+  }
+
+  private async makeRoomFor(cache: Cache, entry: PhotorealFileEntry, blob: Blob) {
+    const room = (await this.removable(cache)) ?? { free: [], older: [] };
+    let freed = 0;
+    do {
+      const garbage = room.free.shift();
+      if (garbage) {
+        await cache.delete(garbage);
+        continue;
+      }
+      if (this.roomUseless) return;
+      // Enough was freed and it still does not fit: the disk is full of something else. No more of
+      // the older builds' files go, for this file or for the ones after it.
+      if (freed >= blob.size) {
+        this.roomUseless = true;
+        return;
+      }
+      const old = room.older.shift();
+      if (!old) return;
+      freed += (await (await cache.match(old))?.blob())?.size ?? 0;
+      await cache.delete(old);
+    } while (!(await this.put(cache, entry, blob)));
   }
 
   /**
@@ -609,8 +628,10 @@ export class PhotorealFiles {
     const cache = await this.openCache();
     if (!cache) return;
     try {
-      const room = await this.removable(cache);
-      if (room) for (const request of room.free) await cache.delete(request);
+      await this.env.whileNoListChanges(async () => {
+        const room = await this.removable(cache);
+        if (room) for (const request of room.free) await cache.delete(request);
+      });
     } catch {
       // Old entries stay; the next start tries again.
     }

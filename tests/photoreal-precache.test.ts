@@ -30,8 +30,36 @@ const keyOf = (input: string | { url: string }) => {
   return pathname + search;
 };
 
+/** Whether a stored entry answers a request, with or without its query. */
+const sameEntry = (stored: string, request: string, ignoreSearch = false) =>
+  ignoreSearch
+    ? new URL(stored, ORIGIN).pathname === new URL(request, ORIGIN).pathname
+    : stored === keyOf(request);
+
+/** The browser's locks: one holder a name, the others wait their turn (or not, `ifAvailable`). */
+function fakeLocks() {
+  const held = new Map<string, Promise<unknown>>();
+  return {
+    async request(name: string, ...args: unknown[]) {
+      const run = args.pop() as (lock: object | null) => unknown;
+      const { ifAvailable } = (args[0] ?? {}) as { ifAvailable?: boolean };
+      if (ifAvailable && held.has(name)) return run(null);
+      const turn = (held.get(name) ?? Promise.resolve()).then(() => run({ name }));
+      const over = turn.catch(() => undefined);
+      held.set(name, over);
+      void over.then(() => held.get(name) === over && held.delete(name));
+      return turn;
+    },
+  };
+}
+/** Shared by every worker, as in a browser. */
+const browserLocks = fakeLocks();
+
 /** Cache Storage in memory: caches by name, each a map from path and query to the body. */
-function fakeCaches(store: Store, options: { putFails?: boolean; capacity?: number } = {}) {
+function fakeCaches(
+  store: Store,
+  options: { putFails?: boolean; capacity?: number; onPhotorealKeys?: () => Promise<void> } = {},
+) {
   const cacheOf = (name: string) => {
     if (!store.has(name)) store.set(name, new Map());
     const entries = store.get(name)!;
@@ -52,8 +80,23 @@ function fakeCaches(store: Store, options: { putFails?: boolean; capacity?: numb
           throw new Error('QuotaExceededError');
         entries.set(keyOf(key), await response.text());
       },
-      keys: async () => [...entries.keys()].map((key) => ({ url: `${ORIGIN}${key}` })),
-      delete: async (request: string | { url: string }) => entries.delete(keyOf(request)),
+      keys: async (request?: string, match: { ignoreSearch?: boolean } = {}) => {
+        const found = [...entries.keys()].filter(
+          (key) => request === undefined || sameEntry(key, request, match.ignoreSearch),
+        );
+        if (name === PHOTOREAL_CACHE) await options.onPhotorealKeys?.();
+        return found.map((key) => ({ url: `${ORIGIN}${key}` }));
+      },
+      delete: async (
+        request: string | { url: string },
+        match: { ignoreSearch?: boolean } = {},
+      ): Promise<boolean> => {
+        const gone = [...entries.keys()].filter((key) =>
+          sameEntry(key, keyOf(request), match.ignoreSearch),
+        );
+        for (const key of gone) entries.delete(key);
+        return gone.length > 0;
+      },
       match: async (request: string | { url: string }) => {
         const body = entries.get(keyOf(request));
         return body === undefined ? undefined : new Response(body);
@@ -69,14 +112,10 @@ function fakeCaches(store: Store, options: { putFails?: boolean; capacity?: numb
       key: string,
       match: { cacheName?: string; ignoreSearch?: boolean } = {},
     ): Promise<Response | undefined> => {
-      const wanted = new URL(key, ORIGIN);
       for (const [name, entries] of store) {
         if (match.cacheName && name !== match.cacheName) continue;
         for (const [stored, body] of entries) {
-          const same = match.ignoreSearch
-            ? new URL(stored, ORIGIN).pathname === wanted.pathname
-            : stored === wanted.pathname + wanted.search;
-          if (!same) continue;
+          if (!sameEntry(stored, key, match.ignoreSearch)) continue;
           const response = new Response(body);
           // An entry whose body cannot be read (a damaged disk).
           if (body === BROKEN)
@@ -92,6 +131,12 @@ function fakeCaches(store: Store, options: { putFails?: boolean; capacity?: numb
 }
 
 interface Setup {
+  /** The build (default `test`). */
+  version?: string;
+  /** Runs while the entries of the shared cache are being listed. */
+  onPhotorealKeys?: () => Promise<void>;
+  /** A browser without locks. */
+  noLocks?: boolean;
   store?: Store;
   precache?: string[];
   files?: { url: string; size: number }[];
@@ -114,6 +159,7 @@ function startWorker(setup: Setup = {}) {
     registration: { active: setup.update === false ? null : {} },
     clients: { matchAll: async () => [], claim: async () => undefined },
     crypto: globalThis.crypto,
+    navigator: setup.noLocks ? {} : { locks: browserLocks },
   };
   const requested: string[] = [];
   const real = globalThis as { caches?: unknown; fetch?: unknown; Request?: unknown };
@@ -122,7 +168,7 @@ function startWorker(setup: Setup = {}) {
   real.Request = class {
     constructor(public url: string) {}
   };
-  real.caches = fakeCaches(store, { putFails: setup.putFails, capacity: setup.capacity });
+  real.caches = fakeCaches(store, setup);
   real.fetch = async (input: string | { url: string }) => {
     const path = keyOf(input);
     requested.push(path);
@@ -133,7 +179,7 @@ function startWorker(setup: Setup = {}) {
   };
   new Function('self', 'VERSION', 'PRECACHE', 'PHOTOREAL_CACHE', 'PHOTOREAL_FILES', worker)(
     scope,
-    'test',
+    setup.version ?? 'test',
     setup.precache ?? ['/'],
     PHOTOREAL_CACHE,
     setup.files ?? [],
@@ -354,6 +400,44 @@ test('an update from a build that has the shared cache is not a migration: failu
   }
 });
 
+test('once a build with the shared cache was in charge, an old cache of v0.6.0 makes no update a migration', async () => {
+  // A window of v0.6.0 is still open, so its cache is kept. The build in charge has every file.
+  const inCharge = new Map([
+    ['/photoreal-urls', '[]'],
+    ['/old-windows', '["v060-window"]'],
+  ]);
+  const store: Store = new Map([
+    ...v060({ '/photoreal/a.webp': 'new' }),
+    ['soaptank-v070', inCharge],
+    [PHOTOREAL_CACHE, new Map([['/photoreal/a.webp?v=old', 'old']])],
+  ]);
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const w = startWorker({ store, files, network: () => null });
+    try {
+      await expect(w.install()).rejects.toThrow();
+    } finally {
+      w.done();
+    }
+  }
+});
+
+test('an install that failed before does not end the migration: the next build still goes through', async () => {
+  // v0.6.0 is in charge; an install of v0.7.0 failed and left its cache with only its list.
+  const store: Store = new Map([
+    ...v060({}),
+    ['soaptank-v070', new Map([['/photoreal-urls', '[]']])],
+  ]);
+  for (const attempt of [1, 2, 3]) {
+    const w = startWorker({ store, files, network: () => null });
+    try {
+      if (attempt < 3) await expect(w.install()).rejects.toThrow();
+      else await w.install();
+    } finally {
+      w.done();
+    }
+  }
+});
+
 test('an update whose download fails or is cut off fails the install, so the old build stays', async () => {
   for (const network of [() => null, () => 500, () => 'ab']) {
     const w = startWorker({ store: stored('/photoreal/a.webp?v=old'), files, network });
@@ -510,6 +594,85 @@ test('the tidy of an older build keeps the files of a newer build that installs 
   try {
     await w.tidy();
     expect([...w.store.get(PHOTOREAL_CACHE)!.keys()].sort()).toEqual([...all].sort());
+  } finally {
+    w.done();
+  }
+});
+
+test('a new build that installs while an older one tidies keeps every file it lists', async () => {
+  const all = files.map((file) => file.url);
+  // No build lists NEWER yet: the tidy means to remove it. While it is at it the new build installs.
+  const left = `/photoreal/b.json?v=${hashOf('left')}`;
+  const store: Store = new Map([
+    ['soaptank-test', build(...all)],
+    [PHOTOREAL_CACHE, new Map([...all, left].map((key) => [key, 'left']))],
+  ]);
+  let newer: ReturnType<typeof startWorker> | undefined;
+  let installed: Promise<unknown> | undefined;
+  let listings = 0;
+  const older = startWorker({
+    store,
+    files,
+    // The second listing is the one the tidy removes by; the lists of the builds are read by then.
+    onPhotorealKeys: async () => {
+      if (++listings !== 2) return;
+      newer = startWorker({
+        version: 'newer',
+        store,
+        files: [{ url: left, size: 4 }],
+        network: () => 'left',
+      });
+      installed = newer.install();
+      // Time to get as far as it can.
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    },
+  });
+  try {
+    await older.tidy();
+    await installed;
+    expect(store.get('soaptank-newer')!.has('/photoreal-urls')).toBe(true);
+    expect(store.get(PHOTOREAL_CACHE)!.has(left)).toBe(true);
+  } finally {
+    newer?.done();
+    older.done();
+  }
+});
+
+test('without locks the install works and nothing is tidied away', async () => {
+  const garbage = '/photoreal/gone.webp?v=1';
+  const w = startWorker({
+    store: stored(...files.map((file) => file.url), garbage),
+    files,
+    noLocks: true,
+  });
+  try {
+    await w.install();
+    await w.tidy();
+    expect(w.store.get(PHOTOREAL_CACHE)!.has(garbage)).toBe(true);
+  } finally {
+    w.done();
+  }
+});
+
+test('a damaged copy found for an address without a hash goes alone; a healthy one answers', async () => {
+  const healthy = '/photoreal/a.webp?v=2';
+  const other = '/photoreal/a.webp?v=3';
+  const w = startWorker({
+    store: new Map([
+      [
+        PHOTOREAL_CACHE,
+        new Map([
+          ['/photoreal/a.webp?v=1', BROKEN],
+          [healthy, 'healthy'],
+          [other, 'other'],
+        ]),
+      ],
+    ]),
+    network: () => null,
+  });
+  try {
+    expect(await w.fetch('/photoreal/a.webp')).toBe('healthy');
+    expect([...w.store.get(PHOTOREAL_CACHE)!.keys()]).toEqual([healthy, other]);
   } finally {
     w.done();
   }

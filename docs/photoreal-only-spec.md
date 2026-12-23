@@ -50,7 +50,8 @@ Two faults in the current storage must go:
   - The photoreal **code** joins the normal install list; the reason to leave it out (Classic players) is gone.
   - `/photoreal/` requests are answered from the shared cache. The worker no longer stores them itself.
   - Installing an **update** also fetches changed photoreal files, but only when the shared cache already has files. A network failure fails that install, so the old build stays usable offline. A full disk does not fail it.
-  - **An update from a build with no shared cache** (v0.6.0 kept the files it had used in its own cache, under their plain path, and wrote no list): its first install fetches the **whole** list, so the game still opens offline after the takeover. A file that the old cache holds (same size and hash) is copied, not downloaded; a file already in the shared cache is skipped; one download that gets no end in 2 minutes counts as failed. A network failure fails the install (the old build keeps working offline), but only for the first 2 tries: the third goes through without the missing files, and the page loads them. A full disk does not fail it.
+  - **An update from a build with no shared cache** (v0.6.0 kept the files it had used in its own cache, under their plain path, and wrote no list): its first install fetches the **whole** list, so the game still opens offline after the takeover. A file that the old cache holds (same size and hash) is copied, not downloaded; a file already in the shared cache is skipped; one download that gets no end in 2 minutes counts as failed. A network failure fails the install (the old build keeps working offline), but only for the first 2 tries: the third goes through without the missing files, and the page loads them. A full disk does not fail it. This ends once a build with the shared cache has been in charge, also while a v0.6.0 tab keeps its old cache.
+  - Stored files are removed only under a browser lock (named after the shared cache), by the worker and by the page. An installing build takes the same lock to write its list, so a file it counts on cannot go in between. A browser without locks removes nothing.
   - Once every file is in memory, Play waits at most 10 s [value] for the files to be stored and tidied: a Cache Storage that never answers does not hold the start back.
 - This is a cache of static files, not player data. No database and no schema.
 
@@ -63,6 +64,7 @@ Two faults in the current storage must go:
 | Some files gone | only the missing ones load, the bar counts from what is there |
 | Connection drops | retry after 1, 2, 4, 8, 16, then every 30 s [value], and at once when the browser reports `online`. No end |
 | A download stalls | no bytes for 20 s [value]: that request is dropped and retried. Not a limit on loading |
+| A stored file is gone and a newer release changed it | the server has only the new file, which the loader rejects. After 3 failed rounds the start screen looks for the newer version and takes it: the page reloads once by itself, with no message (the update notice stays a main menu thing). A run in another tab keeps its version. Not while the report form is open |
 | Low storage, private mode, no Cache Storage | files stay in memory, the game starts normally, the next start downloads again. No message |
 | iOS clears the storage | same as "some files gone": it loads again. Offline at that moment: the screen says it waits for a connection |
 | Moderation page | not behind the start screen: its pictures fetch what they need through the same loader |

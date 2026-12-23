@@ -185,6 +185,8 @@ interface Setup {
   records?: PhotorealBuildRecord[];
   /** `crypto.subtle` is missing: no hash can be made. */
   noHash?: boolean;
+  /** Runs before a removal gets its turn (a new build writes its list); null: there are no locks. */
+  beforeRemoval?: (() => void) | null;
   /** Bodies the network serves instead of `bodies`. */
   served?: Record<string, string>;
   /** The network: the response to a request; the default answers with the listed body. */
@@ -204,7 +206,12 @@ function loaderWith(setup: Setup = {}, files = list) {
       return new Response(setup.served?.[path] ?? bodies[path]);
     },
     hash: async (blob) => (setup.noHash ? null : photorealHash(blob)),
-    buildRecords: async () => setup.records ?? [],
+    buildRecords: async () => [...(setup.records ?? [])],
+    whileNoListChanges: async (remove) => {
+      if (setup.beforeRemoval === null) return;
+      setup.beforeRemoval?.();
+      await remove();
+    },
     openCache: async () => {
       if (setup.cache === 'throws') throw new Error('SecurityError');
       return setup.cache ?? null;
@@ -325,6 +332,27 @@ test('a tidy keeps the files that a waiting or installing newer build lists, and
   await loaderWith({ cache, records: [recordOf('soaptank-old', list)] }, list).files.start();
   expect(entries.has(newerFile)).toBe(false);
   expect(entries.has(stray)).toBe(false);
+});
+
+test('files are removed only under the lock, by the lists as they are then', async () => {
+  const newerFile = photorealAddress(changed[1]!);
+  const removes = async (full: boolean, beforeRemoval: ((records: any[]) => void) | null) => {
+    const { entries, cache } = fakeCache(full ? { capacity: 18 } : {});
+    const records = [recordOf('soaptank-old', list)];
+    // Everything but guns/1.glb is stored (17 of 18 bytes), and a file that no build lists yet.
+    entries.set(photorealAddress(list[0]!), new Blob([bodies['a.webp']!]));
+    entries.set(newerFile, new Blob([NEWER_BODIES['b.json']]));
+    const wait = beforeRemoval && (() => beforeRemoval(records));
+    await loaderWith({ cache, records, beforeRemoval: wait }).files.start();
+    return !entries.has(newerFile);
+  };
+  for (const full of [false, true]) {
+    expect(await removes(full, () => {})).toBe(true);
+    // A new build wrote its list while this removal waited for its turn.
+    expect(await removes(full, (records) => records.push(recordOf('newer', changed)))).toBe(false);
+    // A browser without locks: nothing is removed.
+    expect(await removes(full, null)).toBe(false);
+  }
 });
 
 test('a failing download gives its slot back during the wait: six failing files do not block the others', async () => {
