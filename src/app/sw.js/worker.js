@@ -1,5 +1,6 @@
-// The service worker of the built game, served as /sw.js. `route.ts` puts four constants above
-// this text: `VERSION`, which differs for every build, `PRECACHE`, the paths of that build's
+// The service worker of the built game, served as /sw.js. `route.ts` puts five constants above
+// this text: `VERSION`, which differs for every build, `BUILD`, which the pages of the same build
+// hold too (when it was made), `PRECACHE`, the paths of that build's
 // pages and files, `PHOTOREAL_CACHE`, the name of the cache of the photoreal files (shared by all
 // builds), and `PHOTOREAL_FILES`, the files of `public/photoreal/` as `{ url, size }` (the url holds
 // the file's hash).
@@ -16,32 +17,37 @@ const PHOTOREAL_PARALLEL = 6;
 self.addEventListener('install', (event) => {
   const requests = PRECACHE.map((path) => new Request(path, { cache: 'no-cache' }));
   event.waitUntil(
-    caches
-      .open(CACHE)
-      .then(async (cache) => {
-        // First, before anything else is stored: from now on no other build's tidy removes the
-        // photoreal files this build lists (see `neededPhotorealUrls`). In turn with a tidy that is
-        // busy: it either sees this list, or is done before this install looks at what is stored.
-        const record = () =>
-          cache.put(
-            PHOTOREAL_RECORD,
-            new Response(JSON.stringify(PHOTOREAL_FILES.map((file) => file.url))),
-          );
-        await (locks() ? locks().request(PHOTOREAL_CACHE, record) : record());
-        await cache.addAll(requests);
-      })
-      .then(updatePhotorealFiles),
+    (async () => {
+      const cache = await caches.open(CACHE);
+      // First, before anything else is stored: from now on no other build's tidy removes the
+      // photoreal files this build lists (see `removeUnneededPhotorealFiles`).
+      await writePhotorealRecord(cache);
+      await cache.addAll(requests);
+      await updatePhotorealFiles();
+    })(),
   );
 });
+
+// On a full disk what no build needs goes first. If the list still does not fit, this build's cache
+// goes too: one without a list would stop every later tidy, and look like a build of before.
+async function writePhotorealRecord(cache) {
+  if (await cache.match(PHOTOREAL_RECORD)) return;
+  const list = JSON.stringify(PHOTOREAL_FILES.map((file) => file.url));
+  const write = () => cache.put(PHOTOREAL_RECORD, new Response(list));
+  try {
+    await write().catch(async () => {
+      await removeUnneededPhotorealFiles();
+      await write();
+    });
+  } catch (error) {
+    await caches.delete(CACHE);
+    throw error;
+  }
+}
 
 // Kept in a build's own cache: the addresses of the photoreal files that build lists. A build's
 // files stay in the shared cache as long as its cache exists, also while it only waits.
 const PHOTOREAL_RECORD = '/photoreal-urls';
-
-// The lock, named after the shared cache, that a build holds while it writes its list and that
-// whoever removes photoreal files (a worker, or a page's loader) holds from reading the lists until
-// the last file is gone. Where a browser has no locks, nothing is removed.
-const locks = () => self.navigator?.locks;
 
 const keyOf = (request) => {
   const { pathname, search } = new URL(request.url, 'https://game.invalid');
@@ -68,23 +74,39 @@ async function updatePhotorealFiles() {
   const shared = await caches.has(PHOTOREAL_CACHE);
   if (!shared && !legacy.length) return;
   const cache = await caches.open(PHOTOREAL_CACHE);
-  const stored = new Set((await cache.keys()).map(keyOf));
-  // Without an old build of that kind, only when files are stored already: on a first visit, and
-  // while the page still loads its first files, the page does that itself (no file twice).
-  if (!stored.size && !legacy.length) return;
-  const missing = PHOTOREAL_FILES.filter((file) => !stored.has(file.url));
+  // Files that do not fit: the page loads those from the network.
+  const unfit = new Set();
+  const lookMissing = async () => {
+    const stored = new Set((await cache.keys()).map(keyOf));
+    // Without an old build of that kind, only when files are stored already: on a first visit, and
+    // while the page still loads its first files, the page does that itself (no file twice).
+    if (!stored.size && !legacy.length) return [];
+    return PHOTOREAL_FILES.filter((file) => !stored.has(file.url) && !unfit.has(file));
+  };
+  let missing = await lookMissing();
   if (!missing.length) return;
   const tries = legacy.length ? await countMigrationTry() : 0;
   try {
-    let next = 0;
-    const worker = async () => {
-      while (next < missing.length) await storePhotorealFile(cache, missing[next++], legacy);
-    };
-    await Promise.all(Array.from({ length: Math.min(PHOTOREAL_PARALLEL, missing.length) }, worker));
+    // Looked at again after the fetching: the worker in charge may have been about to remove a file
+    // when this build wrote its list, and that file is gone now.
+    for (let look = 0; missing.length && look < PHOTOREAL_LOOKS; look++) {
+      let next = 0;
+      const worker = async () => {
+        while (next < missing.length) {
+          const file = missing[next++];
+          if (!(await storePhotorealFile(cache, file, legacy))) unfit.add(file);
+        }
+      };
+      await Promise.all(
+        Array.from({ length: Math.min(PHOTOREAL_PARALLEL, missing.length) }, worker),
+      );
+      missing = await lookMissing();
+    }
   } catch (error) {
     if (!legacy.length || tries < PHOTOREAL_MIGRATION_TRIES) throw error;
   }
 }
+const PHOTOREAL_LOOKS = 3;
 
 // Failed installs of a migration are counted in this build's own cache (the cache of a failed
 // install stays), so the third one lets the update through.
@@ -166,9 +188,10 @@ async function checkPhotorealFile(blob, file) {
   }
 }
 
-async function storePhotorealFile(cache, file, legacy = []) {
+// False when it does not fit on the disk; throws when it cannot be had.
+async function storePhotorealFile(cache, file, legacy) {
   // Stored meanwhile (by the page's loader, or an earlier try): not again.
-  if (await caches.match(file.url, { cacheName: PHOTOREAL_CACHE, ignoreVary: true })) return;
+  if (await caches.match(file.url, { cacheName: PHOTOREAL_CACHE, ignoreVary: true })) return true;
   let blob = legacy.length ? await legacyPhotorealFile(file, legacy) : null;
   if (!blob) {
     const response = await fetch(file.url, {
@@ -183,15 +206,16 @@ async function storePhotorealFile(cache, file, legacy = []) {
     cache.put(file.url, new Response(blob, { headers: { 'Content-Type': blob.type } }));
   try {
     await put();
-    return;
+    return true;
   } catch {
     // Does not fit: what no build lists goes, then one more try.
   }
   try {
-    await removeUnneededPhotorealFiles(cache);
+    await removeUnneededPhotorealFiles();
     await put();
+    return true;
   } catch {
-    // Over the quota: the page loads it from the network.
+    return false;
   }
 }
 
@@ -199,9 +223,16 @@ self.addEventListener('message', (event) => {
   // Only a page of the game may ask.
   if (event.source?.type !== 'window') return;
   if (event.data === 'skip-waiting') self.skipWaiting();
-  if (event.data === 'tidy') event.waitUntil(removeOldFiles());
-  // The page asks which build it is offered; it dismisses its update dialog by that.
-  if (event.data === 'version') event.source.postMessage({ version: VERSION });
+  // A page whose files did not fit waits for the answer, then stores them again.
+  if (event.data === 'tidy')
+    event.waitUntil(
+      removeOldFiles()
+        .catch(() => {})
+        .then(() => event.ports?.[0]?.postMessage('tidied')),
+    );
+  // The page asks which build it is offered (it dismisses its update dialog by that), and whether
+  // the worker in charge is of its own build.
+  if (event.data === 'version') event.source.postMessage({ version: VERSION, build: BUILD });
 });
 
 // Kept in a build's own cache when its worker takes over: the windows that were open then. They
@@ -209,34 +240,35 @@ self.addEventListener('message', (event) => {
 const OLD_WINDOWS = '/old-windows';
 const openWindows = () => self.clients.matchAll({ type: 'window', includeUncontrolled: true });
 
+// Those windows. When they could not be written at the takeover (a full disk), every window that is
+// open now may be one.
+async function oldWindows() {
+  const record = await caches.match(OLD_WINDOWS, { cacheName: CACHE });
+  if (record) return new Set(await record.json());
+  const ids = (await openWindows()).map((window) => window.id);
+  const cache = await caches.open(CACHE);
+  await cache.put(OLD_WINDOWS, new Response(JSON.stringify(ids)));
+  return new Set(ids);
+}
+
 // Remove the stored files of older builds once none of those windows is open. A cache made after
-// this one belongs to a newer worker that still waits, and stays.
+// this one belongs to a newer worker that still waits, and stays. Then the photoreal files that no
+// build lists any more.
 async function removeOldFiles() {
   const names = await caches.keys();
   const older = names
     .slice(0, Math.max(0, names.indexOf(CACHE)))
     .filter((name) => name.startsWith(CACHE_PREFIX));
-  if (older.length) {
-    const record = await caches.match(OLD_WINDOWS, { cacheName: CACHE });
-    // Not written yet: this worker is still taking over.
-    if (!record) return;
-    const old = new Set(await record.json());
-    if ((await openWindows()).some((window) => old.has(window.id))) return;
-    await Promise.all(older.map((name) => caches.delete(name)));
+  try {
+    if (older.length) {
+      const old = await oldWindows();
+      if (!(await openWindows()).some((window) => old.has(window.id)))
+        await Promise.all(older.map((name) => caches.delete(name)));
+    }
+  } finally {
+    // Not beside an install: its list may be written at any moment.
+    await removeUnneededPhotorealFiles(() => !self.registration?.installing);
   }
-  await removeOldPhotorealFiles();
-}
-
-// The stored photoreal files that this build does not list (an older build's), once this build's
-// files are all stored.
-async function removeOldPhotorealFiles() {
-  if (!PHOTOREAL_FILES.length || !(await caches.has(PHOTOREAL_CACHE))) return;
-  const cache = await caches.open(PHOTOREAL_CACHE);
-  const requests = await cache.keys();
-  const stored = new Set(requests.map(keyOf));
-  if (!PHOTOREAL_FILES.every((file) => stored.has(file.url))) return;
-  // Not waited for when another one is at it: the takeover of this worker waits for this tidy.
-  await removeUnneededPhotorealFiles(cache, { ifAvailable: true });
 }
 
 // The addresses of the photoreal files that any build still needs: this build's, and those of every
@@ -258,24 +290,28 @@ async function neededPhotorealUrls() {
   return needed;
 }
 
-// Under the lock: a build that writes its list meanwhile would count on a file that is about to go.
-async function removeUnneededPhotorealFiles(cache, options = {}) {
-  await locks()?.request(PHOTOREAL_CACHE, options, async (lock) => {
-    if (!lock) return;
+// The only place where photoreal files are removed for good reason; only workers do it. There is no
+// lock, so nothing ever waits for a frozen tab. Instead the lists are read again before every single
+// delete: a build that writes its list meanwhile loses at most the one file that is just going, and
+// its install looks again and fetches that (`updatePhotorealFiles`).
+async function removeUnneededPhotorealFiles(allowed = () => true) {
+  if (!PHOTOREAL_FILES.length || !(await caches.has(PHOTOREAL_CACHE))) return;
+  const cache = await caches.open(PHOTOREAL_CACHE);
+  const first = await neededPhotorealUrls();
+  if (!first) return;
+  const extra = (await cache.keys()).filter((request) => !first.has(keyOf(request)));
+  for (const request of extra) {
     const needed = await neededPhotorealUrls();
-    if (!needed) return;
-    const requests = await cache.keys();
-    await Promise.all(requests.filter((r) => !needed.has(keyOf(r))).map((r) => cache.delete(r)));
-  });
+    if (!needed || !allowed()) return;
+    if (!needed.has(keyOf(request))) await cache.delete(request);
+  }
 }
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
-      const ids = (await openWindows()).map((window) => window.id);
-      const cache = await caches.open(CACHE);
-      await cache.put(OLD_WINDOWS, new Response(JSON.stringify(ids)));
-      await removeOldFiles();
+      // (The pages ask for the tidy: the takeover, which every request waits for, does not.)
+      await oldWindows().catch(() => {});
       // The page of the first visit loads its later files through the worker too.
       await self.clients.claim();
     })(),

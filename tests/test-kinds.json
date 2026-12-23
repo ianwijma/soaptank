@@ -16,6 +16,7 @@
     "app-history.test.ts": "engine",
     "apply-save.test.ts": "engine",
     "arena-opponent.test.ts": "engine",
+    "app-update-service.test.ts": "engine",
     "app-update.test.ts": "engine",
     "arena-screen.test.ts": "engine",
     "arena-enemy-sources.test.ts": "engine",

@@ -25,11 +25,9 @@ import list from './files.json';
  * - The progress never goes back: a failed download that is tried again from the start does not
  *   take the bytes it had brought back from the bar.
  * - A cache entry that cannot be read is removed and the file comes from the network.
- * - Old files leave the shared cache only when no build needs them. Every build's worker writes the
- *   addresses of its files into its own cache (`soaptank-<version>`, see `worker.js`); a build that
- *   waits, installs or still has windows open keeps its files. A build whose list is not written yet
- *   makes everything stay. When a new file does not fit, what no build lists goes first, then (only
- *   as much as the file needs) files that only older builds list.
+ * - This loader never removes another build's file: only the worker does (`worker.js`), which knows
+ *   what every build needs. When files do not fit, the worker is asked to tidy once all of them are in
+ *   memory, and they are stored again.
  * - No Cache Storage, a private window or a full disk: the files stay in memory and the next start
  *   downloads them again. Nothing is said.
  */
@@ -113,25 +111,12 @@ export interface PhotorealEnv {
   onOnline(listener: () => void): () => void;
   /** The first 16 hex digits of the SHA-256 of the bytes, or null where it cannot be made. */
   hash(blob: Blob): Promise<string | null>;
-  /** The builds that store files (their worker caches), oldest first; null without Cache Storage. */
-  buildRecords(): Promise<PhotorealBuildRecord[] | null>;
   /**
-   * Runs `remove`, which reads the builds' lists and removes stored files by them, while no worker
-   * writes its list and nobody else removes: a new build would count on a file that is about to go.
-   * Where a browser has no locks it is not run: then nothing is removed.
+   * Asks the worker to remove the files that no build needs any more; answers when it has. May never
+   * answer (a worker that hangs): never waited for without a limit.
    */
-  whileNoListChanges(remove: () => Promise<void>): Promise<void>;
+  tidy(): Promise<void>;
 }
-
-/** What a build's worker wrote about its files; `urls` is null while it is not written yet. */
-export interface PhotorealBuildRecord {
-  name: string;
-  urls: string[] | null;
-}
-
-/** The prefix of the worker's own caches, and the entry in each that lists the build's files. */
-export const WORKER_CACHE_PREFIX = 'soaptank-';
-export const WORKER_FILES_RECORD = '/photoreal-urls';
 
 /**
  * True when a failed `cache.put` says the storage is full. Chromium and WebKit throw a
@@ -175,24 +160,14 @@ const browserEnv: PhotorealEnv = {
     return () => window.removeEventListener('online', listener);
   },
   hash: photorealHash,
-  buildRecords: async () => {
-    if (typeof caches === 'undefined') return null;
-    const names = (await caches.keys()).filter((name) => name.startsWith(WORKER_CACHE_PREFIX));
-    return Promise.all(
-      names.map(async (name): Promise<PhotorealBuildRecord> => {
-        try {
-          const record = await caches.match(WORKER_FILES_RECORD, { cacheName: name });
-          return { name, urls: record ? ((await record.json()) as string[]) : null };
-        } catch {
-          return { name, urls: null };
-        }
-      }),
-    );
-  },
-  // The worker (`src/app/sw.js/worker.js`) takes the same lock, by the name of the shared cache.
-  whileNoListChanges: async (remove) => {
-    if (typeof navigator !== 'undefined' && navigator.locks)
-      await navigator.locks.request(PHOTOREAL_CACHE, remove);
+  tidy: async () => {
+    const worker = (await navigator.serviceWorker?.getRegistration())?.active;
+    if (!worker) return;
+    await new Promise<void>((resolve) => {
+      const { port1, port2 } = new MessageChannel();
+      port1.onmessage = () => resolve();
+      worker.postMessage('tidy', [port2]);
+    });
   },
 };
 
@@ -211,12 +186,6 @@ interface Job {
   failedAt: number;
   /** The shared cache was looked at and had no good copy (it is looked at once, not for every try). */
   looked: boolean;
-}
-
-/** What may leave the shared cache for room: the entries no build lists, then those of older builds. */
-interface Room {
-  free: Request[];
-  older: Request[];
 }
 
 export class PhotorealFiles {
@@ -238,13 +207,12 @@ export class PhotorealFiles {
   private readonly stored = new Set<string>();
   private starting: Promise<void> | null = null;
   private totalBytes = 0;
-  /** The last store in the line (stores go one at a time), and the ones not finished. */
-  private storing: Promise<void> = Promise.resolve();
+  /** The stores that are not finished. */
   private readonly stores = new Set<Promise<void>>();
+  /** The files that did not fit on the disk. */
+  private readonly unfit = new Set<PhotorealFileEntry>();
   /** Tries started so far; a failure notes the number it came at. */
   private tries = 0;
-  /** Making room did not help once: no more files of older builds go for the rest of the session. */
-  private roomUseless = false;
 
   constructor(
     files: readonly PhotorealFileEntry[] = PHOTOREAL_FILE_LIST,
@@ -322,17 +290,20 @@ export class PhotorealFiles {
 
   /**
    * Loads every file, six at a time, and answers when all are in memory. The same answer to every
-   * call. Old files in the shared cache go once the new set is stored.
+   * call.
    */
   start(): Promise<void> {
     return (this.starting ??= (async () => {
       await Promise.all([...this.entries.keys()].map((path) => this.want(path, false)));
       // Every file is in memory now: Play must not wait for the storage for ever. A Cache Storage
-      // that hangs (a write that never answers) is left behind after `PHOTOREAL_STORE_WAIT_MS`; the
-      // stores go on in the background, the tidy-up is for the next start.
+      // or a worker that hangs is left behind after `PHOTOREAL_STORE_WAIT_MS`; the stores go on in the
+      // background.
       await this.within(PHOTOREAL_STORE_WAIT_MS, async () => {
         await Promise.all([...this.stores]);
-        await this.tidy();
+        if (!this.unfit.size) return;
+        // The disk is full: once the worker has made room, once more.
+        await this.env.tidy();
+        for (const entry of [...this.unfit]) await this.keep(entry, this.memory.get(entry.path)!);
       });
     })());
   }
@@ -523,118 +494,28 @@ export class PhotorealFiles {
     return null;
   }
 
-  /**
-   * Which entries of the shared cache may go, by the lists the builds' workers wrote: `free` are
-   * listed by no build, `older` only by builds older than this one. Null when that is not known (a
-   * build's list is not written yet, no Cache Storage): then nothing may go. This build's own list
-   * and every newer build's (one that installs or waits) are never in either.
-   */
-  private async removable(cache: Cache): Promise<Room | null> {
-    let records: PhotorealBuildRecord[] | null;
-    try {
-      records = (await this.env.buildRecords()) ?? [];
-    } catch {
-      return null;
-    }
-    if (records.some((record) => !record.urls)) return null;
-    const own = new Set([...this.entries.values()].map(photorealAddress));
-    // This build's own record: the first whose list is this build's list. Builds before it are older.
-    const ownAt = records.findIndex(
-      (record) => record.urls!.length === own.size && record.urls!.every((url) => own.has(url)),
-    );
-    const needed = new Set(own);
-    const older = new Set<string>();
-    records.forEach((record, index) => {
-      for (const url of record.urls!) (ownAt >= 0 && index < ownAt ? older : needed).add(url);
-    });
-    const room: Room = { free: [], older: [] };
-    for (const request of await cache.keys()) {
-      const { pathname, search } = new URL(request.url, 'http://photoreal.invalid');
-      const key = pathname + search;
-      if (needed.has(key)) continue;
-      (older.has(key) ? room.older : room.free).push(request);
-    }
-    return room;
-  }
-
-  /**
-   * Stores a file for the next start. A full disk or no storage is not a failure. When the file does
-   * not fit, room is made: first what no build lists, then, only as much as this file needs, what
-   * only older builds list (their open windows keep what they have in memory).
-   */
+  /** Stores a file for the next start. A full disk (noted in `unfit`) or no storage is no failure. */
   private async keep(entry: PhotorealFileEntry, blob: Blob) {
     const cache = await this.openCache();
     if (!cache) return;
-    try {
-      if (await this.put(cache, entry, blob)) return;
-      await this.env.whileNoListChanges(() => this.makeRoomFor(cache, entry, blob));
-    } catch {
-      // It stays in memory. A fault other than a full disk is no reason to remove what is stored.
-    }
-  }
-
-  /** Writes a file into the shared cache; false when the disk is full, throws for any other fault. */
-  private async put(cache: Cache, entry: PhotorealFileEntry, blob: Blob): Promise<boolean> {
     try {
       await cache.put(
         photorealAddress(entry),
         new Response(blob, { headers: { 'Content-Type': blob.type } }),
       );
+      this.stored.add(entry.path);
+      this.unfit.delete(entry);
     } catch (error) {
-      if (isQuotaError(error)) return false;
-      throw error;
+      // It stays in memory.
+      if (isQuotaError(error)) this.unfit.add(entry);
     }
-    this.stored.add(entry.path);
-    return true;
   }
 
-  private async makeRoomFor(cache: Cache, entry: PhotorealFileEntry, blob: Blob) {
-    const room = (await this.removable(cache)) ?? { free: [], older: [] };
-    let freed = 0;
-    do {
-      const garbage = room.free.shift();
-      if (garbage) {
-        await cache.delete(garbage);
-        continue;
-      }
-      if (this.roomUseless) return;
-      // Enough was freed and it still does not fit: the disk is full of something else. No more of
-      // the older builds' files go, for this file or for the ones after it.
-      if (freed >= blob.size) {
-        this.roomUseless = true;
-        return;
-      }
-      const old = room.older.shift();
-      if (!old) return;
-      freed += (await (await cache.match(old))?.blob())?.size ?? 0;
-      await cache.delete(old);
-    } while (!(await this.put(cache, entry, blob)));
-  }
-
-  /**
-   * Stores a downloaded file, one at a time: two stores that make room together would count the same
-   * freed bytes. The download's slot is not held, and `start()` waits for every store.
-   */
+  /** Stores a downloaded file. The download's slot is not held; `start()` waits for every store. */
   private store(entry: PhotorealFileEntry, blob: Blob) {
-    const turn = this.storing.then(() => this.keep(entry, blob));
-    this.storing = turn;
+    const turn = this.keep(entry, blob);
     this.stores.add(turn);
     void turn.finally(() => this.stores.delete(turn));
-  }
-
-  /** Removes the entries that no build lists, once the whole set is stored. */
-  private async tidy() {
-    if (this.stored.size !== this.entries.size) return;
-    const cache = await this.openCache();
-    if (!cache) return;
-    try {
-      await this.env.whileNoListChanges(async () => {
-        const room = await this.removable(cache);
-        if (room) for (const request of room.free) await cache.delete(request);
-      });
-    } catch {
-      // Old entries stay; the next start tries again.
-    }
   }
 
   /** Waits `ms`, or less when the connection is back. */

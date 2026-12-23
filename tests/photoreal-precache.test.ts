@@ -36,30 +36,21 @@ const sameEntry = (stored: string, request: string, ignoreSearch = false) =>
     ? new URL(stored, ORIGIN).pathname === new URL(request, ORIGIN).pathname
     : stored === keyOf(request);
 
-/** The browser's locks: one holder a name, the others wait their turn (or not, `ifAvailable`). */
-function fakeLocks() {
-  const held = new Map<string, Promise<unknown>>();
-  return {
-    async request(name: string, ...args: unknown[]) {
-      const run = args.pop() as (lock: object | null) => unknown;
-      const { ifAvailable } = (args[0] ?? {}) as { ifAvailable?: boolean };
-      if (ifAvailable && held.has(name)) return run(null);
-      const turn = (held.get(name) ?? Promise.resolve()).then(() => run({ name }));
-      const over = turn.catch(() => undefined);
-      held.set(name, over);
-      void over.then(() => held.get(name) === over && held.delete(name));
-      return turn;
-    },
-  };
+interface CacheOptions {
+  /** The cache of the photoreal files takes nothing. */
+  putFails?: boolean;
+  /** Entries the cache of the photoreal files holds before a put fails (a nearly full disk). */
+  capacity?: number;
+  /** Whether the disk is full for every cache now. */
+  full?: () => boolean;
+  /** Runs while the entries of the shared cache are being listed. */
+  onPhotorealKeys?: () => Promise<void>;
+  /** Runs before a delete in the shared cache happens. */
+  onPhotorealDelete?: () => Promise<void>;
 }
-/** Shared by every worker, as in a browser. */
-const browserLocks = fakeLocks();
 
 /** Cache Storage in memory: caches by name, each a map from path and query to the body. */
-function fakeCaches(
-  store: Store,
-  options: { putFails?: boolean; capacity?: number; onPhotorealKeys?: () => Promise<void> } = {},
-) {
+function fakeCaches(store: Store, options: CacheOptions = {}) {
   const cacheOf = (name: string) => {
     if (!store.has(name)) store.set(name, new Map());
     const entries = store.get(name)!;
@@ -68,6 +59,7 @@ function fakeCaches(
         for (const request of requests) entries.set(keyOf(request), 'stored');
       },
       put: async (key: string, response: Response) => {
+        if (options.full?.()) throw new Error('QuotaExceededError');
         // The disk is full for the photoreal files; the build's own small record still fits.
         if (options.putFails && name === PHOTOREAL_CACHE) throw new Error('QuotaExceededError');
         // A disk that holds this many entries in the cache of the photoreal files.
@@ -91,6 +83,7 @@ function fakeCaches(
         request: string | { url: string },
         match: { ignoreSearch?: boolean } = {},
       ): Promise<boolean> => {
+        if (name === PHOTOREAL_CACHE) await options.onPhotorealDelete?.();
         const gone = [...entries.keys()].filter((key) =>
           sameEntry(key, keyOf(request), match.ignoreSearch),
         );
@@ -130,21 +123,18 @@ function fakeCaches(
   };
 }
 
-interface Setup {
+interface Setup extends CacheOptions {
   /** The build (default `test`). */
   version?: string;
-  /** Runs while the entries of the shared cache are being listed. */
-  onPhotorealKeys?: () => Promise<void>;
-  /** A browser without locks. */
-  noLocks?: boolean;
+  /** A newer build is being installed. */
+  installing?: boolean;
+  /** The browser's locks (default: a browser that has none). */
+  locks?: unknown;
   store?: Store;
   precache?: string[];
   files?: { url: string; size: number }[];
   /** Whether an older worker is in charge (an update); false is a first visit. */
   update?: boolean;
-  putFails?: boolean;
-  /** Entries the cache of the photoreal files holds before a put fails (a nearly full disk). */
-  capacity?: number;
   /** The network: the body of each path, else the request fails. */
   network?: (path: string) => string | number | null;
 }
@@ -156,10 +146,13 @@ function startWorker(setup: Setup = {}) {
   const scope = {
     addEventListener: (type: string, listener: Listener) => (listeners[type] = listener),
     location: { origin: ORIGIN },
-    registration: { active: setup.update === false ? null : {} },
+    registration: {
+      active: setup.update === false ? null : {},
+      installing: setup.installing ? {} : null,
+    },
     clients: { matchAll: async () => [], claim: async () => undefined },
     crypto: globalThis.crypto,
-    navigator: setup.noLocks ? {} : { locks: browserLocks },
+    navigator: { locks: setup.locks },
   };
   const requested: string[] = [];
   const real = globalThis as { caches?: unknown; fetch?: unknown; Request?: unknown };
@@ -177,9 +170,18 @@ function startWorker(setup: Setup = {}) {
     if (typeof body === 'number') return new Response('missing', { status: body });
     return new Response(body);
   };
-  new Function('self', 'VERSION', 'PRECACHE', 'PHOTOREAL_CACHE', 'PHOTOREAL_FILES', worker)(
+  new Function(
+    'self',
+    'VERSION',
+    'BUILD',
+    'PRECACHE',
+    'PHOTOREAL_CACHE',
+    'PHOTOREAL_FILES',
+    worker,
+  )(
     scope,
     setup.version ?? 'test',
+    'built then',
     setup.precache ?? ['/'],
     PHOTOREAL_CACHE,
     setup.files ?? [],
@@ -213,12 +215,13 @@ function startWorker(setup: Setup = {}) {
       });
       return answered ? await (answered as Promise<Response>).then((r) => r.text()) : null;
     },
-    /** A page asks the worker to tidy; the promise it waits for. */
-    tidy(): Promise<unknown> {
+    /** A page asks the worker to tidy; the promise it waits for. `answer` hears that it is done. */
+    tidy(answer?: () => void): Promise<unknown> {
       let waiting: Promise<unknown> = Promise.resolve();
       listeners.message!({
         data: 'tidy',
         source: { type: 'window' },
+        ports: answer ? [{ postMessage: answer }] : [],
         waitUntil: (promise: Promise<unknown>) => (waiting = promise),
       });
       return waiting;
@@ -521,23 +524,31 @@ test('the worker leaves everything else to the browser', async () => {
   }
 });
 
-test('the tidy removes the stored photoreal files of older builds once this build is stored', async () => {
+test('the tidy removes the photoreal files that no build lists, also while this build misses some', async () => {
   const all = files.map((file) => file.url);
-  // Not all of this build's files are stored yet: nothing goes.
-  let w = startWorker({ store: stored(all[0]!, '/photoreal/b.json?v=old'), files });
-  try {
-    await w.tidy();
-    expect([...w.store.get(PHOTOREAL_CACHE)!.keys()]).toEqual([all[0]!, '/photoreal/b.json?v=old']);
-  } finally {
-    w.done();
+  // (On a full disk the missing ones only fit once the old ones are gone.)
+  for (const own of [all, all.slice(0, 1)]) {
+    let answered = 0;
+    const w = startWorker({
+      store: stored(...own, '/photoreal/b.json?v=old', '/photoreal/gone.webp?v=1'),
+      files,
+    });
+    try {
+      await w.tidy(() => answered++);
+      expect([...w.store.get(PHOTOREAL_CACHE)!.keys()].sort()).toEqual([...own].sort());
+      expect(answered).toBe(1);
+    } finally {
+      w.done();
+    }
   }
-  w = startWorker({
-    store: stored(...all, '/photoreal/b.json?v=old', '/photoreal/gone.webp?v=1'),
-    files,
-  });
+});
+
+test('nothing is tidied away beside an install', async () => {
+  const garbage = '/photoreal/gone.webp?v=1';
+  const w = startWorker({ store: stored(garbage), files, installing: true });
   try {
     await w.tidy();
-    expect([...w.store.get(PHOTOREAL_CACHE)!.keys()].sort()).toEqual([...all].sort());
+    expect(w.store.get(PHOTOREAL_CACHE)!.has(garbage)).toBe(true);
   } finally {
     w.done();
   }
@@ -609,13 +620,12 @@ test('a new build that installs while an older one tidies keeps every file it li
   ]);
   let newer: ReturnType<typeof startWorker> | undefined;
   let installed: Promise<unknown> | undefined;
-  let listings = 0;
   const older = startWorker({
     store,
     files,
-    // The second listing is the one the tidy removes by; the lists of the builds are read by then.
+    // The lists of the builds are read by then.
     onPhotorealKeys: async () => {
-      if (++listings !== 2) return;
+      if (newer) return;
       newer = startWorker({
         version: 'newer',
         store,
@@ -638,17 +648,103 @@ test('a new build that installs while an older one tidies keeps every file it li
   }
 });
 
-test('without locks the install works and nothing is tidied away', async () => {
+test('a file that was just going when a build wrote its list is fetched again by its install', async () => {
+  const left = `/photoreal/b.json?v=${hashOf('left')}`,
+    fresh = `/photoreal/c.webp?v=${hashOf('left')}`;
+  const store: Store = new Map([
+    ['soaptank-test', build(A)],
+    [PHOTOREAL_CACHE, new Map([A, left].map((key) => [key, 'left']))],
+  ]);
+  let newer: ReturnType<typeof startWorker> | undefined;
+  let installed: Promise<unknown> | undefined;
+  const asked: string[] = [];
+  const older = startWorker({
+    store,
+    files: [{ url: A, size: 3 }],
+    onPhotorealDelete: () =>
+      new Promise<void>((goes) => {
+        newer = startWorker({
+          version: 'newer',
+          store,
+          files: [left, fresh].map((url) => ({ url, size: 4 })),
+          // Its first look still found `left`; the delete happens while it fetches the other file.
+          network: (path) => {
+            asked.push(path);
+            goes();
+            return 'left';
+          },
+        });
+        installed = newer.install();
+      }),
+  });
+  try {
+    await older.tidy();
+    await installed;
+    expect(asked).toEqual([fresh, left]);
+    expect(store.get(PHOTOREAL_CACHE)!.has(left)).toBe(true);
+  } finally {
+    newer?.done();
+    older.done();
+  }
+});
+
+test('a lock that is never let go (a frozen tab) holds up neither an install nor a tidy', async () => {
   const garbage = '/photoreal/gone.webp?v=1';
   const w = startWorker({
-    store: stored(...files.map((file) => file.url), garbage),
+    store: stored(A, garbage),
     files,
-    noLocks: true,
+    locks: { request: () => new Promise(() => {}) },
+    network: () => 'new',
   });
+  const inTime = (work: Promise<unknown>) =>
+    Promise.race([
+      work.then(() => 'done'),
+      new Promise((resolve) => setTimeout(() => resolve('waits'), 200)),
+    ]);
+  try {
+    expect(await inTime(w.install())).toBe('done');
+    expect(await inTime(w.tidy())).toBe('done');
+  } finally {
+    w.done();
+  }
+});
+
+test('a browser without locks is tidied too', async () => {
+  const all = files.map((file) => file.url);
+  const w = startWorker({ store: stored(...all, '/photoreal/gone.webp?v=1'), files });
   try {
     await w.install();
     await w.tidy();
-    expect(w.store.get(PHOTOREAL_CACHE)!.has(garbage)).toBe(true);
+    expect([...w.store.get(PHOTOREAL_CACHE)!.keys()].sort()).toEqual([...all].sort());
+  } finally {
+    w.done();
+  }
+});
+
+test('on a full disk the list of a build is written once the files no build lists are gone', async () => {
+  const garbage = '/photoreal/gone.webp?v=1';
+  const store = stored(...files.map((file) => file.url), garbage);
+  const w = startWorker({
+    store,
+    files,
+    full: () => store.get(PHOTOREAL_CACHE)!.has(garbage),
+  });
+  try {
+    await w.install();
+    expect(store.get('soaptank-test')!.has('/photoreal-urls')).toBe(true);
+    expect(store.get(PHOTOREAL_CACHE)!.has(garbage)).toBe(false);
+  } finally {
+    w.done();
+  }
+});
+
+test('an install that cannot write its list leaves no cache without one', async () => {
+  const store = stored(...files.map((file) => file.url));
+  const w = startWorker({ store, files, full: () => true });
+  try {
+    await expect(w.install()).rejects.toThrow('Quota');
+    // Such a cache would stop every later tidy.
+    expect(store.has('soaptank-test')).toBe(false);
   } finally {
     w.done();
   }

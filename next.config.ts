@@ -15,6 +15,9 @@ function gitCommit(): string {
   }
 }
 const commit = process.env.BUILD_COMMIT || process.env.VERCEL_GIT_COMMIT_SHA || gitCommit();
+// When this build ran. The page and the service worker compare it to know whether they are of the
+// same build, so the processes that `next build` starts, which each read this file, share one value.
+const buildTime = (process.env.SOAPTANK_BUILD_TIME ??= new Date().toISOString());
 
 const config: NextConfig = {
   // The container image runs `.next/standalone/server.js` (Dockerfile, docs/deployment.md).
@@ -26,8 +29,8 @@ const config: NextConfig = {
     NEXT_PUBLIC_BUILD_COMMIT: commit,
     // Only release.yml's image build sets BUILD_RELEASE=1 (the commit tagged vX.Y.Z).
     NEXT_PUBLIC_BUILD_RELEASE: process.env.BUILD_RELEASE === '1' ? '1' : '',
-    // When this build ran (ISO 8601, UTC), for feedback reports (docs/feedback-plan.md, section 5).
-    NEXT_PUBLIC_BUILD_TIME: new Date().toISOString(),
+    // ISO 8601, UTC; also for feedback reports (docs/feedback-plan.md, section 5).
+    NEXT_PUBLIC_BUILD_TIME: buildTime,
     // A preview image's pull request number (`BUILD_PREVIEW_PR`); empty for every other build.
     NEXT_PUBLIC_BUILD_PREVIEW_PR: process.env.BUILD_PREVIEW_PR ?? '',
   },

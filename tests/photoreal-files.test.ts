@@ -14,7 +14,6 @@ import {
   photorealHash,
   photorealPathOf,
   photorealRetryDelay,
-  type PhotorealBuildRecord,
   type PhotorealEnv,
   type PhotorealFileEntry,
 } from '../src/game/services/photoreal-files';
@@ -181,12 +180,10 @@ function fakeCache(
 
 interface Setup {
   cache?: Cache | null | 'throws';
-  /** The builds the workers wrote records for, oldest first (default: none). */
-  records?: PhotorealBuildRecord[];
   /** `crypto.subtle` is missing: no hash can be made. */
   noHash?: boolean;
-  /** Runs before a removal gets its turn (a new build writes its list); null: there are no locks. */
-  beforeRemoval?: (() => void) | null;
+  /** What the worker does when it is asked to tidy (default: nothing). */
+  tidy?: () => Promise<void>;
   /** Bodies the network serves instead of `bodies`. */
   served?: Record<string, string>;
   /** The network: the response to a request; the default answers with the listed body. */
@@ -206,12 +203,7 @@ function loaderWith(setup: Setup = {}, files = list) {
       return new Response(setup.served?.[path] ?? bodies[path]);
     },
     hash: async (blob) => (setup.noHash ? null : photorealHash(blob)),
-    buildRecords: async () => [...(setup.records ?? [])],
-    whileNoListChanges: async (remove) => {
-      if (setup.beforeRemoval === null) return;
-      setup.beforeRemoval?.();
-      await remove();
-    },
+    tidy: setup.tidy ?? (async () => {}),
     openCache: async () => {
       if (setup.cache === 'throws') throw new Error('SecurityError');
       return setup.cache ?? null;
@@ -279,80 +271,48 @@ test('a new build fetches only the files whose hash changed', async () => {
   expect(next.requests).toEqual([photorealAddress(changed[1]!)]);
 });
 
-test('the old files leave the cache once the new set is complete', async () => {
+test('the loader never removes a file of another build: the worker does that', async () => {
   const { entries, cache } = fakeCache();
   await loaderWith({ cache }).files.start();
   await loaderWith({ cache, served: NEWER_BODIES }, changed).files.start();
-  expect([...entries.keys()].sort()).toEqual(changed.map(photorealAddress).sort());
+  expect(entries.has(photorealAddress(list[1]!))).toBe(true);
+  expect(entries.size).toBe(list.length + 1);
 });
 
-test('the old files stay while a new file could not be stored and nothing makes room', async () => {
-  const { entries, cache } = fakeCache();
-  await loaderWith({ cache }).files.start();
-  // The disk is full now and stays full: the new file is in memory only.
-  const full = fakeCache({ putFails: true });
-  for (const [key, blob] of entries) full.entries.set(key, blob);
-  const records = [recordOf('soaptank-old', list)];
-  const next = loaderWith({ cache: full.cache, records, served: NEWER_BODIES }, changed);
-  await next.files.start();
-  expect(next.files.progress.done).toBe(true);
-  // An old build lists the old file: it is not touched for a file that cannot be stored anyway.
-  expect(full.entries.has(photorealAddress(list[1]!))).toBe(true);
+test('files that do not fit are stored once the worker has made room', async () => {
+  // 17 bytes in all; an old file of 8 leaves no room for two of the three.
+  const { entries, cache } = fakeCache({ capacity: 17 });
+  const old = '/photoreal/gone.webp?v=1';
+  entries.set(old, new Blob(['oooooooo']));
+  let tidied = 0;
+  const loader = loaderWith({
+    cache,
+    tidy: async () => {
+      tidied++;
+      entries.delete(old);
+    },
+  });
+  await loader.files.start();
+  expect(tidied).toBe(1);
+  expect([...entries.keys()].sort()).toEqual(list.map(photorealAddress).sort());
 });
 
-// ---- the six fixes of the review of the loader ----
+test('a worker that never answers does not hold Play back; with room it is not asked', async () => {
+  const full = loaderWith({
+    cache: fakeCache({ putFails: true }).cache,
+    tidy: () => new Promise(() => {}),
+  });
+  let started = false;
+  const starting = full.files.start().then(() => (started = true));
+  await flush();
+  expect(started).toBe(false);
+  full.timers.fire(PHOTOREAL_STORE_WAIT_MS);
+  await starting;
+  expect(full.files.progress.done).toBe(true);
 
-/** The record a build's worker writes: the addresses of its files. */
-const recordOf = (name: string, files: PhotorealFileEntry[]): PhotorealBuildRecord => ({
-  name,
-  urls: files.map(photorealAddress),
-});
-
-test('a tidy keeps the files that a waiting or installing newer build lists, and drops them when it is gone', async () => {
-  const { entries, cache } = fakeCache();
-  await loaderWith({ cache }).files.start();
-  const stray = '/photoreal/stray.webp?v=1';
-  entries.set(stray, new Blob(['s']));
-  // An older tab runs the old list. A newer build (b.json changed) waits: its file is in the cache.
-  const newerFile = photorealAddress(changed[1]!);
-  entries.set(newerFile, new Blob([NEWER_BODIES['b.json']]));
-  const records = [recordOf('soaptank-old', list), recordOf('soaptank-newer', changed)];
-  await loaderWith({ cache, records }, list).files.start();
-  expect(entries.has(newerFile)).toBe(true);
-  expect(entries.has(stray)).toBe(false);
-  // The newer build installs: its list is not written yet, so nothing goes.
-  entries.set(stray, new Blob(['s']));
-  await loaderWith(
-    { cache, records: [recordOf('soaptank-old', list), { name: 'x', urls: null }] },
-    list,
-  ).files.start();
-  expect(entries.has(stray)).toBe(true);
-  expect(entries.has(newerFile)).toBe(true);
-  // The newer build is gone: its file goes in the end.
-  await loaderWith({ cache, records: [recordOf('soaptank-old', list)] }, list).files.start();
-  expect(entries.has(newerFile)).toBe(false);
-  expect(entries.has(stray)).toBe(false);
-});
-
-test('files are removed only under the lock, by the lists as they are then', async () => {
-  const newerFile = photorealAddress(changed[1]!);
-  const removes = async (full: boolean, beforeRemoval: ((records: any[]) => void) | null) => {
-    const { entries, cache } = fakeCache(full ? { capacity: 18 } : {});
-    const records = [recordOf('soaptank-old', list)];
-    // Everything but guns/1.glb is stored (17 of 18 bytes), and a file that no build lists yet.
-    entries.set(photorealAddress(list[0]!), new Blob([bodies['a.webp']!]));
-    entries.set(newerFile, new Blob([NEWER_BODIES['b.json']]));
-    const wait = beforeRemoval && (() => beforeRemoval(records));
-    await loaderWith({ cache, records, beforeRemoval: wait }).files.start();
-    return !entries.has(newerFile);
-  };
-  for (const full of [false, true]) {
-    expect(await removes(full, () => {})).toBe(true);
-    // A new build wrote its list while this removal waited for its turn.
-    expect(await removes(full, (records) => records.push(recordOf('newer', changed)))).toBe(false);
-    // A browser without locks: nothing is removed.
-    expect(await removes(full, null)).toBe(false);
-  }
+  let asked = 0;
+  await loaderWith({ cache: fakeCache().cache, tidy: async () => void asked++ }).files.start();
+  expect(asked).toBe(0);
 });
 
 test('a failing download gives its slot back during the wait: six failing files do not block the others', async () => {
@@ -439,137 +399,13 @@ test('the real hash is the first 16 hex digits of the SHA-256', async () => {
   expect(await photorealHash(new Blob(['aaaaaa']))).toBe(hashOf('aaaaaa'));
 });
 
-test('a new file that does not fit makes room: what no build lists goes first, then only as much of an older build as needed', async () => {
-  const first = fakeCache();
-  await loaderWith({ cache: first.cache }).files.start();
-  // The disk holds the three old files and 5 bytes more; the new b.json (8 bytes) does not fit.
-  const total = [...first.entries.values()].reduce((sum, blob) => sum + blob.size, 0);
-  const small = fakeCache({ capacity: total + 5 });
-  for (const [key, blob] of first.entries) small.entries.set(key, blob);
-  const stray = '/photoreal/stray.webp?v=1';
-  small.entries.set(stray, new Blob(['s']));
-  const oldB = photorealAddress(list[1]!);
-  const records = [recordOf('soaptank-old', list), recordOf('soaptank-new', changed)];
-  const next = loaderWith({ cache: small.cache, records, served: NEWER_BODIES }, changed);
-  await next.files.start();
-  expect(next.files.progress.done).toBe(true);
-  // Stored, so the next start needs no download for it.
-  expect(small.entries.has(photorealAddress(changed[1]!))).toBe(true);
-  // The stray file went first; the old b.json (older build only) went because it was needed.
-  expect(small.entries.has(stray)).toBe(false);
-  expect(small.entries.has(oldB)).toBe(false);
-  // The files the old build shares with the new one are untouched.
-  expect(small.entries.has(photorealAddress(list[0]!))).toBe(true);
-  expect(small.entries.has(photorealAddress(list[2]!))).toBe(true);
-});
-
-test('making room never touches the files of this build or of a newer one', async () => {
-  const first = fakeCache();
-  await loaderWith({ cache: first.cache }).files.start();
-  const total = [...first.entries.values()].reduce((sum, blob) => sum + blob.size, 0);
-  const small = fakeCache({ capacity: total });
-  for (const [key, blob] of first.entries) small.entries.set(key, blob);
-  // The disk is exactly full. The old b.json is listed by this (old) build, which is the newest.
-  const records = [recordOf('soaptank-old', list)];
-  // Another file (a.webp, changed) cannot be stored: nothing of this build is removed for it.
-  const bigger = list.map((file) => (file.path === 'a.webp' ? entry('a.webp', 'aaaaaaaa') : file));
-  const next = loaderWith(
-    { cache: small.cache, records, served: { 'a.webp': 'aaaaaaaa' } },
-    bigger,
-  );
-  await next.files.start();
-  expect(next.files.progress.done).toBe(true);
-  expect(small.entries.has(photorealAddress(list[1]!))).toBe(true);
-  expect(small.entries.has(photorealAddress(list[2]!))).toBe(true);
-});
-
-test('making room never touches the files of a newer build that waits', async () => {
-  const first = fakeCache();
-  await loaderWith({ cache: first.cache }).files.start();
-  const total = [...first.entries.values()].reduce((sum, blob) => sum + blob.size, 0);
-  // The disk is full. This (middle) build needs a bigger a.webp. Its old b.json is listed by an
-  // older build only; the newer build that waits lists b.json as it is now and a bigger a.webp.
-  const small = fakeCache({ capacity: total + 8 });
-  for (const [key, blob] of first.entries) small.entries.set(key, blob);
-  const middle = list.map((file) => (file.path === 'a.webp' ? entry('a.webp', 'mmmmmm') : file));
-  const newer = list.map((file) => (file.path === 'a.webp' ? entry('a.webp', 'nnnnnnnn') : file));
-  // The newer build's files are in the cache already (so the disk holds more than `total`).
-  const newerA = photorealAddress(newer[0]!);
-  small.entries.set(newerA, new Blob(['nnnnnnnn']));
-  const oldA = photorealAddress(list[0]!);
-  const records = [
-    recordOf('soaptank-old', list),
-    recordOf('soaptank-middle', middle),
-    recordOf('soaptank-newer', newer),
-  ];
-  const loader = loaderWith(
-    { cache: small.cache, records, served: { 'a.webp': 'mmmmmm' } },
-    middle,
-  );
+test('a store that fails for another reason than a full disk asks for no room', async () => {
+  let asked = 0;
+  const { cache } = fakeCache({ putFails: true, error: () => new TypeError('Internal error') });
+  const loader = loaderWith({ cache, tidy: async () => void asked++ });
   await loader.files.start();
   expect(loader.files.progress.done).toBe(true);
-  // The older build's a.webp went for room; the newer build's file stayed, and so did the shared ones.
-  expect(small.entries.has(oldA)).toBe(false);
-  expect(small.entries.has(newerA)).toBe(true);
-  expect(small.entries.has(photorealAddress(list[1]!))).toBe(true);
-  expect(small.entries.has(photorealAddress(list[2]!))).toBe(true);
-});
-
-/** Six files that a new build changes: same sizes, so each store needs one old file gone. */
-const sixOld = Array.from({ length: 6 }, (_, i) => entry(`f${i}.webp`, `old${i}`));
-const sixNew = Array.from({ length: 6 }, (_, i) => entry(`f${i}.webp`, `new${i}`));
-const sixServed = Object.fromEntries(sixNew.map((_, i) => [`f${i}.webp`, `new${i}`]));
-
-async function fullDiskWith(options: { error?: () => Error } = {}) {
-  const first = fakeCache();
-  await loaderWith(
-    {
-      cache: first.cache,
-      served: Object.fromEntries(sixOld.map((_, i) => [`f${i}.webp`, `old${i}`])),
-    },
-    sixOld,
-  ).files.start();
-  const total = [...first.entries.values()].reduce((sum, blob) => sum + blob.size, 0);
-  const disk = fakeCache({ capacity: total, slow: true, ...options });
-  for (const [key, blob] of first.entries) disk.entries.set(key, blob);
-  return disk;
-}
-
-test('a full disk and six changed files: every one is stored, each makes its own room', async () => {
-  const disk = await fullDiskWith();
-  const records = [recordOf('soaptank-old', sixOld), recordOf('soaptank-new', sixNew)];
-  // All six downloads end at the same moment, so their stores meet.
-  const waiting: (() => void)[] = [];
-  const loader = loaderWith(
-    {
-      cache: disk.cache,
-      records,
-      respond: (address) =>
-        new Promise<Response>((resolve) => {
-          const path = address.slice('/photoreal/'.length).split('?')[0]!;
-          waiting.push(() => resolve(new Response(sixServed[path])));
-          if (waiting.length === sixNew.length) waiting.forEach((release) => release());
-        }),
-    },
-    sixNew,
-  );
-  await loader.files.start();
-  expect(loader.files.progress.done).toBe(true);
-  // All six are stored, so the next start needs no download; the old ones are gone.
-  expect([...disk.entries.keys()].sort()).toEqual(sixNew.map(photorealAddress).sort());
-  const next = loaderWith({ cache: disk.cache, records, served: sixServed }, sixNew);
-  await next.files.start();
-  expect(next.requests).toEqual([]);
-});
-
-test('a store that fails for another reason than a full disk removes nothing', async () => {
-  const disk = await fullDiskWith({ error: () => new TypeError('Internal error') });
-  const records = [recordOf('soaptank-old', sixOld), recordOf('soaptank-new', sixNew)];
-  const loader = loaderWith({ cache: disk.cache, records, served: sixServed }, sixNew);
-  await loader.files.start();
-  // The files are in memory and the old ones still stored: nothing was deleted for nothing.
-  expect(loader.files.progress.done).toBe(true);
-  expect([...disk.entries.keys()].sort()).toEqual(sixOld.map(photorealAddress).sort());
+  expect(asked).toBe(0);
 });
 
 test('the quota errors of the browsers are told from other faults', () => {
@@ -584,32 +420,6 @@ test('the quota errors of the browsers are told from other faults', () => {
   expect(isQuotaError(new DOMException('closed', 'InvalidStateError'))).toBe(false);
   expect(isQuotaError('QuotaExceededError')).toBe(false);
   expect(isQuotaError(null)).toBe(false);
-});
-
-test('when making room did not help, no more files of older builds go for the next ones', async () => {
-  const first = fakeCache();
-  await loaderWith({ cache: first.cache }).files.start();
-  // The disk refuses everything (full of other data). Two files changed; each of the old ones is
-  // at least as big as a new one, so one old file is enough room for either.
-  const full = fakeCache({ putFails: true });
-  for (const [key, blob] of first.entries) full.entries.set(key, blob);
-  const twice = list.map((file) =>
-    file.path === 'a.webp'
-      ? entry('a.webp', 'cccccc')
-      : file.path === 'b.json'
-        ? entry('b.json', 'ddddd')
-        : file,
-  );
-  const records = [recordOf('soaptank-old', list), recordOf('soaptank-new', twice)];
-  const loader = loaderWith(
-    { cache: full.cache, records, served: { 'a.webp': 'cccccc', 'b.json': 'ddddd' } },
-    twice,
-  );
-  await loader.files.start();
-  expect(loader.files.progress.done).toBe(true);
-  // One old file went (the first store); the second store did not delete another for nothing.
-  const left = [list[0]!, list[1]!].filter((file) => full.entries.has(photorealAddress(file)));
-  expect(left).toHaveLength(1);
 });
 
 test('the progress never shows less than before, also when a download fails and starts again', async () => {

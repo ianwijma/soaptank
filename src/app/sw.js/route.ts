@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
+import { buildInfo } from '@/components/build-info';
 import { PHOTOREAL_CACHE, precacheList, workerPhotorealFiles } from './precache';
 
 // Written once, when the game is built: by then the build's files are in `.next/static`.
@@ -65,6 +66,7 @@ async function script() {
     .slice(0, 16);
   return [
     `const VERSION = '${version}';`,
+    `const BUILD = ${JSON.stringify(buildInfo().buildTime ?? '')};`,
     `const PRECACHE = ${JSON.stringify(precache)};`,
     `const PHOTOREAL_CACHE = ${JSON.stringify(PHOTOREAL_CACHE)};`,
     `const PHOTOREAL_FILES = ${JSON.stringify(photoreal)};`,

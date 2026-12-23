@@ -18,12 +18,14 @@ const workerReady = (page: Page) =>
 /** A mark that a reload removes. */
 const mark = (page: Page) => page.evaluate(() => ((window as any).sameLoad = true));
 const marked = (page: Page) => page.evaluate(() => (window as any).sameLoad === true);
+// (Not `waitForFunction`: it takes the promise of an async function for a yes.)
 const updateWaits = (page: Page) =>
-  page.waitForFunction(
-    async () => !!(await navigator.serviceWorker.getRegistration())?.waiting,
-    undefined,
-    { timeout: 60000 },
-  );
+  expect
+    .poll(
+      () => page.evaluate(async () => !!(await navigator.serviceWorker.getRegistration())?.waiting),
+      { timeout: 60000 },
+    )
+    .toBe(true);
 
 /** The browser drops the stored copy of the file that this version uses. */
 async function loseStoredFile(page: Page) {
@@ -70,6 +72,73 @@ test('a start screen that misses a file takes the version that waits; a run in a
     ),
   ).toBe(2);
   expect(errors).toEqual([]);
+});
+
+test('a start screen whose code starts after another window took the new version notices it and loads once', async ({
+  page,
+  context,
+  server,
+}) => {
+  test.setTimeout(240000);
+  await page.goto('/');
+  await workerReady(page);
+  await expect(play(page)).toBeVisible({ timeout: 90000 });
+  server.release(CHANGED);
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await updateWaits(page);
+
+  // The late window has the old page and its code, but the code does not start yet: the bundle's
+  // chunks are kept from the bundler until the test says so. The page itself goes on, so the
+  // browser's news of the new worker comes and goes unheard.
+  const late = await context.newPage();
+  await late.addInitScript(() => {
+    if (sessionStorage.getItem('held')) return;
+    sessionStorage.setItem('held', 'once');
+    const held: unknown[] = [];
+    let take: ((chunk: unknown) => unknown) | null = null,
+      started = false;
+    const chunks: unknown[] = [];
+    // (The bundler keeps the first `push` and calls it for every chunk it has taken.)
+    const push = (chunk: unknown) =>
+      started ? Array.prototype.push.call(chunks, chunk) : held.push(chunk);
+    Object.defineProperty(chunks, 'push', {
+      get: () => push,
+      set: (push) => (take = push),
+      configurable: true,
+    });
+    const page = window as any;
+    page.webpackChunk_N_E = chunks;
+    page.changes = 0;
+    navigator.serviceWorker.addEventListener('controllerchange', () => page.changes++);
+    page.startCode = () => {
+      started = true;
+      Object.defineProperty(chunks, 'push', { value: take, writable: true });
+      for (const chunk of held) take!(chunk);
+    };
+  });
+  let loads = 0;
+  late.on('domcontentloaded', () => loads++);
+  await late.goto('/');
+
+  // Meanwhile the new version takes over; nothing waits any more, so no change is ever seen there.
+  await page.evaluate(async () => {
+    const registration = (await navigator.serviceWorker.getRegistration())!;
+    registration.waiting!.postMessage('skip-waiting');
+  });
+  await expect
+    .poll(() =>
+      page.evaluate(async () => {
+        const registration = (await navigator.serviceWorker.getRegistration())!;
+        return !registration.waiting && registration.active?.state === 'activated';
+      }),
+    )
+    .toBe(true);
+  await loseStoredFile(page);
+  await expect.poll(() => late.evaluate(() => (window as any).changes)).toBe(1);
+  await late.evaluate(() => (window as any).startCode());
+
+  await expect(play(late)).toBeVisible({ timeout: 120000 });
+  expect(loads).toBe(2);
 });
 
 test('a stuck start screen finds a version released meanwhile, and does not take it over an open report', async ({

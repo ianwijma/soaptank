@@ -29,6 +29,8 @@ async function releasingServer(upstream: string) {
   let changed: { path: string; from: string; to: string } | null = null;
   /** The photoreal file the server fails to send. */
   let failing: string | null = null;
+  const worker = await (await fetch(new URL('/sw.js', upstream))).text(),
+    builtAt = /^const BUILD = "([^"]+)";$/m.exec(worker)![1]!;
   const server = createServer((request, response) => {
     void (async () => {
       const { pathname } = new URL(request.url!, upstream);
@@ -43,6 +45,9 @@ async function releasingServer(upstream: string) {
         body = Buffer.from(
           body.toString().replace("const VERSION = '", `const VERSION = '${releases}-`),
         );
+      // When it was built, by which a page and a worker know whether they are of one build.
+      if (pathname.endsWith('.js') && releases)
+        body = Buffer.from(body.toString().replaceAll(builtAt, `${builtAt}-${releases}`));
       if (changed) {
         // The new version's code and worker name the new file; the old one is gone.
         if (pathname.endsWith('.js'))

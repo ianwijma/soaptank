@@ -42,9 +42,13 @@ const expectStored = (page: Page, versions: number) =>
 /** Come back, then wait until the new worker has stored its version. */
 async function findNewVersion(page: Page) {
   await comeBack(page);
-  await page.waitForFunction(
-    async () => !!(await navigator.serviceWorker.getRegistration())?.waiting,
-  );
+  // (Not `waitForFunction`: it takes the promise of an async function for a yes.)
+  await expect
+    .poll(
+      () => page.evaluate(async () => !!(await navigator.serviceWorker.getRegistration())?.waiting),
+      { timeout: 60000 },
+    )
+    .toBe(true);
 }
 
 /**
@@ -360,10 +364,14 @@ test('a reload asked for just before Play does not land in the run', async ({ pa
   await startNewGame(page);
 
   await page.evaluate(() => (window as any).deliver());
-  await page.waitForFunction(async () => {
-    const registration = await navigator.serviceWorker.getRegistration();
-    return !registration?.waiting && registration?.active?.state === 'activated';
-  });
+  await expect
+    .poll(() =>
+      page.evaluate(async () => {
+        const registration = await navigator.serviceWorker.getRegistration();
+        return !registration?.waiting && registration?.active?.state === 'activated';
+      }),
+    )
+    .toBe(true);
   await page.waitForTimeout(1000);
   expect(await marked(page)).toBe(true);
   await expect(page.locator('.game-canvas canvas')).toBeVisible();

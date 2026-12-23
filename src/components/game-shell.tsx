@@ -2690,7 +2690,8 @@ export default function GameShell() {
     if (startStuck) appUpdate.check();
   }, [appUpdate, startStuck]);
   const takesUpdate = takesUpdateAtStart({
-    updateReady,
+    // Only a version that is known: the page is loaded once for each.
+    updateReady: updateVersion !== '',
     onStartScreen: !pack,
     stuck: startStuck > 0,
     dialogOpen: feedback !== null,
