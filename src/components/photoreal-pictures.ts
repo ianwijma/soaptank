@@ -87,6 +87,11 @@ export const PICTURE_IDLE_MS = 10000;
 /** The pause after a failure: this, doubling each time, at most `PICTURE_PAUSE_MAX_MS`. */
 export const PICTURE_PAUSE_MS = 250;
 export const PICTURE_PAUSE_MAX_MS = 30000;
+/**
+ * How often a picture whose gun fails is tried: then it is left alone (no timer, load or paint)
+ * until a new occasion: opened again, the page shown again, `online`, or other guns.
+ */
+export const PICTURE_TRIES = 5;
 /** The finished pictures are kept up to this many bytes of pixels (decision: 24 MB). */
 export const PICTURE_CACHE_BYTES = 24 * 1024 * 1024;
 
@@ -198,7 +203,7 @@ interface Waiter {
   resolve: (picture: PictureTarget | null) => void;
 }
 
-interface Job {
+interface Job extends Tries {
   key: string;
   design: TankDesign;
   size: number;
@@ -207,9 +212,6 @@ interface Job {
   waiters: Set<Waiter>;
   /** The place in the queue; a failed design goes to the back by taking a new one. */
   seq: number;
-  failures: number;
-  /** Not tried before this time (a bad design waits its pause). */
-  notBefore: number;
 }
 
 /** The answer of an ask: the picture, or null when nobody waits for it any more. */
@@ -237,8 +239,17 @@ export interface LivePictures {
   release(): void;
 }
 
+/** A picture's tries with its guns: how many failed, and when the next may be. */
+interface Tries {
+  failures: number;
+  /** Not tried before this time; never again (until a new occasion) when infinite. */
+  notBefore: number;
+}
+
 /** What the queue keeps for one live picture. */
-interface Listening {
+interface Listening extends Tries {
+  /** The guns of its last paint: other ones start the tries again. */
+  guns: string;
   listeners: Set<() => void>;
   /** The last paint was not `ready`. */
   wants: boolean;
@@ -283,6 +294,11 @@ export class PhotorealPictures {
   /** The pause after the last maker failure; 0 after a success. */
   private backoff = 0;
   private blockedUntil = 0;
+  /**
+   * The picture whose paint broke the maker last: while it still waits, only its own success makes
+   * the pause short again, or another picture's success would let it break a maker every 250 ms.
+   */
+  private culprit: Listening | Job | null = null;
   private cancelRetry: (() => void) | null = null;
   private cancelIdleWake: (() => void) | null = null;
   private scheduled = false;
@@ -355,6 +371,10 @@ export class PhotorealPictures {
         notBefore: 0,
       };
       this.jobs.set(key, job);
+    } else if (job.notBefore === Infinity) {
+      // Opened again: the tries start over.
+      job.failures = 0;
+      job.notBefore = 0;
     }
     const waiter = {} as Waiter,
       made = job;
@@ -399,24 +419,50 @@ export class PhotorealPictures {
    */
   live(): LivePictures {
     const release = this.hold();
-    const self: Listening = { listeners: new Set(), wants: false, pending: null };
+    const self: Listening = {
+      listeners: new Set(),
+      wants: false,
+      pending: null,
+      guns: '',
+      failures: 0,
+      notBefore: 0,
+    };
     this.lives.add(self);
     const holder = ++this.holders;
     const settle = (result: LivePaint) => {
       self.wants = result !== 'ready';
       if (result === 'unavailable') this.wakeLive();
-      else if (result !== 'ready') this.tellLater(self, result);
+      else if (result === 'waiting') this.tellLater(self, result);
+      return result;
+    };
+    /** A paint of this picture, unless it waits for its next try. */
+    const attempt = (paint: (maker: PictureMaker) => PaintResult): LivePaint => {
+      if (this.env.now() < self.notBefore) return 'failed';
+      const result = settle(this.paintLive(self, paint));
+      if (result === 'ready') {
+        self.failures = 0;
+        self.notBefore = 0;
+      } else if (result === 'failed') {
+        this.failedTry(self);
+        // The last try: nothing is left to tell or to make a maker for.
+        if (self.notBefore === Infinity) self.wants = false;
+        else this.tellLater(self, result);
+      }
       return result;
     };
     return {
-      paint: (target, request) =>
-        settle(
-          this.paintLive((maker) =>
-            maker.paint(target, { ...request, holder, uploads: this.env.uploads() }),
-          ),
-        ),
-      sand: (target, request) =>
-        settle(this.paintLive((maker) => maker.paintSand?.(target, request) ?? 'failed')),
+      paint: (target, request) => {
+        const guns = [...(request.circles?.weapons ?? [])].sort().join();
+        if (guns !== self.guns) {
+          self.guns = guns;
+          self.failures = 0;
+          self.notBefore = 0;
+        }
+        return attempt((maker) =>
+          maker.paint(target, { ...request, holder, uploads: this.env.uploads() }),
+        );
+      },
+      sand: (target, request) => attempt((maker) => maker.paintSand?.(target, request) ?? 'failed'),
       subscribe: (listener) => {
         self.listeners.add(listener);
         return () => void self.listeners.delete(listener);
@@ -432,17 +478,38 @@ export class PhotorealPictures {
     };
   }
 
-  private paintLive(paint: (maker: PictureMaker) => PaintResult): LivePaint {
+  private paintLive(who: Listening, paint: (maker: PictureMaker) => PaintResult): LivePaint {
     const maker = this.maker;
     if (!this.visible || !maker) return 'unavailable';
     try {
       const result = paint(maker);
-      if (result === 'ready') this.backoff = 0;
+      if (result === 'ready') this.succeeded(who);
       return result;
     } catch {
-      this.makerFailed();
+      this.makerFailed(who);
       return 'unavailable';
     }
+  }
+
+  /** A paint came through: the next maker failure pauses briefly again (see `culprit`). */
+  private succeeded(who: Listening | Job | null) {
+    const culprit = this.culprit;
+    const waits =
+      culprit !== null &&
+      culprit !== who &&
+      ('listeners' in culprit ? this.lives.has(culprit) : this.jobs.get(culprit.key) === culprit);
+    if (waits) return;
+    this.culprit = null;
+    this.backoff = 0;
+  }
+
+  /** A gun failed: the next try after a doubling pause, none after `PICTURE_TRIES`. */
+  private failedTry(tries: Tries) {
+    tries.failures++;
+    tries.notBefore =
+      tries.failures < PICTURE_TRIES
+        ? this.env.now() + PICTURE_PAUSE_MS * 2 ** (tries.failures - 1)
+        : Infinity;
   }
 
   private tell(self: Listening) {
@@ -451,7 +518,7 @@ export class PhotorealPictures {
     for (const listener of [...self.listeners]) listener();
   }
 
-  /** `waiting`: at the next frame. `failed` (the gun is asked for again): after a short pause. */
+  /** `waiting`: at the next frame. `failed` (the gun is asked for again): when its next try is due. */
   private tellLater(self: Listening, result: 'waiting' | 'failed') {
     if (self.pending) return;
     const run = () => {
@@ -459,7 +526,7 @@ export class PhotorealPictures {
       this.tell(self);
     };
     if (result === 'failed') {
-      const cancel = this.wakes.at(this.env.now() + PICTURE_PAUSE_MS, run);
+      const cancel = this.wakes.at(self.notBefore, run);
       self.pending = () => {
         self.pending = null;
         cancel();
@@ -514,7 +581,8 @@ export class PhotorealPictures {
       stopped = false,
       maker: PictureMaker | null = null,
       base: PictureRequest | null = null;
-    const holder = ++this.holders;
+    const holder = ++this.holders,
+      tries: Tries = { failures: 0, notBefore: 0 };
     const stop = () => {
       if (stopped) return;
       stopped = true;
@@ -532,6 +600,7 @@ export class PhotorealPictures {
       if (!frames) return;
       owed -= frames * CARD_FRAME_MS;
       for (let i = 0; i < frames; i++) pose.step();
+      if (this.env.now() < tries.notBefore) return;
       let result: PaintResult;
       try {
         result = maker!.paint(target, {
@@ -547,10 +616,16 @@ export class PhotorealPictures {
       }
       if (result === 'ready') {
         waitingSince = null;
+        tries.failures = tries.notBefore = 0;
         onFrame();
         return;
       }
-      // The guns are still loading (or one is being fetched again): the next frame tries again.
+      if (result === 'failed') {
+        this.failedTry(tries);
+        if (tries.notBefore === Infinity) stop();
+        return;
+      }
+      // The guns are still loading: the next frame tries again.
       waitingSince ??= now;
       if (now - waitingSince >= this.timeoutMs) stop();
     };
@@ -588,10 +663,28 @@ export class PhotorealPictures {
   unsuspend() {
     if (this.visible) return;
     this.visible = true;
-    // A screen that holds the maker gets it back at once, and its live pictures are told when it
-    // is there, whether they tried to paint meanwhile or not.
-    for (const live of this.lives) live.wants = true;
+    this.retry();
+  }
+
+  /**
+   * A new occasion (the page shown again, `online`): no pause and no given-up picture is left from
+   * before. A screen that holds the maker gets it at once, and its live pictures are told when it
+   * is there, whether they tried to paint meanwhile or not.
+   */
+  retry() {
+    if (!this.visible) return;
+    this.backoff = this.blockedUntil = 0;
+    this.culprit = null;
+    this.cancelLiveWake?.();
+    this.cancelLiveWake = null;
+    for (const job of this.jobs.values()) job.failures = job.notBefore = 0;
+    for (const live of this.lives) {
+      live.pending?.();
+      live.failures = live.notBefore = 0;
+      live.wants = true;
+    }
     if (this.holds > 0) this.warm();
+    if (this.maker) for (const live of this.lives) this.tell(live);
     this.schedule();
     this.wakeLive();
   }
@@ -692,7 +785,7 @@ export class PhotorealPictures {
           outcome = await this.paintJob(maker, job, generation);
         } catch {
           // The device cannot draw, or the maker broke: drop it, keep the ask, make a new one later.
-          if (generation === this.generation) this.makerFailed();
+          if (generation === this.generation) this.makerFailed(job);
           return;
         } finally {
           this.current = null;
@@ -765,7 +858,7 @@ export class PhotorealPictures {
       }
       if (result === 'ready') {
         this.store.set(job.key, target);
-        this.backoff = 0;
+        this.succeeded(job);
         this.jobs.delete(job.key);
         for (const waiter of job.waiters) waiter.resolve(target);
         job.waiters.clear();
@@ -781,14 +874,13 @@ export class PhotorealPictures {
 
   /** A bad design (a gun that cannot be had): to the back, tried again after its own pause. */
   private designFailed(job: Job) {
-    job.failures++;
     job.seq = ++this.seq;
-    job.notBefore =
-      this.env.now() + Math.min(PICTURE_PAUSE_MAX_MS, PICTURE_PAUSE_MS * 2 ** (job.failures - 1));
+    this.failedTry(job);
   }
 
   /** A context or maker failure: the maker goes, the asks stay, a new one is made after a pause. */
-  private makerFailed() {
+  private makerFailed(culprit: Listening | Job | null = null) {
+    this.culprit = culprit;
     this.dropMaker();
     this.backoff = this.backoff
       ? Math.min(PICTURE_PAUSE_MAX_MS, this.backoff * 2)
@@ -821,11 +913,16 @@ export class PhotorealPictures {
   /** The maker is let go `idleMs` after the last hold, ask or play. */
   private armIdle() {
     if (!this.maker || this.cancelIdleWake || this.holds > 0 || this.plays.size > 0) return;
-    if (this.jobs.size > 0 || this.loopGeneration === this.generation) return;
+    if (this.busyJobs() || this.loopGeneration === this.generation) return;
     this.cancelIdleWake = this.wakes.at(this.env.now() + this.idleMs, () => {
       this.cancelIdleWake = null;
-      if (this.holds === 0 && this.plays.size === 0 && this.jobs.size === 0) this.release();
+      if (this.holds === 0 && this.plays.size === 0 && !this.busyJobs()) this.release();
     });
+  }
+
+  /** True while an ask still has a try to come. */
+  private busyJobs() {
+    return [...this.jobs.values()].some((job) => job.notBefore !== Infinity);
   }
 
   /** The one maker: made at the first need, never twice at once, and the old context is gone first. */

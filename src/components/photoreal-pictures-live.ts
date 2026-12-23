@@ -24,4 +24,6 @@ if (typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', follow);
   window.addEventListener('pagehide', () => livePictures.suspend());
   window.addEventListener('pageshow', follow);
+  // Back on the network: what was given up is tried again.
+  window.addEventListener('online', () => livePictures.retry());
 }

@@ -309,6 +309,108 @@ test('a shown page with a screen on it has its maker at once, and tells its live
   expect([f.counts.loads, f.pictures.holding, told - before]).toEqual([2, true, 1]);
 });
 
+/** Runs the clock through every pause of a picture that keeps failing, and far past them. */
+async function exhaust(f: ReturnType<typeof fixture>) {
+  await settle();
+  for (const pause of [250, 500, 1000, 2000]) await f.clock.advance(pause);
+  for (let i = 0; i < 5; i++) await f.clock.advance(PICTURE_PAUSE_MAX_MS);
+}
+
+test('a still whose gun keeps failing is tried five times, then left until a new occasion', async () => {
+  const f = fixture({ paint: () => 'failed' });
+  const ask = f.pictures.ask(one, 72, 2);
+  await settle();
+  // The pauses: 250 ms, 500 ms, 1 s, 2 s.
+  for (const [i, pause] of [250, 500, 1000, 2000].entries()) {
+    await f.clock.advance(pause - 1);
+    expect(f.painted.length).toBe(i + 1);
+    await f.clock.advance(1);
+    expect(f.painted.length).toBe(i + 2);
+  }
+  for (let i = 0; i < 5; i++) await f.clock.advance(PICTURE_PAUSE_MAX_MS);
+  expect([f.painted.length, f.pictures.queued, f.clock.pending()]).toEqual([5, 1, 0]);
+  // Opened again: five more.
+  const again = f.pictures.ask(one, 72, 2);
+  await exhaust(f);
+  expect(f.painted.length).toBe(10);
+  // The page shown again, and `online`.
+  f.pictures.suspend();
+  f.pictures.unsuspend();
+  await exhaust(f);
+  expect(f.painted.length).toBe(15);
+  f.pictures.retry();
+  await exhaust(f);
+  expect(f.painted.length).toBe(20);
+  ask.cancel();
+  again.cancel();
+});
+
+test('a live picture whose gun keeps failing paints five times, however often it draws', async () => {
+  let paints = 0;
+  const f = fixture({ paint: () => (paints++, 'failed') });
+  const live = f.pictures.live(),
+    target = { width: 0, height: 0 } as PictureTarget,
+    request = (weapons: number[]) =>
+      ({ design: one, circles: { weapons } }) as unknown as PictureRequest;
+  let told = 0;
+  live.subscribe(() => {
+    told++;
+    live.paint(target, request([2001]));
+  });
+  await settle();
+  // A screen that draws at every frame.
+  for (let i = 0; i < 60; i++) {
+    for (let draw = 0; draw < 10; draw++) live.paint(target, request([2001]));
+    await f.clock.advance(100);
+  }
+  expect([paints, f.clock.pending()]).toEqual([5, 0]);
+  expect(told).toBeLessThanOrEqual(5);
+  // Its guns change: tried again.
+  live.paint(target, request([2001, 2002]));
+  expect(paints).toBe(6);
+  live.release();
+});
+
+test('a play whose gun keeps failing ends after its fifth try', async () => {
+  let paints = 0;
+  const f = fixture({ paint: () => (paints++, 'failed') }),
+    { count, c } = playing(f, one);
+  await settle();
+  for (let i = 0; i < 200 && !count.ends; i++) {
+    c.advance();
+    await f.clock.advance(100);
+  }
+  expect([paints, count.ends]).toEqual([5, 1]);
+});
+
+test('a picture that breaks every maker is paused longer each time, also while others succeed', async () => {
+  let paints = 0;
+  const f = fixture({
+    paint: (design) => {
+      if (design.parts !== one.parts) return 'ready';
+      paints++;
+      throw new DeviceFailureError('GL context lost');
+    },
+  });
+  const sand = f.pictures.live(),
+    tank = f.pictures.live(),
+    target = { width: 0, height: 0 } as PictureTarget,
+    request = (design: TankDesign) =>
+      ({ design, width: 1, height: 1, pixelRatio: 1 }) as unknown as PictureRequest;
+  // Each new maker paints the other picture first (as a screen with a moving second one), then the
+  // breaking one.
+  tank.subscribe(() => {
+    sand.paint(target, request(two));
+    tank.paint(target, request(one));
+  });
+  await settle();
+  sand.paint(target, request(two));
+  tank.paint(target, request(one));
+  for (let i = 0; i < 60; i++) await f.clock.advance(500);
+  // 30 s: the pauses double (250 ms to 16 s), not a try at every step.
+  expect(paints).toBeLessThanOrEqual(10);
+});
+
 test('nothing loops without a viewer: a left ask leaves the queue', async () => {
   const f = fixture({
     paint: () => {
