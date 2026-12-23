@@ -230,6 +230,86 @@ test('a still holds its guns only while it is made; a live picture and a play un
   expect(new Set(f.seen).size).toBe(3);
 });
 
+test('a live picture that shows no tank any more drops its guns, wants no call, and can paint again', async () => {
+  let answer: PaintResult = 'waiting';
+  const f = holding({ paint: () => answer });
+  const live = f.pictures.live(),
+    target = { width: 0, height: 0 } as PictureTarget,
+    request = { design: one } as unknown as PictureRequest;
+  await settle();
+  let told = 0;
+  live.subscribe(() => told++);
+  live.paint(target, request);
+  expect(f.held.size).toBe(1);
+  live.clear();
+  expect(f.held.size).toBe(0);
+  await settle();
+  expect(told).toBe(0);
+  // The maker stays for the next tank.
+  expect(f.pictures.holding).toBe(true);
+  answer = 'ready';
+  expect(live.paint(target, request)).toBe('ready');
+  expect(f.held.size).toBe(1);
+  live.release();
+});
+
+test('a picture left and asked for again while the maker starts is made for the new ask', async () => {
+  let started!: () => void;
+  const f = fixture({ load: () => new Promise<void>((resolve) => (started = resolve)) });
+  const first = f.pictures.ask(one, 72, 2);
+  await settle();
+  // Scrolled away and back: the queue's loop still waits for the maker with the first job.
+  first.cancel();
+  const second = f.pictures.ask(one, 72, 2);
+  started();
+  await settle();
+  expect(await first.done).toBeNull();
+  expect(await Promise.race([second.done, tick().then(() => 'never')])).toHaveProperty('width');
+  expect(f.pictures.queued).toBe(0);
+});
+
+test('a picture left after the page was hidden leaves the queue, and the next maker goes when idle', async () => {
+  // The frame that the interrupted paint waits for comes when the test says so.
+  const frames: (() => void)[] = [];
+  let guns = false;
+  const f = fixture({
+    paint: () => (guns ? 'ready' : 'waiting'),
+    options: { frame: () => new Promise<void>((resolve) => frames.push(resolve)) },
+  });
+  const ask = f.pictures.ask(one, 72, 2);
+  await settle();
+  expect(frames.length).toBe(1);
+  f.pictures.suspend();
+  ask.cancel();
+  frames.shift()!();
+  await settle();
+  expect(f.pictures.queued).toBe(0);
+
+  guns = true;
+  f.pictures.unsuspend();
+  const next = f.pictures.ask(two, 72, 2);
+  await settle();
+  expect(await next.done).not.toBeNull();
+  while (frames.length) frames.shift()!();
+  await settle();
+  expect(f.pictures.holding).toBe(true);
+  await f.clock.advance(10000);
+  expect(f.pictures.holding).toBe(false);
+});
+
+test('a screen that closes while its maker starts does not keep the maker', async () => {
+  let started!: () => void;
+  const f = fixture({ load: () => new Promise<void>((resolve) => (started = resolve)) });
+  const release = f.pictures.hold();
+  await settle();
+  release();
+  started();
+  await settle();
+  expect(f.pictures.holding).toBe(true);
+  await f.clock.advance(10000);
+  expect([f.pictures.holding, f.counts.released]).toEqual([false, 1]);
+});
+
 test('a still given up also drops its guns', async () => {
   const f = holding({ paint: () => 'waiting' });
   const ask = f.pictures.ask(one, 72, 2);

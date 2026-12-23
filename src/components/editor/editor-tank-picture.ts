@@ -7,6 +7,7 @@ import { lookIdentity } from '@/game/core/tank-build';
 import type { TankPart } from '@/game/core/types';
 import { editorRequest } from '@/game/render/photoreal/picture-request';
 import type { TankBubble } from '@/game/render/tank-shapes';
+import type { LivePictures } from '../photoreal-pictures';
 import { livePictures } from '../photoreal-pictures-live';
 
 /** A draw that takes longer than this (ms) is drawn at a lower scale while the finger moves. */
@@ -40,7 +41,6 @@ interface Shown {
 }
 
 export class EditorTankPicture {
-  private readonly live = livePictures.live();
   private readonly canvas = document.createElement('canvas');
   private shown: Shown | null = null;
   private slow = false;
@@ -49,7 +49,10 @@ export class EditorTankPicture {
   private owed = false;
 
   /** `again` draws the canvas once more: for a paint that had to wait for the next frame. */
-  constructor(private readonly again: () => void) {}
+  constructor(
+    private readonly again: () => void,
+    private readonly live: LivePictures = livePictures.live(),
+  ) {}
 
   /** At most one paint in an animation frame. */
   private took() {
@@ -76,6 +79,7 @@ export class EditorTankPicture {
     if (parts.length === 0) {
       // An empty tank's picture is an empty canvas: nothing older comes back after it.
       this.shown = null;
+      this.live.clear();
       return { current: true, drawn: true };
     }
     const look = lookIdentity(parts),

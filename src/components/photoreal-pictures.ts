@@ -235,6 +235,11 @@ export interface LivePictures {
    * draws on a change needs this. Returns the function that stops it.
    */
   subscribe(listener: () => void): () => void;
+  /**
+   * The screen shows no tank now (it is empty, or not visible): the guns of the last paint are let
+   * go, and no call comes until the next paint. The maker stays.
+   */
+  clear(): void;
   /** Lets the maker go (10 s later, if nothing else holds it). */
   release(): void;
 }
@@ -450,6 +455,11 @@ export class PhotorealPictures {
       }
       return result;
     };
+    const clear = () => {
+      self.wants = false;
+      self.pending?.();
+      this.maker?.drop?.(holder);
+    };
     return {
       paint: (target, request) => {
         const guns = [...(request.circles?.weapons ?? [])].sort().join();
@@ -467,12 +477,11 @@ export class PhotorealPictures {
         self.listeners.add(listener);
         return () => void self.listeners.delete(listener);
       },
+      clear,
       release: () => {
-        self.wants = false;
-        self.pending?.();
+        clear();
         self.listeners.clear();
         this.lives.delete(self);
-        this.maker?.drop?.(holder);
         release();
       },
     };
@@ -711,9 +720,14 @@ export class PhotorealPictures {
 
   /** An ask nobody waits for any more leaves the queue (unless it is being made now). */
   private leave(job: Job) {
-    if (job.waiters.size === 0 && job !== this.current) this.jobs.delete(job.key);
+    if (!this.wanted(job) && job !== this.current) this.forget(job);
     this.armIdle();
     this.schedule();
+  }
+
+  /** Takes this very job out of the queue: a later ask for the same picture has the same key. */
+  private forget(job: Job) {
+    if (this.jobs.get(job.key) === job) this.jobs.delete(job.key);
   }
 
   private schedule() {
@@ -788,11 +802,13 @@ export class PhotorealPictures {
           if (generation === this.generation) this.makerFailed(job);
           return;
         } finally {
-          this.current = null;
+          // (After a drop of the maker a newer loop may already paint another one.)
+          if (this.current === job) this.current = null;
+          // Left while it was being made: it goes now, however this try ended.
+          if (!this.wanted(job)) this.leave(job);
         }
         if (outcome === 'stale') return;
         if (outcome === 'failed') this.designFailed(job);
-        else if (outcome === 'gone') this.leave(job);
         // With a game behind one picture a frame, else as many asks as fit in a short turn. The
         // page and a live picture are drawn in between.
         const more =
@@ -859,7 +875,7 @@ export class PhotorealPictures {
       if (result === 'ready') {
         this.store.set(job.key, target);
         this.succeeded(job);
-        this.jobs.delete(job.key);
+        this.forget(job);
         for (const waiter of job.waiters) waiter.resolve(target);
         job.waiters.clear();
         return 'done';
@@ -962,7 +978,10 @@ export class PhotorealPictures {
           this.made++;
           resolve(made);
           queueMicrotask(() => {
-            if (this.maker === made) for (const live of this.lives) this.tell(live);
+            if (this.maker !== made) return;
+            for (const live of this.lives) this.tell(live);
+            // The screen it was made for may have closed meanwhile.
+            this.armIdle();
           });
         },
         (error: unknown) => {

@@ -7,18 +7,14 @@ import {
   minimapToTank,
   partsBounds,
   ringBounds,
-  tankToMinimap,
   unionBounds,
   type EditorView,
   type Viewport,
 } from '@/game/core/editor-view';
 import type { TankPart } from '@/game/core/types';
 import { drawMinimap } from '@/game/render/editor-canvas-view';
-import { minimapRequest } from '@/game/render/photoreal/picture-request';
 import { photorealPicturesWantedNow } from '@/game/services/photoreal-store';
-import type { LivePictures } from '../photoreal-pictures';
-import { livePictures } from '../photoreal-pictures-live';
-import { SLOW_DRAW_MS } from './editor-tank-picture';
+import { MinimapTankPicture } from './minimap-tank-picture';
 import { usePixelRatio } from './use-pixel-ratio';
 
 /** The photoreal tank of the map is painted at most this often, also while a part is dragged. */
@@ -71,12 +67,8 @@ export function EditorMinimap({
 
   // The New look's map shows the photoreal tank; an old look keeps its dots.
   const [photoreal] = useState(photorealPicturesWantedNow),
-    live = useRef<LivePictures | null>(null),
-    // The last painted picture of the tank, and whether there is one.
-    film = useRef<{ canvas: HTMLCanvasElement; painted: boolean } | null>(null),
+    tank = useRef<MinimapTankPicture | null>(null),
     paintedAt = useRef(-Infinity),
-    // The last paint of the tank took long (the maker changes size for the map and back).
-    slow = useRef(false),
     draw = useRef<(paintTank?: boolean) => void>(() => {});
 
   // `paintTank` false: the ring and the last picture only.
@@ -91,57 +83,35 @@ export function EditorMinimap({
       element.height = height;
     }
     if (!photoreal) return drawMinimap(ctx, world, SIZE, dpr, ring, parts, reach);
-    const picture = (film.current ??= {
-      canvas: document.createElement('canvas'),
-      painted: false,
-    });
-    if (parts.length === 0) picture.painted = false;
-    // A map that is not shown (a narrow window, the phone) is not painted.
-    else if (paintTank && live.current && element.clientWidth > 0) {
-      const started = performance.now();
-      const origin = tankToMinimap(world, SIZE, { x: 0, y: 0 }),
-        unit = tankToMinimap(world, SIZE, { x: 1, y: 0 });
-      const result = live.current.paint(
-        picture.canvas,
-        minimapRequest({
-          design: { parts: [...parts] },
-          ...SIZE,
-          pixelRatio: dpr,
-          originX: origin.x,
-          originY: origin.y,
-          scale: unit.x - origin.x,
-        }),
-      );
-      if (result === 'ready') {
-        picture.painted = true;
-        slow.current = performance.now() - started > SLOW_DRAW_MS;
-      }
-    }
-    drawMinimap(ctx, world, SIZE, dpr, ring, parts, reach, picture.painted ? picture.canvas : null);
+    // (An empty tank costs no paint: its old picture goes at once.)
+    if (paintTank || parts.length === 0)
+      tank.current?.paint(parts, world, SIZE, dpr, element.clientWidth > 0);
+    drawMinimap(ctx, world, SIZE, dpr, ring, parts, reach, tank.current?.picture ?? null);
   };
 
   // Held while the map is there. Declared before the drawing effect, so that the first draw has it.
   useEffect(() => {
     if (!photoreal) return;
-    const made = livePictures.live(),
+    const made = new MinimapTankPicture(),
       again = () => draw.current(),
       stop = made.subscribe(again),
-      // A window made wide again shows the map: it is painted then.
+      // A window made wide again shows the map: it is painted then. One made narrow hides it: its
+      // guns go.
       watch = new ResizeObserver(again);
-    live.current = made;
+    tank.current = made;
     if (canvas.current) watch.observe(canvas.current);
     return () => {
       watch.disconnect();
       stop();
       made.release();
-      live.current = null;
+      tank.current = null;
     };
   }, [photoreal]);
   useEffect(() => {
     // Two sizes in one maker resize its canvas at each switch: during a drag the map's photoreal
     // tank is painted a few times a second, and once more when the parts settle. Where such a paint
     // is slow, only once they settle, so that the drag is not held up.
-    const settle = photoreal && slow.current;
+    const settle = photoreal && !!tank.current?.slow;
     const wait = settle
       ? PAINT_MS
       : photoreal

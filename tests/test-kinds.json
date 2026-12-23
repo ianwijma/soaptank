@@ -75,6 +75,7 @@
     "edit-slider.test.ts": "presentation",
     "editor-canvas-hit.test.ts": "presentation",
     "editor-gesture.test.ts": "presentation",
+    "editor-live-pictures.test.ts": "presentation",
     "editor-selection-summary.test.ts": "presentation",
     "editor-canvas-view.test.ts": "presentation",
     "editor-add.test.ts": "engine",
