@@ -82,14 +82,15 @@ const painted = (page: Page, alpha = 32) =>
   }, alpha);
 
 /**
- * Takes half of the tank's body parts away, as a degraded tank has them (`hiddenParts`). Set by
- * hand: a hit takes only life from the player's own tank, never a part.
+ * Takes the tank's body parts away, as a degraded tank has them (`hiddenParts`), so only its guns
+ * are left. Set by hand: a hit takes only life from the player's own tank, never a part. All of
+ * them: the painted pixels move by about a tenth on their own, and half of the parts can be small
+ * bubbles that cover less than that.
  */
 const hurt = (page: Page) =>
   withWorld(page, (world) => {
-    const bodies = world.player.design.parts.filter((p: { type: number }) => p.type < 2000);
-    for (const part of bodies.slice(0, Math.ceil(bodies.length / 2)))
-      world.player.hiddenParts.add(part.key);
+    for (const part of world.player.design.parts)
+      if (part.type < 2000) world.player.hiddenParts.add(part.key);
   });
 
 test('the portrait shows the damaged tank, with no third context', async ({ page }) => {
