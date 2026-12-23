@@ -14,6 +14,7 @@ import {
   FILM_TYPE,
   FILM_X,
   FILM_Y,
+  type ShieldCircle,
 } from '../tank-film-hook';
 import { tankBubbles, type TankBubble } from '../tank-shapes';
 
@@ -115,6 +116,8 @@ export interface PictureRequest {
   originY: number;
   /** The tank's heading in radians (a live tank's); none for a still. */
   rotation?: number;
+  /** A live tank's shield and forcefield circles, in tank space round its origin; none for a still. */
+  shields?: readonly ShieldCircle[];
   /** The world light, 1 in light water down to 0 in the abyss. */
   light: number;
   /** Lifts the faint film (cards and icons). */
@@ -233,9 +236,11 @@ export function liveRequest(live: {
   height: number;
   pixelRatio: number;
   light: number;
+  shields?: readonly ShieldCircle[];
 }): PictureRequest {
-  const { tank, matrix } = live;
+  const { tank, matrix, shields } = live;
   return {
+    ...(shields?.length ? { shields: shields.map((s) => ({ ...s })) } : {}),
     uid: tank.uid,
     layout: liveLayout(tank),
     design: tank.design,

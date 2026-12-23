@@ -71,15 +71,15 @@ async function openPortrait(page: Page) {
   return portrait;
 }
 
-/** How many pixels of the portrait show the tank. */
-const painted = (page: Page) =>
-  page.locator('.tank-portrait canvas').evaluate((node) => {
+/** How many pixels of the portrait are more than `alpha` opaque. */
+const painted = (page: Page, alpha = 32) =>
+  page.locator('.tank-portrait canvas').evaluate((node, alpha) => {
     const canvas = node as HTMLCanvasElement;
     const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
     let count = 0;
-    for (let i = 3; i < data.length; i += 4) if (data[i]! > 32) count++;
+    for (let i = 3; i < data.length; i += 4) if (data[i]! > alpha) count++;
     return count;
-  });
+  }, alpha);
 
 /**
  * Takes half of the tank's body parts away, as a degraded tank has them (`hiddenParts`). Set by
@@ -102,6 +102,27 @@ test('the portrait shows the damaged tank, with no third context', async ({ page
   expect(whole).toBeGreaterThan(100);
   await hurt(page);
   await expect.poll(() => painted(page), { timeout: 30000 }).toBeLessThan(whole * 0.9);
+  expect(await seen(page, 'mostAlive')).toBe(2);
+  expect(errors).toEqual([]);
+});
+
+test('a shielded tank shows its shield round it, with no third context', async ({ page }) => {
+  test.setTimeout(240000);
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await openPortrait(page);
+  // A low bar, so the dome's faint body counts (its alpha is about 18 of 255).
+  const unshielded = await painted(page, 8);
+  // Set by hand, as the run attaches a shield's film to a tank.
+  await withWorld(page, (world) => {
+    world.player.displayChildren.push('shield-film');
+  });
+  // The dome's faint body covers far more than the tank's own bubbles and rim.
+  await expect.poll(() => painted(page, 8), { timeout: 30000 }).toBeGreaterThan(unshielded * 1.1);
+  await withWorld(page, (world) => {
+    world.player.displayChildren.pop();
+  });
+  await expect.poll(() => painted(page, 8), { timeout: 30000 }).toBeLessThan(unshielded * 1.05);
   expect(await seen(page, 'mostAlive')).toBe(2);
   expect(errors).toEqual([]);
 });

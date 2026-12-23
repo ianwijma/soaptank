@@ -51,6 +51,19 @@ const lightMaker = (): PictureMaker => ({
       );
       ctx.fill();
     }
+    for (const shield of request.shields ?? []) {
+      ctx.strokeStyle = '#2a7bd8';
+      ctx.lineWidth = request.pixelRatio;
+      ctx.beginPath();
+      ctx.arc(
+        request.originX * request.pixelRatio,
+        request.originY * request.pixelRatio,
+        shield.radius * request.scale * request.pixelRatio,
+        0,
+        Math.PI * 2,
+      );
+      ctx.stroke();
+    }
     return 'ready';
   },
   release() {},

@@ -65,7 +65,7 @@ function PhotorealPortrait(props: PortraitProps) {
         if (!seen) return;
         const light = stage?.backgroundLight(stage.alpha) ?? NO_FIELD_LIGHT,
           request = view.read(tank, resolution.current, light),
-          state = `${request.uid}/${request.layout}`;
+          state = `${request.uid}/${request.layout}/${request.shields?.length ?? 0}`;
         if (live.paint(node, request) === 'ready') shown = state;
         else if (shown && shown !== state) {
           node.getContext('2d')?.clearRect(0, 0, node.width, node.height);

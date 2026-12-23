@@ -66,3 +66,21 @@ test('the picture of a live tank takes the place, size and heading its view has,
   ]);
   expect([request.pixelRatio, request.light, request.thicken]).toEqual([3, 0.4, false]);
 });
+
+test('a live request carries a copy of the shields only when there are some', () => {
+  const live = {
+      tank: { ...whole(), uid: 7 },
+      circles: filmCircles(design),
+      matrix: { a: 1, b: 0, tx: 0, ty: 0 },
+      width: 550,
+      height: 450,
+      pixelRatio: 1,
+      light: 1,
+    },
+    shield = { radius: 40, alpha: 1 };
+  expect('shields' in liveRequest(live)).toBe(false);
+  expect('shields' in liveRequest({ ...live, shields: [] })).toBe(false);
+  const { shields } = liveRequest({ ...live, shields: [shield] });
+  expect(shields).toEqual([shield]);
+  expect(shields![0]).not.toBe(shield);
+});

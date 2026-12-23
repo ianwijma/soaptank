@@ -26,6 +26,7 @@ import { loadFilmAtlas, type FilmAtlas } from './film-atlas';
 import { FilmMotion, motionRules } from './film-motion';
 import { filmShaderWorks, ShaderFilm } from './film-shader';
 import { GunLive } from './gun-live';
+import { ShieldLayer } from './shield-layer';
 import {
   DeviceFailureError,
   type PaintResult,
@@ -70,6 +71,8 @@ export async function createPictureMaker(): Promise<PictureMaker> {
     target: RenderTexture | null = null,
     solid: Mesh<Geometry, Shader> | null = null,
     solidShader: Shader | null = null,
+    // Made at the first request that has a shield (a live tank's): cards never do.
+    shields: ShieldLayer | null = null,
     lost = false,
     released = false;
   const stage = new Container(),
@@ -81,6 +84,7 @@ export async function createPictureMaker(): Promise<PictureMaker> {
       film?.destroy();
       guns?.destroy();
       atlas?.destroy();
+      shields?.destroy();
       stage.destroy({ children: true });
       solid?.destroy();
       solidRoot.destroy();
@@ -206,14 +210,22 @@ export async function createPictureMaker(): Promise<PictureMaker> {
       const turn = request.rotation ?? 0,
         cos = Math.cos(turn) * request.scale,
         sin = Math.sin(turn) * request.scale;
+      const tank = keptFor(request),
+        placed = { a: cos, b: sin, c: -sin, d: cos, tx: 0, ty: 0 };
       filmNow.beginFrame();
-      filmNow.drawTank(
-        keptFor(request),
-        { a: cos, b: sin, c: -sin, d: cos, tx: 0, ty: 0 },
-        circles.circles.slice(),
-        circles.count,
-      );
+      filmNow.drawTank(tank, placed, circles.circles.slice(), circles.count);
       filmNow.endFrame();
+      if (request.shields && !shields) {
+        shields = new ShieldLayer();
+        // Steady, as the film here is: no hit reaction moves.
+        shields.setReduced(true);
+        // Over the film, as in the game.
+        stage.addChild(shields.root);
+      }
+      // Cleared at every paint, so no shield is left in the next picture.
+      shields?.beginFrame();
+      if (request.shields) shields!.draw(tank, request.shields, placed);
+      shields?.endFrame();
       renderer.render({ container: stage, target: targetNow, clear: true });
       (solidUniforms.uniforms.uSolid as Float32Array)[0] = request.thicken ? 1 : 0;
       solidUniforms.update();
