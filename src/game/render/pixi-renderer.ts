@@ -68,6 +68,13 @@ import { HeldPicture, screenHoldsFlashes, screenHoldsPicture } from './held-pict
 import { markGameDraw } from './game-busy';
 import { FieldUnderAvatarView } from './field-under-avatar-view';
 
+/**
+ * What one `draw` came to. `ok`: nothing is wrong (a picture went through, or was left as it is).
+ * `waiting`: nothing to show yet (context lost, a new layer still loading). `failed`: the draw threw.
+ * `layer-failed`: the photoreal layer will not come.
+ */
+export type DrawOutcome = 'ok' | 'waiting' | 'failed' | 'layer-failed';
+
 export class GameRenderer {
   app = new Application();
   root = new Container();
@@ -233,7 +240,10 @@ export class GameRenderer {
   async init(host: HTMLElement, settings: Settings) {
     const resolution = this.stageResolution(settings);
     this.appliedSize = { width: this.view.visible.width, height: this.view.visible.height };
-    await this.app.init({
+    // Our own canvas, so that even a start that fails half way gives its context back.
+    const own = typeof document === 'undefined' ? undefined : document.createElement('canvas');
+    const started = this.app.init({
+      canvas: own,
       width: this.view.visible.width,
       height: this.view.visible.height,
       backgroundAlpha: 0,
@@ -244,9 +254,18 @@ export class GameRenderer {
       preference: 'webgl',
       powerPreference: 'low-power',
     });
+    try {
+      await started;
+    } catch (error) {
+      own?.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext();
+      throw error;
+    }
+    // Given up while it started: it never reaches the page.
+    if (this.destroyed) return this.dispose();
     this.app.canvas.setAttribute('aria-hidden', 'true');
     // Added after Pixi's own listener, so Pixi has rebuilt its GPU state when this one runs.
     this.app.canvas.addEventListener('webglcontextrestored', this.contextRestored);
+    this.app.canvas.addEventListener('webglcontextlost', this.contextGone);
     host.appendChild(this.app.canvas);
     this.host = host;
     // Switch on: nothing of the game shows until `awaitPhotoreal` says the photoreal look is ready.
@@ -271,6 +290,7 @@ export class GameRenderer {
         this.photorealStartFailed(error);
       }
     }
+    if (this.destroyed) return;
     this.appliedResolution = resolution;
     this.keepViewSize();
     this.appliedEfficient = settings.efficient;
@@ -350,7 +370,16 @@ export class GameRenderer {
   private stageBuilt = false;
   /** True once `showPhotoreal` has run: a layer attached later shows its readout at once. */
   private revealed = false;
+  /**
+   * True once the run's first picture is in, or for a renderer that repairs it. From then on no
+   * failure leads to another look: it is reported, and the repair (`services/game-picture`) acts.
+   * Before that, a failure still leaves the normal look (decision 268).
+   */
+  inRun = false;
+  /** Told of the context's loss and return while `inRun`. */
+  onContext?: (event: 'lost' | 'restored') => void;
   private photorealStartFailed(error: unknown) {
+    if (this.inRun) throw error;
     this.detachLayer();
     this.photoreal = false;
     delete window.__soaptankPhotoreal;
@@ -370,6 +399,11 @@ export class GameRenderer {
       this.photorealFilm,
       this.photorealTest,
     );
+    // A layer that lacks a part is no layer for a running game.
+    if (this.inRun && handle.broken) {
+      handle.destroy();
+      throw new Error('a part of the photoreal layer could not be made');
+    }
     this.photorealHandle = handle;
     // The photoreal test's reef under everything, its arena walls where the gates are.
     this.app.stage.addChildAt(handle.background, 0);
@@ -415,7 +449,7 @@ export class GameRenderer {
    * nothing can be drawn or uploaded. Asked of the context itself, which is lost before the
    * browser's event says so. Only once `init` has resolved.
    */
-  private get contextLost() {
+  get contextLost() {
     return (this.app.renderer as WebGLRenderer).context.isLost;
   }
   /**
@@ -531,28 +565,48 @@ export class GameRenderer {
     return true;
   }
   /**
+   * The picture counts as lost until `draw` has made a whole one again: it is built in full, a held
+   * one too. With photoreal the canvas is unseen meanwhile, so that guns do not pop in one by one.
+   * Not `visibility`: the canvas still takes the player's input.
+   */
+  unsee() {
+    this.contextRestores++;
+    this.textureSwaps++;
+    this.photorealDrawFailures.succeeded();
+    if (this.photoreal && this.stageBuilt) this.app.canvas.style.opacity = '0';
+  }
+  /** Step A of a repair: the photoreal layer again, new, on the same context. Throws if it cannot. */
+  reattach() {
+    this.unsee();
+    if (!this.photoreal || !this.stageBuilt) return;
+    this.detachLayer();
+    this.attachLayer();
+  }
+  private contextGone = () => {
+    if (this.inRun) this.onContext?.('lost');
+  };
+  /**
    * Pixi makes its shaders, buffers and textures again from what it still holds (the artwork's
-   * canvases included) as the next renders use them; the photoreal layer is attached again whole.
-   * The restored canvas is empty, so `draw` builds the picture anew, a held one too.
+   * canvases included) as the next renders use them; the restored canvas is empty.
    *
    * The texture state is reset because Pixi 8.22 does not: `GlTextureSystem.contextChange` rebinds
    * units 0 to 15 only and keeps its record of what units 16 and up held. With 32 units, a source
    * recorded there counts as bound, is never bound on the new context and samples as opaque black
    * (the reef's pieces came back as black rectangles).
+   *
+   * In a run the repair decides what comes next; before the first picture the layer is attached
+   * again here.
    */
   private contextRestored = () => {
-    this.contextRestores++;
-    this.textureSwaps++;
     (this.app.renderer as WebGLRenderer).texture.resetState();
-    if (!this.photoreal || !this.stageBuilt) return;
-    // Unseen until whole, so that guns do not pop in one by one. Not `visibility`: the canvas
-    // still takes the player's input.
-    this.app.canvas.style.opacity = '0';
-    this.detachLayer();
+    if (this.inRun) {
+      this.unsee();
+      this.onContext?.('restored');
+      return;
+    }
     try {
-      this.attachLayer();
+      this.reattach();
     } catch (error) {
-      // No other look for this: the run stays held.
       console.warn('photoreal: the layer could not be attached again', error);
     }
   };
@@ -795,7 +849,8 @@ export class GameRenderer {
    * picture blends from the previous step's placement to the latest (see `frame`). The default 1
    * draws the latest state.
    */
-  draw(world: World, settings: Settings, alpha = 1) {
+  draw(world: World, settings: Settings, alpha = 1): DrawOutcome {
+    this.rendered = null;
     // The Classic look never draws photoreal, not even in the test mode: a look changed mid-run
     // detaches it at once. Not a failure. Classic -> New attaches at the next `init`.
     if (settings.look === 'classic') {
@@ -809,33 +864,45 @@ export class GameRenderer {
     let whole = false;
     if (restoring) {
       // Restored with no layer to show it: nothing is drawn, rather than another look.
-      if (this.photoreal && !this.photorealHandle) return;
+      if (this.photoreal && !this.photorealHandle) return 'waiting';
       // A new layer: the held picture's scene is built again. Without one it is only rendered
       // again (`textureSwaps`), so it stays the picture of the moment the hold began.
       if (this.photorealHandle) this.heldPicture.forget();
       // Guns out of view are never uploaded by a draw.
       this.photorealHandle?.warmGuns();
-      whole = !this.photorealHandle || this.photorealHandle.readiness(world) === 'ready';
+      const readiness = this.photorealHandle?.readiness(world) ?? 'ready';
+      if (readiness === 'failed' && this.inRun) return 'layer-failed';
+      whole = readiness === 'ready';
     }
-    const drawn = () => {
-      if (!whole || this.contextLost) return;
+    const drawn = (): DrawOutcome => {
+      if (this.contextLost) return 'waiting';
+      if (!restoring) return 'ok';
+      if (!whole) return 'waiting';
       this.renderedRestores = this.contextRestores;
       this.app.canvas.style.opacity = '';
+      return 'ok';
     };
-    if (!this.photorealHandle) {
+    // In a run a draw that throws is only reported: no look is dropped for it.
+    if (!this.photorealHandle && !this.inRun) {
       this.drawFrame(world, settings, alpha);
       return drawn();
     }
-    // A photoreal draw that throws repeatedly switches the photoreal layer off, then the normal
-    // look is drawn: the same failing handle is never tried again.
+    // Before the first picture, a photoreal draw that throws repeatedly switches the photoreal layer
+    // off, then the normal look is drawn: the same failing handle is never tried again.
     try {
       this.drawFrame(world, settings, alpha);
       this.photorealDrawFailures.succeeded();
-      drawn();
+      return drawn();
     } catch (error) {
+      if (this.inRun) {
+        // What was noted as held may never have reached the canvas.
+        this.heldPicture.forget();
+        console.warn('a draw failed', error);
+        return 'failed';
+      }
       if (!this.photorealDrawFailures.failed()) {
         console.warn('photoreal: a draw failed', error);
-        return;
+        return 'failed';
       }
       this.disablePhotoreal(error, true);
       // The first draw of the normal look can fail on the same broken state: that frame is lost,
@@ -845,8 +912,14 @@ export class GameRenderer {
       } catch (fallbackError) {
         console.warn('photoreal: the normal look failed to draw once', fallbackError);
       }
+      return 'failed';
     }
   }
+  /**
+   * What the latest `draw` put on the canvas, for the frozen copy, which must be taken in the same
+   * task: a picture that moves on (`live`), a held one (`held`), or nothing (null).
+   */
+  rendered: 'live' | 'held' | null = null;
   private drawFrame(world: World, settings: Settings, alpha: number) {
     if (this.contextLost) return;
     if (this.photorealHandle) this.drawnWorld = world;
@@ -934,6 +1007,7 @@ export class GameRenderer {
     if (action === 'keep' && !switched) return;
     if (action !== 'draw') {
       this.render();
+      this.rendered = held ? 'held' : 'live';
       return;
     }
     this.overlay.clear();
@@ -1329,14 +1403,25 @@ export class GameRenderer {
           });
     }
     this.render();
+    this.rendered = held ? 'held' : 'live';
     // A held picture is drawn only when something changed, so what is published is stale unless
     // it is written with it.
     if (held || this.drawCount++ % 30 === 0) this.publishArt();
   }
+  /**
+   * Takes everything down, the context with it. Also while `init` is on the way: what it makes is
+   * then taken down when it arrives.
+   */
   destroy() {
     if (this.destroyed) return;
     this.destroyed = true;
     this.stopDeviceWatch();
+    if (this.app.renderer) this.dispose();
+  }
+  private dispose() {
+    const canvas = this.app.canvas;
+    canvas.removeEventListener('webglcontextrestored', this.contextRestored);
+    canvas.removeEventListener('webglcontextlost', this.contextGone);
     this.detachLayer();
     this.minimap?.destroy();
     this.hud?.destroy();
@@ -1354,8 +1439,10 @@ export class GameRenderer {
     for (const tank of this.tankNodes.values()) tank.destroy();
     this.dewdropAtlas?.destroy();
     this.drops?.destroy();
-    this.app.canvas.removeEventListener('webglcontextrestored', this.contextRestored);
+    // Never `destroy(true)`: it empties pools that all renderers on the page share. This releases
+    // the context too (`WEBGL_lose_context`).
     this.app.destroy({ removeView: true }, { children: true });
+    canvas.width = canvas.height = 0;
     this.buckets?.dispose();
     this.rasterTextures.destroy();
     this.fieldDisc?.destroy();

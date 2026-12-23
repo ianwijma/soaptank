@@ -126,6 +126,8 @@ export interface PhotorealHandle {
   noteShots(field: Field, shots: ArrayLike<ShotLike>): void;
   /** The steel tracers (decision 205): the renderer puts this into its shot layer, on top. */
   readonly shotLayer: Container;
+  /** True when a part of the layer could not be made (the shot layer on a WebGL2 context). */
+  readonly broken: boolean;
   /**
    * The glow and trail behind the XP bubbles flying to the player (decision 231). The renderer puts
    * `pickupGlow.layer` into its pickup art once, calls `begin`, one `add` per drawn pickup, then `end`.
@@ -451,6 +453,7 @@ export function attachPhotoreal(
       watch.update(shots, field.scale, (angle) => film.ripple(field, angle, renderTimeMs()));
     },
     shotLayer: shotRoot,
+    broken: webgl2 && !shotLayer,
     pickupGlow,
     beginShots() {
       shotLayer?.begin();

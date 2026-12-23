@@ -1222,7 +1222,7 @@ export default function GameShell() {
       // A test run of the photoreal switch writes nothing, so the saved run stays as it is.
       const saves = found.status === 'older-backup' || testMode ? null : runSaves;
       setRunUnsaved(!saves && !testMode);
-      enterRun(next, saves);
+      enterRun(next, saves, true);
     } else {
       // The save is gone, or cannot be continued any more: the menu shows what is there now.
       setSavedRun(found.status);
@@ -1245,7 +1245,7 @@ export default function GameShell() {
     setSourcesDraft(profile?.enemySources ?? null);
     setOverlay('sources');
   }
-  function enterRun(next: World, saves: RunSaves | null) {
+  function enterRun(next: World, saves: RunSaves | null, continued = false) {
     if (!profile) return;
     // The browser draws effects from the sim's render-only FX records (decision 149).
     next.fxEnabled = true;
@@ -1253,7 +1253,7 @@ export default function GameShell() {
     keeper.current =
       slot.current === null || !saves || next.testRun
         ? null
-        : new RunKeeper(next, slot.current, profile.id, saves);
+        : new RunKeeper(next, slot.current, profile.id, saves, continued);
     // The highest level only goes up: a fresh run replaces the history and never lowers it.
     // A run started from the editor is a try-out of a tank that is not saved: the levels it reaches
     // do not enter the profile, which would then name a tank the library does not have.
@@ -2803,6 +2803,8 @@ export default function GameShell() {
                   isUpgradeOpen={() => upgradeRef.current !== null}
                   closePause={() => pauseControls.current?.closeByPad()}
                   onChange={refresh}
+                  // A run whose picture is broken is saved at once: it may never go on.
+                  onHold={() => keeper.current?.holdSave()}
                   onReady={() => {
                     if (startingWorld.current !== world) return;
                     startingWorld.current = null;

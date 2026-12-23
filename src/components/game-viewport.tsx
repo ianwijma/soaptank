@@ -17,6 +17,8 @@ import { fieldLight } from '@/game/render/world-light-source';
 import { drawnShake } from '@/game/render/drawn-shake';
 import { screenHoldsFlashes } from '@/game/render/held-picture';
 import { GameInput } from '@/game/services/game-input';
+import { GamePicture } from '@/game/services/game-picture';
+import { livePictures } from './photoreal-pictures-live';
 import { GamepadDevice } from '@/game/services/gamepad-device';
 import { photorealWanted } from '@/game/core/photoreal-switch';
 import {
@@ -69,6 +71,7 @@ export function GameViewport({
   onChange,
   onReady,
   onShown,
+  onHold,
   isUpgradeOpen,
   closePause,
   layout = DEFAULT_HUD_LAYOUT,
@@ -98,6 +101,8 @@ export function GameViewport({
    * held canvas and readout are shown, together with the start flash `onReady` began.
    */
   onShown?: () => void;
+  /** The picture broke and the run is held while it is repaired (decision 281). */
+  onHold?: () => void;
   isUpgradeOpen?: () => boolean;
   /** Closes the pause menu, for the gamepad's pause button. */
   closePause?: () => void;
@@ -130,6 +135,7 @@ export function GameViewport({
     changeRef = useRef(onChange),
     readyRef = useRef(onReady),
     shownRef = useRef(onShown),
+    holdRef = useRef(onHold),
     upgradeOpenRef = useRef(isUpgradeOpen),
     closePauseRef = useRef(closePause),
     insetsRef = useRef(insets),
@@ -164,6 +170,9 @@ export function GameViewport({
   useEffect(() => {
     shownRef.current = onShown;
   }, [onShown]);
+  useEffect(() => {
+    holdRef.current = onHold;
+  }, [onHold]);
   useLayoutEffect(() => {
     upgradeOpenRef.current = isUpgradeOpen;
   }, [isUpgradeOpen]);
@@ -206,7 +215,8 @@ export function GameViewport({
       unsubscribeView: (() => void) | undefined,
       releaseFlashes: (() => void) | undefined,
       releaseCameraLag: (() => void) | undefined,
-      renderer: import('@/game/render/pixi-renderer').GameRenderer | undefined,
+      // The renderer, which a repair replaces: nothing here may hold on to one of them.
+      picture: GamePicture<import('@/game/render/pixi-renderer').GameRenderer> | undefined,
       input: GameInput | undefined,
       stickHeld = false;
     const reportStick = (held: boolean) => {
@@ -217,56 +227,70 @@ export function GameViewport({
     async function start() {
       const { GameRenderer } = await import('@/game/render/pixi-renderer');
       if (cancelled || !host.current) return;
-      renderer = new GameRenderer(pack, true);
-      renderer.holdBehindScreens = true;
-      // Photoreal is the New look (decision 267): wanted when the look is New and it has not failed
-      // in this tab; `?photoreal=1` is the test mode (New look only, readout). Else the renderer is as before.
-      const photorealMode = photorealSwitch().mode;
-      renderer.photoreal = photorealWanted(
-        photorealMode,
-        settingsRef.current.look,
-        photorealFailed(),
-      );
-      renderer.photorealTest = photorealMode === 'test';
-      renderer.photorealFilm = photorealSwitch().film;
-      renderer.onPhotorealFailed = markPhotorealFailed;
-      const drawing = renderer;
-      renderer.menuOpen = () => upgradeOpenRef.current?.() ?? false;
+      const create = () => {
+        const renderer = new GameRenderer(pack, true);
+        // Photoreal is the New look (decision 267): wanted when the look is New and it has not
+        // failed in this tab; `?photoreal=1` is the test mode (New look only, readout). Else the
+        // renderer is as before.
+        const photorealMode = photorealSwitch().mode;
+        renderer.photoreal = photorealWanted(
+          photorealMode,
+          settingsRef.current.look,
+          photorealFailed(),
+        );
+        renderer.photorealTest = photorealMode === 'test';
+        renderer.photorealFilm = photorealSwitch().film;
+        renderer.onPhotorealFailed = markPhotorealFailed;
+        return renderer;
+      };
+      const game = new GamePicture({
+        create,
+        host: host.current,
+        world,
+        settings: () => settingsRef.current,
+        menuOpen: () => upgradeOpenRef.current?.() ?? false,
+        // What the preview developer tools may read of this renderer (closures only).
+        attached: (renderer) =>
+          setRenderProbe({
+            canvas: renderer.app.canvas,
+            renderer: renderer.app.renderer as unknown as TextureHost,
+            gl: (renderer.app.renderer as unknown as { gl?: WebGLRenderingContext }).gl ?? null,
+            resolution: () => renderer.app.renderer.resolution ?? null,
+            efficient: () => settingsRef.current.efficient,
+          }),
+        detached: (renderer) => {
+          if (renderer.app.renderer && getRenderProbe()?.canvas === renderer.app.canvas)
+            setRenderProbe(null);
+        },
+        block: () => livePictures.block(),
+        onHold: () => {
+          input?.clear();
+          holdRef.current?.();
+        },
+      });
+      picture = game;
       const fallbackView = viewGeometry(),
         currentView = () => views?.current ?? fallbackView;
-      renderer.setView(currentView());
+      game.setView(currentView());
       world.viewArea = currentView().visible;
       let ready = false;
       // A change of window or screen: the canvas takes the new size and the picture is drawn at
       // once, so no frame shows the old picture at the new size.
       unsubscribeView = views?.subscribe((next) => {
-        drawing.setView(next);
+        game.setView(next);
         world.viewArea = next.visible;
         // The HUD takes the layout of the new view in this very draw (a held picture is built
         // again for it), so no frame shows the old layout in the new window.
         const placed = layoutForRef.current?.(next);
-        if (placed) drawing.setHudLayout(placed);
-        if (ready) drawing.draw(world, settingsRef.current);
+        if (placed) game.setHudLayout(placed);
+        if (ready) game.draw();
       });
       try {
         if (renderScale) {
-          const target = renderer;
-          target.setRenderScale(renderScale.current);
-          unsubscribeScale = renderScale.subscribe((scale) => target.setRenderScale(scale));
+          game.setRenderScale(renderScale.current);
+          unsubscribeScale = renderScale.subscribe((scale) => game.setRenderScale(scale));
         }
-        await renderer.init(host.current, settingsRef.current);
-        if (cancelled) {
-          renderer.destroy();
-          return;
-        }
-        // What the preview developer tools may read of this renderer (closures only).
-        setRenderProbe({
-          canvas: drawing.app.canvas,
-          renderer: drawing.app.renderer as unknown as TextureHost,
-          gl: (drawing.app.renderer as unknown as { gl?: WebGLRenderingContext }).gl ?? null,
-          resolution: () => drawing.app.renderer.resolution ?? null,
-          efficient: () => settingsRef.current.efficient,
-        });
+        if (!(await game.open()) || cancelled) return;
         // What the map action closes the large map to.
         let mapBefore: MapMode = 1;
         const surface = host.current;
@@ -285,7 +309,8 @@ export function GameViewport({
           () => world.command({ type: 'release-fire' }),
           {
             view: currentView,
-            area: () => drawing.app.canvas,
+            // Between two renderers there is no canvas; the box stands in the same place.
+            area: () => game.renderer?.app.canvas ?? surface,
             devices: [
               (emit) =>
                 new GamepadDevice(emit, {
@@ -310,17 +335,17 @@ export function GameViewport({
               ),
           },
         );
-        renderer.setHudLayout(layoutRef.current);
+        game.setHudLayout(layoutRef.current);
         // Photoreal switch on: the canvas, the readout and (in the shell) the HUD stay hidden, and the
         // stage's background keeps what the menu had, while the world is drawn unseen (and not
         // stepped) until the photoreal look can be the first frame. So the player sees the menu, then
         // photoreal; never the normal look. Off: returns at once.
-        if (renderer.photoreal) await renderer.awaitPhotoreal(world, settingsRef.current);
+        await game.awaitFirst();
         if (cancelled) return;
         world.onCameraMove = (x, y) => stage.background.move(x, y);
         const still = stage.cameraLag;
         const slow = new SlowMotion();
-        stage.cameraLag = (alpha) => drawing.cameraLag(world, slow.blend(alpha));
+        stage.cameraLag = (alpha) => game.cameraLag(slow.blend(alpha));
         const stillLight = stage.backgroundLight;
         // `alpha` is ignored: the HUD reads the same latest-step light (see `StageRuntime`).
         stage.backgroundLight = () => fieldLight(world);
@@ -329,12 +354,12 @@ export function GameViewport({
           stage.backgroundLight = stillLight;
         };
         host.current.focus({ preventScroll: true });
-        renderer.draw(world, settingsRef.current);
+        game.run();
         ready = true;
         const painted = stage.flashesHeld;
         stage.flashesHeld = () => screenHoldsFlashes(world.mode);
         const presented = stage.presentPicture;
-        const present = () => drawing.present();
+        const present = () => game.present();
         stage.presentPicture = present;
         releaseFlashes = () => {
           stage.flashesHeld = painted;
@@ -345,10 +370,10 @@ export function GameViewport({
           shown = false;
         unsubscribe = stage.subscribe({
           mainStep: () => {
-            // While the picture is lost the world gets no frame, so nobody is played against
-            // unseen; it goes on by itself once the picture is drawn again. No pause command: that
-            // would open the pause menu, which stays until the player closes it.
-            if (drawing.pictureLost) return;
+            // While the picture is lost or being repaired the world gets no frame, so nobody is
+            // played against unseen; it goes on by itself once the picture is whole again. No pause
+            // command: that would open the pause menu, which stays until the player closes it.
+            if (game.held) return;
             // A step slow motion leaves out: only the pad's pause button is still read.
             if (!slow.tick(paceRef.current)) {
               input!.watch();
@@ -367,19 +392,19 @@ export function GameViewport({
             }
             // Every frame of the world, a step or an artwork-only one: a world that holds still
             // then has the same placement before and after, so any alpha draws it still.
-            renderer!.frame(world);
+            game.frame();
             audio?.playEvents(world.drainEvents(), settingsRef.current);
           },
           draw: (alpha) => {
-            renderer!.setHudLayout(layoutRef.current);
-            renderer!.captionsHidden = hideCaptionsRef.current;
-            renderer!.avatarHidden = hideAvatarRef.current;
-            renderer!.draw(world, settingsRef.current, slow.blend(alpha));
+            game.setHudLayout(layoutRef.current);
+            game.captionsHidden = hideCaptionsRef.current;
+            game.avatarHidden = hideAvatarRef.current;
+            game.draw(slow.blend(alpha));
             // The first draw after the start flash began: the held picture is shown in the very
             // frame the flash first paints, so no sharp frame comes before the flash.
             if (!shown) {
               shown = true;
-              renderer!.showPhotoreal();
+              game.show();
               shownRef.current?.();
             }
             // No touch controls while a screen is up over the run: nothing there is to be driven.
@@ -387,10 +412,12 @@ export function GameViewport({
               upgradeOpenRef.current?.() || screenOverRun(world.mode) ? null : input!.sticks();
             if (sticks.current) paintTouchSticks(sticks.current, touching);
             reportStick(!!(touching?.move || touching?.aim));
-            const captions = renderer!.captionsShown ? 'shown' : 'hidden';
+            // Without a renderer the picture shown is the old one: its marks stay.
+            if (!game.renderer) return;
+            const captions = game.captionsShown ? 'shown' : 'hidden';
             if (host.current && host.current.dataset.captions !== captions)
               host.current.dataset.captions = captions;
-            const avatar = renderer!.avatarShown ? 'shown' : 'hidden';
+            const avatar = game.avatarShown ? 'shown' : 'hidden';
             if (host.current && host.current.dataset.avatar !== avatar)
               host.current.dataset.avatar = avatar;
             if (world.revision !== lastRevision) {
@@ -414,10 +441,7 @@ export function GameViewport({
       input?.dispose();
       reportStick(false);
       world.onCameraMove = () => {};
-      if (renderer?.app.renderer) {
-        if (getRenderProbe()?.canvas === renderer.app.canvas) setRenderProbe(null);
-        renderer.destroy();
-      }
+      picture?.destroy();
     };
   }, [world, pack, audio, stage, renderScale, views]);
   return (

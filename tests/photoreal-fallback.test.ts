@@ -274,6 +274,35 @@ test('attach twice and detach twice are safe, and a second attach orders the lay
   expect(f.order()).toEqual(ATTACHED);
 });
 
+test('in a run no failure changes the look: it is only reported', () => {
+  const f = stageFixture();
+  const told: string[] = [];
+  f.renderer.attachLayer();
+  f.renderer.inRun = true;
+  f.renderer.onContext = (event) => told.push(event);
+  f.renderer.onPhotorealFailed = () => told.push('failed');
+  f.inner.drawFrame = () => {
+    throw new Error('broken');
+  };
+  for (let i = 0; i < 4; i++) expect(f.renderer.draw(world, settings('new'))).toBe('failed');
+  expect(f.layers.map((l) => l.destroyed)).toEqual([0]);
+  expect([f.renderer.photoreal, told]).toEqual([true, []]);
+  // A restore is reported; the layer stays until the repair attaches it again.
+  f.inner.drawFrame = () => {};
+  f.inner.contextRestored();
+  expect([told, f.layers.length, f.renderer.pictureLost]).toEqual([['restored'], 1, true]);
+  f.state.readiness = 'failed';
+  expect(f.renderer.draw(world, settings('new'))).toBe('layer-failed');
+  f.state.broken = true;
+  expect(() => f.renderer.reattach()).toThrow('no layer');
+  expect(f.renderer.draw(world, settings('new'))).toBe('waiting');
+  f.state.broken = false;
+  f.state.readiness = 'ready';
+  f.renderer.reattach();
+  expect(f.renderer.draw(world, settings('new'))).toBe('ok');
+  expect(f.renderer.pictureLost).toBe(false);
+});
+
 test('a restored context gets a new layer and holds the picture until it is ready and drawn', () => {
   const f = stageFixture();
   f.renderer.attachLayer();

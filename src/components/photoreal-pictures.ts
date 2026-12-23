@@ -294,6 +294,8 @@ export class PhotorealPictures {
   private loopGeneration: number | null = null;
   private current: Job | null = null;
   private visible = true;
+  /** How many callers want no context of the maker's now (`block`). */
+  private blocks = 0;
   private holds = 0;
   private readonly plays = new Set<() => void>();
   /** The pause after the last maker failure; 0 after a success. */
@@ -330,6 +332,26 @@ export class PhotorealPictures {
     kind: PictureKind = 'card',
   ): PictureTarget | undefined {
     return this.store.get(pictureKey(design, size, scale, kind));
+  }
+
+  /** False while no maker may be there: the page is hidden, or one is blocked. */
+  private get open() {
+    return this.visible && !this.blocks;
+  }
+
+  /**
+   * Lets the maker go and makes none until the returned call: the asks wait, and go on then. For
+   * the game's repair, which needs the context to itself.
+   */
+  block(): () => void {
+    this.blocks++;
+    this.dropMaker();
+    let over = false;
+    return () => {
+      if (over) return;
+      over = true;
+      if (--this.blocks === 0) this.retry();
+    };
   }
 
   /** True while a maker (a GL context) is held. */
@@ -489,7 +511,7 @@ export class PhotorealPictures {
 
   private paintLive(who: Listening, paint: (maker: PictureMaker) => PaintResult): LivePaint {
     const maker = this.maker;
-    if (!this.visible || !maker) return 'unavailable';
+    if (!this.open || !maker) return 'unavailable';
     try {
       const result = paint(maker);
       if (result === 'ready') this.succeeded(who);
@@ -554,7 +576,7 @@ export class PhotorealPictures {
 
   /** A live picture waits for a maker: make one, now or when the pause after a failure is over. */
   private wakeLive() {
-    if (!this.visible || this.maker || this.making || this.cancelLiveWake) return;
+    if (!this.open || this.maker || this.making || this.cancelLiveWake) return;
     if (![...this.lives].some((live) => live.wants)) return;
     if (this.env.now() < this.blockedUntil) {
       this.cancelLiveWake = this.wakes.at(this.blockedUntil, () => {
@@ -644,7 +666,7 @@ export class PhotorealPictures {
     this.cancelIdle();
     for (const other of previous) other();
     if (stopped) return stop;
-    if (!this.visible) {
+    if (!this.open) {
       stop();
       return stop;
     }
@@ -681,7 +703,7 @@ export class PhotorealPictures {
    * is there, whether they tried to paint meanwhile or not.
    */
   retry() {
-    if (!this.visible) return;
+    if (!this.open) return;
     this.backoff = this.blockedUntil = 0;
     this.culprit = null;
     this.cancelLiveWake?.();
@@ -707,7 +729,7 @@ export class PhotorealPictures {
   // ---- the queue ----
 
   private warm() {
-    if (!this.visible || this.maker || this.making || this.env.now() < this.blockedUntil) return;
+    if (!this.open || this.maker || this.making || this.env.now() < this.blockedUntil) return;
     this.getMaker().catch((error: unknown) => {
       if (!(error instanceof MakerReleasedError)) this.makerFailed();
       else this.wakeLive();
@@ -754,7 +776,7 @@ export class PhotorealPictures {
       this.cancelRetry();
       this.cancelRetry = null;
     }
-    if (!this.visible) return;
+    if (!this.open) return;
     if (this.loopGeneration === this.generation) return;
     const now = this.env.now();
     if (!this.nextDue()) {
@@ -780,7 +802,7 @@ export class PhotorealPictures {
       /** When this turn's painting began (null: not yet). */
       let turn: number | null = null;
       for (;;) {
-        if (!this.visible || generation !== this.generation) return;
+        if (!this.open || generation !== this.generation) return;
         const job = this.nextDue();
         if (!job) return;
         let maker: PictureMaker;
@@ -949,7 +971,7 @@ export class PhotorealPictures {
     // A given-up load may still hold a context: wait until it has settled and let it go.
     if (this.stale)
       return this.stale.then(() => {
-        if (!this.visible || generation !== this.generation) throw new MakerReleasedError();
+        if (!this.open || generation !== this.generation) throw new MakerReleasedError();
         return this.getMaker();
       });
     this.making = new Promise<PictureMaker>((resolve, reject) => {

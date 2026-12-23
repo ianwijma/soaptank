@@ -269,6 +269,7 @@
     "reduced-motion.test.ts": "presentation",
     "release-version.test.ts": "engine",
     "removed-subscription-sync.test.ts": "engine",
+    "game-picture.test.ts": "presentation",
     "repair.test.ts": "presentation",
     "run-store.test.ts": "engine",
     "save-moments.test.ts": "engine",

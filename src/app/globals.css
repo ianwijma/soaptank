@@ -1405,6 +1405,11 @@ p {
   width: var(--view-width) !important;
   height: var(--view-height) !important;
 }
+/* The copy of the last picture, over the game canvas while that one is repaired. */
+.game-canvas canvas.frozen-picture {
+  z-index: 0;
+  pointer-events: none;
+}
 .graphics-error {
   position: absolute;
   inset: 0;
