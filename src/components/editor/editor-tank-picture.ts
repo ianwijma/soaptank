@@ -69,6 +69,11 @@ export class EditorTankPicture {
     return this.live.subscribe(listener);
   }
 
+  /** The picture maker is given up: see `LivePictures.spent`. */
+  spent() {
+    return this.live.spent();
+  }
+
   /**
    * Draws the tank of this frame into `ctx` (in canvas pixels): the new picture, or the last one
    * until the new one is painted. `current`: what is drawn is the tank as it is now; `drawn`:
@@ -100,7 +105,9 @@ export class EditorTankPicture {
       ].join(' ');
     // The same picture (only the selection or the marquee moved) is not painted again.
     const stale = this.shown?.key !== key || this.shown.bubbles !== frame.bubbles;
-    if (stale && this.turn) this.owed = true;
+    if (stale && this.live.spent()) {
+      // Given up: the last picture stays, and no paint is made ready.
+    } else if (stale && this.turn) this.owed = true;
     else if (stale) {
       const started = performance.now();
       this.took();

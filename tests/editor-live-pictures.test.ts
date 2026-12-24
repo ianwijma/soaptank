@@ -33,6 +33,7 @@ function fakeLive() {
     sand: () => 'ready',
     subscribe: () => () => {},
     clear: () => void (state.holds = false),
+    spent: () => false,
     release: () => void (state.holds = false),
   };
   return { live, state };

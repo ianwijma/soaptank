@@ -64,6 +64,8 @@ function PhotorealPortrait(props: PortraitProps) {
   const [pictured, setPictured] = useState(false);
   const [slow, setSlow] = useState(false);
   const [error, setError] = useState(false);
+  // The picture maker is given up: no loader.
+  const [gaveUp, setGaveUp] = useState(false);
   // The tank the canvas holds a picture of (null: none).
   const shownTank = useRef<number | null>(null);
   useEffect(() => {
@@ -95,6 +97,19 @@ function PhotorealPortrait(props: PortraitProps) {
       );
       const paint = () => {
         if (!seen) return;
+        const spent = live.spent();
+        setGaveUp(spent);
+        if (spent) {
+          // Nothing is painted and nothing is read; only another tank's picture goes.
+          if (shownTank.current !== null && shownTank.current !== tank.uid) {
+            node.getContext('2d')?.clearRect(0, 0, node.width, node.height);
+            shownTank.current = null;
+            shown = '';
+            setReady(false);
+            setPictured(false);
+          }
+          return;
+        }
         const light = stage?.backgroundLight(stage.alpha) ?? NO_FIELD_LIGHT,
           request = view.read(tank, resolution.current, light),
           state = `${request.uid}/${request.layout}/${request.shields?.length ?? 0}`;
@@ -155,7 +170,9 @@ function PhotorealPortrait(props: PortraitProps) {
         style={{ width: VISIBLE_AREA.width, height: VISIBLE_AREA.height }}
         data-picture={ready ? 'ready' : 'loading'}
       />
-      {!pictured && slow && !error ? <span className="tank-loader" aria-hidden="true" /> : null}
+      {!pictured && slow && !error && !gaveUp ? (
+        <span className="tank-loader" aria-hidden="true" />
+      ) : null}
       {error ? failure : null}
     </span>
   );

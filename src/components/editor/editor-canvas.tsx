@@ -279,8 +279,8 @@ export function EditorCanvas({
           },
         });
       element.dataset.picture = made.current ? 'ready' : 'loading';
-      // The loader is for a canvas with no picture at all.
-      setPicturePending(!made.drawn);
+      // The loader is for a canvas with no picture at all, while one may still come.
+      setPicturePending(!made.drawn && !picture.current.spent());
     } else if (!photoreal)
       paintShapes(
         ctx,

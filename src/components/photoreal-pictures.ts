@@ -25,10 +25,11 @@ import {
  * WebGL and no DOM here, so the rules are tested without a GPU.
  *
  * The rules: the order is a live picture, then the asks of the screen. Nothing is drawn ahead: no
- * maker is made, no gun loaded and no picture drawn for a screen that is not there. A picture
- * that cannot be made is never given up: the maker is dropped (a context or maker failure) or the
- * ask goes to the back of the queue (a bad design), and it is tried again after a growing pause, as
- * long as somebody waits for it. Nothing here touches the game, and nothing here draws the old tank.
+ * maker is made, no gun loaded and no picture drawn for a screen that is not there. After a
+ * failure the maker is dropped (a context or maker failure) or the ask goes to the back of the
+ * queue (a bad design), and it is tried again after a growing pause, as long as somebody waits for
+ * it. After `PICTURE_TRIES` failures in a row the picture, or the maker, is given up until a new
+ * occasion. Nothing here touches the game, and nothing here draws the old tank.
  */
 
 export type { PictureMaker, PictureTarget };
@@ -89,7 +90,9 @@ export const PICTURE_PAUSE_MS = 250;
 export const PICTURE_PAUSE_MAX_MS = 30000;
 /**
  * How often a picture whose gun fails is tried: then it is left alone (no timer, load or paint)
- * until a new occasion: opened again, the page shown again, `online`, or other guns.
+ * until a new occasion: opened again, the page shown again, `online`, or other guns. The maker
+ * has as many tries in a row: then none is made until the page is shown again, `online`, a
+ * screen with pictures opens, or the game's picture is whole after a repair.
  */
 export const PICTURE_TRIES = 5;
 /** The finished pictures are kept up to this many bytes of pixels (decision: 24 MB). */
@@ -201,7 +204,10 @@ class MakerReleasedError extends Error {
 
 interface Waiter {
   resolve: (picture: PictureTarget | null) => void;
-  /** The picture failed for the last time (`PICTURE_TRIES`); the ask stays for a new occasion. */
+  /**
+   * The picture, or the maker, failed for the last time (`PICTURE_TRIES`); the ask stays for a new
+   * occasion.
+   */
   gaveUp?: () => void;
 }
 
@@ -242,6 +248,11 @@ export interface LivePictures {
    * go, and no call comes until the next paint. The maker stays.
    */
   clear(): void;
+  /**
+   * The maker is given up: nothing is painted, so the screen shows no loader and does no work for a
+   * paint. Its listeners are called when this starts.
+   */
+  spent(): boolean;
   /** Lets the maker go (10 s later, if nothing else holds it). */
   release(): void;
 }
@@ -303,6 +314,10 @@ export class PhotorealPictures {
   /** The pause after the last maker failure; 0 after a success. */
   private backoff = 0;
   private blockedUntil = 0;
+  /** Maker failures in a row; at `PICTURE_TRIES` the maker is given up. */
+  private failures = 0;
+  /** The game's own picture is broken: see `gameBroke`. */
+  private broken = false;
   /**
    * The picture whose paint broke the maker last: while it still waits, only its own success makes
    * the pause short again, or another picture's success would let it break a maker every 250 ms.
@@ -342,6 +357,30 @@ export class PhotorealPictures {
     return this.visible && !this.blocks;
   }
 
+  private get spent() {
+    return this.failures >= PICTURE_TRIES;
+  }
+
+  /** True while a new maker may be made. */
+  private get mayStart() {
+    return this.open && !this.spent && !this.broken;
+  }
+
+  /**
+   * The game's own picture is broken and being repaired, until `gameHealthy`: no maker is made,
+   * and one that fails meanwhile uses up no try.
+   */
+  gameBroke() {
+    this.broken = true;
+  }
+
+  /** The game's picture is whole again, or the game is gone: the maker starts over. */
+  gameHealthy() {
+    if (!this.broken) return;
+    this.broken = false;
+    this.retry();
+  }
+
   /**
    * Lets the maker go and makes none until the returned call: the asks wait, and go on then. For
    * the game's repair, which needs the context to itself.
@@ -353,7 +392,7 @@ export class PhotorealPictures {
     return () => {
       if (over) return;
       over = true;
-      if (--this.blocks === 0) this.retry();
+      if (--this.blocks === 0) this.goOn();
     };
   }
 
@@ -412,6 +451,11 @@ export class PhotorealPictures {
       waiter.resolve = resolve;
     });
     made.waiters.add(waiter);
+    // Told after this turn, never from inside the ask.
+    if (this.spent)
+      queueMicrotask(() => {
+        if (this.spent && made.waiters.has(waiter)) waiter.gaveUp?.();
+      });
     this.cancelIdle();
     this.schedule();
     return {
@@ -430,7 +474,8 @@ export class PhotorealPictures {
    * goes `idleMs` after the last hold, ask or play.
    */
   hold(): () => void {
-    this.holds++;
+    // A screen with pictures opens again.
+    if (this.holds++ === 0) this.retry();
     this.cancelIdle();
     this.warm();
     let released = false;
@@ -503,6 +548,7 @@ export class PhotorealPictures {
         return () => void self.listeners.delete(listener);
       },
       clear,
+      spent: () => this.spent,
       release: () => {
         clear();
         self.listeners.clear();
@@ -534,7 +580,7 @@ export class PhotorealPictures {
       ('listeners' in culprit ? this.lives.has(culprit) : this.jobs.get(culprit.key) === culprit);
     if (waits) return;
     this.culprit = null;
-    this.backoff = 0;
+    this.backoff = this.failures = 0;
   }
 
   /** A gun failed: the next try after a doubling pause, none after `PICTURE_TRIES`. */
@@ -579,7 +625,7 @@ export class PhotorealPictures {
 
   /** A live picture waits for a maker: make one, now or when the pause after a failure is over. */
   private wakeLive() {
-    if (!this.open || this.maker || this.making || this.cancelLiveWake) return;
+    if (!this.mayStart || this.maker || this.making || this.cancelLiveWake) return;
     if (![...this.lives].some((live) => live.wants)) return;
     if (this.env.now() < this.blockedUntil) {
       this.cancelLiveWake = this.wakes.at(this.blockedUntil, () => {
@@ -649,6 +695,7 @@ export class PhotorealPictures {
         return;
       }
       if (result === 'ready') {
+        this.succeeded(null);
         waitingSince = null;
         tries.failures = tries.notBefore = 0;
         onFrame();
@@ -669,10 +716,11 @@ export class PhotorealPictures {
     this.cancelIdle();
     for (const other of previous) other();
     if (stopped) return stop;
-    if (!this.open) {
+    if (!this.open || (!this.maker && !this.mayStart)) {
       stop();
       return stop;
     }
+    const generation = this.generation;
     this.getMaker().then(
       (made) => {
         if (stopped) return this.armIdle();
@@ -681,7 +729,9 @@ export class PhotorealPictures {
         request = clock.request(tick);
       },
       (error: unknown) => {
-        if (!(error instanceof MakerReleasedError)) this.makerFailed();
+        // (Not one that another waiter of the same load has counted already.)
+        if (generation === this.generation && !(error instanceof MakerReleasedError))
+          this.makerFailed();
         stop();
       },
     );
@@ -701,11 +751,18 @@ export class PhotorealPictures {
   }
 
   /**
-   * A new occasion (the page shown again, `online`): no pause and no given-up picture is left from
-   * before. A screen that holds the maker gets it at once, and its live pictures are told when it
-   * is there, whether they tried to paint meanwhile or not.
+   * A new occasion (the page shown again, `online`, a screen with pictures opened): no pause, no
+   * given-up picture and no given-up maker is left from before. A screen that holds the maker gets
+   * it at once, and its live pictures are told when it is there, whether they tried to paint
+   * meanwhile or not.
    */
   retry() {
+    this.failures = 0;
+    this.goOn();
+  }
+
+  /** Goes on with no pause; the maker's tries are not given back. */
+  private goOn() {
     if (!this.open) return;
     this.backoff = this.blockedUntil = 0;
     this.culprit = null;
@@ -732,7 +789,7 @@ export class PhotorealPictures {
   // ---- the queue ----
 
   private warm() {
-    if (!this.open || this.maker || this.making || this.env.now() < this.blockedUntil) return;
+    if (!this.mayStart || this.maker || this.making || this.env.now() < this.blockedUntil) return;
     this.getMaker().catch((error: unknown) => {
       if (!(error instanceof MakerReleasedError)) this.makerFailed();
       else this.wakeLive();
@@ -779,7 +836,8 @@ export class PhotorealPictures {
       this.cancelRetry();
       this.cancelRetry = null;
     }
-    if (!this.open) return;
+    // With no maker and none to be made, the asks just wait.
+    if (!this.open || (!this.maker && !this.making && !this.mayStart)) return;
     if (this.loopGeneration === this.generation) return;
     const now = this.env.now();
     if (!this.nextDue()) {
@@ -924,12 +982,35 @@ export class PhotorealPictures {
   private makerFailed(culprit: Listening | Job | null = null) {
     this.culprit = culprit;
     this.dropMaker();
+    // A repair of the game takes the maker down with it: `gameHealthy` starts it again.
+    if (this.broken) return;
+    if (++this.failures >= PICTURE_TRIES) return this.giveUp();
     this.backoff = this.backoff
       ? Math.min(PICTURE_PAUSE_MAX_MS, this.backoff * 2)
       : PICTURE_PAUSE_MS;
     this.blockedUntil = this.env.now() + this.backoff;
     this.schedule();
     this.wakeLive();
+  }
+
+  /**
+   * The last try of the maker failed: no timer, load or paint until a new occasion. Every ask and
+   * live picture is told, after this turn (a paint may be what failed).
+   */
+  private giveUp() {
+    this.cancelLiveWake?.();
+    this.cancelRetry?.();
+    this.cancelLiveWake = this.cancelRetry = null;
+    for (const live of this.lives) live.pending?.();
+    queueMicrotask(() => {
+      if (!this.spent) return;
+      for (const job of this.jobs.values()) for (const waiter of job.waiters) waiter.gaveUp?.();
+      for (const live of this.lives) {
+        live.wants = true;
+        this.tell(live);
+        live.wants = false;
+      }
+    });
   }
 
   private dropMaker() {

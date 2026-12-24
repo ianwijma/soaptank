@@ -1,9 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
 import { builtInTanks } from './helpers/built-in-tanks';
 import type { TankDesign, TankPart } from '../src/game/core/types';
+import { DEFAULT_SETTINGS } from '../src/game/core/constants';
+import { PROFILE_VERSION } from '../src/game/core/profile-version';
 import { watchForPageErrors } from './helpers/journey/app';
-import { openMyTanks } from './helpers/journey/editor';
+import { openMyTanks, renameTank } from './helpers/journey/editor';
 import { waitForMainMenu } from './helpers/main-menu';
+import { visitAdjacentFieldAndReturn } from './helpers/field-travel';
 import { useRealPictures } from './helpers/photoreal';
 
 // The editor canvas in the photoreal film on the sand (step 9, decision 290), with the real maker.
@@ -484,6 +487,96 @@ test('a canvas that cannot be rendered is made again, with its view and the work
   await expect(canvas(page)).toHaveCount(1, { timeout: 60000 });
   await expect(box).toHaveAttribute('data-view', view);
   expect(await partsJson(page)).toBe(start);
+});
+
+test('a picture maker that never starts leaves cards and parts by name, and heals', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  await useRealPictures(page);
+  await watchContexts(page);
+  // While broken, no canvas off the page gets a GL context: the maker's, the game's is there.
+  await page.addInitScript(() => {
+    const get = HTMLCanvasElement.prototype.getContext as (...a: unknown[]) => unknown;
+    HTMLCanvasElement.prototype.getContext = function (
+      this: HTMLCanvasElement,
+      ...args: unknown[]
+    ) {
+      if ((window as Faults).__broken && !this.isConnected && String(args[0]).startsWith('webgl'))
+        return null;
+      return get.apply(this, args);
+    } as HTMLCanvasElement['getContext'];
+  });
+  // A player with one upgrade behind him: only then can the tank be edited in a run.
+  await page.addInitScript(
+    (stored) => {
+      // Once: a later document keeps what the run saved.
+      if (!localStorage.getItem('soaptank.profile.v1'))
+        localStorage.setItem('soaptank.profile.v1', stored);
+    },
+    JSON.stringify({
+      version: PROFILE_VERSION,
+      creatorHelpSeen: true,
+      tankViewerHelpSeen: true,
+      secondaryHelpSeen: true,
+      settings: DEFAULT_SETTINGS,
+      achievements: [],
+      progression: [starter, starter],
+    }),
+  );
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await waitForMainMenu(page);
+  // A run with the profile's history.
+  await page.getByRole('button', { name: 'Enemy sources', exact: true }).click();
+  await page.getByRole('checkbox', { name: 'Use saved avatars from previous game' }).check();
+  await page
+    .getByRole('dialog', { name: 'Enemy sources' })
+    .getByRole('button', { name: 'PLAY', exact: true })
+    .click();
+  await expect(page.locator('.game-canvas canvas')).toBeVisible({ timeout: 90000 });
+  await page.locator('.game-canvas').focus();
+  await visitAdjacentFieldAndReturn(page);
+  await broken(page, true);
+
+  const edit = page.getByRole('button', { name: 'Edit your tank', exact: true }),
+    menu = page.getByRole('dialog', { name: 'Upgrade your tank', exact: true }),
+    card = menu.locator('.upgrade-row').first();
+  const openList = async () => {
+    await edit.click();
+    const head = menu.locator('.upgrade-group-head').first();
+    await expect(head).toBeVisible();
+    if ((await head.getAttribute('aria-expanded')) === 'false') await head.click();
+  };
+  await openList();
+  await expect(card.locator('.tank-loader')).toBeAttached();
+  await expect(card.locator('.tank-loader')).toHaveCount(0, { timeout: 60000 });
+  await expect(card.locator('canvas.tank-preview')).toHaveAttribute('data-picture', 'loading');
+  // The card is picked by its name, and the run goes on.
+  await card.getByRole('button', { name: /^Choose / }).click();
+  await expect(menu).toHaveCount(0);
+  await visitAdjacentFieldAndReturn(page);
+
+  await openList();
+  await menu.getByRole('button', { name: 'Edit Your Current Tank', exact: true }).click();
+  const tile = page.locator('.editor-cards .editor-card').first();
+  await expect(tile.locator('.tank-loader')).toBeAttached({ timeout: 60000 });
+  await expect(tile.locator('.tank-loader')).toHaveCount(0, { timeout: 60000 });
+  await expect(tile.locator('.editor-card-name')).toBeVisible();
+  await expect(page.locator('.editor-canvas .tank-loader')).toHaveCount(0);
+  await expect(page.locator('.crash-host')).toHaveCount(0);
+
+  // Healed, and the screen with pictures is opened again.
+  await broken(page, false);
+  await renameTank(page, 'Kept without pictures');
+  await page.getByLabel('Editor tools').getByRole('button', { name: /^Save/ }).click();
+  await expect(page.getByLabel('Tank health')).toContainText('Kept without pictures');
+  await openList();
+  await expect(card.locator('canvas.tank-preview')).toHaveAttribute('data-picture', 'ready', {
+    timeout: 90000,
+  });
+  expect(await mostAlive(page)).toBeLessThanOrEqual(2);
+  expect(errors).toEqual([]);
 });
 
 test('a part icon that cannot be copied ends with its name alone, and is tried again in view', async ({

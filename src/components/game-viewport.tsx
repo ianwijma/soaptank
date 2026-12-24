@@ -293,6 +293,7 @@ export function GameViewport({
         block: () => livePictures.block(),
         onHold: () => {
           input?.hold();
+          livePictures.gameBroke();
           holdRef.current?.();
           crashStore.broke();
         },
@@ -302,7 +303,10 @@ export function GameViewport({
           release ??= game.keepHold();
           crashStore.report({ kind: 'repair', error: game.lastFailure, goOn: letRunGo });
         },
-        onHealthy: () => crashStore.healthy(),
+        onHealthy: () => {
+          livePictures.gameHealthy();
+          crashStore.healthy();
+        },
         onStarted: () => begin(),
         onCannotStart: cannotStart,
       });
@@ -510,6 +514,8 @@ export function GameViewport({
       uncrash?.();
       letRunGo();
       picture?.destroy();
+      // A repair that goes with its game holds the picture maker no longer.
+      livePictures.gameHealthy();
     };
   }, [world, pack, audio, stage, renderScale, views, attempt]);
   return (
