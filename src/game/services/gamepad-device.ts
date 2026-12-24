@@ -273,19 +273,20 @@ export class GamepadDevice implements InputDevice {
     };
     const held = (action: Hotkey) => has(now, action),
       pressed = (action: Hotkey) => held(action) && !has(before, action);
-    // A stick seen in a frame without a step takes over only if the push is still there. One that
-    // is over is forgotten, so that where the stick settled is no use at a later step either.
-    const there = (side: 'left' | 'right') => {
-      if (!this.unpolled.has(side)) return false;
-      if (length(now[side]!) > STICK_PUSH_ZONE) return true;
-      (side === 'left' ? this.leftUse : this.rightUse).settle(now[side]);
+    // A stick, moved now or in a frame without a step, takes over only while it is beyond the push
+    // zone at the step itself. A push that is over is forgotten, so that where the stick settled is
+    // no use at a later step either.
+    const there = (side: 'left' | 'right', moved: boolean) => {
+      const stick = now[side];
+      if (!stick || !(moved || this.unpolled.has(side))) return false;
+      if (length(stick) > STICK_PUSH_ZONE) return true;
+      (side === 'left' ? this.leftUse : this.rightUse).settle(stick);
       return false;
     };
-    const stillThere = [there('left'), there('right')];
+    const taken = [there('left', sticks[0]), there('right', sticks[1])];
     const used =
-      sticks.includes(true) ||
       HOTKEYS.some(([action]) => pressed(action)) ||
-      stillThere.includes(true) ||
+      taken.includes(true) ||
       movementButtons(settings).some((button) => this.unpolled.has(button));
     this.unpolled.clear();
     this.fresh = [false, false];

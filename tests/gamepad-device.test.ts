@@ -231,6 +231,40 @@ for (const [name, pauses, keep] of WITHOUT_STEP) {
     }
   });
 
+  test(`${name}: a latched stick back under the push zone takes nothing over either`, () => {
+    // Latched a little off centre; a short push past the zone, or none at all, before the step.
+    for (const side of ['left', 'right'] as const)
+      for (const between of [[0.31], [0.299], [0.31, 0.295], []]) {
+        const { game } = padGame();
+        pad[side](0, -0.6);
+        game.frame();
+        pad[side](0, -0.19);
+        game.frame();
+        pad[side](0, -0.35);
+        game.frame();
+        // Eased back to just out of rest, step by step: the stick stays latched there.
+        pad[side](0, -0.21);
+        game.frame();
+        dom.keydown('KeyD');
+        game.frame();
+        dom.pointerdown();
+        for (const push of between) {
+          pad[side](0, -push);
+          game.watch(pauses, keep);
+        }
+        // Moved far enough round to be a use, and under the push zone at the step.
+        pad[side](0.2, -0.216);
+        for (let step = 0; step < 3; step++)
+          expect(game.frame()).toMatchObject({ move: { x: 1, y: 0 }, fire: true });
+        // Really pushed, it does take over at that step.
+        pad[side](0, -0.6);
+        expect(game.frame().fire).toBe(false);
+        game.dispose();
+        dom.keyup('KeyD');
+        pad[side](0, 0);
+      }
+  });
+
   test(`${name}: a stick that eases off steers as it is at the step`, () => {
     const { game } = padGame();
     pad.left(1, 0);
