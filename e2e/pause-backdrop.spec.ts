@@ -34,7 +34,7 @@ test(`pause keeps the live game canvas visible under a dim layer and the panel`,
   await page.goto('http://127.0.0.1:3102/?look=classic');
   await page.getByLabel('Fixture').selectOption('pause-flow');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
-  await expect(page.getByRole('status')).toContainText('Ready', { timeout: 60000 });
+  await expect(page.locator('#status')).toContainText('Ready', { timeout: 60000 });
   const stage = page.locator('#stage'),
     dialog = page.getByRole('dialog', { name: 'Paused', exact: true }),
     dim = page.locator('.dim-layer'),
@@ -138,7 +138,7 @@ test(`the picture behind the pause panel holds still and moves again on resume`,
   await page.goto('http://127.0.0.1:3102/?look=classic');
   await page.getByLabel('Fixture').selectOption('pause-flow');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
-  await expect(page.getByRole('status')).toContainText('Ready', { timeout: 60000 });
+  await expect(page.locator('#status')).toContainText('Ready', { timeout: 60000 });
   const stage = page.locator('#stage');
   const press = (name: string) =>
     page.getByRole('button', { name, exact: true }).dispatchEvent('click');

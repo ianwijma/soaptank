@@ -96,7 +96,7 @@ test(`win screen fades in its controls and omits the parts-pack promotion`, asyn
   await page.goto('http://127.0.0.1:3102/?look=classic');
   await page.getByLabel('Fixture').selectOption('win-screen');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
-  await expect(page.getByRole('status')).toContainText('Ready', { timeout: 60000 });
+  await expect(page.locator('#status')).toContainText('Ready', { timeout: 60000 });
   const host = page.locator('#stage');
   await expect(host).toHaveAttribute('data-ready', 'true');
   await page.getByRole('button', { name: 'Complete boss field', exact: true }).click();
@@ -118,7 +118,7 @@ test(`win screen fades in its controls and omits the parts-pack promotion`, asyn
   await resume.hover();
   await page.screenshot();
   await resume.click();
-  await expect(page.getByRole('status')).toHaveAttribute('data-win-action', 'continue');
+  await expect(page.locator('#status')).toHaveAttribute('data-win-action', 'continue');
   await expect(dialog).toHaveCount(0);
   await page.getByRole('button', { name: 'Win new game', exact: true }).click();
   await expect(host).toHaveAttribute('data-ready', 'true');
@@ -126,6 +126,6 @@ test(`win screen fades in its controls and omits the parts-pack promotion`, asyn
   for (let i = 0; i < 2; i++)
     await page.getByRole('button', { name: 'Win advance 20', exact: true }).click();
   await page.getByRole('button', { name: 'Main Menu', exact: true }).click();
-  await expect(page.getByRole('status')).toHaveAttribute('data-win-action', 'menu');
+  await expect(page.locator('#status')).toHaveAttribute('data-win-action', 'menu');
   expect(errors).toEqual([]);
 });

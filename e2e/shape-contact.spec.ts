@@ -8,7 +8,7 @@ test(`contact follows geometric shapes and attached protection rather than paint
   await page.goto('http://127.0.0.1:3102/?look=classic');
   await page.getByLabel('Fixture').selectOption('shape-contact');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
-  const status = page.getByRole('status');
+  const status = page.locator('#status');
   await expect(status).toContainText('Ready', { timeout: 60000 });
   const proof = JSON.parse((await status.getAttribute('data-shape-contact'))!);
   writeFileSync(testInfo.outputPath('shape-contact.json'), JSON.stringify(proof, null, 2) + '\n');

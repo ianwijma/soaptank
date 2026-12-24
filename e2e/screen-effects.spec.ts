@@ -7,7 +7,7 @@ test(`ink loops independently, centers on stage and clears through the effects e
   await page.goto('http://127.0.0.1:3102/?look=classic');
   await page.getByLabel('Fixture').selectOption('screen-effects');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
-  const status = page.getByRole('status');
+  const status = page.locator('#status');
   await expect(status).toContainText('Ready', { timeout: 60000 });
   const proof = JSON.parse((await status.getAttribute('data-screen-effects'))!);
   expect(proof.queued).toBe(true);
