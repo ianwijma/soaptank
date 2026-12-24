@@ -332,7 +332,7 @@ Same `FeedbackDialog`. Message "Game crash" (editable), no category picked, as i
 | Tank information | 2 to 3 | 2 |
 | Editor | 0 to 1 | 1, or 2 when opened from a run |
 
-Limit: **never more than 2 live contexts.** One for the game, one shared picture maker. The start check releases its own. A browser test counts them.
+Limit: **2 live contexts at rest, never more than 3** (decision 297; it was never more than 2). One for the game, one shared picture maker, and one small one for the UI kit's bubbles, made when a part has to be painted and given back 3 s [value] after the last painting. The start check releases its own. A browser test counts them.
 
 ### The shared maker
 
