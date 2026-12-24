@@ -1,6 +1,6 @@
 'use client';
 import { createContext, useContext, type ComponentProps, type ReactNode } from 'react';
-import type { KitWater } from '@/game/render/kit/looks';
+import type { KitWater } from '@/game/render/kit/tones';
 import { useSkin, type SkinState } from './skins';
 import './kit.css';
 

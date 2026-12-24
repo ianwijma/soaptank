@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { KIT_LOOKS, type KitTone } from '../src/game/render/kit/looks';
+import { KIT_LOOKS, type KitTone } from '../src/game/render/kit/tones';
 import { kick, restingMotion, stepMotion } from '../src/game/render/kit/motion';
 import { KIT_MARGIN, layOut, pictureSize } from '../src/game/render/kit/painter';
 
