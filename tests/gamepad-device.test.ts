@@ -107,6 +107,35 @@ test('a frame without a step: only the pause button acts, and one press once', (
   game.dispose();
 });
 
+test('a step slow motion leaves out keeps a lock, a map press and a fire release, once', () => {
+  const { game, asked } = padGame();
+  pad.hold('fire');
+  game.frame();
+  asked.length = 0;
+  pad.hold('lock');
+  pad.hold('map');
+  pad.hold('fire', false);
+  game.watch(true, true);
+  // Let go of lock again before the next real step: the press is still one press.
+  pad.hold('lock', false);
+  game.watch(true, true);
+  expect(asked).toEqual([]);
+  game.frame();
+  expect(asked).toEqual(['lock', 'map', 'release-fire']);
+  game.frame();
+  expect(asked).toEqual(['lock', 'map', 'release-fire']);
+  // What a release of the input forgets is not sent later.
+  pad.hold('map', false);
+  game.watch(true, true);
+  pad.hold('map');
+  game.watch(true, true);
+  game.clear(false);
+  asked.length = 0;
+  game.frame();
+  expect(asked).toEqual([]);
+  game.dispose();
+});
+
 test('what is held into a hold and let go in it does not stick', () => {
   const { game, asked } = padGame();
   pad.hold('fire');

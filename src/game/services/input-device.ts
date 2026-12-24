@@ -34,9 +34,11 @@ export interface InputDevice {
    * Called instead of `poll` on a frame without a step (the upgrade and edit menus, a held run, a
    * step slow motion leaves out). A device that is read, not told by events, keeps track of what is
    * held, so that it is no new press afterwards. With `pause` (the settings, for its binding) a new
-   * press of its pause button acts; it sends no other action of a press.
+   * press of its pause button acts; it sends no other action of a press. With `keep` (a step slow
+   * motion leaves out, the run going on) its other new presses, and fire let go, are kept for the
+   * next `poll`.
    */
-  watch?(pause?: Settings): void;
+  watch?(pause?: Settings, keep?: boolean): void;
   /** Focus loss, pause, or GameInput.clear. With `stopFire` false the device sends no release-fire action. */
   release(stopFire?: boolean): void;
   dispose(): void;
@@ -104,8 +106,8 @@ export class DeviceCombiner {
       ...(input.teleport && { teleport: visibleToBox(view, input.teleport) }),
     };
   }
-  watch(pause?: Settings) {
-    for (const device of this.devices) device.watch?.(pause);
+  watch(pause?: Settings, keep?: boolean) {
+    for (const device of this.devices) device.watch?.(pause, keep);
   }
   release(stopFire?: boolean) {
     for (const device of this.devices) device.release(stopFire);

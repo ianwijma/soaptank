@@ -431,9 +431,9 @@ export function GameViewport({
             input!.watch(ready && !upgradeOpenRef.current?.());
             return;
           }
-          // The same in a step slow motion leaves out.
+          // The same in a step slow motion leaves out; the run goes on, so presses are kept for it.
           if (!slow.tick(paceRef.current)) {
-            input!.watch(!upgradeOpenRef.current?.());
+            input!.watch(!upgradeOpenRef.current?.(), true);
             return;
           }
           world.viewZoom = 1;

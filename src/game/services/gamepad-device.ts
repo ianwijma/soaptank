@@ -128,6 +128,9 @@ export class GamepadDevice implements InputDevice {
   private muted = new Set<'left' | 'right' | number>();
   /** The primary fire button was held at the latest poll. */
   private firing = false;
+  /** What steps slow motion left out saw, for the next real one: new presses, and fire let go. */
+  private later: DeviceAction[] = [];
+  private letGo = false;
   private pad: number | null = null;
   /** The sticks, left and right, that are out of rest, muted or not. */
   private pushed = [false, false];
@@ -182,6 +185,8 @@ export class GamepadDevice implements InputDevice {
   private disconnect() {
     const firing = this.firing;
     this.firing = false;
+    this.later = [];
+    this.letGo = false;
     this.pad = null;
     this.last = REST;
     this.muted.clear();
@@ -202,13 +207,26 @@ export class GamepadDevice implements InputDevice {
     this.last = now;
     return { now, before, pushed: sticks.includes(true) };
   }
-  watch(pause?: Settings) {
+  watch(pause?: Settings, keep = false) {
     const { now, before } = this.take();
-    // No step fires during these frames: a pad gone now has no fire for a disconnect to stop.
-    this.firing = false;
-    const button = pause && padButton(pause[padSetting('h5')]);
-    if (button != null && now.buttons.has(button) && !before.buttons.has(button))
-      this.act(['pause']);
+    const button = (action: Hotkey) => (pause ? padButton(pause[padSetting(action)]) : null);
+    const pressed = (action: Hotkey) => {
+      const index = button(action);
+      return index !== null && now.buttons.has(index) && !before.buttons.has(index);
+    };
+    if (keep && pause) {
+      // The run goes on at the next real step: what happened now is for it.
+      if (pressed('h6')) this.later.push('lock');
+      if (pressed('h9')) this.later.push('map');
+      const fire = button('h7');
+      if (this.firing && fire !== null && !now.buttons.has(fire)) this.letGo = true;
+    } else {
+      // No step fires during these frames: a pad gone now has no fire for a disconnect to stop.
+      this.firing = false;
+      this.later = [];
+      this.letGo = false;
+    }
+    if (pressed('h5')) this.act(['pause']);
   }
   /** The actions of the buttons pressed anew; over a dialog only pause, which closes the menu. */
   private act(actions: readonly DeviceAction[]) {
@@ -237,15 +255,21 @@ export class GamepadDevice implements InputDevice {
     if (now.right) input.teleport = teleportPoint(view, now.right);
     // The actions leave last: a pause releases this device while it is still being polled.
     // The page is asked about dialogs only when a button was pressed.
-    const actions = (
-      [
-        ['h6', 'lock'],
-        ['h9', 'map'],
-        ['h5', 'pause'],
-      ] as const
-    ).flatMap(([key, action]) => (pressed(key) ? [action] : []));
+    const actions = [
+      ...this.later,
+      ...(
+        [
+          ['h6', 'lock'],
+          ['h9', 'map'],
+          ['h5', 'pause'],
+        ] as const
+      ).flatMap(([key, action]) => (pressed(key) ? [action] : [])),
+    ];
+    const letGo = this.letGo || (has(before, 'h7') && !held('h7'));
+    this.later = [];
+    this.letGo = false;
     if (actions.length) this.act(actions);
-    if (has(before, 'h7') && !held('h7')) this.emit('release-fire');
+    if (letGo) this.emit('release-fire');
     return input;
   }
   /**
@@ -281,6 +305,8 @@ export class GamepadDevice implements InputDevice {
     for (const button of this.last.buttons) this.muted.add(button);
     this.last = REST;
     this.firing = false;
+    this.later = [];
+    this.letGo = false;
     if (stopFire) this.emit('release-fire');
   }
   dispose() {
