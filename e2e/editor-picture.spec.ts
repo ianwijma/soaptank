@@ -278,6 +278,7 @@ test('hiding and showing the page keeps the tank on the canvas while it is chang
   const errors = watchForPageErrors(page);
   await useRealPictures(page);
   await fakeVisibility(page);
+  await hideInStart(page);
   await openTank(page);
   await ready(page);
   await page
@@ -343,8 +344,88 @@ test('hiding and showing the page keeps the tank on the canvas while it is chang
   );
   expect(kept.frames).toBeGreaterThan(1);
   expect({ bare: kept.bare, loader: kept.loader }).toEqual({ bare: 0, loader: 0 });
+
+  // Hidden while a new maker starts, at one point of the start after the other.
+  const hit = new Set<boolean>();
+  for (let turns = 0; turns <= 60; turns++) {
+    const answer = await Promise.race([
+      hiddenInStart(page, turns),
+      new Promise<'frozen'>((resolve) => setTimeout(() => resolve('frozen'), 30000)),
+    ]);
+    expect(answer, `${turns} turns after the probe`).toMatchObject({ alive: 0 });
+    hit.add((answer as { asked: boolean }).asked);
+  }
+  // Both before the renderer had its context and after.
+  expect([...hit].sort()).toEqual([false, true]);
+  await page.locator('.editor-sand').evaluate((node) => (node.dataset.picture = 'loading'));
+  await setHidden(page, false);
+  await page.setViewportSize({ width: 1100, height: 900 });
+  await ready(page);
   expect(errors).toEqual([]);
 });
+
+type Race = typeof window & {
+  __contexts: WebGL2RenderingContext[];
+  __race?: { turns: number; state: 'armed' | 'counting' | 'hidden'; asked: boolean };
+  __setHidden: (on: boolean) => void;
+};
+
+/**
+ * Lets the maker be given up (the page hidden) `turns` microtasks after the probe that runs right
+ * before Pixi starts (`requireContext`, a canvas of no size); with -1, from inside the renderer's
+ * own request for its context. Also notes every GL context made.
+ */
+async function hideInStart(page: Page) {
+  await page.addInitScript(() => {
+    const seen = window as Race;
+    seen.__contexts = [];
+    const get = HTMLCanvasElement.prototype.getContext as (...a: unknown[]) => unknown;
+    HTMLCanvasElement.prototype.getContext = function (
+      this: HTMLCanvasElement,
+      ...args: unknown[]
+    ) {
+      const context = get.apply(this, args) as WebGL2RenderingContext | null;
+      if (!context || !String(args[0]).startsWith('webgl')) return context;
+      if (!seen.__contexts.includes(context)) seen.__contexts.push(context);
+      const race = seen.__race,
+        probe = this.width === 0 && this.height === 0;
+      const hide = () => {
+        race!.state = 'hidden';
+        seen.__setHidden(true);
+      };
+      if (race?.state === 'armed' && probe) {
+        race.state = 'counting';
+        let left = race.turns;
+        const step = () => (left-- > 0 ? queueMicrotask(step) : hide());
+        if (left >= 0) queueMicrotask(step);
+      } else if (race?.state === 'counting' && !probe) {
+        race.asked = true;
+        if (race.turns < 0) hide();
+      }
+      return context;
+    } as HTMLCanvasElement['getContext'];
+  });
+}
+
+/** One start of the maker, given up on its way; then how many contexts are still alive. */
+const hiddenInStart = (page: Page, turns: number) =>
+  page.evaluate(async (turns) => {
+    const seen = window as Race,
+      later = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+    seen.__setHidden(true);
+    const race: NonNullable<Race['__race']> = { turns, state: 'armed', asked: false };
+    seen.__race = race;
+    seen.__setHidden(false);
+    while (race.state !== 'hidden') await later(10);
+    // Time for what is left of the start to end, or to hang the page.
+    await later(100);
+    return {
+      asked: race.asked,
+      alive: seen.__contexts.filter(
+        (gl) => !gl.isContextLost() && (gl.canvas as HTMLCanvasElement).width > 0,
+      ).length,
+    };
+  }, turns);
 
 type Faults = typeof window & { __broken?: boolean; __thrown?: number };
 
