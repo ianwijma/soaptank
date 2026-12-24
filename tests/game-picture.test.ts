@@ -316,6 +316,20 @@ test('three failed draws get step A, a layer that cannot be attached step B', as
   expect(f.picture.held).toBe(false);
 });
 
+test('a draw that failed is never presented as the picture, held or not', async () => {
+  const f = fixture();
+  await f.start();
+  expect(f.picture.present()).toBe(true);
+  // One failed draw holds nothing yet, but the scene may be half built.
+  f.state.outcome = 'failed';
+  f.picture.draw();
+  expect(f.picture.held).toBe(false);
+  expect(f.picture.present()).toBe(false);
+  f.state.outcome = 'ok';
+  f.picture.draw();
+  expect(f.picture.present()).toBe(true);
+});
+
 test('100 failed tries leave nothing behind, with one timer at most', async () => {
   const f = fixture();
   await f.start();

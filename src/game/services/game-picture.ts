@@ -148,6 +148,8 @@ export class GamePicture<R extends PictureRenderer = PictureRenderer> {
   private spare?: HTMLCanvasElement;
   private copyFailed = false;
   private nextCopy = 0;
+  /** The latest draw failed: the scene may be half built, so it is not presented (decision 130). */
+  private torn = false;
 
   constructor(
     private readonly options: GamePictureOptions<R>,
@@ -235,6 +237,7 @@ export class GamePicture<R extends PictureRenderer = PictureRenderer> {
     // Between two tries nothing is drawn.
     if (!renderer || (this.repair.holding && !this.repair.step)) return;
     const outcome = renderer.draw(this.options.world, this.options.settings(), alpha);
+    this.torn = outcome === 'failed' || outcome === 'layer-failed';
     this.drawn(renderer, outcome);
   }
 
@@ -244,7 +247,7 @@ export class GamePicture<R extends PictureRenderer = PictureRenderer> {
 
   /** False when the canvas holds no picture to read. */
   present() {
-    if (!this.current || this.repair.holding) return false;
+    if (!this.current || this.repair.holding || this.torn) return false;
     try {
       return this.current.present();
     } catch (error) {
