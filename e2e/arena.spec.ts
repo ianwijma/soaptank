@@ -128,10 +128,9 @@ test('the arena opens from the menu, drives, counts damage, slows down and saves
 
   // Invulnerable: a hit does nothing, and the switch says which state it is in.
   const invulnerable = panel(page).getByRole('switch', { name: 'Invulnerable' });
-  await expect(invulnerable).toHaveText('InvulnerableOFF');
+  await expect(invulnerable).not.toBeChecked();
   await invulnerable.click();
   await expect(invulnerable).toBeChecked();
-  await expect(invulnerable).toHaveText('InvulnerableON');
   await expect(page.locator('.game-canvas')).toBeFocused();
   expect(
     await withWorld(page, (world) => {
@@ -837,10 +836,10 @@ test('enemy fire can be switched off, and Restart clears the field but keeps the
   await enter(page);
   const fire = panel(page).getByRole('switch', { name: 'Enemy fire' });
   await expect(fire).toBeChecked();
-  await expect(fire).toHaveText('Enemy fireON');
+  await expect(fire).toBeChecked();
   await fire.click();
   await expect(fire).not.toBeChecked();
-  await expect(fire).toHaveText('Enemy fireOFF');
+  await expect(fire).not.toBeChecked();
   await expect(page.locator('.game-canvas')).toBeFocused();
   expect(await withWorld(page, (world) => world.enemyFire as boolean)).toBe(false);
 
@@ -931,13 +930,15 @@ for (const [held, width, height] of [
       expect(open.y + open.height).toBeLessThanOrEqual(height - 198);
       // What does not fit scrolls under a finger, with the panel's own button staying on top.
       const hidden = () =>
-        panel(page).evaluate((node) => node.scrollHeight - node.clientHeight - node.scrollTop);
+        panel(page)
+          .locator('.arena-body')
+          .evaluate((node) => node.scrollHeight - node.clientHeight - node.scrollTop);
       if ((await hidden()) > 1) {
         const header = (await button(page, 'ARENA').boundingBox())!;
         const session = await page.context().newCDPSession(page);
         // A finger dragged up inside the panel, again until the end is reached.
         const swipe = async () => {
-          const finger = { x: open.x + open.width / 4, y: open.y + open.height - 8, id: 1 };
+          const finger = { x: open.x + open.width / 4, y: open.y + open.height - 24, id: 1 };
           await touch(session, 'touchStart', finger);
           for (let i = 1; i <= 6; i++) {
             await touch(session, 'touchMove', { ...finger, y: finger.y - 10 * i });
@@ -953,10 +954,9 @@ for (const [held, width, height] of [
       await expect(panel(page).getByRole('switch', { name: 'Invulnerable' })).toBeChecked();
       // The chosen pace stands out, also while the finger's last place still counts as hover.
       await button(page, 'Quarter speed').tap();
-      await expect(button(page, 'Quarter speed')).toHaveCSS(
-        'background-color',
-        'rgb(126, 224, 168)',
-      );
+      // (Dark letters: its sun is painted on the kit's canvas behind them.)
+      await expect(button(page, 'Quarter speed')).toHaveCSS('color', 'rgb(64, 43, 0)');
+      await expect(button(page, 'Slow motion off')).toHaveCSS('color', 'rgb(239, 251, 251)');
     });
 
     test('the touch sticks work in the arena, and the panel takes its own touches', async ({

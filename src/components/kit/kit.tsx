@@ -157,7 +157,8 @@ export function Segments<T extends string | number>({
   onChange,
 }: {
   label: string;
-  options: readonly { value: T; label: string }[];
+  /** `name` says it in full where the label is a sign ("½": "Half speed"). */
+  options: readonly { value: T; label: string; name?: string }[];
   value: T;
   onChange: (value: T) => void;
 }) {
@@ -168,6 +169,7 @@ export function Segments<T extends string | number>({
         <button
           key={option.value}
           type="button"
+          aria-label={option.name}
           aria-pressed={option.value === value}
           onClick={() => onChange(option.value)}
         >
