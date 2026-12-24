@@ -17,7 +17,7 @@ function fixture({ atlasThrows = false, webGLVersion = 2 } = {}) {
   // One context per canvas: asked again it is the same one, lost or not.
   let context: object | null = null;
   const canvas = {
-    getContext: () => {
+    getContext: (): object | null => {
       if (!context) {
         seen.contexts++;
         let lost = false;
@@ -59,7 +59,7 @@ function fixture({ atlasThrows = false, webGLVersion = 2 } = {}) {
       destroy: () => void seen.renderersFreed++,
     });
   };
-  return { seen, parts, arrive, start };
+  return { seen, parts, arrive, start, canvas };
 }
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -88,8 +88,10 @@ test('given up while the renderer starts: the context is lost in the same step',
   await tick();
   expect([f.seen.canvases, f.seen.contexts]).toEqual([1, 0]);
   load.abort();
-  // Made and lost at once: the renderer that comes later gets this very one.
+  // Made and lost at once.
   expect([f.seen.contexts, f.seen.lost]).toEqual([1, 1]);
+  // A renderer that asks later gets none, so its start fails: given the lost one, it never ends.
+  expect(f.canvas.getContext()).toBeNull();
   f.start();
   await expect(made).rejects.toThrow();
   expect([f.seen.contexts, f.seen.lost, f.seen.atlasFreed, f.seen.renderersFreed]).toEqual([
