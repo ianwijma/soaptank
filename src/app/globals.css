@@ -1535,7 +1535,8 @@ p {
     grid-template-columns: 1fr 1fr;
     align-items: start;
   }
-  .arena-panel :is(button, select) {
+  .arena-panel .arena-fold,
+  .arena-panel .arena-body :is(button, select) {
     min-height: calc(48px / var(--stage-fit));
   }
   .arena-panel .arena-fold {
