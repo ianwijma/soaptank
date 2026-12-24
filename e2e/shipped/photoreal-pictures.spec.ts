@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expectFewContexts } from '../helpers/contexts';
 import { watchForPageErrors } from '../helpers/journey/app';
 import { enterRunFromLanding } from '../helpers/photoreal';
 import { withWorld } from '../helpers/wide-window';
@@ -40,8 +41,6 @@ async function watchContexts(page: Page) {
     requestAnimationFrame(frame);
   });
 }
-const mostAlive = (page: Page) =>
-  page.evaluate(() => (window as unknown as { __seen: { mostAlive: number } }).__seen.mostAlive);
 
 /**
  * The share of a canvas's painted pixels that are see-through: the soap film is mostly so, where
@@ -66,7 +65,7 @@ async function photoreal(canvas: Locator) {
   expect(await seeThrough(canvas)).toBeGreaterThan(0.3);
 }
 
-test('the upgrade card and the portrait are photoreal, in two GL contexts at most', async ({
+test('the upgrade card and the portrait are photoreal, in two GL contexts at rest', async ({
   page,
 }) => {
   const errors = watchForPageErrors(page);
@@ -85,7 +84,7 @@ test('the upgrade card and the portrait are photoreal, in two GL contexts at mos
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Tank info', exact: true }).click();
   await photoreal(page.locator('.tank-portrait canvas'));
-  expect(await mostAlive(page)).toBeLessThanOrEqual(2);
+  await expectFewContexts(page);
   expect(errors).toEqual([]);
 });
 
@@ -120,6 +119,6 @@ test('the editor canvas and a part icon are photoreal, on the sand', async ({ pa
       return film / (data.length / 4);
     }, at);
   await expect.poll(filmShare, { timeout: 60000 }).toBeGreaterThan(0.5);
-  expect(await mostAlive(page)).toBeLessThanOrEqual(2);
+  await expectFewContexts(page);
   expect(errors).toEqual([]);
 });

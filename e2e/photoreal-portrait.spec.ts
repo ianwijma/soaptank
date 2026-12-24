@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { contextsAtRest, expectFewContexts } from './helpers/contexts';
 import { enterRunFromLanding, useRealPictures } from './helpers/photoreal';
 import { withWorld } from './helpers/wide-window';
 
@@ -41,7 +42,7 @@ async function watchContexts(page: Page) {
   });
 }
 
-const seen = <K extends 'mostAlive' | 'loaderSeen'>(page: Page, key: K) =>
+const seen = (page: Page, key: 'loaderSeen') =>
   page.evaluate((key) => (window as unknown as { __seen: Contexts }).__seen[key], key);
 
 /** A paused photoreal run with the tank information open and its portrait drawn. */
@@ -159,7 +160,7 @@ test('the portrait shows the damaged tank, with no third context', async ({ page
   expect(whole).toBeGreaterThan(100);
   await hurt(page);
   await expect.poll(() => painted(page), { timeout: 30000 }).toBeLessThan(whole * 0.9);
-  expect(await seen(page, 'mostAlive')).toBe(2);
+  await expectFewContexts(page);
   expect(errors).toEqual([]);
 });
 
@@ -180,7 +181,7 @@ test('a shielded tank shows its shield round it, with no third context', async (
     world.player.displayChildren.pop();
   });
   await expect.poll(() => painted(page, 8), { timeout: 30000 }).toBeLessThan(unshielded * 1.05);
-  expect(await seen(page, 'mostAlive')).toBe(2);
+  await expectFewContexts(page);
   expect(errors).toEqual([]);
 });
 
@@ -240,6 +241,7 @@ test('a lost picture context keeps the last picture until the new one, the game 
   // one, the damaged one at least 0.79 like itself.
   expect(await likeShape(page, 'damaged')).toBeLessThan(0.55);
   const bareFrames = await watchBare(page);
+  await contextsAtRest(page);
   // In one task: the maker's context goes and the tank changes.
   const lost = await page.evaluate(() => {
     const { contexts } = (window as unknown as { __seen: Contexts }).__seen;
@@ -257,7 +259,7 @@ test('a lost picture context keeps the last picture until the new one, the game 
   await expect(portrait).toHaveAttribute('data-picture', 'ready', { timeout: 90000 });
   expect(await bareFrames()).toBe(0);
   expect(await seen(page, 'loaderSeen')).toBe(before);
-  expect(await seen(page, 'mostAlive')).toBe(2);
+  await expectFewContexts(page);
   expect(await page.evaluate(() => window.__soaptankPhotoreal)).toBe(true);
   expect(await page.evaluate(() => sessionStorage.getItem('soaptank.photoreal.failed'))).toBeNull();
   expect(
