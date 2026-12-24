@@ -118,6 +118,10 @@ class StickUse {
     this.reach = reach;
     return used;
   }
+  /** Takes where the stick is now as where it was last used. */
+  settle(stick: Vec | null) {
+    this.from = stick;
+  }
 }
 
 /**
@@ -137,6 +141,11 @@ export class GamepadDevice implements InputDevice {
    * `poll` counts a stick or a movement button among them as used.
    */
   private unpolled = new Set<'left' | 'right' | number>();
+  /**
+   * Sticks, left and right, pushed out of rest in a frame without a step: until the next `poll`
+   * they are pushed only while beyond the push zone, so a wobble that is over does not steer.
+   */
+  private fresh = [false, false];
   /** The primary fire button was held at the latest poll. */
   private firing = false;
   /** What steps slow motion left out saw, for the next real one: new presses, and fire let go. */
@@ -179,7 +188,8 @@ export class GamepadDevice implements InputDevice {
   private read(pad: Gamepad): Reading {
     const stick = (side: 0 | 1) => {
       const at = { x: pad.axes[side * 2] ?? 0, y: pad.axes[side * 2 + 1] ?? 0 };
-      this.pushed[side] = length(at) > (this.pushed[side] ? STICK_DEAD_ZONE : STICK_PUSH_ZONE);
+      const held = this.pushed[side] && !this.fresh[side];
+      this.pushed[side] = length(at) > (held ? STICK_DEAD_ZONE : STICK_PUSH_ZONE);
       return this.pushed[side] ? at : null;
     };
     const buttons = pressedButtons(pad),
@@ -202,6 +212,7 @@ export class GamepadDevice implements InputDevice {
     this.last = REST;
     this.muted.clear();
     this.unpolled.clear();
+    this.fresh = [false, false];
     this.pushed = [false, false];
     this.leftUse.used(null);
     this.rightUse.used(null);
@@ -226,6 +237,8 @@ export class GamepadDevice implements InputDevice {
     const { now, before, sticks } = this.take();
     if (sticks[0]) this.unpolled.add('left');
     if (sticks[1]) this.unpolled.add('right');
+    if (now.left && !before.left) this.fresh[0] = true;
+    if (now.right && !before.right) this.fresh[1] = true;
     for (const button of now.buttons) if (!before.buttons.has(button)) this.unpolled.add(button);
     const button = (action: Hotkey) => (pause ? padButton(pause[padSetting(action)]) : null);
     const pressed = (action: Hotkey) => {
@@ -260,13 +273,22 @@ export class GamepadDevice implements InputDevice {
     };
     const held = (action: Hotkey) => has(now, action),
       pressed = (action: Hotkey) => held(action) && !has(before, action);
+    // A stick seen in a frame without a step takes over only if the push is still there. One that
+    // is over is forgotten, so that where the stick settled is no use at a later step either.
+    const there = (side: 'left' | 'right') => {
+      if (!this.unpolled.has(side)) return false;
+      if (length(now[side]!) > STICK_PUSH_ZONE) return true;
+      (side === 'left' ? this.leftUse : this.rightUse).settle(now[side]);
+      return false;
+    };
+    const stillThere = [there('left'), there('right')];
     const used =
       sticks.includes(true) ||
       HOTKEYS.some(([action]) => pressed(action)) ||
-      ['left' as const, 'right' as const, ...movementButtons(settings)].some((control) =>
-        this.unpolled.has(control),
-      );
+      stillThere.includes(true) ||
+      movementButtons(settings).some((button) => this.unpolled.has(button));
     this.unpolled.clear();
+    this.fresh = [false, false];
     this.firing = held('h7');
     const input: DeviceInput = {
       ...this.movement(now.left, held),
@@ -332,6 +354,7 @@ export class GamepadDevice implements InputDevice {
       if (left) this.muted.add('left');
       if (right) this.muted.add('right');
       this.unpolled.clear();
+      this.fresh = [false, false];
     }
     for (const button of buttons) if (!steering.has(button)) this.muted.add(button);
     this.last = hold ? { left, right, buttons: steering } : REST;

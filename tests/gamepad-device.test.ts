@@ -200,6 +200,46 @@ for (const [name, pauses, keep] of WITHOUT_STEP) {
     expect(game.frame().move).toEqual({ x: 1, y: 0 });
     game.dispose();
   });
+
+  test(`${name}: a worn stick back under the push zone takes nothing over`, () => {
+    // Settled before the step, or only just; from rest, or already resting a little off centre.
+    for (const [rest, watches] of [
+      [0, 2],
+      [0, 0],
+      [0.24, 2],
+      [0.24, 0],
+    ] as const) {
+      const { game } = padGame();
+      if (rest) {
+        pad.left(0, -0.6);
+        game.frame();
+        pad.left(0, -rest);
+        game.frame();
+        game.frame();
+      }
+      dom.keydown('KeyD');
+      game.frame();
+      pad.left(0, -0.36);
+      game.watch(pauses, keep);
+      pad.left(0, -0.24);
+      for (let i = 0; i < watches; i++) game.watch(pauses, keep);
+      expect(game.frame().move).toEqual({ x: 1, y: 0 });
+      expect(game.frame().move).toEqual({ x: 1, y: 0 });
+      game.dispose();
+      dom.keyup('KeyD');
+      pad.left(0, 0);
+    }
+  });
+
+  test(`${name}: a stick that eases off steers as it is at the step`, () => {
+    const { game } = padGame();
+    pad.left(1, 0);
+    game.watch(pauses, keep);
+    pad.left(0, -0.5);
+    expect(game.frame().move).toEqual({ x: 0, y: -1 });
+    game.dispose();
+    pad.left(0, 0);
+  });
 }
 
 test('a stick and the d-pad held into a hold steer on; a button acts once only', () => {
