@@ -26,14 +26,29 @@ function Skin(state: Omit<SkinState, 'water'>) {
 }
 const classes = (...names: (string | undefined)[]) => names.filter(Boolean).join(' ');
 
-/** For reading. Content that can be too long scrolls inside, in a `kit-scroll`. */
-export function Panel({ className, children, ...props }: ComponentProps<'div'>) {
-  const water = useContext(WaterContext);
+/**
+ * For reading. Content that can be too long scrolls inside, in a `kit-scroll`. `floating` for a window
+ * over the screen: it is rounder, and needs more room round its text.
+ */
+export function Panel<T extends ElementType = 'div'>({
+  as,
+  floating = false,
+  className,
+  children,
+  ...props
+}: { as?: T; floating?: boolean } & Omit<ComponentProps<T>, 'as' | 'floating'>) {
+  const water = useContext(WaterContext),
+    Tag: ElementType = as ?? 'div';
   return (
-    <div {...props} className={classes('kit-part kit-panel', className)} data-water={water}>
-      <Skin tone="panel" />
-      {children}
-    </div>
+    <Tag
+      {...props}
+      className={classes('kit-part kit-panel', className as string | undefined)}
+      data-water={water}
+      data-floating={floating || undefined}
+    >
+      <Skin tone={floating ? 'window' : 'panel'} />
+      {children as ReactNode}
+    </Tag>
   );
 }
 

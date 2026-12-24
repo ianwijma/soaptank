@@ -12,6 +12,9 @@
 .kit-canvas {
   position: absolute;
   z-index: -1;
+  /* No size of its own until it is painted: an empty canvas is 300 x 150 and would make room. */
+  width: 0;
+  height: 0;
   max-width: none;
   pointer-events: none;
 }
@@ -22,9 +25,12 @@
 }
 .kit-panel {
   padding: 1.1em 1.4em;
-  border-radius: 2.2em;
+  border-radius: 1.7em;
   color: var(--kit-ink);
   backdrop-filter: blur(12px);
+}
+.kit-panel[data-floating] {
+  border-radius: 2.2em;
 }
 .kit-panel[data-water='clear'] {
   backdrop-filter: blur(12px) brightness(0.68);

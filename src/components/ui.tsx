@@ -189,6 +189,7 @@ export function useBusyFocus(root: RefObject<HTMLElement | null>, busy: boolean)
       control.focus({ preventScroll: true });
   }, [root, busy]);
 }
+const FloatingPanel = (props: React.ComponentProps<'div'>) => <Panel floating {...props} />;
 /** The part of a `split` dialog that scrolls when the window is short. */
 export function DialogBody({ className = '', ...props }: React.ComponentProps<'div'>) {
   return <div {...props} className={`dialog-body kit-scroll ${className}`} />;
@@ -245,7 +246,7 @@ export function Dialog({
   }, [active]);
   useBusyFocus(ref, busy);
   const stage = className.split(' ').includes('stage-dialog'),
-    Box = stage ? 'div' : Panel;
+    Box = stage ? 'div' : FloatingPanel;
   return (
     <div
       className={`modal-scrim ${scrimClassName}`}
