@@ -160,6 +160,7 @@
     "kept-tank-sync.test.ts": "engine",
     "kept-tank.test.ts": "engine",
     "layer-imports.test.ts": "engine",
+    "kit.test.ts": "presentation",
     "legal-text.test.ts": "presentation",
     "library-both-role-enemy.test.ts": "engine",
     "library-card.test.ts": "engine",

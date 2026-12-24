@@ -1,4 +1,7 @@
-/* The preview developer tools (docs/preview-dev-tools-spec.md, section 6). Sizes are stage pixels. */
+/*
+ * The preview developer tools (docs/preview-dev-tools-spec.md, section 6), built from the UI kit
+ * (`components/kit`). Sizes are stage pixels.
+ */
 .dev-tools-layer {
   position: absolute;
   left: calc(var(--view-left) * -1);
@@ -24,79 +27,50 @@
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 3px;
+  gap: 4px;
   /* `left` is the stack's right edge: the buttons' right edge in the top right corner. */
   transform: translateX(-100%);
 }
 .dev-stack > * {
   pointer-events: auto;
 }
-.dev-button {
-  border: 1px solid #3a6c7d;
-  border-radius: 4px;
-  padding: 2px 6px;
-  font: inherit;
-  color: inherit;
-  background: rgba(18, 43, 57, 0.85);
-  cursor: pointer;
-}
-.dev-button:hover {
-  background: rgba(30, 70, 90, 0.95);
-}
-.dev-button[aria-pressed='true'],
-.dev-button[aria-expanded='true'] {
-  border-color: var(--cyan, #a6f3ff);
-}
 /*
- * The two stack buttons match the Edit control above them (`EditSliderView`, map mode 1): 122 x 24
- * stage pixels, a 6px corner, 12px Arial text. The width is fixed, so "FPS 60" and "FPS 144" do
- * not move the button.
+ * The two stack buttons are as big as the Edit control above them (`EditSliderView`, map mode 1):
+ * 122 x 24 stage pixels. The width is fixed, so "FPS 60" and "FPS 144" do not move the button.
  */
-.dev-main {
-  box-sizing: border-box;
+.dev-stack > .dev-main {
   width: 122px;
   height: 24px;
+  min-height: 0;
   padding: 0;
-  border-radius: 6px;
-  font-family: Arial, sans-serif;
-  font-size: 12px;
-  line-height: 22px;
-  text-align: center;
-  white-space: nowrap;
+  border-radius: 12px;
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
-.dev-panel,
-.dev-menu {
-  box-sizing: border-box;
+.dev-stack > :is(.dev-panel, .dev-menu) {
+  display: flex;
+  flex-direction: column;
   max-width: var(--dev-max-width);
   max-height: var(--dev-max-height);
-  overflow: auto;
-  border: 1px solid #3a6c7d;
-  border-radius: 6px;
-  padding: 4px 6px;
-  background: rgba(18, 43, 57, 0.92);
+  /* As round as the kit's panels on a page: the stage's pixels are about twice as big. */
+  border-radius: 22px;
+  padding: 11px 14px;
 }
 .dev-panel-2 {
-  width: 150px;
+  width: 170px;
 }
 .dev-panel-3 {
   width: var(--dev-max-width);
 }
 /* In the stack, under the buttons and the panel: the weapon panel is left of the buttons. */
 .dev-menu {
-  width: 170px;
+  width: 200px;
 }
 .dev-panel-header {
-  display: block;
-  width: 100%;
-  border: 0;
-  padding: 0 0 2px;
-  font: inherit;
+  flex: none;
+  padding: 0 0 3px;
   font-weight: bold;
   text-align: left;
-  color: inherit;
-  background: none;
-  cursor: pointer;
 }
 .dev-panel p,
 .dev-menu h3,
@@ -104,37 +78,46 @@
   margin: 2px 0;
   font-size: inherit;
 }
+/* A tool with much in little room: the parts lie closer together than on a player's screen. */
+.dev-menu :is(.kit-pill, .kit-toggle) {
+  min-height: 2.1em;
+}
+.dev-menu .kit-pill {
+  padding: 0 0.8em;
+}
 .dev-menu h4 {
-  color: var(--muted, #789ca5);
+  margin-top: 5px;
+  color: var(--kit-soft);
 }
 .dev-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 3px;
-  margin: 2px 0;
+  gap: 4px;
+  margin: 4px 0;
 }
-.dev-input {
-  width: 36px;
-  font: inherit;
-  color: inherit;
-  background: rgba(0, 0, 0, 0.35);
-  border: 1px solid #3a6c7d;
+.dev-number {
+  width: 42px;
+}
+.dev-row .dev-letter {
+  width: 2.4em;
+  padding: 0;
 }
 .dev-graph {
   display: block;
   width: 100%;
   height: 40px;
+  border-radius: 6px;
   background: rgba(0, 0, 0, 0.3);
 }
 .dev-graph-line {
-  stroke: #3a6c7d;
+  stroke: #7fa5ae;
   stroke-width: 0.5;
   stroke-dasharray: 2 2;
 }
 .dev-graph-fps {
   fill: none;
-  stroke: var(--cyan, #a6f3ff);
+  stroke: #ffdc85;
   stroke-width: 1;
   vector-effect: non-scaling-stroke;
 }

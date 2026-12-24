@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState, type MouseEvent } from 'react';
+import { Pill, Water } from '@/components/kit/kit';
 import type { WorldCommand } from '@/game/core/commands';
 import type { HudLayout } from '@/game/core/hud-layout';
 import { getPerfMonitor, pixiTextureBytes, type PerfSnapshot } from '@/game/services/perf-monitor';
@@ -83,37 +84,39 @@ export default function DevTools({
   return (
     <div className="dev-tools-layer" data-testid="soaptank-dev-tools">
       <div className="dev-stack" style={{ left, top }} onMouseDown={keepFocus}>
-        <button
-          type="button"
-          className="dev-button dev-main"
-          aria-expanded={menu}
-          onClick={(event) => {
-            setMenu(!menu);
-            event.currentTarget.blur();
-          }}
-        >
-          Developer
-        </button>
-        {size === 1 ? (
-          <button
-            type="button"
-            className="dev-button dev-main"
+        <Water kind="clear">
+          <Pill
+            className="dev-main"
+            aria-expanded={menu}
             onClick={(event) => {
-              setSize(2);
+              setMenu(!menu);
               event.currentTarget.blur();
             }}
           >
-            FPS {snapshot.fps}
-          </button>
-        ) : (
-          <PerfPanel
-            snapshot={snapshot}
-            size={size}
-            onCycle={() => setSize(size === 2 ? 3 : 1)}
-            onSend={onSendPerformance}
-          />
-        )}
-        {menu ? <DevMenu world={world} onCommand={onCommand} pace={pace} onPace={onPace} /> : null}
+            Developer
+          </Pill>
+          {size === 1 ? (
+            <Pill
+              className="dev-main"
+              onClick={(event) => {
+                setSize(2);
+                event.currentTarget.blur();
+              }}
+            >
+              FPS {snapshot.fps}
+            </Pill>
+          ) : (
+            <PerfPanel
+              snapshot={snapshot}
+              size={size}
+              onCycle={() => setSize(size === 2 ? 3 : 1)}
+              onSend={onSendPerformance}
+            />
+          )}
+          {menu ? (
+            <DevMenu world={world} onCommand={onCommand} pace={pace} onPace={onPace} />
+          ) : null}
+        </Water>
       </div>
     </div>
   );
