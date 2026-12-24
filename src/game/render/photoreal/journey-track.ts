@@ -56,6 +56,9 @@ export interface JourneyDraw {
   alpha: number;
   /** The fields the journey draws itself: the arena film leaves them out. */
   hidden: Field[];
+  /** The fields that `a` and `b` are the walls of (their light: `ArenaLight`). */
+  fieldA: Field;
+  fieldB: Field | null;
   /** Steps since the transit began (fractional), for the readout and the capture. */
   age: number;
   planned: number;
@@ -83,6 +86,8 @@ interface Run {
   arrivedFrame: number | null;
   /** The motion package's press at the jump, which the neck continues. */
   press: JourneyPress | null;
+  /** The neck to arena A has broken: the tank is in its own bubble. */
+  loose: boolean;
 }
 
 const circle = (place: JourneyPlacement): JourneyCircle => ({
@@ -171,6 +176,8 @@ export class JourneyTrack {
       const age = Math.max(0, transit.age - 1 + alpha);
       if (!this.run || this.run.transit !== transit) {
         const jumpFrame = world.stats.frames - transit.age;
+        // A crossing thrown into another one on the way: the tank is loose already.
+        const loose = this.run?.loose === true && this.run.arrivedFrame === null;
         this.run = {
           transit,
           a: pa.field,
@@ -184,7 +191,7 @@ export class JourneyTrack {
           }),
           rb: ownBubbleRadius(tankRadius),
           depth: Math.floor(Math.hypot(pa.field.col, pa.field.row)),
-          way: wayOf(transit, { x: avatar.x - a.x, y: avatar.y - a.y }, age),
+          way: { ...wayOf(transit, { x: avatar.x - a.x, y: avatar.y - a.y }, age), loose },
           jumpFrame,
           toB: { x: b.x - a.x, y: b.y - a.y },
           scaleA: pa.transform.scale,
@@ -194,6 +201,7 @@ export class JourneyTrack {
           rB: b.r,
           arrivedFrame: null,
           press: this.press,
+          loose,
         };
       }
       const run = this.run;
@@ -217,6 +225,7 @@ export class JourneyTrack {
         variation: run.variation,
         efficient,
       });
+      run.loose ||= shapes.events !== null && age >= shapes.events.pinch;
       return {
         shapes,
         a,
@@ -226,6 +235,8 @@ export class JourneyTrack {
         scaleB: run.scaleB,
         alpha: run.alpha,
         hidden: [pa.field, pb.field],
+        fieldA: pa.field,
+        fieldB: pb.field,
         age,
         planned: run.way.planned,
       };
@@ -276,6 +287,8 @@ export class JourneyTrack {
           scaleB: pb.transform.scale,
           alpha: pb.transform.alpha ?? 1,
           hidden: shapes.tail ? [] : [pb.field],
+          fieldA: run.a,
+          fieldB: pb.field,
           age,
           planned: run.way.planned,
         };
@@ -297,6 +310,8 @@ export class JourneyTrack {
         scaleB: other?.transform.scale ?? 1,
         alpha: pa.transform.alpha ?? 1,
         hidden: other ? [pa.field, other.field] : [pa.field],
+        fieldA: pa.field,
+        fieldB: other?.field ?? null,
         age: 0,
         planned: 0,
       };

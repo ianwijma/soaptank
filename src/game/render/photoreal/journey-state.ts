@@ -71,6 +71,8 @@ export interface JourneyTransit {
   entrySlope: number;
   /** A crossing without the `journey` option: the tank eases in at the ordinary pace. */
   ordinary?: boolean;
+  /** The tank is in its own bubble from the start (thrown on in the middle of another crossing). */
+  loose?: boolean;
 }
 
 export interface JourneyInput {
@@ -92,7 +94,8 @@ export interface JourneyInput {
   /**
    * The motion package's press on arena A's wall as the last frame before the transit drew it
    * (`wallPressState()`): the journey continues exactly this bulge into the neck. Absent: the
-   * bulge the tank's own geometry gives. After arrival: the press on arena B's wall right now.
+   * bulge the tank's own geometry gives. Null: the wall was drawn flat (reduced motion), so the
+   * crossing starts from a flat wall. After arrival: the press on arena B's wall right now.
    */
   press?: { amount: number; angle: number; width: number } | null;
   /** A closed wave arena's edge gets no press. */
@@ -130,6 +133,8 @@ export type JourneyPhase = 'off' | 'press' | 'neck' | 'travel' | 'join' | 'ring'
 
 /** The steps (since the transit began) at which the journey's events happen. */
 export interface JourneyEvents {
+  /** A neck joins arena A and the own bubble until `pinch`; without one nothing snaps. */
+  neck: boolean;
   pinch: number;
   touch: number;
   pop: number;
@@ -260,7 +265,8 @@ export function journeyEvents(
   const latestPop = Math.max(0, planned - mergeSteps);
   const minNeck = transit.ordinary ? ORDINARY_NECK_STEPS : MIN_NECK_STEPS;
   // A crossing that replaces another halfway starts on open reef: no neck to arena A any more.
-  let pinch = transit.ordinary && distA(0) - 2 * rb > a.r ? 0 : -1;
+  const neck = !(transit.loose || (transit.ordinary && distA(0) - 2 * rb > a.r));
+  let pinch = neck ? -1 : 0;
   for (let step = minNeck; pinch < 0 && step <= planned; step++)
     if (distA(step) - rb - a.r > kNeck * 0.5) {
       pinch = step;
@@ -286,7 +292,7 @@ export function journeyEvents(
   // The merge must end by arrival: a late touch gets a shorter contact, never a longer journey.
   pop = Math.min(pop, latestPop);
   touch = Math.min(touch, pop - 1);
-  return { pinch, touch, pop, mergeEnd: pop + mergeSteps, mergeSteps };
+  return { neck, pinch, touch, pop, mergeEnd: pop + mergeSteps, mergeSteps };
 }
 
 const eventCache = new Map<string, JourneyEvents>();
@@ -303,6 +309,7 @@ function cachedEvents(
     transit.planned,
     transit.entrySlope,
     transit.ordinary === true,
+    transit.loose === true,
     transit.start.x,
     transit.start.y,
     transit.target.x,
@@ -481,7 +488,8 @@ export function tinyBirths(
   // 1. The neck breaks into a short chain of droplets, big and small in turn (Rayleigh-Plateau).
   const neckW = kNeck * (0.1 - 0.04 * V.neck);
   const chain: TinyBirth[] = [];
-  for (let i = 0; i < V.nChain; i++) {
+  // (Without a neck nothing breaks: no chain and no swarm.)
+  for (let i = 0; events.neck && i < V.nChain; i++) {
     const fr = (i + 0.5) / V.nChain,
       main = i % 2 === 0;
     const r0 = neckW * (main ? 0.55 + 0.25 * rr() : 0.22 + 0.12 * rr());
@@ -510,7 +518,7 @@ export function tinyBirths(
       chain[i]!.mergeAt = Math.round((0.15 + 0.4 * rr()) / DT);
     }
   // 2. The swarm of tiny bubbles: one of four patterns, more of them further out (short journeys).
-  const nTiny = Math.round(V.nTiny * (1 + (0.5 * depth) / 60));
+  const nTiny = events.neck ? Math.round(V.nTiny * (1 + (0.5 * depth) / 60)) : 0;
   const made: TinyBirth[] = [];
   const rSz = () => sq * lerp(V.rMin, V.rMax, rr() * rr());
   for (let i = 0; i < nTiny; i++) {
@@ -746,6 +754,8 @@ export function journeyShapes(input: JourneyInput): JourneyShapes {
   const dist = Math.hypot(rel.x, rel.y);
   const tankAngle = angleOf(rel.x, rel.y);
   const broken = age >= events.pinch;
+  /** The neck snapped: only then are there a flash, a rebound of the wall and a kick. */
+  const snapped = broken && events.neck;
   const sincePinch = age - events.pinch;
   const sincePop = age - events.pop;
   const merging = Math.max(0, Math.min(1, sincePop / events.mergeSteps));
@@ -755,7 +765,13 @@ export function journeyShapes(input: JourneyInput): JourneyShapes {
   const A = blob(a.x, a.y, a.r, !afterArrival);
   const start = transit.start;
   const pressed0 = input.press ?? null;
-  const bump0 = pressed0 ? pressed0.amount : Math.max(0, Math.hypot(start.x, start.y) + rb - a.r);
+  /** The wall was drawn flat up to now: the crossing grows out of nothing, following the tank. */
+  const flat = input.press === null;
+  const bump0 = pressed0
+    ? pressed0.amount
+    : flat
+      ? 0
+      : Math.max(0, Math.hypot(start.x, start.y) + rb - a.r);
   const stretch = clamp((dist - (a.r - 160 * sc)) / (360 * sc), 0, 1);
   const leanTarget = 70 * sc * Math.abs(V.lean) * stretch;
   const ease = sstep(0, BUMP_EASE_STEPS, age);
@@ -767,7 +783,7 @@ export function journeyShapes(input: JourneyInput): JourneyShapes {
   const lean = V.lean * 0.11 * ease;
   if (!broken) {
     A.bump = [lerpAngle(angle0, tankAngle, ease) + lean, width, lerp(bump0, leanTarget, ease)];
-  } else {
+  } else if (snapped) {
     const easeAt = sstep(0, BUMP_EASE_STEPS, events.pinch);
     const dPinch = Math.hypot(atPinch.x, atPinch.y);
     const stretchAt = clamp((dPinch - (a.r - 160 * sc)) / (360 * sc), 0, 1);
@@ -779,24 +795,25 @@ export function journeyShapes(input: JourneyInput): JourneyShapes {
     ];
   }
   A.modes = wobbleModes(
-    broken ? [{ step: events.pinch, angle: pinchAngle, amount: V.aKick, mix: V.aMix }] : [],
+    snapped ? [{ step: events.pinch, angle: pinchAngle, amount: V.aKick, mix: V.aMix }] : [],
     age,
     1.5,
     V.aZeta,
     0.2,
   );
-  if (broken) A.ripple = [pinchAngle, sincePinch * DT, V.aRip * sc, V.aRipSp];
+  if (snapped) A.ripple = [pinchAngle, sincePinch * DT, V.aRip * sc, V.aRipSp];
 
   // --- The own bubble: wobble kicks at the pinch, every 25 steps in flight, and at the touch.
   const T = blob(tank.x, tank.y, rb, !merged && !afterArrival);
   const kicks: Kick[] = [];
   if (broken) {
-    kicks.push({
-      step: events.pinch,
-      angle: pinchAngle + Math.PI,
-      amount: pinchKickOwn(V),
-      mix: V.aMix,
-    });
+    if (snapped)
+      kicks.push({
+        step: events.pinch,
+        angle: pinchAngle + Math.PI,
+        amount: pinchKickOwn(V),
+        mix: V.aMix,
+      });
     travelKickSteps(events).forEach((step, i) =>
       kicks.push({
         step,
@@ -816,10 +833,13 @@ export function journeyShapes(input: JourneyInput): JourneyShapes {
   T.modes = wobbleModes(kicks, age, 0.55, 0.08, 0.1);
   T.rippleK = 8;
   // The own bubble grows out of the tank's own bubble over the first steps of the transit, and is
-  // there soon after the neck breaks.
-  const tankR = (rb - 6) / 1.18;
+  // there soon after the neck breaks. From a flat wall it grows from nothing, unseen under the
+  // tank at first; a tank that is loose already has it.
+  const smallest = flat ? 1 : (rb - 6) / 1.18;
   const grown = Math.min(12, events.pinch + 2);
-  T.r = lerp(tankR, rb, sstep(0, grown, age)) * (1 - sstep(0, 1, merging));
+  const ownRadius = (step: number) =>
+    events.neck ? lerp(smallest, rb, sstep(0, grown, step)) : rb;
+  T.r = ownRadius(age) * (1 - sstep(0, 1, merging));
 
   // --- Arena B: kicked and rippled when the wall gives way; its dent comes from the press.
   const B = blob(b.x, b.y, b.r, true);
@@ -851,12 +871,14 @@ export function journeyShapes(input: JourneyInput): JourneyShapes {
   // break, but never below what keeps a bridge (twice the gap), so it holds until the pinch.
   const neckAt = (step: number) => {
     const p = pathAt(transit, step);
-    const gap = Math.max(0, Math.hypot(p.x, p.y) - rb - a.r);
     const shrink = sstep(events.pinch - WAIST_STEPS, events.pinch, step);
-    const k = Math.max(kNeckFull * (1 - 0.55 * shrink), 2.05 * gap);
-    // An ordinary crossing is past the rim after its first step: the bridge must stand by then.
-    const ramp = transit.ordinary ? 1 : NECK_RAMP_STEPS;
-    return { k: k * sstep(0, ramp, step), waist: 1 - clamp((2 * gap) / k, 0, 1) };
+    const gap = Math.max(0, Math.hypot(p.x, p.y) - ownRadius(step) - a.r);
+    // An ordinary crossing is past the rim after its first step: the neck is full by then. From a
+    // flat wall it takes its time, just wide enough at each moment to reach the growing bubble.
+    const ramp = transit.ordinary && !flat ? 1 : NECK_RAMP_STEPS;
+    const full = kNeckFull * (1 - 0.55 * shrink) * sstep(0, ramp, step);
+    const k = Math.max(full, 2.05 * gap);
+    return { k, waist: k > 0 ? 1 - clamp((2 * gap) / k, 0, 1) : 1 };
   };
   let neckK = 0;
   let waist = 1;
@@ -866,12 +888,13 @@ export function journeyShapes(input: JourneyInput): JourneyShapes {
     waist = neck.waist;
   } else {
     waist = 0;
-    neckK = neckAt(events.pinch).k * Math.max(0, 1 - sincePinch / NECK_DECAY_STEPS);
+    neckK = snapped ? neckAt(events.pinch).k * Math.max(0, 1 - sincePinch / NECK_DECAY_STEPS) : 0;
   }
   // A brief brightening where the neck snapped: midway between arena A's edge and the bubble.
   const dPinch = Math.hypot(atPinch.x, atPinch.y);
   const snapAt = (a.r + dPinch - rb) / 2;
-  const snapFlash = broken && sincePinch < SNAP_FLASH_STEPS ? 1 - sincePinch / SNAP_FLASH_STEPS : 0;
+  const snapFlash =
+    snapped && sincePinch < SNAP_FLASH_STEPS ? 1 - sincePinch / SNAP_FLASH_STEPS : 0;
   const snap: [number, number, number] = [
     a.x + Math.cos(pinchAngle) * snapAt,
     a.y + Math.sin(pinchAngle) * snapAt,
@@ -928,7 +951,9 @@ export function journeyShapes(input: JourneyInput): JourneyShapes {
     joinK,
     wall: [wallAmount, hole, V.popAt],
     spin,
-    stretch: sstep(0, events.pinch, age) * (1 - sstep(events.pinch, events.pinch + 12, age)),
+    stretch: events.neck
+      ? sstep(0, events.pinch, age) * (1 - sstep(events.pinch, events.pinch + 12, age))
+      : 0,
     waist,
     snap,
     deform,
@@ -955,6 +980,7 @@ function cachedBirths(
     transit.planned,
     transit.entrySlope,
     transit.ordinary === true,
+    transit.loose === true,
     transit.start.x,
     transit.start.y,
     transit.target.x,

@@ -114,7 +114,11 @@ Changes:
 - **Now.** `JourneyTrack` draws every crossing. An ordinary one has no planned length or start: both are worked out from the rules' own pace (91 % of the way is left after each step, `crossingProgress`). Render only; rules, timing and positions are unchanged.
 - **Shorter neck.** An ordinary crossing is fastest at the start, so its neck breaks after 3 steps, not 12, and the own bubble has its full size 2 steps later. Merge and ring keep their lengths.
 - **Reduced motion** sees it too (decision 247). Efficiency Mode as before: no lens, at most 12 tiny bubbles.
-- **Tests.** `tests/journey-track.test.ts`, and a player's crossing in `e2e/photoreal-switch.spec.ts`.
+- **Light.** The journey's shader takes the arenas' veil, dark-water light and rim from the same code and the same numbers as the arena film (`arena-rim-glsl.ts`, `writeRim`), so a crossing changes no colour at any depth.
+- **Flat start.** Where the wall was drawn flat (reduced motion, no press), the film starts flat and the neck and bubble grow out from under the tank.
+- **Thrown on halfway.** A crossing that replaces another one after its neck broke has no neck: the bubble stays in full size, and nothing snaps (no flash, droplets or rebound).
+- **Cost.** Measured with software GL at 780x1688: a frame of a crossing takes 175 to 190 ms, 135 to 155 ms before round 5; the journey's one draw is 60 to 70 ms of it, the arena film's 12 to 15 ms. Not measured on a phone since round 1. The shader leaves out open reef, and the bubble's work away from the bubble; software GL gains nothing from that.
+- **Tests.** `tests/journey-track.test.ts`, and a player's crossing and the arenas' light in `e2e/photoreal-switch.spec.ts`.
 
 ## Done when
 

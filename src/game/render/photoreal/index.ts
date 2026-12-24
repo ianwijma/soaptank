@@ -12,7 +12,7 @@ import type { FxRecord } from '../../core/types';
 import { ShieldLayer } from './shield-layer';
 import type { CentreOf } from './shield-state';
 import { fieldLight } from '../world-light-source';
-import { ArenaFilm, type RimLevel } from './arena-film';
+import { ArenaFilm, type ArenaLight } from './arena-film';
 import { ClearedPulse } from './cleared-pulse';
 import { PickupGlow } from './pickup-glow';
 import { PinataGlow, withPinataGlow } from './pinata-glow';
@@ -24,6 +24,7 @@ import { FilmMotion, motionRules } from './film-motion';
 import { filmShaderWorks, pickBackdrop, ShaderFilm } from './film-shader';
 import { JourneyFilm, journeyShaderWorks } from './journey-film';
 import { ownBubbleRadius } from './journey-state';
+import { wallPress } from './press';
 import { ShotWatch, type ShotLike } from './ripple';
 import { ShotLayer } from './shot-layer';
 import type { ShotInput, ShotMoved, ShotPlace, SpecialExtras } from './shot-pack';
@@ -39,8 +40,11 @@ declare global {
   interface Window {
     /** Set by the photoreal module, for tests: its presence says the switch is on. */
     __soaptankPhotoreal?: boolean;
-    /** Tests only: draw the journey layer with nothing bent, to compare it with the arena film. */
-    __soaptankJourneyForce?: boolean;
+    /**
+     * Tests only, to compare the journey with the arena film: true draws the journey layer with
+     * nothing bent, 'off' leaves a running journey to the arena film, with nothing pressing on it.
+     */
+    __soaptankJourneyForce?: boolean | 'off';
     /** Tests and captures only: set it before the run to have `__soaptankJourney` kept up to date. */
     __soaptankJourneyProbe?: boolean;
     /** The journey of this draw, when the probe is on: its phase and its step counters. */
@@ -314,7 +318,7 @@ export function attachPhotoreal(
   // Scratch records of `drawScene`, reused every frame (nothing keeps them past the call).
   const places: FieldPlace[] = [],
     fallbackOrigin = { x: 0, y: 0 },
-    rimScratch: { time: number; field?: Field; level?: RimLevel; dark?: number } = {
+    rimScratch: ArenaLight = {
       time: 0,
       dark: 0,
     },
@@ -372,9 +376,22 @@ export function attachPhotoreal(
       }
       reef.update(view, origin, light, efficient, fields, reduced);
       const backdrop = reefBackdrop();
+      // The cleared pulse (decision 231): only the current field pulses; reduced motion freezes the
+      // rim's time (steady, slightly brighter rim instead of the animation).
+      const frame = world.stats.frames;
+      const here = world.currentWrapper;
+      clearedPulse.update(here, here.cleared, world.stats.visited, frame);
+      rimScratch.time = reduced ? 0 : frame;
+      rimScratch.field = here;
+      rimScratch.level = clearedPulse.level(here, frame, reduced);
+      // Dark water (deep, low light) lifts the rim; render only.
+      rimScratch.dark = Math.min(1, Math.max(0, 1 - light));
       // The journey draws the arenas it bends itself: the arena film leaves those out.
       let hidden: ReadonlySet<Field> | undefined;
-      if (journey && journeyDraw) {
+      if (journey && journeyDraw && window.__soaptankJourneyForce === 'off') {
+        journey.root.visible = false;
+        wallPress.reset();
+      } else if (journey && journeyDraw) {
         journey.setScene({
           background: backdrop.picture.source,
           lens: backdrop.lens,
@@ -390,6 +407,7 @@ export function attachPhotoreal(
           journeyDraw.alpha,
           efficient,
           window.__soaptankJourneyForce === true,
+          rimScratch,
         );
         hidden = drawn.hidden;
         if (window.__soaptankJourneyProbe)
@@ -405,18 +423,8 @@ export function attachPhotoreal(
               }
             : null;
       }
-      // The cleared pulse (decision 231): only the current field pulses; reduced motion freezes the
-      // rim's time (steady, slightly brighter rim instead of the animation).
-      const frame = world.stats.frames;
       // The piñata's glow pulses by the frame counter; reduced motion and Efficiency Mode hold it.
       pinataGlow.setFrame(frame, reduced || efficient);
-      const here = world.currentWrapper;
-      clearedPulse.update(here, here.cleared, world.stats.visited, frame);
-      rimScratch.time = reduced ? 0 : frame;
-      rimScratch.field = here;
-      rimScratch.level = clearedPulse.level(here, frame, reduced);
-      // Dark water (deep, low light) lifts the rim; render only.
-      rimScratch.dark = Math.min(1, Math.max(0, 1 - light));
       film.update(fields, renderTimeMs(), hidden, rimScratch);
       // Without the journey's own shader a film bubble round the avatar stands in for the flat disc.
       if (!journey && journeyDraw && world.transit) {
