@@ -400,6 +400,36 @@ test('with the switch a crossing plays the pinch-off journey and arrives, at dep
   expect(errors).toEqual([]);
 });
 
+test('a player’s own run, with no switch, draws the pinch-off journey on a crossing too', async ({
+  page,
+}) => {
+  test.setTimeout(180000);
+  await smallWindow(page);
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.addInitScript(() => {
+    window.__soaptankJourneyProbe = true;
+  });
+  await page.addInitScript(notePhases);
+  await enterRunFromLanding(page, '/');
+  await expect
+    .poll(() => page.evaluate(() => window.__soaptankPhotoreal), { timeout: 30000 })
+    .toBe(true);
+  // The rules are the ordinary ones: only the picture has the journey.
+  expect(
+    await withWorld(page, (world) => {
+      world.invulnerable = true;
+      return world.journey;
+    }),
+  ).toBe(false);
+  await page.waitForTimeout(4000);
+  const seen = await crossRight(page, '1');
+  // (The neck is three steps here: a slow machine may draw none of them.)
+  for (const phase of ['travel', 'join', 'ring']) expect(seen).toContain(phase);
+  await expect.poll(() => journeyProbe(page), { timeout: 60000, intervals: [100] }).toBeNull();
+  expect(errors).toEqual([]);
+});
+
 test('without photoreal a crossing is today’s slide and no journey code runs', async ({ page }) => {
   const requests: string[] = [];
   page.on('request', (request) => requests.push(request.url()));

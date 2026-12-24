@@ -108,6 +108,14 @@ Changes:
 - **Settings.** Reduced motion (dent rules off): no body press, as before. Efficiency Mode keeps the dent rule, so it keeps the press. A closed wave arena draws the same edge; the press is a rendering effect of the field's wall in both.
 - **Tests.** `tests/photoreal-edge-bulge.test.ts`.
 
+## Round 5: the journey in every run
+
+- **Cause.** The journey was drawn only for a crossing the rules had planned (rule option `journey`). Since photoreal became the New look (`43be0a5b`, #456) players' runs no longer have that option, but the old flat bubble under the tank stayed hidden (`journeyBubble`). So the tank crossed with no bubble.
+- **Now.** `JourneyTrack` draws every crossing. An ordinary one has no planned length or start: both are worked out from the rules' own pace (91 % of the way is left after each step, `crossingProgress`). Render only; rules, timing and positions are unchanged.
+- **Shorter neck.** An ordinary crossing is fastest at the start, so its neck breaks after 3 steps, not 12, and the own bubble has its full size 2 steps later. Merge and ring keep their lengths.
+- **Reduced motion** sees it too (decision 247). Efficiency Mode as before: no lens, at most 12 tiny bubbles.
+- **Tests.** `tests/journey-track.test.ts`, and a player's crossing in `e2e/photoreal-switch.spec.ts`.
+
 ## Done when
 
 Tests above green, images and video delivered, own paths committed by name, report (<= 150 words) with: commits, test results, per-pixel cost figure, anything that deviates from this brief. Open product choices: stop and report `QUESTION:`; technical blockers: `BLOCKED:` with one question.

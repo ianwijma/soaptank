@@ -219,7 +219,7 @@ Status: spec (2026-12-22). Carries out 222, 267 and 268; 147, 171, 172 (`Look: C
 
 - `?photoreal=` is not shown anywhere to players. With no parameter and nothing stored, the mode is `auto`: photoreal exactly when the look is New.
 - The readout and depth buttons exist only in test mode (`?photoreal=1`). `window.__soaptankPhotoreal` stays set whenever the photoreal module is attached (tests).
-- Planned journey (section 4, rule option `journey`): stays tied to test mode until the user decides (open, see 12.6). In `auto` mode the run has `journey: false`, so the rules are exactly today's; the photoreal look then shows today's 55-step crossing without the pinch-off journey.
+- Planned journey (section 4, rule option `journey`): stays tied to test mode until the user decides (open, see 12.6). In `auto` mode the run has `journey: false`, so the rules are exactly today's. The pinch-off picture (decision 216) is drawn over today's 55-step crossing too, at the pace the rules move the tank (`docs/photoreal-journey-spec.md`, round 5); until 2026-12-24 it was not, and the tank then travelled with no bubble at all.
 
 ### 12.2 Code
 
@@ -252,4 +252,4 @@ Tests above green, `bun run check`, affected `bun run test:e2e`, `bun run format
 
 ### 12.6 Open
 
-- QUESTION (user): does the planned journey (longer transit, rule option `journey`) come with the New look? Options: (a) every New-look run gets it (the look then changes the rules; recorded in the replay header, a restored run takes it from the look at restore); (b) it stays in test mode only and the photoreal look shows today's crossing; (c) every run gets it, Classic too. Suggested: (a). Built as (b) until answered.
+- QUESTION (user): does the planned journey (longer transit, rule option `journey`) come with the New look? Options: (a) every New-look run gets it (the look then changes the rules; recorded in the replay header, a restored run takes it from the look at restore); (b) it stays in test mode only and the photoreal look shows today's crossing (with the pinch-off picture, at today's pace); (c) every run gets it, Classic too. Suggested: (a). Built as (b) until answered.

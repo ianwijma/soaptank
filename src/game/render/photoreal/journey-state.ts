@@ -1,7 +1,8 @@
 // The photoreal pinch-off journey's shapes (docs/photoreal-journey-spec.md), as a pure function: no
 // Pixi, no clock, no stored state. The rules already move the avatar in a straight line from
-// `transit.start` to `transit.target` over `plannedSteps` steps along `journeyProgress` (the tank's
-// entry slope, ending at rest). This module takes where the tank is drawn, where the two arenas are and how many steps have passed,
+// `transit.start` to `transit.target`: over `plannedSteps` steps along `journeyProgress` (the tank's
+// entry slope, ending at rest) with the `journey` option, else at the ordinary crossing's pace
+// (`crossingProgress`). This module takes where the tank is drawn, where the two arenas are and how many steps have passed,
 // and derives every shape from the geometry: the press of the tank into the arena film, the neck,
 // the pinch off, the own bubble, the join with the next arena and the ring on. So the picture
 // matches the tank at any length and has no jump at the start or the end.
@@ -21,6 +22,12 @@ export const ownBubbleRadius = (tankRadius: number) => 1.18 * tankRadius + 6;
 
 /** The neck lasts at least this many steps before it may break (spec, phase 2). */
 export const MIN_NECK_STEPS = 12;
+/** The same in an ordinary crossing, which leaves so fast that a longer neck would span the gap. */
+export const ORDINARY_NECK_STEPS = 3;
+/** An ordinary crossing leaves this share of the remaining way after each step (`World.tickTransit`). */
+const ORDINARY_REST = 0.91;
+/** An ordinary crossing ends on the step that finds the tank nearer than this to its target (px). */
+const ORDINARY_NEAR = 5;
 /** After the break the neck's width runs out over this many steps. */
 export const NECK_DECAY_STEPS = 8;
 /** The shared wall stands at least this many steps before it pops. */
@@ -58,10 +65,12 @@ export interface JourneyTransit {
   /** Where the tank was when the transit began and where it ends, in layer px from arena A's centre. */
   start: JourneyVec;
   target: JourneyVec;
-  /** `Transit.plannedSteps`. */
+  /** `Transit.plannedSteps`, or `crossingSteps` of an ordinary crossing. */
   planned: number;
   /** `Transit.entrySlope`: the path curve's start slope (decision 225). */
   entrySlope: number;
+  /** A crossing without the `journey` option: the tank eases in at the ordinary pace. */
+  ordinary?: boolean;
 }
 
 export interface JourneyInput {
@@ -83,7 +92,7 @@ export interface JourneyInput {
   /**
    * The motion package's press on arena A's wall as the last frame before the transit drew it
    * (`wallPressState()`): the journey continues exactly this bulge into the neck. Absent: the
-   * bulge the tank's own geometry gives.
+   * bulge the tank's own geometry gives. After arrival: the press on arena B's wall right now.
    */
   press?: { amount: number; angle: number; width: number } | null;
   /** A closed wave arena's edge gets no press. */
@@ -187,9 +196,27 @@ function blob(x: number, y: number, r: number, on: boolean): JourneyBlob {
   };
 }
 
+/**
+ * The share of the way an ordinary crossing has covered after `steps` steps. Between two steps the
+ * picture blends their places in a straight line, and so does this.
+ */
+export function crossingProgress(steps: number): number {
+  const whole = Math.floor(Math.max(0, steps));
+  const part = Math.max(0, steps) - whole;
+  return 1 - Math.pow(ORDINARY_REST, whole) * (1 - (1 - ORDINARY_REST) * part);
+}
+
+/** The steps an ordinary crossing of `distance` px takes (the rules round, so give or take one). */
+export function crossingSteps(distance: number): number {
+  if (distance <= ORDINARY_NEAR) return 1;
+  return 1 + Math.ceil(Math.log(ORDINARY_NEAR / distance) / Math.log(ORDINARY_REST));
+}
+
 /** How far `age` steps along a transit's way the tank is: the rules' straight line. */
 export function pathAt(transit: JourneyTransit, steps: number): JourneyVec {
-  const p = journeyProgress(steps / transit.planned, transit.entrySlope);
+  const p = transit.ordinary
+    ? crossingProgress(steps)
+    : journeyProgress(steps / transit.planned, transit.entrySlope);
   return {
     x: transit.start.x + (transit.target.x - transit.start.x) * p,
     y: transit.start.y + (transit.target.y - transit.start.y) * p,
@@ -205,7 +232,7 @@ export function ringFade(sinceArrival: number): number {
 /**
  * Where the journey's events fall, from the geometry of the straight line alone (so the same at any
  * length). Neck: breaks when the gap between the own bubble and arena A's wall exceeds `k / 2`, never
- * before 12 steps. Join: touch when the own bubble meets arena B's film; the shared wall pops after at
+ * before 12 steps (3 in an ordinary crossing). Join: touch when the own bubble meets arena B's film; the shared wall pops after at
  * least 6 steps of contact and once the films have pressed `dentDepth` in; the merge then takes at
  * least 12 steps and always ends by arrival.
  */
@@ -231,13 +258,15 @@ export function journeyEvents(
   const mergeSteps = clamp(Math.round(planned * 0.15), MIN_MERGE_STEPS, 40);
   // Latest the pop may be so that the merge ends by arrival.
   const latestPop = Math.max(0, planned - mergeSteps);
-  let pinch = -1;
-  for (let step = MIN_NECK_STEPS; step <= planned; step++)
+  const minNeck = transit.ordinary ? ORDINARY_NECK_STEPS : MIN_NECK_STEPS;
+  // A crossing that replaces another halfway starts on open reef: no neck to arena A any more.
+  let pinch = transit.ordinary && distA(0) - 2 * rb > a.r ? 0 : -1;
+  for (let step = minNeck; pinch < 0 && step <= planned; step++)
     if (distA(step) - rb - a.r > kNeck * 0.5) {
       pinch = step;
       break;
     }
-  const latestPinch = Math.max(MIN_NECK_STEPS, latestPop - MIN_CONTACT_STEPS - 1);
+  const latestPinch = Math.max(minNeck, latestPop - MIN_CONTACT_STEPS - 1);
   pinch = pinch < 0 ? latestPinch : Math.min(pinch, latestPinch);
   let touch = -1;
   for (let step = pinch + 1; step <= planned; step++)
@@ -273,6 +302,7 @@ function cachedEvents(
     variation.seed,
     transit.planned,
     transit.entrySlope,
+    transit.ordinary === true,
     transit.start.x,
     transit.start.y,
     transit.target.x,
@@ -785,9 +815,11 @@ export function journeyShapes(input: JourneyInput): JourneyShapes {
   }
   T.modes = wobbleModes(kicks, age, 0.55, 0.08, 0.1);
   T.rippleK = 8;
-  // The own bubble grows out of the tank's own bubble over the first steps of the transit.
+  // The own bubble grows out of the tank's own bubble over the first steps of the transit, and is
+  // there soon after the neck breaks.
   const tankR = (rb - 6) / 1.18;
-  T.r = lerp(tankR, rb, sstep(0, 12, age)) * (1 - sstep(0, 1, merging));
+  const grown = Math.min(12, events.pinch + 2);
+  T.r = lerp(tankR, rb, sstep(0, grown, age)) * (1 - sstep(0, 1, merging));
 
   // --- Arena B: kicked and rippled when the wall gives way; its dent comes from the press.
   const B = blob(b.x, b.y, b.r, true);
@@ -809,6 +841,9 @@ export function journeyShapes(input: JourneyInput): JourneyShapes {
   const entryAngle = popped ? popAngle : angleOf(toTank.x, toTank.y);
   const dent = popped ? springRelease(-pressedAtPop, sincePop, 0.45, 0.12) * fade : -pressed;
   B.bump = [entryAngle, (1.3 * rb) / b.r, dent];
+  // Turning back while the film still rings: it bulges under the tank as the arena film would.
+  if (afterArrival && pressed0 && pressed0.amount > Math.abs(dent))
+    B.bump = [pressed0.angle, Math.max(pressed0.width, 1) / b.r, pressed0.amount];
   B.r = b.r + 6 * sc * merging * (popped ? fade : 1);
 
   // --- The neck and the join.
@@ -819,7 +854,9 @@ export function journeyShapes(input: JourneyInput): JourneyShapes {
     const gap = Math.max(0, Math.hypot(p.x, p.y) - rb - a.r);
     const shrink = sstep(events.pinch - WAIST_STEPS, events.pinch, step);
     const k = Math.max(kNeckFull * (1 - 0.55 * shrink), 2.05 * gap);
-    return { k: k * sstep(0, NECK_RAMP_STEPS, step), waist: 1 - clamp((2 * gap) / k, 0, 1) };
+    // An ordinary crossing is past the rim after its first step: the bridge must stand by then.
+    const ramp = transit.ordinary ? 1 : NECK_RAMP_STEPS;
+    return { k: k * sstep(0, ramp, step), waist: 1 - clamp((2 * gap) / k, 0, 1) };
   };
   let neckK = 0;
   let waist = 1;
@@ -917,6 +954,7 @@ function cachedBirths(
     variation.seed,
     transit.planned,
     transit.entrySlope,
+    transit.ordinary === true,
     transit.start.x,
     transit.start.y,
     transit.target.x,
