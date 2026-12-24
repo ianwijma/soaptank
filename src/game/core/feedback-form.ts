@@ -100,7 +100,8 @@ export const FEEDBACK_PERFORMANCE_MAX_UNZIPPED_BYTES = 2.5 * 1024 * 1024;
  * - `too-large`: over its cap (section 6): a save zipped or unzipped, the picture at every size;
  * - `refused-too-large`: the backend answered that it is over its cap (413); the report was sent
  *   again without it;
- * - `refused`: the backend refused the report's files (400); it was sent again as text alone.
+ * - `refused`: the backend refused the report's files (400); it was sent again as text alone;
+ * - `timed-out`: it was not ready within its time limit, so the report goes without it.
  */
 export const FEEDBACK_LEFT_OUT_REASONS = [
   'none',
@@ -111,8 +112,14 @@ export const FEEDBACK_LEFT_OUT_REASONS = [
   'too-large',
   'refused-too-large',
   'refused',
+  'timed-out',
 ] as const;
 export type FeedbackLeftOutReason = (typeof FEEDBACK_LEFT_OUT_REASONS)[number];
+
+/** How long each part of a report (picture, save, run) may take to be made. */
+export const FEEDBACK_PART_LIMIT_MS = 5000;
+/** The dialog's own limit, a little longer: for a set of files that never comes at all. */
+export const FEEDBACK_FILES_LIMIT_MS = FEEDBACK_PART_LIMIT_MS + 1000;
 
 /** One file left out of a report, and why (decision 130). */
 export interface FeedbackLeftOut {
@@ -231,7 +238,32 @@ export interface FeedbackSentItem {
   text: string;
   /** A line under the value that says what the value may hold. */
   note?: string;
+  /** A part that was to be sent and is not: its row stays, without the tick. */
+  notIncluded?: boolean;
 }
+
+const LEFT_OUT_TITLES: Record<FeedbackFileField, string> = {
+  screenshot: 'Screenshot',
+  profile: 'Profile',
+  run: 'Run',
+};
+
+/**
+ * The row of a part that could not be made. `none` is no failure: there was nothing of it, so it
+ * has no row.
+ */
+const notIncluded = (
+  leftOut: readonly FeedbackLeftOut[],
+  files: readonly FeedbackFileField[],
+): FeedbackSentItem[] =>
+  files
+    .filter((file) => leftOut.some((left) => left.file === file && left.reason !== 'none'))
+    .map((file) => ({
+      id: `left-out-${file}`,
+      title: LEFT_OUT_TITLES[file],
+      text: 'Not included',
+      notIncluded: true,
+    }));
 
 /** The line under the Error row of a loading or crash report (photoreal-only spec, section 4b). */
 export const FEEDBACK_ERROR_NOTE =
@@ -264,11 +296,14 @@ const capitalised = (words: string[]) => {
 export function feedbackSentItems(
   details: FeedbackDetails,
   files: FeedbackFilesSent = {},
+  leftOut: readonly FeedbackLeftOut[] = [],
 ): FeedbackSentItem[] {
   const items: FeedbackSentItem[] = [];
   if (files.screenshot) items.push({ id: 'screenshot', title: 'Screenshot', text: '' });
+  items.push(...notIncluded(leftOut, ['screenshot']));
   const save = [...(files.profile ? ['profile'] : []), ...(files.run ? ['run'] : [])];
   if (save.length > 0) items.push({ id: 'save', title: 'Save', text: capitalised(save) });
+  items.push(...notIncluded(leftOut, ['profile', 'run']));
   if (files.performance)
     items.push({ id: 'performance', title: 'Performance recording', text: 'Frame times, memory' });
   // A report about loading or a crash names the values it is most likely to hold something private

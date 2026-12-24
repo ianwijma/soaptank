@@ -1,5 +1,6 @@
 import { gunzipSync } from 'node:zlib';
-import { expect, test, type Page, type Request } from '@playwright/test';
+import { expect, test, type Locator, type Page, type Request } from '@playwright/test';
+import { withWorld } from './helpers/wide-window';
 import { readAttachments } from '../server/src/feedback-attachments';
 import { waitForMainMenu } from './helpers/main-menu';
 import { useDropLook } from './helpers/photoreal';
@@ -341,8 +342,11 @@ test('a browser without WebP sends a JPEG; one that cannot zip sends no save', a
   const dialog = await openFromMenu(page);
   const sentWith = dialog.getByRole('list', { name: 'Sent with your message' });
   await expect(dialog.getByTestId('feedback-picture')).toBeVisible();
-  await expect(sentWith.getByRole('listitem')).toHaveCount(2);
+  // The save that could not be zipped keeps its row; the run there never was has none.
+  await expect(sentWith.getByRole('listitem')).toHaveCount(3);
+  await expect(sentWith.getByRole('listitem').nth(1)).toHaveText(/^–\s*ProfileNot included$/);
   await expect(sentWith).not.toContainText('Save');
+  await expect(sentWith).not.toContainText('Run');
   await dialog.getByRole('textbox', { name: 'Your message' }).fill('On my phone.');
   await dialog.getByRole('button', { name: 'SEND', exact: true }).click();
   await expect(dialog.getByTestId('feedback-report-number')).toHaveText('Report #9');
@@ -395,8 +399,10 @@ test('a lost graphics context: no picture is sent, and the details say it failed
   await paused.getByRole('button', { name: 'Feedback', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Feedback', exact: true });
   const sentWith = dialog.getByRole('list', { name: 'Sent with your message' });
-  await expect(sentWith.getByRole('listitem').nth(0)).toHaveText(/^✓\s*SaveProfile, run$/);
-  await expect(sentWith).not.toContainText('Screenshot');
+  // The picture that failed keeps its row; no picture is shown.
+  await expect(sentWith.getByRole('listitem').nth(0)).toHaveText(/^–\s*ScreenshotNot included$/);
+  await expect(sentWith.getByRole('listitem').nth(1)).toHaveText(/^✓\s*SaveProfile, run$/);
+  await expect(dialog.getByTestId('feedback-picture')).toHaveCount(0);
   await dialog.getByRole('textbox', { name: 'Your message' }).fill('Went blank.');
   await dialog.getByRole('button', { name: 'SEND', exact: true }).click();
   await expect(dialog.getByTestId('feedback-report-number')).toHaveText('Report #13');
@@ -405,6 +411,127 @@ test('a lost graphics context: no picture is sent, and the details say it failed
     { file: 'screenshot', reason: 'failed' },
   ]);
 });
+
+type Held = typeof window & { __hold?: boolean; __held: (() => void)[] };
+
+/** While `__hold`, a picture being encoded waits until `release`. */
+async function holdablePictures(page: Page) {
+  await page.addInitScript(() => {
+    const seen = window as unknown as Held;
+    seen.__held = [];
+    const toBlob = HTMLCanvasElement.prototype.toBlob;
+    HTMLCanvasElement.prototype.toBlob = function (callback, type, quality) {
+      const encode = () => toBlob.call(this, callback, type, quality);
+      if (seen.__hold) seen.__held.push(encode);
+      else encode();
+    };
+  });
+}
+const hold = (page: Page) => page.evaluate(() => ((window as unknown as Held).__hold = true));
+const release = (page: Page) =>
+  page.evaluate(() => {
+    const seen = window as unknown as Held;
+    seen.__hold = false;
+    for (const encode of seen.__held.splice(0)) encode();
+  });
+
+/** The form while its picture is held back, then either released in time or left hanging. */
+async function heldPart(page: Page, open: () => Promise<Locator>, arrives: boolean) {
+  const dialog = await open();
+  const message = dialog.getByRole('textbox', { name: 'Your message' }),
+    sentWith = dialog.getByRole('list', { name: 'Sent with your message' }),
+    send = dialog.getByRole('button', { name: 'SEND', exact: true }),
+    status = dialog.locator('#feedback-files-status');
+  await message.fill('A slow picture.');
+  await expect(sentWith).toContainText('Preparing');
+  await expect(status).toHaveText('Preparing the picture and the save.');
+  await expect(send).toBeDisabled();
+  await expect(send).toHaveAccessibleDescription('Preparing the picture and the save.');
+  await expect(message).toBeFocused();
+  if (arrives) await release(page);
+  await expect(send).toBeEnabled({ timeout: 10000 });
+  await expect(status).toHaveText('Ready to send.');
+  await expect(sentWith).not.toContainText('Preparing');
+  await expect(message).toBeFocused();
+  await expect(dialog.getByTestId('feedback-picture')).toHaveCount(arrives ? 1 : 0);
+  if (!arrives) {
+    await expect(sentWith).toContainText('ScreenshotNot included');
+    // It comes after its limit: neither shown nor sent.
+    await release(page);
+    await page.waitForTimeout(1000);
+    await expect(sentWith).toContainText('ScreenshotNot included');
+    await expect(dialog.getByTestId('feedback-picture')).toHaveCount(0);
+  }
+  return { dialog, send };
+}
+
+async function sentFiles(seen: Request[]) {
+  return {
+    files: [...(await filesOf(seen[0]!)).keys()],
+    leftOut: JSON.parse(field(seen[0]!, 'details')!).files.leftOut as {
+      file: string;
+      reason: string;
+    }[],
+  };
+}
+
+for (const arrives of [true, false]) {
+  const how = arrives ? 'held back is waited for' : 'that hangs is left out';
+
+  test(`a part ${how}, and what is sent is what was shown`, async ({ page }) => {
+    await holdablePictures(page);
+    await withSiteKey(page);
+    const seen = await backend(page, [{ status: 201, body: { issue: 21 } }]);
+    const { dialog, send } = await heldPart(
+      page,
+      async () => {
+        await toMenu(page);
+        await hold(page);
+        await page.getByRole('button', { name: 'Feedback', exact: true }).click();
+        return page.getByRole('dialog', { name: 'Feedback', exact: true });
+      },
+      arrives,
+    );
+    await send.click();
+    await expect(dialog.getByTestId('feedback-report-number')).toHaveText('Report #21');
+    const sent = await sentFiles(seen);
+    expect(sent.files.includes('screenshot.webp')).toBe(arrives);
+    // Only the part that hung is missing.
+    expect(sent.files).toContain('profile.json.gz');
+    expect(sent.leftOut.filter((left) => left.file === 'screenshot')).toEqual(
+      arrives ? [] : [{ file: 'screenshot', reason: 'timed-out' }],
+    );
+  });
+
+  test(`the crash form: a part ${how}`, async ({ page }) => {
+    await holdablePictures(page);
+    await withSiteKey(page);
+    const seen = await backend(page, [{ status: 201, body: { issue: 22 } }]);
+    const { dialog, send } = await heldPart(
+      page,
+      async () => {
+        const paused = await pauseRun(page);
+        await paused.getByRole('button', { name: 'PLAY', exact: true }).click();
+        await hold(page);
+        await withWorld(page, (world) => {
+          world.step = () => {
+            throw new Error('forced step');
+          };
+        });
+        await page.getByRole('button', { name: 'Report', exact: true }).click();
+        return page.getByRole('dialog', { name: 'Feedback', exact: true });
+      },
+      arrives,
+    );
+    await dialog.getByRole('button', { name: 'Show everything' }).click();
+    const everything = JSON.parse((await dialog.getByTestId('feedback-everything').textContent())!);
+    await send.click();
+    await expect(dialog.getByTestId('feedback-report-number')).toHaveText('Report #22');
+    const sent = await sentFiles(seen);
+    expect(sent.files.includes('screenshot.webp')).toBe(arrives);
+    expect(everything.files.leftOut).toEqual(sent.leftOut);
+  });
+}
 
 test('the report carries the last console errors and unhandled errors, with their time', async ({
   page,
