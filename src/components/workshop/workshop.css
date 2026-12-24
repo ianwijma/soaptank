@@ -239,8 +239,9 @@ button.wk-card-publisher:hover {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: calc(10px + var(--safe-top)) calc(12px + var(--safe-right))
-    calc(10px + var(--safe-bottom)) calc(12px + var(--safe-left));
+  /* At the sides, room for the soft edge a bubble paints outside its box (14 px). */
+  padding: calc(10px + var(--safe-top)) calc(14px + var(--safe-right))
+    calc(10px + var(--safe-bottom)) calc(14px + var(--safe-left));
   overflow: clip;
   color: var(--kit-ink);
   font-size: 14px;
