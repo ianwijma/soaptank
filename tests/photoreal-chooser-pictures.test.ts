@@ -424,6 +424,20 @@ test('a still whose gun keeps failing is tried five times, then left until a new
   again.cancel();
 });
 
+test('an ask hears once that its picture is given up, so that its box can stop its loader', async () => {
+  const f = fixture({ paint: () => 'failed' });
+  let told = 0;
+  const ask = f.pictures.ask(one, 72, 2, { gaveUp: () => told++ });
+  await settle();
+  for (const pause of [250, 500, 1000]) await f.clock.advance(pause);
+  expect([f.painted.length, told]).toEqual([4, 0]);
+  await f.clock.advance(2000);
+  expect([f.painted.length, told]).toEqual([5, 1]);
+  await f.clock.advance(PICTURE_PAUSE_MAX_MS);
+  expect(told).toBe(1);
+  ask.cancel();
+});
+
 test('a live picture whose gun keeps failing paints five times, however often it draws', async () => {
   let paints = 0;
   const f = fixture({ paint: () => (paints++, 'failed') });

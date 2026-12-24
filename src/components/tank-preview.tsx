@@ -22,10 +22,14 @@ export function usePictureHold() {
   useEffect(() => (photorealPicturesWantedNow() ? livePictures.hold() : undefined), []);
 }
 
-/** Copies a finished picture onto the card's canvas; false when its pixels are gone (evicted). */
+/**
+ * Copies a finished picture onto the card's canvas; false when its pixels are gone (evicted). A copy
+ * that fails throws: asked again for, it would only fail again.
+ */
 function show(canvas: HTMLCanvasElement | null, picture: PictureTarget | HTMLImageElement) {
-  const ctx = canvas?.getContext('2d');
-  if (!ctx || !picture.width) return false;
+  if (!canvas || !picture.width) return false;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('no 2D context');
   ctx.globalCompositeOperation = 'copy';
   ctx.drawImage(picture, 0, 0);
   ctx.globalCompositeOperation = 'source-over';
@@ -51,6 +55,14 @@ export function TankPreview(props: PreviewProps) {
         <span className="tank-card-holder" style={{ width: size, height: size }}>
           <span className="tank-loader" aria-hidden="true" />
         </span>
+      }
+      spent={
+        <span
+          className="tank-card-holder"
+          style={{ width: size, height: size }}
+          role="img"
+          aria-label={`${tank.name} tank`}
+        />
       }
     >
       <Preview {...props} />
@@ -170,7 +182,11 @@ function Preview({ tank, size = 130, tapPlays = true, autoplay = false }: Previe
     let current = true;
     const image = new Image();
     image.onload = () => {
-      if (!current || !show(canvas.current, image)) return;
+      try {
+        if (!current || !show(canvas.current, image)) return;
+      } catch (error) {
+        return setBroken({ error });
+      }
       oldStill.current = image;
       done();
     };
@@ -198,7 +214,11 @@ function Preview({ tank, size = 130, tapPlays = true, autoplay = false }: Previe
       setPlaying(false);
       if (!painted) return;
       const still = photoreal ? livePictures.peek(tank, size, scale) : oldStill.current;
-      if (still && show(canvas.current, still)) return;
+      try {
+        if (still && show(canvas.current, still)) return;
+      } catch {
+        // Put back by the effect below, whose failure the box catches.
+      }
       onCanvas.current = '';
       setAgain((n) => n + 1);
     };
@@ -217,7 +237,11 @@ function Preview({ tank, size = 130, tapPlays = true, autoplay = false }: Previe
           (src) => {
             const image = new Image();
             image.onload = () => {
-              if (!done && show(canvas.current, image)) frame();
+              try {
+                if (!done && show(canvas.current, image)) frame();
+              } catch (error) {
+                setBroken({ error });
+              }
             };
             image.src = src;
           },

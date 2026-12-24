@@ -201,6 +201,8 @@ class MakerReleasedError extends Error {
 
 interface Waiter {
   resolve: (picture: PictureTarget | null) => void;
+  /** The picture failed for the last time (`PICTURE_TRIES`); the ask stays for a new occasion. */
+  gaveUp?: () => void;
 }
 
 interface Job extends Tries {
@@ -379,7 +381,7 @@ export class PhotorealPictures {
     design: TankDesign,
     size: number,
     scale: number,
-    options: { kind?: PictureKind } = {},
+    options: { kind?: PictureKind; gaveUp?: () => void } = {},
   ): PictureAsk {
     const kind = options.kind ?? 'card',
       key = pictureKey(design, size, scale, kind),
@@ -404,7 +406,7 @@ export class PhotorealPictures {
       job.failures = 0;
       job.notBefore = 0;
     }
-    const waiter = {} as Waiter,
+    const waiter = { gaveUp: options.gaveUp } as Waiter,
       made = job;
     const done = new Promise<PictureTarget | null>((resolve) => {
       waiter.resolve = resolve;
@@ -915,6 +917,7 @@ export class PhotorealPictures {
   private designFailed(job: Job) {
     job.seq = ++this.seq;
     this.failedTry(job);
+    if (job.notBefore === Infinity) for (const waiter of job.waiters) waiter.gaveUp?.();
   }
 
   /** A context or maker failure: the maker goes, the asks stay, a new one is made after a pause. */

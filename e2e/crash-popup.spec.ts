@@ -386,6 +386,11 @@ test('a broken chooser picture and a failed request open no pop-up', async ({ pa
   await expect(menu.locator('canvas.tank-preview[data-picture="ready"]')).toHaveCount(0);
   await page.waitForTimeout(5000);
   await expect(page.locator('.crash-host')).toHaveCount(0);
+  // Its tries are used up: the box stays, with no loader for ever. (The first card is in view; one
+  // further down is only asked for once it is scrolled to.)
+  await expect(menu.locator('.upgrade-pick').first().locator('.tank-loader')).toHaveCount(0, {
+    timeout: 30000,
+  });
   await menu.locator('.upgrade-pick').first().click();
   await expect(menu).toBeHidden({ timeout: 60000 });
   await playsOn(page);
@@ -452,6 +457,10 @@ test('a broken chooser picture and a failed request open no pop-up', async ({ pa
   await expect(page.locator('.editor-card .tank-loader').first()).toBeAttached();
   await page.waitForTimeout(5000);
   await expect(page.locator('.crash-host')).toHaveCount(0);
+  // Given up: the tile's name alone.
+  await expect(page.locator('.editor-card').first().locator('.tank-loader')).toHaveCount(0, {
+    timeout: 30000,
+  });
   const card = page.locator('.editor-card:not([aria-disabled])').first();
   await card.click();
   await expect(card).toHaveAttribute('aria-pressed', 'true');

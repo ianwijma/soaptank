@@ -251,7 +251,7 @@ Exactly three places may open the pop-up:
 
 Never a trigger:
 - `error` and `unhandledrejection` events of the window. They are only noted. So a failed request or a broken button does not open it.
-- Choosers, portrait, editor pictures and icons. Their drawing gets its own small boundary and its own catch: the box shows its loader, the maker is made again, the game goes on.
+- Choosers, portrait, editor pictures and icons. Their drawing gets its own small boundary and its own catch: the box shows its loader, the maker is made again, the game goes on. After five tries with growing pauses the loader goes (a part's tile then shows its name alone); the picture is tried again when it comes back into view or its screen is opened again.
 
 ### Behaviour
 

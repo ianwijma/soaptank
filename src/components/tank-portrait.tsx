@@ -36,6 +36,7 @@ export function TankPortrait(props: PortraitProps) {
           <span className="tank-loader" aria-hidden="true" />
         </span>
       }
+      spent={<span className="tank-portrait" aria-label={label(props.tank)} role="img" />}
     >
       {photoreal ? <PhotorealPortrait {...props} /> : <DrawnPortrait {...props} />}
     </PictureBoundary>

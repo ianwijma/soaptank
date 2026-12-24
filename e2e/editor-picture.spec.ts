@@ -486,6 +486,45 @@ test('a canvas that cannot be rendered is made again, with its view and the work
   expect(await partsJson(page)).toBe(start);
 });
 
+test('a part icon that cannot be copied ends with its name alone, and is tried again in view', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  await useRealPictures(page);
+  // Broken from the start: the first copy, when the picture arrives, is one that fails.
+  await page.addInitScript(() => {
+    (window as Faults).__broken = true;
+    const draw = CanvasRenderingContext2D.prototype.drawImage as (...a: unknown[]) => void;
+    CanvasRenderingContext2D.prototype.drawImage = function (
+      this: CanvasRenderingContext2D,
+      ...args: unknown[]
+    ) {
+      if ((window as Faults).__broken && this.canvas.classList.contains('editor-part-icon'))
+        throw new Error('forced icon');
+      draw.apply(this, args);
+    };
+  });
+  await page.goto('/editor');
+  await page.getByRole('button', { name: 'Play' }).click();
+  const list = page.locator('.editor-cards'),
+    card = list.locator('.editor-card').first(),
+    icon = card.locator('canvas.editor-part-icon');
+  await expect(card.locator('.tank-loader')).toBeAttached({ timeout: 60000 });
+  await expect(card.locator('.tank-loader')).toHaveCount(0, { timeout: 60000 });
+  await expect(card.locator('.editor-card-name')).toBeVisible();
+  await page.waitForTimeout(2000);
+  await expect(card.locator('.tank-loader')).toHaveCount(0);
+  await expect(page.locator('.crash-host')).toHaveCount(0);
+
+  await broken(page, false);
+  // Out of the list's view and back.
+  await list.evaluate((node) => (node.scrollTop = node.scrollHeight));
+  await page.waitForTimeout(500);
+  await list.evaluate((node) => (node.scrollTop = 0));
+  await expect(icon).toHaveAttribute('data-picture', 'ready', { timeout: 60000 });
+  expect(errors).toEqual([]);
+});
+
 test('an old look keeps the drawn editor, with no sand', async ({ page }) => {
   await page.addInitScript(() => sessionStorage.setItem('soaptank.photoreal', '0'));
   await page.goto('/editor');
