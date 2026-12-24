@@ -43,16 +43,49 @@ const skins = new Set<Skin>();
 /** How sharp the screen is; a window that moves to another screen has its parts painted again. */
 const ratio = new RenderScaleSource();
 ratio.subscribe(refreshAll);
+/**
+ * It holds a graphics context, of which a phone has few (docs/photoreal-only-spec.md, section 5): made
+ * when there is something to paint, given back a moment after the last painting. The parts keep their
+ * pictures. `null`: this browser has no WebGL 2.
+ */
 let painter: KitPainter | null | undefined;
+const REST = 3000;
+let resting: ReturnType<typeof setTimeout> | undefined;
 let frame = 0;
 let before = 0;
 let made = 0;
 let sizes: ResizeObserver | undefined;
 
 function wake() {
-  if (frame || !painter) return;
+  if (frame || painter === null) return;
   before = performance.now();
   frame = requestAnimationFrame(step);
+}
+function letGo() {
+  // (`null` stays: this browser has nothing to give back and nothing to try again.)
+  if (!painter) return;
+  painter.release();
+  painter = undefined;
+}
+/**
+ * Paints what is due. Nothing when the context is lost, or none can be had (it worked before, so that is
+ * a shortage that passes): a moment later a new painter tries again, not sooner.
+ */
+let short = false;
+function paint(shapes: readonly KitShape[]) {
+  if (short) return null;
+  clearTimeout(resting);
+  painter ??= KitPainter.make() ?? undefined;
+  const spots = painter?.paint(shapes, kitResolution(ratio.current)) ?? null;
+  short = !spots;
+  if (short) letGo();
+  resting = setTimeout(() => {
+    letGo();
+    if (!short) return;
+    short = false;
+    wake();
+  }, REST);
+  return spots;
 }
 function refreshAll() {
   for (const skin of skins) skin.stale = true;
@@ -93,7 +126,6 @@ function knobOf(state: SkinState, motion: KitMotion, width: number, height: numb
 }
 function step(now: number) {
   frame = 0;
-  if (!painter) return;
   const seconds = (now - before) / 1000,
     still = matchMedia('(prefers-reduced-motion: reduce)').matches,
     due: Skin[] = [],
@@ -103,9 +135,13 @@ function step(now: number) {
   for (const skin of skins) {
     const { node, state } = skin,
       goal = goalOf(skin);
-    if (!skin.motion || still)
-      skin.motion = { ...restingMotion(goal), lit: skin.touch === 'none' ? 0 : 1 };
-    else if (stepMotion(skin.motion, skin.touch, goal, seconds)) {
+    if (!skin.motion || still) {
+      const now = { ...restingMotion(goal), lit: skin.touch === 'none' ? 0 : 1 },
+        { motion } = skin;
+      if (!motion || motion.at !== now.at || motion.half !== now.half || motion.lit !== now.lit)
+        skin.stale = true;
+      skin.motion = now;
+    } else if (stepMotion(skin.motion, skin.touch, goal, seconds)) {
       moving = true;
       skin.stale = true;
     }
@@ -126,8 +162,8 @@ function step(now: number) {
       knob: knobOf(state, skin.motion, width, height),
     });
   }
-  const spots = due.length ? painter.paint(shapes, kitResolution(ratio.current)) : [];
-  // The context is lost: the painter asks again when it is back.
+  const spots = due.length ? paint(shapes) : [];
+  // The parts are still due.
   if (!spots) return;
   for (const [i, spot] of spots.entries()) {
     const { canvas } = due[i]!,
@@ -146,7 +182,7 @@ function step(now: number) {
     const context = canvas.getContext('2d')!;
     context.globalCompositeOperation = 'copy';
     context.drawImage(
-      painter.sheet,
+      painter!.sheet,
       spot.x,
       spot.y,
       spot.width,
@@ -162,15 +198,17 @@ function step(now: number) {
   if (moving) frame = requestAnimationFrame(step);
 }
 function add(skin: Skin) {
-  if (painter === undefined) {
-    painter = KitPainter.make(refreshAll);
+  if (!sizes) {
+    // Asked once, before the first part gives up its plain look.
+    painter = KitPainter.make();
+    resting = setTimeout(letGo, REST);
     sizes = new ResizeObserver((entries) => {
       const nodes = new Set(entries.map(({ target }) => target));
       for (const one of skins) if (nodes.has(one.node)) one.stale = true;
       wake();
     });
   }
-  if (!painter) return;
+  if (painter === null) return;
   skin.node.dataset.kitSkin = '';
   // The stage's scale changes with the window, which no size observer reports.
   if (!skins.size) {

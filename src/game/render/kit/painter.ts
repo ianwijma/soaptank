@@ -156,25 +156,29 @@ export class KitPainter {
   private readonly gl: WebGL2RenderingContext;
   private at: Uniforms = {};
   /** Null when this browser cannot draw the parts: they then keep their plain CSS look. */
-  static make(onRestored: () => void): KitPainter | null {
+  static make(): KitPainter | null {
     try {
-      return new KitPainter(onRestored);
+      return new KitPainter();
     } catch {
       return null;
     }
   }
-  private constructor(onRestored: () => void) {
+  private constructor() {
     this.sheet = document.createElement('canvas');
     const gl = this.sheet.getContext('webgl2', { antialias: false });
     if (!gl) throw new Error('kit: no WebGL 2');
     this.gl = gl;
-    this.prepare();
-    // The parts keep the pictures they have; they are painted anew once the context is back.
-    this.sheet.addEventListener('webglcontextlost', (event) => event.preventDefault());
-    this.sheet.addEventListener('webglcontextrestored', () => {
+    try {
       this.prepare();
-      onRestored();
-    });
+    } catch (problem) {
+      this.release();
+      throw problem;
+    }
+  }
+  /** Gives the context back at once; the browser would else keep it until it clears its memory. */
+  release() {
+    this.gl.getExtension('WEBGL_lose_context')?.loseContext();
+    this.sheet.width = this.sheet.height = 0;
   }
   private prepare() {
     const { gl } = this,
