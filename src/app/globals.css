@@ -1421,20 +1421,22 @@ p {
 }
 .arena-panel .arena-fold {
   flex: none;
+  align-self: flex-end;
+  padding: 0 14px;
   letter-spacing: 1px;
 }
 /* The box under the button that folds it: what does not fit scrolls inside. */
 .arena-panel > .arena-box {
   display: flex;
   min-height: 0;
-  padding: 7px 4px;
+  padding: 0 2px;
   border-radius: 13px;
 }
 .arena-panel .kit-pill {
   padding: 0 6px;
 }
 .arena-panel .arena-actions .kit-pill {
-  padding: 3px 4px;
+  padding: 3px 2px;
   line-height: 1.15;
   white-space: normal;
 }
@@ -1472,21 +1474,20 @@ p {
   flex: 1 1 auto;
   min-width: 0;
   margin: 0;
-  padding: 0 8px;
+  /* Its own room at the ends, so that a bubble's soft edge there is nothing to scroll to. */
+  padding: 6px 10px;
+  column-gap: 8px;
   overscroll-behavior: contain;
   touch-action: pan-y;
 }
 .arena-body dl {
   margin: 0;
 }
-/* Share and the code window side by side, so the panel is no taller for the second one. */
+/* Three side by side, so the panel is no taller for the second and the third. */
 .arena-body .arena-actions {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 3px;
-}
-.arena-actions .kit-pill {
-  flex: 1 1 auto;
-  min-width: 0;
 }
 .arena-body dl div {
   display: flex;
@@ -1497,14 +1498,11 @@ p {
   margin: 0;
   font-variant-numeric: tabular-nums;
 }
-.arena-actions {
-  display: grid;
-  gap: 3px;
-}
 .arena-body p {
   margin: 0;
-  opacity: 0.6;
+  color: #b9d6d8;
   font-size: 6.5px;
+  white-space: nowrap;
 }
 /*
  * A touch screen: the open panel ends above the resting secondary-fire button (`--arena-room`, from
@@ -1543,18 +1541,18 @@ p {
     min-width: calc(104px / var(--stage-fit));
   }
   .arena-body p {
-    font-size: calc(11px / var(--stage-fit));
+    font-size: calc(10px / var(--stage-fit));
+  }
+  .arena-actions .kit-pill {
+    font-size: calc(12px / var(--stage-fit));
   }
   .arena-controls {
     grid-template-columns: 1fr 1fr;
   }
-  /* The two switches share a row, and Share tank with Restart, so the panel keeps its height. */
+  /* The two switches share a row, so the panel keeps its height. */
   .arena-controls > .kit-field,
   .arena-controls > .arena-paces {
     grid-column: 1 / -1;
-  }
-  .arena-actions {
-    grid-template-columns: 1fr 1fr;
   }
   .arena-controls > .kit-toggle {
     gap: 4px;
