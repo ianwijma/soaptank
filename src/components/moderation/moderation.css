@@ -1,17 +1,24 @@
 /*
  * The moderation page (step 9, workstream G; mockup `mockups/v7/moderation.png`). The game's look:
- * the teal scene (`.legal-page` gives it, as a document page outside the frame), glass pills for the
- * controls (`.editor-pill`), white outlines on light glass for the panels (as the workshop's cards
- * and notices), and nothing dark. It uses the workshop's own pieces (`workshop.css`) and the
- * editor's pills and chips (`editor.css`); only what they do not have is here.
+ * the teal scene (`.legal-page` gives it, as a document page outside the frame) and the parts of the
+ * UI kit on it (decision 294). It is a working tool: dense and clear. Its many rows and cards are
+ * plain CSS in the kit's colours, lying on the kit's panels. It uses the workshop's own pieces
+ * (`workshop.css`); only what they do not have is here.
  */
 .legal-page.mod-page {
+  --kit-ink: #effbfb;
+  --kit-soft: #b9d6d8;
+  --kit-sun: #ffdc85;
+  --kit-tap: 44px;
+  --mod-line: rgb(189 219 230 / 0.3);
+  --mod-hollow: rgb(2 18 23 / 0.28);
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: calc(10px + var(--safe-top)) calc(12px + var(--safe-right))
-    calc(10px + var(--safe-bottom)) calc(12px + var(--safe-left));
-  color: var(--ink);
+  /* At least 14px at the sides: a bubble paints that far outside its box (no sideways scrolling). */
+  padding: calc(10px + var(--safe-top)) calc(16px + var(--safe-right))
+    calc(14px + var(--safe-bottom)) calc(16px + var(--safe-left));
+  color: var(--kit-ink);
   font-size: 14px;
 }
 .mod-top {
@@ -20,26 +27,31 @@
 .mod-top-space {
   flex: 1 1 0;
 }
-/* The role badge: a glass pill, the role in bold and what it can do under it. */
-.mod-badge {
+/* The role badge: a small bubble, the role in bold and what it can do under it. */
+.mod-top .mod-badge {
+  display: flex;
   flex-direction: column;
-  gap: 0;
-  padding: 4px 18px;
+  align-items: center;
+  padding: 5px 20px;
+  border-radius: 999px;
   line-height: 1.2;
 }
 .mod-badge small {
   font-size: 10px;
-  color: #cdebf2;
+  color: var(--kit-soft);
+}
+.mod-page .mod-loading {
+  align-self: center;
 }
 
-/* --- Tabs: pills in a row, the open one lit ----------------------------------------------------- */
+/* --- Tabs: chips in a row, the open one full of sun ---------------------------------------------- */
 .mod-tabs {
   display: flex;
   flex: none;
   flex-wrap: wrap;
   gap: 8px;
 }
-.mod-tab {
+.mod-tabs .mod-tab {
   padding: 0 22px;
 }
 .mod-panel {
@@ -64,18 +76,18 @@
   font-weight: normal;
   letter-spacing: 2px;
   text-transform: uppercase;
-  color: #d9f3f8;
+  color: var(--kit-soft);
 }
 .mod-quiet {
   margin: 0;
   font-size: 12px;
-  color: #cdebf2;
+  color: var(--kit-soft);
 }
 .mod-link {
   padding: 0;
   border: 0;
   background: none;
-  color: #fff;
+  color: var(--kit-ink);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
@@ -93,26 +105,28 @@
 .mod-flash {
   margin: 0;
   padding: 8px 14px;
-  border-radius: 999px;
-  background: #c9faff40;
-  border: 1px solid #c7f4ff66;
-  color: #fff;
+  border: 1px solid var(--mod-line);
+  border-radius: 14px;
+  background: var(--mod-hollow);
   font-size: 13px;
 }
 
-/* The inbox: a glass panel of cards, each with a white outline as the workshop's cards have. */
-.mod-inbox {
+/* The inbox: a panel of cards that scrolls inside. */
+.mod-queue .mod-inbox-panel {
   display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 18px 14px;
+}
+.mod-inbox-panel .mod-inbox {
+  display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
   gap: 8px;
   min-height: 0;
-  padding: 12px;
-  overflow-y: auto;
+  margin: 0 -4px;
+  padding: 2px 4px;
   overscroll-behavior: contain;
-  border: 1px solid #c7f4ff3b;
-  border-radius: 22px;
-  background: #a2d8e91f;
-  box-shadow: inset 0 0 18px #c9fdff1a;
 }
 .mod-inbox-list {
   display: flex;
@@ -130,19 +144,18 @@
   width: 100%;
   min-height: 56px;
   padding: 8px 12px;
-  border: 2px solid #ffffffb3;
-  border-radius: 12px;
-  background: #ffffff1f;
-  color: #fff;
+  border: 1px solid var(--mod-line);
+  border-radius: 14px;
+  background: var(--mod-hollow);
+  color: var(--kit-ink);
   text-align: left;
 }
 .mod-card:hover {
-  background: #ffffff38;
+  background: rgb(189 219 230 / 0.14);
 }
 .mod-card[aria-current='true'] {
-  border-color: #fff;
-  background: #ffffff4d;
-  box-shadow: 0 0 14px #c9faff44;
+  border-color: var(--kit-sun);
+  background: rgb(255 220 133 / 0.14);
 }
 .mod-card-text {
   display: flex;
@@ -157,7 +170,7 @@
 .mod-card small,
 .mod-card-text small {
   font-size: 11px;
-  color: #d9f3f8;
+  color: var(--kit-soft);
 }
 .mod-card-side {
   display: flex;
@@ -177,37 +190,43 @@
   text-align: center;
 }
 
-/* The area: the tank's report and the log are one panel, two halves of it (decision 96). */
-.mod-area {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(220px, 300px);
+/*
+ * The area: the tank's report and the log are one panel, two halves of it (decision 96). The panel
+ * keeps a margin above and below its halves, so that nothing scrolls through its round corners.
+ */
+.mod-page .mod-area {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
   min-height: 0;
-  border: 1px solid #c7f4ff3b;
-  border-radius: 22px;
-  background: #a2d8e91f;
-  box-shadow: inset 0 0 18px #c9fdff1a;
-  overflow: hidden;
+  padding: 12px 6px;
 }
-.mod-area-empty {
+.mod-halves {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 300px);
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 0;
+}
+.mod-area-empty .mod-halves {
   grid-template-columns: minmax(0, 1fr);
   align-content: start;
-  padding: 12px;
 }
-.mod-detail,
-.mod-log {
+/* The padding is the room the pills' bubbles paint in, which a scrolling box would else cut off. */
+.mod-halves > .mod-detail,
+.mod-halves > .mod-log {
   display: flex;
   flex-direction: column;
   gap: 10px;
   min-height: 0;
-  padding: 14px 16px;
-  overflow-y: auto;
+  margin: 0;
+  padding: 8px 14px;
   overscroll-behavior: contain;
 }
-.mod-log {
-  border-left: 1px solid #c7f4ff55;
-  background: #ffffff14;
+.mod-halves > .mod-log {
+  border-left: 1px solid var(--mod-line);
 }
-.mod-back {
+.mod-page .mod-back {
   display: none;
   align-self: flex-start;
 }
@@ -217,7 +236,6 @@
     normal 26px 'Trebuchet MS',
     Verdana,
     sans-serif;
-  color: #fff;
   overflow-wrap: anywhere;
 }
 .mod-head-line {
@@ -229,26 +247,22 @@
   margin: 4px 0 0;
 }
 .mod-publisher {
-  color: #fff;
   font-size: 13px;
 }
 
-/* The tank drawn live, with its facts beside it. */
+/* The tank drawn live in a hollow, with its facts beside it. */
 .mod-tank {
   display: flex;
   flex-wrap: wrap;
   gap: 14px;
 }
-.mod-picture {
-  position: relative;
+.mod-tank .mod-picture {
   display: grid;
   flex: none;
   place-items: center;
   width: 166px;
   height: 166px;
-  border: 3px solid #fff;
-  border-radius: 12px;
-  background: #ffffff1f;
+  padding: 0;
 }
 .mod-blank {
   display: grid;
@@ -256,48 +270,50 @@
   width: 150px;
   height: 150px;
   font-size: 28px;
-  color: #ffffff66;
+  color: var(--kit-soft);
 }
-.mod-open {
+.mod-picture .mod-open {
+  --kit-tap: 30px;
   position: absolute;
   right: 6px;
   bottom: 6px;
-  min-height: 30px;
   padding: 0 14px;
   font-size: 12px;
-  text-decoration: none;
 }
-.mod-facts {
+.mod-tank .mod-facts {
   display: flex;
   flex: 1 1 200px;
   flex-direction: column;
   gap: 2px;
   min-width: 0;
   margin: 0;
+  padding: 6px 16px;
 }
 .mod-facts > div {
   display: flex;
   justify-content: space-between;
   gap: 12px;
   padding: 3px 0;
-  border-bottom: 1px solid #ffffff3d;
   font-size: 13px;
 }
+.mod-facts > div ~ div {
+  border-top: 1px solid var(--mod-line);
+}
 .mod-facts dt {
-  color: #d9f3f8;
+  color: var(--kit-soft);
 }
 .mod-facts dd {
   margin: 0;
-  color: #fff;
   text-align: right;
   overflow-wrap: anywhere;
 }
 .mod-versions {
-  gap: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 .mod-versions .mod-version {
-  flex: none;
-  min-height: 34px;
+  --kit-tap: 34px;
   padding: 0 14px;
 }
 
@@ -316,18 +332,14 @@
   align-items: center;
   gap: 4px 10px;
   padding: 8px 12px;
-  border: 2px solid #ffffff80;
-  border-radius: 12px;
-  background: #ffffff1a;
-}
-.mod-report-who {
-  color: #fff;
+  border: 1px solid var(--mod-line);
+  border-radius: 14px;
+  background: var(--mod-hollow);
 }
 .mod-reason-pill {
   padding: 2px 12px;
   border-radius: 999px;
-  background: #c9faff40;
-  color: #fff;
+  background: rgb(189 219 230 / 0.18);
   font-size: 12px;
 }
 .mod-report time {
@@ -347,10 +359,10 @@
   align-items: center;
   gap: 6px;
   padding: 2px 8px 2px 3px;
-  border: 1px solid #c9faff80;
+  border: 1px solid rgb(189 219 230 / 0.55);
   border-radius: 999px;
-  background: #ffffff26;
-  color: #fff;
+  background: rgb(189 219 230 / 0.14);
+  color: var(--kit-ink);
   font: inherit;
   cursor: pointer;
   overflow-wrap: anywhere;
@@ -376,7 +388,7 @@
 }
 .mod-user:hover,
 .mod-user:focus-visible {
-  background: #ffffff40;
+  background: rgb(189 219 230 / 0.3);
 }
 
 /* The chips on a user: gold when there are removed tanks, red when they were banned, else quiet. */
@@ -388,13 +400,13 @@
   padding: 0;
   list-style: none;
 }
+/* A long chip wraps on a narrow phone instead of running out of the page. */
 .mod-chip {
-  /* A long chip wraps on a narrow phone instead of running out of the page. */
-  flex: 0 1 auto;
-  min-height: 30px;
-  height: auto;
   padding: 4px 14px;
-  white-space: normal;
+  border: 1px solid var(--mod-line);
+  border-radius: 999px;
+  background: var(--mod-hollow);
+  font-size: 12px;
 }
 .mod-chip[data-tone='warn'] {
   background: #ffe9a3;
@@ -408,29 +420,27 @@
   margin: 0;
   padding: 6px 12px;
   border-radius: 12px;
-  background: #ffffff1a;
-  color: #fff;
+  background: var(--mod-hollow);
   overflow-wrap: anywhere;
 }
 .mod-state[data-tone='danger'] {
-  background: #ff8a8a40;
+  background: rgb(255 138 138 / 0.22);
 }
 .mod-state[data-tone='warn'] {
-  background: #ffe9a340;
+  background: rgb(255 233 163 / 0.18);
 }
 .mod-report-block {
   flex-direction: column;
   align-items: flex-start;
 }
 .mod-report-note {
-  color: #eafaff;
   font-size: 13px;
   overflow-wrap: anywhere;
 }
 .mod-outcome {
   padding: 2px 12px;
   border-radius: 999px;
-  background: #ffffff26;
+  background: rgb(189 219 230 / 0.12);
   font-size: 12px;
 }
 .mod-outcome[data-outcome='confirmed'] {
@@ -438,17 +448,17 @@
   color: #5b4300;
 }
 .mod-outcome[data-outcome='open'] {
-  background: #c9faff59;
+  background: rgb(189 219 230 / 0.3);
 }
-.mod-small {
-  min-height: 34px;
+.mod-page .mod-small {
+  --kit-tap: 34px;
   padding: 0 14px;
 }
-.mod-back-user {
+.mod-page .mod-back-user {
   align-self: flex-start;
 }
 
-/* The Owner tab: a few glass blocks, one under the other (or an account's page). */
+/* The Owner tab: a few panels, one under the other (or an account's page). */
 .mod-owner {
   display: flex;
   flex-direction: column;
@@ -459,11 +469,9 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 14px 16px;
-  border: 1px solid #c7f4ff3b;
-  border-radius: 22px;
-  background: #a2d8e91f;
-  box-shadow: inset 0 0 18px #c9fdff1a;
+}
+.mod-owner .mod-block-panel {
+  padding: 18px 22px;
 }
 .mod-row {
   display: flex;
@@ -474,43 +482,37 @@
 .mod-push {
   margin-left: auto;
 }
-/* An action that cannot be undone: a warm red pill. */
-.editor-pill.mod-danger {
-  background: #ff8a8a40;
-  color: #fff;
-}
-.editor-pill.mod-danger:hover:not(:disabled) {
-  background: #ff8a8a66;
+.mod-page .kit-field > input {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
 }
 .mod-find {
+  display: flex;
   flex: 1 1 220px;
 }
-.mod-reason input {
-  flex: 1 1 auto;
-  min-width: 0;
-  min-height: 36px;
-  border: 0;
-  background: transparent;
-  color: #fff;
-  font: inherit;
-}
-.mod-reason input::placeholder {
-  color: #e3f8fc99;
+.mod-find > .kit-field {
+  flex: 1;
 }
 .mod-time {
+  display: flex;
   align-items: center;
   gap: 10px;
+}
+.mod-time > .kit-field {
+  flex: 1;
+  min-width: 0;
 }
 .mod-field-label {
   flex: none;
   min-width: 40px;
   font-size: 12px;
-  color: #e3f8fc;
+  color: var(--kit-soft);
 }
 .mod-settings {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -519,10 +521,10 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 10px 12px;
-  border: 2px solid #ffffff80;
-  border-radius: 12px;
-  background: #ffffff1a;
+  padding: 8px 12px;
+  border: 1px solid var(--mod-line);
+  border-radius: 14px;
+  background: var(--mod-hollow);
 }
 .mod-setting-form {
   display: flex;
@@ -541,13 +543,12 @@
 .mod-setting-text b {
   font-weight: normal;
   font-size: 15px;
-  color: #fff;
 }
 .mod-setting-text small {
   font-size: 12px;
-  color: #d9f3f8;
+  color: var(--kit-soft);
 }
-.mod-number {
+.mod-row .mod-number {
   width: 110px;
 }
 /* On a user's page the actions follow the chips; they are not pushed to the foot of the area. */
@@ -555,10 +556,9 @@
   margin-top: 0;
 }
 /* A long name in a button wraps rather than overflowing a narrow phone. */
-.mod-actions .editor-pill {
-  height: auto;
-  min-height: 44px;
+.mod-actions .kit-pill {
   max-width: 100%;
+  padding-block: 6px;
   white-space: normal;
   overflow-wrap: anywhere;
 }
@@ -574,7 +574,7 @@
 }
 .mod-log-entry {
   padding-left: 12px;
-  border-left: 3px solid #ffffff66;
+  border-left: 3px solid var(--mod-line);
   font-size: 13px;
   line-height: 1.35;
 }
@@ -594,17 +594,17 @@
 }
 .mod-log-note {
   font-size: 12px;
-  color: #d9f3f8;
+  color: var(--kit-soft);
 }
 .mod-log-entry time {
   font-size: 11px;
-  color: #cdebf2;
+  color: var(--kit-soft);
 }
-.mod-older {
+.mod-page .mod-older {
   align-self: flex-start;
 }
 
-/* --- The reason window: the version picker's skin on the game's own dialog ------------------------ */
+/* --- The reason and period windows: the game's own dialog, a panel of the kit -------------------- */
 .mod-window {
   position: fixed;
   inset: 0;
@@ -616,72 +616,37 @@
   top: 0;
   width: 100%;
   height: 100%;
-  background: #04304a55;
 }
 .dialog.mod-dialog {
+  width: min(460px, calc(100% - 24px));
+  max-height: calc(100% - 24px);
+  font-size: 14px;
+  text-align: left;
+}
+.dialog.mod-dialog h2 {
+  overflow-wrap: anywhere;
+}
+.mod-dialog .dialog-body {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  width: min(460px, calc(100% - 24px));
-  max-height: calc(100% - 24px);
-  padding: 16px 20px;
-  text-align: left;
-  color: #fff;
-  background: linear-gradient(180deg, #46bdd6f2, #1f93b2f5);
-  border: 3px solid #fff;
-  border-radius: 22px;
-  box-shadow: 0 12px 40px #06273d55;
-}
-.dialog.mod-dialog .dialog-heading {
-  margin-bottom: 0;
-}
-.dialog.mod-dialog h2 {
-  width: auto;
-  font-size: 22px;
-  text-align: left;
-  overflow-wrap: anywhere;
 }
 .dialog.mod-dialog p {
   font-size: 13px;
-  color: #e3f8fc;
 }
 .mod-dialog-intro {
   margin: 0;
-}
-/* A glass field, not the editor search's dark one: the editor's field with a lighter fill. */
-.editor-search.mod-reason {
-  align-items: stretch;
-  padding: 4px 14px;
-  border-radius: 18px;
-  border-color: #c7f4ff88;
-  background: #ffffff2e;
-  color: #fff;
-}
-.mod-reason textarea {
-  flex: 1 1 auto;
-  min-width: 0;
-  padding: 6px 0;
-  border: 0;
-  background: transparent;
-  color: #fff;
-  font: inherit;
-  resize: vertical;
-  outline: none;
-}
-.mod-reason textarea::placeholder {
-  color: #e3f8fc99;
 }
 .dialog.mod-dialog .mod-dialog-count {
   margin: -4px 4px 0 0;
   font-size: 11px;
   text-align: right;
-  color: #e3f8fc;
 }
 .mod-dialog-foot {
-  display: flex;
   flex-wrap: wrap;
+}
+.dialog-actions.mod-dialog-foot {
   justify-content: flex-end;
-  gap: 8px;
 }
 
 /* A phone held upright: the header wraps, and the queue is two views, the inbox and the tank. */
@@ -697,30 +662,28 @@
   }
   /* The notice of an empty (or still loading) inbox is the one area that stays on the inbox view. */
   .mod-queue[data-pane='inbox'] .mod-area:not(.mod-area-empty),
-  .mod-queue[data-pane='detail'] .mod-inbox {
+  .mod-queue[data-pane='detail'] .mod-inbox-panel {
     display: none;
   }
-  .mod-inbox,
-  .mod-detail,
-  .mod-log {
+  .mod-inbox-panel .mod-inbox,
+  .mod-halves > .mod-detail,
+  .mod-halves > .mod-log {
     overflow: visible;
   }
-  .mod-area {
+  .mod-halves {
     display: block;
-    overflow: visible;
   }
-  .mod-log {
-    border-top: 1px solid #c7f4ff55;
+  .mod-halves > .mod-log {
+    border-top: 1px solid var(--mod-line);
     border-left: 0;
-    border-radius: 0 0 22px 22px;
   }
-  .mod-back {
+  .mod-page .mod-back {
     display: inline-flex;
   }
   .mod-head h2 {
     font-size: 22px;
   }
-  .mod-picture {
+  .mod-tank .mod-picture {
     margin: 0 auto;
   }
 }

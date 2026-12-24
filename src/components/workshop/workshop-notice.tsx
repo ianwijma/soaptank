@@ -1,9 +1,10 @@
 'use client';
 import type { ReactNode } from 'react';
+import { Panel, Pill } from '../kit/kit';
 
 /**
  * A message in the middle of a workshop page: the workshop cannot be reached, a tank was removed, a
- * list is empty. A glass panel in the page's own look, with at most one button.
+ * list is empty. A panel of the UI kit, with at most one button.
  */
 export function WorkshopNotice({
   title,
@@ -20,14 +21,14 @@ export function WorkshopNotice({
   testId?: string;
 }) {
   return (
-    <div className="wk-notice" role="status" data-testid={testId}>
+    <Panel className="wk-notice" role="status" data-testid={testId}>
       <strong>{title}</strong>
       <p>{children}</p>
       {action ? (
-        <button type="button" className="editor-pill primary" onClick={onAction}>
+        <Pill tone="sun" onClick={onAction}>
           {action}
-        </button>
+        </Pill>
       ) : null}
-    </div>
+    </Panel>
   );
 }

@@ -4,6 +4,7 @@ import { failureNotice } from '@/game/core/moderation-text';
 import { logLine, stamp, type LogEntry } from '@/game/core/moderation-queue';
 import { ModerationError } from '@/game/services/moderation-client';
 import { queueCalls } from '@/game/services/moderation-calls';
+import { Pill } from '../kit/kit';
 import { useModeration } from './moderation-context';
 
 /**
@@ -75,7 +76,7 @@ export function LogColumn({
 
   return (
     <aside
-      className="mod-log"
+      className="mod-log kit-scroll"
       aria-label="Log"
       data-testid="moderation-log"
       data-status={state.status}
@@ -128,14 +129,13 @@ export function LogColumn({
         </p>
       ) : null}
       {state.status === 'ready' && state.nextBefore !== null ? (
-        <button
-          type="button"
-          className="editor-pill mod-older"
+        <Pill
+          className="mod-older"
           disabled={state.more}
           onClick={() => load(state.nextBefore ?? undefined)}
         >
           Show older
-        </button>
+        </Pill>
       ) : null}
     </aside>
   );

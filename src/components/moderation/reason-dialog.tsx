@@ -5,7 +5,8 @@ import {
   cleanReason,
   writtenReasonProblem,
 } from '@/game/core/moderation-queue';
-import { Dialog } from '../ui';
+import { Field, Pill } from '../kit/kit';
+import { Dialog, DialogBody } from '../ui';
 
 /**
  * The window that asks a moderator for the written reason of a removal or a ban (decision 133: the
@@ -72,66 +73,72 @@ export function ReasonDialog({
         onClose={busy ? undefined : onCancel}
         className="mod-dialog"
         busy={busy}
+        split
       >
-        <p className="mod-dialog-intro">{intro}</p>
-        <label className="editor-search mod-reason" htmlFor={label}>
-          <textarea
-            id={label}
-            ref={field}
-            value={text}
-            rows={4}
-            placeholder={
-              optional
-                ? 'A reason, if you want to give one. It goes in the log.'
-                : 'The reason, in your own words. It goes in the log.'
-            }
-            aria-label="Reason"
-            aria-invalid={problem !== null}
-            disabled={busy}
-            autoFocus
-            onChange={(event) => {
-              setText(event.target.value);
-              setProblem(null);
-            }}
-          />
-        </label>
-        <p className="mod-dialog-count" aria-hidden="true">
-          {cleanReason(text).length} / {WRITTEN_REASON_MAX}
-        </p>
-        {typeToConfirm !== undefined ? (
-          <label className="editor-search mod-reason mod-time" htmlFor={word}>
-            <span className="mod-field-label">Type “{typeToConfirm}”</span>
-            <input
-              id={word}
-              autoComplete="off"
-              spellCheck={false}
-              value={typed}
-              aria-label={`Type ${typeToConfirm} to confirm`}
-              disabled={busy}
-              onChange={(event) => {
-                setTyped(event.target.value);
-                setProblem(null);
-              }}
-            />
+        <DialogBody>
+          <p className="mod-dialog-intro">{intro}</p>
+          <label htmlFor={label}>
+            <Field tall>
+              <textarea
+                id={label}
+                ref={field}
+                value={text}
+                rows={4}
+                placeholder={
+                  optional
+                    ? 'A reason, if you want to give one. It goes in the log.'
+                    : 'The reason, in your own words. It goes in the log.'
+                }
+                aria-label="Reason"
+                aria-invalid={problem !== null}
+                disabled={busy}
+                autoFocus
+                onChange={(event) => {
+                  setText(event.target.value);
+                  setProblem(null);
+                }}
+              />
+            </Field>
           </label>
-        ) : null}
-        {problem ? (
-          <p className="mod-problem" role="alert" data-testid="reason-problem">
-            {problem}
+          <p className="mod-dialog-count" aria-hidden="true">
+            {cleanReason(text).length} / {WRITTEN_REASON_MAX}
           </p>
-        ) : null}
-        <div className="mod-dialog-foot">
-          <button type="button" className="editor-pill" disabled={busy} onClick={onCancel}>
+          {typeToConfirm !== undefined ? (
+            <label className="mod-time" htmlFor={word}>
+              <span className="mod-field-label">Type “{typeToConfirm}”</span>
+              <Field>
+                <input
+                  id={word}
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={typed}
+                  aria-label={`Type ${typeToConfirm} to confirm`}
+                  disabled={busy}
+                  onChange={(event) => {
+                    setTyped(event.target.value);
+                    setProblem(null);
+                  }}
+                />
+              </Field>
+            </label>
+          ) : null}
+          {problem ? (
+            <p className="mod-problem" role="alert" data-testid="reason-problem">
+              {problem}
+            </p>
+          ) : null}
+        </DialogBody>
+        <div className="dialog-actions mod-dialog-foot">
+          <Pill disabled={busy} onClick={onCancel}>
             Cancel
-          </button>
-          <button
-            type="button"
-            className={danger ? 'editor-pill primary mod-danger' : 'editor-pill primary'}
+          </Pill>
+          <Pill
+            tone={danger ? 'danger' : 'sun'}
             aria-disabled={busy || undefined}
             onClick={confirm}
           >
             {busy ? 'Working…' : confirmLabel}
-          </button>
+          </Pill>
         </div>
       </Dialog>
     </div>

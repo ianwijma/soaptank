@@ -18,6 +18,7 @@ import {
   type TankActionId,
 } from '@/game/core/workshop-tank-page';
 import { TankPreview } from '../tank-preview';
+import { Panel, Pill } from '../kit/kit';
 import { Icon } from '../ui';
 import { usePhoneUpright } from '../editor/use-phone-upright';
 import { PlayNowDialog, ReportDialog, UnsubscribeDialog } from './tank-dialogs';
@@ -62,8 +63,8 @@ export interface TankPageHandlers {
 }
 
 /**
- * The tank page (mockup `tank.png` variant B "docks", decisions 92, 101 to 105, 132): the editor's
- * three docks round a live drawing. Left: the publisher and the actions, each with a line of what it
+ * The tank page (mockup `tank.png` variant B "docks", decisions 92, 101 to 105, 132): three
+ * docks round a live drawing. Left: the publisher and the actions, each with a line of what it
  * does, Report at the foot. Middle: the tank drawn from its code in the page, how much it is used,
  * and its numbers (the game's own formulas) along the bottom. Right: the versions with their change
  * notes, each with an address of its own.
@@ -179,54 +180,56 @@ function TankDocks({
   return (
     <div className="wk-tank" data-testid="workshop-tank" data-phone={phone ? '' : undefined}>
       <header className="wk-tank-head">
-        <h2 className="wk-tank-name">{tank.name}</h2>
-        <span className="editor-version">
-          v{shownVersion}
-          {shownVersion === tank.latestVersion ? ' · latest' : ''}
-        </span>
-        {remix ? (
-          <span className="wk-tank-remix" data-testid="tank-remix">
-            <Icon name="remix" size={13} />
-            {remix.link ? (
-              <>
-                {'Remix of '}
-                <button
-                  type="button"
-                  className="wk-card-publisher"
-                  onClick={() =>
-                    remix.link &&
-                    onPlace({ page: 'tank', id: remix.link.id, version: remix.link.version })
-                  }
-                >
-                  {remix.text.slice('Remix of '.length)}
-                </button>
-              </>
+        <Panel className="wk-head-panel">
+          <h2 className="wk-tank-name">{tank.name}</h2>
+          <span className="editor-version">
+            v{shownVersion}
+            {shownVersion === tank.latestVersion ? ' · latest' : ''}
+          </span>
+          {remix ? (
+            <span className="wk-tank-remix" data-testid="tank-remix">
+              <Icon name="remix" size={13} />
+              {remix.link ? (
+                <>
+                  {'Remix of '}
+                  <button
+                    type="button"
+                    className="wk-card-publisher"
+                    onClick={() =>
+                      remix.link &&
+                      onPlace({ page: 'tank', id: remix.link.id, version: remix.link.version })
+                    }
+                  >
+                    {remix.text.slice('Remix of '.length)}
+                  </button>
+                </>
+              ) : (
+                remix.text
+              )}
+            </span>
+          ) : null}
+          <span className="wk-tank-by">
+            by{' '}
+            {tank.publisher.id ? (
+              <button
+                type="button"
+                className="wk-card-publisher"
+                onClick={() =>
+                  onPlace({
+                    page: 'publisher',
+                    id: tank.publisher.id!,
+                    name: tank.publisher.handle,
+                    filters: NO_FILTERS,
+                  })
+                }
+              >
+                {publisher}
+              </button>
             ) : (
-              remix.text
+              publisher
             )}
           </span>
-        ) : null}
-        <span className="wk-tank-by">
-          by{' '}
-          {tank.publisher.id ? (
-            <button
-              type="button"
-              className="wk-card-publisher"
-              onClick={() =>
-                onPlace({
-                  page: 'publisher',
-                  id: tank.publisher.id!,
-                  name: tank.publisher.handle,
-                  filters: NO_FILTERS,
-                })
-              }
-            >
-              {publisher}
-            </button>
-          ) : (
-            publisher
-          )}
-        </span>
+        </Panel>
       </header>
       {older ? (
         <p className="wk-banner" role="status" data-testid="workshop-older">
@@ -240,124 +243,138 @@ function TankDocks({
           </button>
         </p>
       ) : null}
-      <aside className="editor-dock wk-left" aria-label="Actions">
-        <div className="wk-publisher">
-          <span className="wk-emblem" aria-hidden="true">
-            {publisher.slice(0, 1).toUpperCase()}
-          </span>
-          <span>
-            <b>{publisher}</b>
-            <small>Published {dateText(tank.createdAt)}</small>
-          </span>
-        </div>
-        <span className="editor-eyebrow">Actions</span>
-        <ul className="wk-actions">
-          {actions.map((action) => (
-            <li key={action.id}>
-              <button
-                type="button"
-                className="wk-action"
-                data-action={action.id}
-                aria-pressed={action.id === 'subscribe' ? subscribed : undefined}
-                // Play now waits for the account lookup (own tank or not), and says so.
-                disabled={action.id === 'play' && waiting}
-                aria-busy={action.id === 'play' && waiting ? true : undefined}
-                onClick={() => run(action.id)}
-              >
-                <b>{action.label}</b>
-                <small>{action.hint}</small>
-              </button>
-            </li>
-          ))}
-        </ul>
-        <p className="wk-said" role="status" data-testid="workshop-said">
-          {said}
-        </p>
-        <button type="button" className="wk-report" onClick={() => setDialog('report')}>
-          Report
-        </button>
+      <aside className="wk-left" aria-label="Actions">
+        <Panel className="wk-dock">
+          <div className="kit-scroll wk-dock-body">
+            <div className="wk-publisher">
+              <span className="wk-emblem" aria-hidden="true">
+                {publisher.slice(0, 1).toUpperCase()}
+              </span>
+              <span>
+                <b>{publisher}</b>
+                <small>Published {dateText(tank.createdAt)}</small>
+              </span>
+            </div>
+            <span className="editor-eyebrow">Actions</span>
+            <ul className="wk-actions">
+              {actions.map((action) => (
+                <li key={action.id}>
+                  <Pill
+                    className="wk-action"
+                    tone={action.id === 'play' ? 'sun' : 'water'}
+                    data-action={action.id}
+                    aria-pressed={action.id === 'subscribe' ? subscribed : undefined}
+                    // Play now waits for the account lookup (own tank or not), and says so.
+                    disabled={action.id === 'play' && waiting}
+                    aria-busy={action.id === 'play' && waiting ? true : undefined}
+                    onClick={() => run(action.id)}
+                  >
+                    <b>{action.label}</b>
+                    <small>{action.hint}</small>
+                  </Pill>
+                </li>
+              ))}
+            </ul>
+            <p className="wk-said" role="status" data-testid="workshop-said">
+              {said}
+            </p>
+            <Pill className="wk-report" onClick={() => setDialog('report')}>
+              Report
+            </Pill>
+          </div>
+        </Panel>
       </aside>
       <section className="wk-middle" aria-label="The tank">
-        <div className="wk-drawing">
-          <span className="wk-live">Live</span>
-          <span className="wk-drawing-tags">
-            <span className="wk-pill">Tier {tank.version.tier}</span>
-            {tank.version.usableByPlayer ? <span className="wk-pill">Player</span> : null}
-            {tank.version.usableAsEnemy ? (
-              <span className="wk-pill wk-pill-enemy">Enemy</span>
-            ) : null}
-          </span>
-          {design ? (
-            <TankPreview
-              tank={design}
-              size={phone ? DRAWING_SIZE_PHONE : DRAWING_SIZE}
-              tapPlays={false}
-              autoplay
-            />
-          ) : (
-            <span className="wk-card-blank">{design === null ? '?' : ''}</span>
-          )}
-        </div>
-        <div className="wk-uses">
-          <span>
-            <b data-testid="tank-uses-total">{usesText(tank.uses.total)}</b> uses overall
-          </span>
-          <span>
-            <b data-testid="tank-uses-recent">{usesText(tank.uses.recent)}</b> last 30 days
-          </span>
-        </div>
+        <Panel className="wk-stage">
+          <div className="wk-drawing">
+            <span className="wk-live">Live</span>
+            <span className="wk-drawing-tags">
+              <span className="wk-pill">Tier {tank.version.tier}</span>
+              {tank.version.usableByPlayer ? <span className="wk-pill">Player</span> : null}
+              {tank.version.usableAsEnemy ? (
+                <span className="wk-pill wk-pill-enemy">Enemy</span>
+              ) : null}
+            </span>
+            {design ? (
+              <TankPreview
+                tank={design}
+                size={phone ? DRAWING_SIZE_PHONE : DRAWING_SIZE}
+                tapPlays={false}
+                autoplay
+              />
+            ) : (
+              <span className="wk-card-blank">{design === null ? '?' : ''}</span>
+            )}
+          </div>
+          <div className="wk-uses">
+            <span>
+              <b data-testid="tank-uses-total">{usesText(tank.uses.total)}</b> uses overall
+            </span>
+            <span>
+              <b data-testid="tank-uses-recent">{usesText(tank.uses.recent)}</b> last 30 days
+            </span>
+          </div>
+        </Panel>
       </section>
-      <aside className="editor-dock wk-right" aria-label="Versions">
-        <span className="editor-eyebrow">Versions</span>
-        <ul className="wk-versions">
-          {versionRows(tank.versions, tank.latestVersion, shownVersion).map((row) => (
-            <li key={row.version}>
-              <button
-                type="button"
-                className="wk-version"
-                aria-current={row.shown ? 'true' : undefined}
-                data-version={row.version}
-                onClick={() => goVersion(row.version)}
-              >
-                <span className="wk-version-top">
-                  <b>{row.label}</b>
-                  {row.latest ? <span className="wk-pill">Latest</span> : null}
-                  <small>{row.date}</small>
-                </span>
-                <span className={row.hasNote ? 'wk-note' : 'wk-note wk-note-none'}>{row.note}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      </aside>
-      <section className="editor-stats wk-facts" aria-label="Numbers">
-        {facts ? (
-          <>
-            <dl className="wk-weapons">
-              {facts.weapons.map((line) => (
-                <div key={line.label}>
-                  <dt>{line.label}</dt>
-                  <dd>{line.text}</dd>
-                </div>
+      <aside className="wk-right" aria-label="Versions">
+        <Panel className="wk-dock">
+          <span className="editor-eyebrow">Versions</span>
+          <div className="kit-scroll wk-dock-body">
+            <ul className="wk-versions">
+              {versionRows(tank.versions, tank.latestVersion, shownVersion).map((row) => (
+                <li key={row.version}>
+                  <button
+                    type="button"
+                    className="wk-version"
+                    aria-current={row.shown ? 'true' : undefined}
+                    data-version={row.version}
+                    onClick={() => goVersion(row.version)}
+                  >
+                    <span className="wk-version-top">
+                      <b>{row.label}</b>
+                      {row.latest ? <span className="wk-pill">Latest</span> : null}
+                      <small>{row.date}</small>
+                    </span>
+                    <span className={row.hasNote ? 'wk-note' : 'wk-note wk-note-none'}>
+                      {row.note}
+                    </span>
+                  </button>
+                </li>
               ))}
-            </dl>
-            <dl className="wk-numbers" data-testid="tank-facts">
-              <Fact label="Parts" value={facts.parts} />
-              <Fact label="GP" value={facts.gp} />
-              <Fact label="BP" value={facts.bp} />
-              <Fact label="Tier" value={facts.tier} />
-              <Fact label="Health" value={facts.health} />
-              <Fact label="Speed" value={facts.speed} />
-              <Fact label="Turn rate" value={facts.turnRate} />
-              <Fact label="Reward" value={facts.reward} />
-              <Fact label="Usable from level" value={facts.usableFrom ?? '—'} />
-            </dl>
-          </>
-        ) : (
-          <p className="wk-said">
-            {design === null ? 'This tank cannot be read by this version of the game.' : ''}
-          </p>
-        )}
+            </ul>
+          </div>
+        </Panel>
+      </aside>
+      <section className="wk-facts" aria-label="Numbers">
+        <Panel>
+          {facts ? (
+            <>
+              <dl className="wk-weapons">
+                {facts.weapons.map((line) => (
+                  <div key={line.label}>
+                    <dt>{line.label}</dt>
+                    <dd>{line.text}</dd>
+                  </div>
+                ))}
+              </dl>
+              <dl className="wk-numbers" data-testid="tank-facts">
+                <Fact label="Parts" value={facts.parts} />
+                <Fact label="GP" value={facts.gp} />
+                <Fact label="BP" value={facts.bp} />
+                <Fact label="Tier" value={facts.tier} />
+                <Fact label="Health" value={facts.health} />
+                <Fact label="Speed" value={facts.speed} />
+                <Fact label="Turn rate" value={facts.turnRate} />
+                <Fact label="Reward" value={facts.reward} />
+                <Fact label="Usable from level" value={facts.usableFrom ?? '—'} />
+              </dl>
+            </>
+          ) : (
+            <p className="wk-said">
+              {design === null ? 'This tank cannot be read by this version of the game.' : ''}
+            </p>
+          )}
+        </Panel>
       </section>
       {dialog === 'report' ? (
         <ReportDialog

@@ -1,5 +1,6 @@
 'use client';
 import { meterShare, type EditorMeter, type EditorStatsBar } from '@/game/core/editor-stats-bar';
+import { Panel } from '../kit/kit';
 
 /** One used-of-allowed bar: a number, what it is of, and a fill that turns warm when over. */
 function Meter({ label, unit, value }: { label: string; unit: string; value: EditorMeter }) {
@@ -64,8 +65,10 @@ export function EditorFacts({ stats }: { stats: EditorStatsBar }) {
 export function EditorStatsBar({ stats }: { stats: EditorStatsBar }) {
   return (
     <footer className="editor-stats" aria-label="Tank statistics">
-      <EditorMeters stats={stats} />
-      <EditorFacts stats={stats} />
+      <Panel className="editor-stats-panel">
+        <EditorMeters stats={stats} />
+        <EditorFacts stats={stats} />
+      </Panel>
     </footer>
   );
 }

@@ -25,6 +25,7 @@ import {
 } from '@/game/core/editor-placed';
 import type { TankPart } from '@/game/core/types';
 import type { PartSelection } from '@/game/simulation/editor-selection';
+import { Field, Pill, Well } from '../kit/kit';
 import { PartIcon } from './part-icon';
 import { EditorRowMenu } from './editor-row-menu';
 
@@ -299,47 +300,45 @@ export function EditorPlaced({
           {parts.length} {parts.length === 1 ? 'part' : 'parts'}
         </span>
       </div>
-      <label className="editor-search">
-        <svg
-          width="18"
-          height="18"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          aria-hidden="true"
-        >
-          <circle cx="11" cy="11" r="7" />
-          <path d="M20 20l-4-4" />
-        </svg>
-        <input
-          type="search"
-          value={query}
-          placeholder="Search placed parts"
-          aria-label="Search placed parts"
-          autoComplete="off"
-          onChange={(event) => setQuery(event.target.value)}
-        />
+      <label className="editor-find">
+        <Field className="editor-find-field">
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            aria-hidden="true"
+          >
+            <circle cx="11" cy="11" r="7" />
+            <path d="M20 20l-4-4" />
+          </svg>
+          <input
+            type="search"
+            value={query}
+            placeholder="Search placed parts"
+            aria-label="Search placed parts"
+            autoComplete="off"
+            onChange={(event) => setQuery(event.target.value)}
+          />
+        </Field>
       </label>
       {selecting ? (
         <p className="editor-placed-mode" role="status">
           <span>
             {chosen.length} {chosen.length === 1 ? 'part' : 'parts'} selected
           </span>
-          <button type="button" onClick={() => setMenu({ at: { x: 0, y: 0 }, sheet: true })}>
-            Actions
-          </button>
-          <button type="button" onClick={() => setSelecting(false)}>
-            Done
-          </button>
+          <Pill onClick={() => setMenu({ at: { x: 0, y: 0 }, sheet: true })}>Actions</Pill>
+          <Pill onClick={() => setSelecting(false)}>Done</Pill>
         </p>
       ) : (
         <p className="editor-placed-order" aria-hidden="true">
           <span>Front</span> drawn last
         </p>
       )}
-      <div className="editor-placed-frame">
+      <Well className="editor-placed-frame">
         {hidden > 0 ? (
           <span className="editor-placed-more" aria-hidden="true">
             {hidden} more in front
@@ -456,7 +455,7 @@ export function EditorPlaced({
             })}
           </ul>
         </div>
-      </div>
+      </Well>
       <p className="editor-placed-order editor-placed-back" aria-hidden="true">
         <span>Back</span> drawn first
       </p>

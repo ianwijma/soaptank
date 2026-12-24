@@ -1,9 +1,11 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { packTanks } from '@/game/core/pack-install';
 import type { WorkshopPack } from '@/game/core/workshop-api';
 import { weekTitle } from '@/game/core/workshop-packs';
-import { Dialog } from '../ui';
+import { Pill } from '../kit/kit';
+import { Dialog, DialogBody } from '../ui';
 
 /** A tank of the installed pack, as the switch window lists it. */
 export interface PackHeld {
@@ -59,42 +61,48 @@ export function PackInstall({ pack, handlers }: { pack: WorkshopPack; handlers: 
             Subscribed to this pack
           </span>
           {missing > 0 ? (
-            <button
-              type="button"
-              className="editor-pill primary"
-              onClick={() => setSaid(handlers.onInstall(pack, []))}
-            >
+            <Pill tone="sun" onClick={() => setSaid(handlers.onInstall(pack, []))}>
               Add the {missing} missing
-            </button>
+            </Pill>
           ) : null}
-          <button type="button" className="editor-pill" onClick={() => setDialog('leave')}>
-            Leave pack
-          </button>
+          <Pill onClick={() => setDialog('leave')}>Leave pack</Pill>
         </>
       ) : (
-        <button type="button" className="editor-pill primary" onClick={subscribe}>
+        <Pill tone="sun" onClick={subscribe}>
           {other ? 'Switch to this pack' : 'Subscribe to pack'}
-        </button>
+        </Pill>
       )}
       <span className="wk-share-note" role="status" data-testid="install-note">
         {said}
       </span>
-      {dialog && handlers.installedWeek !== null ? (
-        <KeepDialog
-          mode={dialog}
-          from={handlers.installedWeek}
-          to={pack.week}
-          held={handlers.held}
-          onClose={() => setDialog(null)}
-          onConfirm={(keep) => {
-            setSaid(dialog === 'switch' ? handlers.onInstall(pack, keep) : handlers.onLeave(keep));
-            setDialog(null);
-            setRefocus((n) => n + 1);
-          }}
-        />
-      ) : null}
+      {dialog && handlers.installedWeek !== null
+        ? overScreen(
+            <KeepDialog
+              mode={dialog}
+              from={handlers.installedWeek}
+              to={pack.week}
+              held={handlers.held}
+              onClose={() => setDialog(null)}
+              onConfirm={(keep) => {
+                setSaid(
+                  dialog === 'switch' ? handlers.onInstall(pack, keep) : handlers.onLeave(keep),
+                );
+                setDialog(null);
+                setRefocus((n) => n + 1);
+              }}
+            />,
+          )
+        : null}
     </span>
   );
+}
+
+/**
+ * A window opened from inside a panel is drawn on the screen itself: a panel of the kit would hold
+ * the scrim in its own box.
+ */
+export function overScreen(window: ReactNode) {
+  return createPortal(window, document.querySelector('.workshop-screen') ?? document.body);
 }
 
 /**
@@ -129,41 +137,42 @@ function KeepDialog({
       title={mode === 'switch' ? `Switch to ${weekTitle(to)}?` : `Leave ${weekTitle(from)}?`}
       className="wk-dialog wk-keep-dialog"
       onClose={onClose}
+      split
     >
-      <p>
-        {weekTitle(from)}&rsquo;s tanks leave your library, unless you tick them to keep. A kept
-        tank stays as it is, at the version you have.
-      </p>
-      <ul className="wk-keep-list" aria-label="Tanks to keep">
-        {held.map((tank) => (
-          <li key={tank.id}>
-            <button
-              type="button"
-              role="checkbox"
-              aria-checked={keep.has(tank.id)}
-              className="wk-keep"
-              data-tank-id={tank.id}
-              onClick={() => toggle(tank.id)}
-            >
-              <span className="wk-keep-box" aria-hidden="true" />
-              <span className="wk-keep-text">
-                <b>{tank.name}</b>
-                <small>
-                  {tank.handle ?? 'deleted user'} · v{tank.version}
-                </small>
-              </span>
-              <span className="wk-keep-word">keep</span>
-            </button>
-          </li>
-        ))}
-      </ul>
-      <div className="wk-dialog-actions">
-        <button type="button" className="editor-pill" onClick={onClose}>
-          Cancel
-        </button>
-        <button type="button" className="editor-pill primary" onClick={() => onConfirm([...keep])}>
+      <DialogBody>
+        <p>
+          {weekTitle(from)}&rsquo;s tanks leave your library, unless you tick them to keep. A kept
+          tank stays as it is, at the version you have.
+        </p>
+        <ul className="wk-keep-list" aria-label="Tanks to keep">
+          {held.map((tank) => (
+            <li key={tank.id}>
+              <button
+                type="button"
+                role="checkbox"
+                aria-checked={keep.has(tank.id)}
+                className="wk-keep"
+                data-tank-id={tank.id}
+                onClick={() => toggle(tank.id)}
+              >
+                <span className="wk-keep-box" aria-hidden="true" />
+                <span className="wk-keep-text">
+                  <b>{tank.name}</b>
+                  <small>
+                    {tank.handle ?? 'deleted user'} · v{tank.version}
+                  </small>
+                </span>
+                <span className="wk-keep-word">keep</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </DialogBody>
+      <div className="dialog-actions wk-dialog-actions">
+        <Pill onClick={onClose}>Cancel</Pill>
+        <Pill tone="sun" onClick={() => onConfirm([...keep])}>
           {mode === 'switch' ? 'Switch pack' : 'Leave pack'}
-        </button>
+        </Pill>
       </div>
     </Dialog>
   );

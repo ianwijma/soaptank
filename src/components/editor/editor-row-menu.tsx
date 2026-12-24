@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { rowMenuItems, type RowAction } from '@/game/core/editor-placed';
+import { Panel } from '../kit/kit';
 
 /** A little room kept between the menu and the window's edge, in CSS pixels. */
 const MARGIN = 8;
@@ -37,6 +38,9 @@ export function EditorRowMenu({
 
   // Inside the window: below and right of the pointer, moved back when it would run out.
   useLayoutEffect(() => {
+    // In the top layer: the dock's panel blurs what is behind it, and a `position: fixed` menu
+    // inside it would be placed against the panel and painted under the canvas.
+    if (!menu.current?.matches(':popover-open')) menu.current?.showPopover();
     const box = menu.current?.getBoundingClientRect();
     if (!box || sheet) return;
     setPlace({
@@ -92,8 +96,9 @@ export function EditorRowMenu({
   }
 
   return (
-    <div
+    <Panel
       ref={menu}
+      popover="manual"
       className="editor-row-menu"
       role="menu"
       aria-label={count > 1 ? `${count} parts selected` : 'Part'}
@@ -118,6 +123,6 @@ export function EditorRowMenu({
           {label}
         </button>
       ))}
-    </div>
+    </Panel>
   );
 }

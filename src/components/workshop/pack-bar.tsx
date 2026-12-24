@@ -1,6 +1,7 @@
 'use client';
 import type { WorkshopPackSummary } from '@/game/core/workshop-api';
 import { PACK_BAR_TITLE, newestPack, packBarFacts } from '@/game/core/workshop-packs';
+import { Panel, Pill } from '../kit/kit';
 import { Icon } from '../ui';
 import type { Load } from './use-packs';
 
@@ -25,14 +26,16 @@ export function PackBar({
   if (!pack) return null;
   return (
     <aside className="wk-packbar" data-testid="pack-bar" aria-label="Weekly pack">
-      <Icon name="workshop" size={20} />
-      <div className="wk-packbar-text">
-        <b>{PACK_BAR_TITLE}</b>
-        <small data-testid="pack-bar-facts">{packBarFacts(pack)}</small>
-      </div>
-      <button type="button" className="editor-pill wk-packbar-open" onClick={onOpen}>
-        See the pack
-      </button>
+      <Panel>
+        <Icon name="workshop" size={20} />
+        <div className="wk-packbar-text">
+          <b>{PACK_BAR_TITLE}</b>
+          <small data-testid="pack-bar-facts">{packBarFacts(pack)}</small>
+        </div>
+        <Pill className="wk-packbar-open" onClick={onOpen}>
+          See the pack
+        </Pill>
+      </Panel>
     </aside>
   );
 }

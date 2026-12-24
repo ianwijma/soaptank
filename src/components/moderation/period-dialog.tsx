@@ -1,7 +1,8 @@
 'use client';
 import { useId, useState } from 'react';
 import { periodOf } from '@/game/core/moderation-owner';
-import { Dialog } from '../ui';
+import { Field, Pill } from '../kit/kit';
+import { Dialog, DialogBody } from '../ui';
 
 /** A time as a `datetime-local` field takes it ("2026-12-08T10:30"), in the owner's zone. */
 function inputValue(at: number): string {
@@ -55,57 +56,59 @@ export function PeriodDialog({
         onClose={busy ? undefined : onCancel}
         className="mod-dialog"
         busy={busy}
+        split
       >
-        <p className="mod-dialog-intro">
-          What this moderator did between the two times is put back where it still stands: tanks
-          they removed come back, reports they handled are open again, bans they gave are lifted.
-          The log keeps its lines.
-        </p>
-        <label className="editor-search mod-reason mod-time" htmlFor={fromId}>
-          <span className="mod-field-label">From</span>
-          <input
-            id={fromId}
-            type="datetime-local"
-            value={from}
-            aria-label="From"
-            disabled={busy}
-            onChange={(event) => {
-              setFrom(event.target.value);
-              setProblem(null);
-            }}
-          />
-        </label>
-        <label className="editor-search mod-reason mod-time" htmlFor={toId}>
-          <span className="mod-field-label">To</span>
-          <input
-            id={toId}
-            type="datetime-local"
-            value={to}
-            aria-label="To"
-            disabled={busy}
-            onChange={(event) => {
-              setTo(event.target.value);
-              setProblem(null);
-            }}
-          />
-        </label>
-        {problem ? (
-          <p className="mod-problem" role="alert" data-testid="period-problem">
-            {problem}
+        <DialogBody>
+          <p className="mod-dialog-intro">
+            What this moderator did between the two times is put back where it still stands: tanks
+            they removed come back, reports they handled are open again, bans they gave are lifted.
+            The log keeps its lines.
           </p>
-        ) : null}
-        <div className="mod-dialog-foot">
-          <button type="button" className="editor-pill" disabled={busy} onClick={onCancel}>
+          <label className="mod-time" htmlFor={fromId}>
+            <span className="mod-field-label">From</span>
+            <Field>
+              <input
+                id={fromId}
+                type="datetime-local"
+                value={from}
+                aria-label="From"
+                disabled={busy}
+                onChange={(event) => {
+                  setFrom(event.target.value);
+                  setProblem(null);
+                }}
+              />
+            </Field>
+          </label>
+          <label className="mod-time" htmlFor={toId}>
+            <span className="mod-field-label">To</span>
+            <Field>
+              <input
+                id={toId}
+                type="datetime-local"
+                value={to}
+                aria-label="To"
+                disabled={busy}
+                onChange={(event) => {
+                  setTo(event.target.value);
+                  setProblem(null);
+                }}
+              />
+            </Field>
+          </label>
+          {problem ? (
+            <p className="mod-problem" role="alert" data-testid="period-problem">
+              {problem}
+            </p>
+          ) : null}
+        </DialogBody>
+        <div className="dialog-actions mod-dialog-foot">
+          <Pill disabled={busy} onClick={onCancel}>
             Cancel
-          </button>
-          <button
-            type="button"
-            className="editor-pill primary"
-            aria-disabled={busy || undefined}
-            onClick={confirm}
-          >
+          </Pill>
+          <Pill tone="sun" aria-disabled={busy || undefined} onClick={confirm}>
             {busy ? 'Working…' : 'Undo this period'}
-          </button>
+          </Pill>
         </div>
       </Dialog>
     </div>

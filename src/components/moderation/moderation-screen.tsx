@@ -1,5 +1,4 @@
 'use client';
-import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { doorOf, type ModerationDoor, type ModerationFailure } from '@/game/core/moderation-api';
 import {
@@ -14,6 +13,8 @@ import {
   moderation,
   type ModerationClient,
 } from '@/game/services/moderation-client';
+import { Chip, Panel } from '../kit/kit';
+import { PillLink } from '../kit/pill-link';
 import { BubbleText, Icon } from '../ui';
 import '../editor/editor.css';
 import { WorkshopNotice } from '../workshop/workshop-notice';
@@ -110,9 +111,11 @@ export function ModerationScreen({ client = moderation() }: { client?: Moderatio
   let body;
   if (door.status === 'loading') {
     body = (
-      <p className="wk-more" role="status" data-testid="moderation-loading">
-        Checking who you are…
-      </p>
+      <Panel className="mod-loading">
+        <p className="wk-more" role="status" data-testid="moderation-loading">
+          Checking who you are…
+        </p>
+      </Panel>
     );
   } else if (door.status === 'failed') {
     const notice = failureNotice(door.kind);
@@ -163,18 +166,17 @@ export function ModerationScreen({ client = moderation() }: { client?: Moderatio
       <>
         <div className="mod-tabs" role="tablist" aria-label="Moderation">
           {tabs.map((t) => (
-            <button
+            <Chip
               key={t.id}
-              type="button"
               role="tab"
+              on={shown === t.id}
               id={`mod-tab-${t.id}`}
               aria-controls={`mod-panel-${t.id}`}
-              aria-selected={shown === t.id}
-              className="editor-tab mod-tab"
+              className="mod-tab"
               onClick={() => setTab(t.id)}
             >
               {t.label}
-            </button>
+            </Chip>
           ))}
         </div>
         <section
@@ -198,19 +200,19 @@ export function ModerationScreen({ client = moderation() }: { client?: Moderatio
         data-door={doorName(door)}
       >
         <header className="wk-top mod-top">
-          <Link href="/" className="editor-pill">
+          <PillLink href="/">
             <Icon name="back" size={20} />
             Game
-          </Link>
+          </PillLink>
           <h1 className="wk-title">
             <BubbleText size={30}>Moderation</BubbleText>
           </h1>
           <span className="mod-top-space" />
           {role ? (
-            <span className="editor-pill mod-badge" data-testid="moderation-role">
+            <Panel className="mod-badge" data-testid="moderation-role">
               <b>{ROLE_LABEL[role].name}</b>
               <small>{ROLE_LABEL[role].can}</small>
-            </span>
+            </Panel>
           ) : null}
         </header>
         {body}

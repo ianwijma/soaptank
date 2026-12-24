@@ -13,6 +13,7 @@ import {
 import { PART_DRAG_TYPE } from '@/game/core/editor-available';
 import { CLASS_RINGS } from '@/game/core/constants';
 import { pinchStep, wheelZoomFactor, type Touches } from '@/game/render/editor-canvas-input';
+import { Panel, Pill } from '../kit/kit';
 import { usePixelRatio } from './use-pixel-ratio';
 import {
   DEFAULT_VIEW,
@@ -615,25 +616,25 @@ export function EditorCanvas({
       {photoreal && picturePending && slowLoad ? (
         <span className="tank-loader" aria-hidden="true" />
       ) : null}
-      <div className="editor-zoom" role="group" aria-label="Zoom">
-        <button
-          type="button"
+      <Panel className="editor-zoom" role="group" aria-label="Zoom">
+        <Pill
+          data-round
           aria-label="Zoom out"
           disabled={view.zoom <= ZOOM_MIN}
           onClick={() => size && setView(zoomStep(view, size, -1))}
         >
           −
-        </button>
+        </Pill>
         <output aria-label="Zoom level">{zoomPercent(view.zoom)}%</output>
-        <button
-          type="button"
+        <Pill
+          data-round
           aria-label="Zoom in"
           disabled={view.zoom >= ZOOM_MAX}
           onClick={() => size && setView(zoomStep(view, size, 1))}
         >
           +
-        </button>
-        <button type="button" aria-label="Fit to tank" onClick={() => size && setView(fit(size))}>
+        </Pill>
+        <Pill data-round aria-label="Fit to tank" onClick={() => size && setView(fit(size))}>
           <svg
             width="18"
             height="18"
@@ -647,8 +648,8 @@ export function EditorCanvas({
           >
             <path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" />
           </svg>
-        </button>
-      </div>
+        </Pill>
+      </Panel>
       {size ? (
         <EditorMinimap
           parts={parts}
