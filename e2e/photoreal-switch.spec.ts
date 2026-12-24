@@ -735,6 +735,25 @@ test('a card shows an empty box with a loader until its photoreal picture, never
   expect(await pictureLog<number>(page, 'mostAlive')).toBeLessThanOrEqual(2);
 });
 
+test('a card whose gun cannot be had ends as a box without a loader, and can be picked', async ({
+  page,
+}) => {
+  test.setTimeout(180000);
+  // The gun of one of the first choices (Insidious or Infiltrator); the player's own is 2001.
+  await page.route('**/photoreal/guns/2006.glb*', (route) => route.abort());
+  const menu = await openUpgradeMenu(page);
+  const card = menu
+    .locator('.upgrade-card')
+    .filter({ has: page.locator('canvas.tank-preview[data-picture="loading"]') });
+  // The other choices are drawn; only this one is left.
+  await expect(card).toHaveCount(1, { timeout: 60000 });
+  await card.scrollIntoViewIfNeeded();
+  await expect(card.locator('.tank-loader')).toHaveCount(0, { timeout: 90000 });
+  await expect(card.locator('canvas.tank-preview')).toHaveAttribute('data-picture', 'loading');
+  await card.locator('.upgrade-pick').click();
+  await expect(menu).toBeHidden({ timeout: 60000 });
+});
+
 test('a lost picture context is made again, the pictures come and the run goes on', async ({
   page,
 }) => {

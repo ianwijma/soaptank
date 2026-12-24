@@ -100,6 +100,8 @@ function Preview({ tank, size = 130, tapPlays = true, autoplay = false }: Previe
     // Raised to ask again for a picture whose pixels were dropped from the cache.
     [again, setAgain] = useState(0),
     [slow, setSlow] = useState(false),
+    // The maker has tried as often as it does: no loader until the picture is asked for again.
+    [gaveUp, setGaveUp] = useState(false),
     // True once a played frame stands in for the still picture.
     [playing, setPlaying] = useState(false),
     // What drawing threw off the render path: thrown again here, for the box's own boundary.
@@ -165,7 +167,10 @@ function Preview({ tank, size = 130, tapPlays = true, autoplay = false }: Previe
       // A card out of view does not wait in the queue.
       if (!inView) return;
       let current = true;
-      const ask = livePictures.ask(tank, size, scale);
+      setGaveUp(false);
+      const ask = livePictures.ask(tank, size, scale, {
+        gaveUp: () => current && setGaveUp(true),
+      });
       void ask.done
         .then((picture) => {
           if (!current) return;
@@ -307,7 +312,7 @@ function Preview({ tank, size = 130, tapPlays = true, autoplay = false }: Previe
         aria-label={`${tank.name} tank`}
         data-picture={ready ? 'ready' : 'loading'}
       />
-      {!ready && slow ? <span className="tank-loader" aria-hidden="true" /> : null}
+      {!ready && slow && !gaveUp ? <span className="tank-loader" aria-hidden="true" /> : null}
     </span>
   );
 }

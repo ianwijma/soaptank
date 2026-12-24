@@ -100,8 +100,16 @@ const context = (page: Page) =>
     return { lost, draws, uploads, framesAtRedraw };
   });
 
-async function loseContext(page: Page) {
-  await page.evaluate(() => (window as LossWindow).__contextLoss!.extension.loseContext());
+/**
+ * With `away` the page goes to the background in the same moment, as on a phone: until `comeBack` no
+ * time counts towards a new canvas, however slow the machine is.
+ */
+async function loseContext(page: Page, away = false) {
+  await page.evaluate((away) => {
+    const state = (window as LossWindow).__contextLoss!;
+    state.away = away;
+    state.extension.loseContext();
+  }, away);
   await expect.poll(async () => (await context(page)).lost).toBe(true);
 }
 
@@ -207,7 +215,9 @@ test(`a run stands still without its graphics context and goes on with its pictu
     expect((await playedFrames(page)).run, 'the same run goes on').toBe(run.run);
   };
 
-  await loseContext(page);
+  await loseContext(page, true);
+  // Longer than the 3 s after which a page in front gets a new canvas.
+  await page.waitForTimeout(3500);
   const drawn = (await context(page)).draws,
     held = await playedFrames(page);
   await expect(page.locator('.frozen-picture'), 'the last picture stands in').toHaveCount(1);
@@ -218,6 +228,7 @@ test(`a run stands still without its graphics context and goes on with its pictu
   await expect(page.getByRole('dialog')).toHaveCount(0);
 
   await restoreContext(page);
+  await comeBack(page);
   await expect
     .poll(async () => (await playedFrames(page)).frames, { message: 'play goes on by itself' })
     .toBeGreaterThan(held.frames);
@@ -258,12 +269,13 @@ test(`the picture behind the pause panel comes back with the graphics context`, 
     frames = await playedFrames(page);
   expect((await look(page, before)).varied, 'the game is on the canvas').toBeGreaterThan(SHOWN);
 
-  await loseContext(page);
+  await loseContext(page, true);
   await expect(page.locator('.frozen-picture'), 'the last picture stands in').toHaveCount(1);
   expect((await look(page, await gamePicture(page))).varied).toBeGreaterThan(SHOWN);
 
   // A held picture is otherwise left on the canvas as it is, and the canvas comes back empty.
   await restoreContext(page);
+  await comeBack(page);
   await expect.poll(async () => (await gamePicture(page)).equals(before)).toBe(true);
   expect(await playedFrames(page), 'the paused run is as it was').toEqual(frames);
 
