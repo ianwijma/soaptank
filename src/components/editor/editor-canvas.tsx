@@ -44,6 +44,8 @@ import { photorealPicturesWantedNow } from '@/game/services/photoreal-store';
 import { dragPress, pressAt, releasePress, type Press } from '@/game/simulation/editor-gesture';
 import { type PartSelection, emptySelection } from '@/game/simulation/editor-selection';
 import { CARD_FRAME_MS, CARD_MAX_STALL_MS, paintShapes } from '../tank-card-renderer';
+import { DrawingBoundary } from '../drawing-boundary';
+import { GuardedDraw } from '../guarded-draw';
 import { EditorMinimap } from './editor-minimap';
 import { EditorTankPicture } from './editor-tank-picture';
 
@@ -76,8 +78,11 @@ export function EditorCanvas({
   onCancel,
   onPlace,
   animate = false,
+  kept,
   children,
 }: {
+  /** Where the view is kept above this canvas, so that a canvas that is made again has it. */
+  kept?: { current: EditorView | null };
   /** The tank plays the game's animation (decision 156); off, it stands still. */
   animate?: boolean;
   /** The selected parts (whole mirror groups, the copies faded). */
@@ -108,11 +113,12 @@ export function EditorCanvas({
   const holder = useRef<HTMLElement>(null),
     canvas = useRef<HTMLCanvasElement>(null),
     [viewport, setViewport] = useState<Viewport | null>(null),
-    [view, setViewState] = useState<EditorView>({ ...DEFAULT_VIEW }),
+    [view, setViewState] = useState<EditorView>(() => kept?.current ?? { ...DEFAULT_VIEW }),
     dpr = usePixelRatio(),
     viewRef = useRef(view),
     viewportRef = useRef(viewport),
-    fitted = useRef(false),
+    // A kept view is not fitted over.
+    fitted = useRef(!!kept?.current),
     pointers = useRef(new Map<number, Vec>()),
     live = useRef<{ parts: TankPart[]; selection: PartSelection }>({
       parts: [],
@@ -134,6 +140,7 @@ export function EditorCanvas({
   viewportRef.current = viewport;
   const setView = (next: EditorView) => {
     viewRef.current = next;
+    if (kept) kept.current = next;
     setViewState(next);
   };
 
@@ -165,7 +172,20 @@ export function EditorCanvas({
     // The wheel turned a moment ago: the picture counts as moving, like under a finger.
     wheeled = useRef<ReturnType<typeof setTimeout> | null>(null),
     // Draws the whole canvas with the newest state.
-    redraw = useRef<() => void>(() => {});
+    redraw = useRef<() => void>(() => {}),
+    // Every draw goes through here: a canvas that cannot be drawn keeps its parts and is drawn
+    // again later.
+    [guard] = useState(
+      () =>
+        new GuardedDraw(
+          'the editor canvas',
+          () => redraw.current(),
+          () => {
+            if (canvas.current) canvas.current.dataset.picture = 'loading';
+          },
+        ),
+    );
+  useEffect(() => () => guard.stop(), [guard]);
   useEffect(() => {
     if (!animate) return;
     let last: number | null = null,
@@ -238,7 +258,7 @@ export function EditorCanvas({
       element.height = pixels.height;
     }
     const ctx = element.getContext('2d');
-    if (!ctx) return;
+    if (!ctx) throw new Error('no 2D context');
     drawBackdrop(ctx, view, viewport, dpr, { rings: CLASS_RINGS, tier, lines }, photoreal);
     if (picture.current) {
       const screen = element.closest('.editor-screen')!.getBoundingClientRect(),
@@ -297,7 +317,7 @@ export function EditorCanvas({
   // so that the first draw has it.
   useEffect(() => {
     if (!photoreal) return;
-    const again = () => redraw.current(),
+    const again = guard.run,
       made = new EditorTankPicture(again),
       stop = made.subscribe(again),
       screen = holder.current?.closest('.editor-screen'),
@@ -315,22 +335,24 @@ export function EditorCanvas({
     };
   }, [photoreal]);
   useEffect(() => {
-    redraw.current();
-  }, [
-    view,
-    viewport,
-    drawn,
-    playing,
-    reach,
-    parts,
-    tier,
-    lines,
-    invalid,
-    selected,
-    ghosts,
-    marquee,
-    dpr,
-  ]);
+    guard.run();
+  }, [view, viewport, reach, parts, tier, lines, invalid, selected, ghosts, marquee, dpr]);
+  // A frame of the animation is no change: it does not cut a failure's pause short.
+  useEffect(() => {
+    if (playing) guard.frame();
+    else guard.run();
+  }, [playing]);
+  // A canvas that goes in the middle of a drag keeps what the drag moved, as one undo step.
+  const commitNow = useRef(onCommit);
+  commitNow.current = onCommit;
+  useEffect(
+    () => () => {
+      const pressed = pressRef.current;
+      pressRef.current = null;
+      if (pressed?.press.kind === 'part' && pressed.lastParts) commitNow.current();
+    },
+    [],
+  );
   useEffect(
     () => () => {
       if (wheeled.current) clearTimeout(wheeled.current);
@@ -357,7 +379,7 @@ export function EditorCanvas({
       if (wheeled.current) clearTimeout(wheeled.current);
       wheeled.current = setTimeout(() => {
         wheeled.current = null;
-        redraw.current();
+        guard.run();
       }, 200);
       setView(
         zoomByFactor(
@@ -517,7 +539,7 @@ export function EditorCanvas({
     pointers.current.delete(event.pointerId);
     endPress(event.pointerId, local(event));
     // Let go: a picture that was drawn small while it moved is drawn sharp.
-    if (photoreal) redraw.current();
+    if (photoreal) guard.run();
   }
   /**
    * A press is cancelled (Escape, a pointer cancel, a finger that left): a part drag jumps back to
@@ -538,7 +560,7 @@ export function EditorCanvas({
   function cancel(event: PointerEvent<HTMLCanvasElement>) {
     pointers.current.delete(event.pointerId);
     cancelPress(event.pointerId);
-    if (photoreal) redraw.current();
+    if (photoreal) guard.run();
   }
   // The capture is gone without an up (the finger left the screen, the page lost the pointer): the
   // press is still open, so it is cancelled. After a normal up the press is already closed.
@@ -650,13 +672,15 @@ export function EditorCanvas({
         </button>
       </div>
       {size ? (
-        <EditorMinimap
-          parts={parts}
-          reach={reach}
-          view={view}
-          viewport={size}
-          onJump={(next) => setView(next)}
-        />
+        <DrawingBoundary on={[parts, view]}>
+          <EditorMinimap
+            parts={parts}
+            reach={reach}
+            view={view}
+            viewport={size}
+            onJump={(next) => setView(next)}
+          />
+        </DrawingBoundary>
       ) : null}
       {children}
     </section>

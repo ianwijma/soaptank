@@ -8,6 +8,7 @@ import { NO_FIELD_LIGHT } from '@/game/core/world-light';
 import type { RenderScaleSource } from '@/game/services/render-scale';
 import { photorealPicturesWantedNow } from '@/game/services/photoreal-store';
 import type { StageRuntime } from '@/game/services/stage-runtime';
+import { GuardedDraw } from './guarded-draw';
 import { useOffscreenResolution } from './offscreen-resolution';
 import { livePictures } from './photoreal-pictures-live';
 import { PictureBoundary, remakePictures } from './picture-boundary';
@@ -78,22 +79,19 @@ function PhotorealPortrait(props: PortraitProps) {
         seen = typeof IntersectionObserver === 'undefined';
       // This runs in the game loop: what a paint throws stays in this box, which shows its loader
       // while the maker is made again.
-      let failedAt = -Infinity;
-      const draw = () => {
-        if (performance.now() - failedAt < 1000) return;
-        try {
-          paint();
-        } catch (error) {
-          failedAt = performance.now();
-          console.warn('the portrait could not be drawn', error);
-          node.getContext('2d')?.clearRect(0, 0, node.width, node.height);
+      const guard = new GuardedDraw(
+        'the portrait',
+        () => paint(),
+        () => {
           shownTank.current = null;
           shown = '';
           setReady(false);
           setPictured(false);
           setTimeout(remakePictures);
-        }
-      };
+          // Last: the canvas that failed may throw here too.
+          node.getContext('2d')?.clearRect(0, 0, node.width, node.height);
+        },
+      );
       const paint = () => {
         if (!seen) return;
         const light = stage?.backgroundLight(stage.alpha) ?? NO_FIELD_LIGHT,
@@ -112,25 +110,27 @@ function PhotorealPortrait(props: PortraitProps) {
         setReady(shown === state);
         setPictured(shownTank.current !== null);
       };
-      const unsubscribe = stage?.subscribe({ draw }),
-        stopListening = live.subscribe(draw),
+      // A stage frame is no change: it does not cut a failure's pause short.
+      const unsubscribe = stage?.subscribe({ draw: guard.frame }),
+        stopListening = live.subscribe(guard.run),
         // The piece slides in and out: off screen it is not drawn.
         watch =
           typeof IntersectionObserver === 'undefined'
             ? null
             : new IntersectionObserver((entries) => {
                 seen = entries[entries.length - 1]!.isIntersecting;
-                draw();
+                guard.run();
               });
       watch?.observe(node);
       dispose = () => {
+        guard.stop();
         watch?.disconnect();
         unsubscribe?.();
         stopListening();
         live.release();
         view.destroy();
       };
-      draw();
+      guard.run();
     }
     void start().catch(() => {
       if (!cancelled) setError(true);

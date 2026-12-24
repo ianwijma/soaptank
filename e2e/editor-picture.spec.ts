@@ -70,7 +70,7 @@ const mostAlive = (page: Page) =>
 
 const canvas = (page: Page) => page.locator('.editor-canvas-draw');
 
-async function openTank(page: Page) {
+async function openTank(page: Page, design: TankDesign = tank) {
   await page.goto('/editor');
   await page.getByRole('button', { name: 'Play' }).click();
   await expect(page.locator('.editor-screen')).toBeVisible();
@@ -80,10 +80,13 @@ async function openTank(page: Page) {
   await page.getByLabel('Import tank design').setInputFiles({
     name: 'picture.json',
     mimeType: 'application/json',
-    buffer: Buffer.from(JSON.stringify(tank)),
+    buffer: Buffer.from(JSON.stringify(design)),
   });
   await page.getByRole('button', { name: 'Edit', exact: true }).click();
-  await expect(page.locator('.editor-canvas')).toHaveAttribute('data-parts', '3');
+  await expect(page.locator('.editor-canvas')).toHaveAttribute(
+    'data-parts',
+    String(design.parts.length),
+  );
 }
 
 async function ready(page: Page) {
@@ -338,6 +341,149 @@ test('hiding and showing the page keeps the tank on the canvas while it is chang
   expect(kept.frames).toBeGreaterThan(1);
   expect({ bare: kept.bare, loader: kept.loader }).toEqual({ bare: 0, loader: 0 });
   expect(errors).toEqual([]);
+});
+
+type Faults = typeof window & { __broken?: boolean; __thrown?: number };
+
+/** Makes every 2D drawing of the canvas and the mini-map throw while `__broken`. */
+async function breakableCanvases(page: Page) {
+  await page.addInitScript(() => {
+    const seen = window as Faults;
+    const fail = (canvas: HTMLCanvasElement | OffscreenCanvas) => {
+      if (
+        seen.__broken &&
+        canvas instanceof HTMLCanvasElement &&
+        canvas.matches('.editor-canvas-draw, .editor-minimap canvas')
+      ) {
+        seen.__thrown = (seen.__thrown ?? 0) + 1;
+        throw new Error('forced drawing');
+      }
+    };
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (
+      this: HTMLCanvasElement,
+      ...args: unknown[]
+    ) {
+      fail(this);
+      return (getContext as (...a: unknown[]) => unknown).apply(this, args);
+    } as typeof getContext;
+    for (const name of ['drawImage', 'clearRect'] as const) {
+      const draw = CanvasRenderingContext2D.prototype[name] as (...a: unknown[]) => void;
+      CanvasRenderingContext2D.prototype[name] = function (
+        this: CanvasRenderingContext2D,
+        ...args: unknown[]
+      ) {
+        fail(this.canvas);
+        draw.apply(this, args);
+      };
+    }
+  });
+}
+const broken = (page: Page, on: boolean) =>
+  page.evaluate((on) => ((window as Faults).__broken = on), on);
+const partsJson = (page: Page) => page.locator('.editor-screen').getAttribute('data-parts-json');
+/** How many pixels of a canvas are painted. */
+const inked = (page: Page, selector: string) =>
+  page.locator(selector).evaluate((node) => {
+    const element = node as HTMLCanvasElement,
+      { data } = element.getContext('2d')!.getImageData(0, 0, element.width, element.height);
+    let count = 0;
+    for (let i = 3; i < data.length; i += 4) if (data[i]! > 40) count++;
+    return count;
+  });
+/** The editor's tank as the game's own parts, which can be saved. */
+const whole: TankDesign = { ...starter, id: 'draw9', name: 'Draw Tank', sourceCode: undefined };
+
+test('canvases that cannot be drawn for ever keep the work, and heal', async ({ page }) => {
+  const errors = watchForPageErrors(page);
+  await useRealPictures(page);
+  await breakableCanvases(page);
+  await openTank(page, whole);
+  await ready(page);
+  const tools = page.getByLabel('Editor tools'),
+    save = tools.getByRole('button', { name: /^Save/ }),
+    start = await partsJson(page);
+  await broken(page, true);
+  // Every change asks for a draw, which fails; the work goes on and no pop-up opens.
+  await page.keyboard.press('Control+a');
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(() => partsJson(page)).not.toBe(start);
+  await page.waitForTimeout(3000);
+  expect(await page.evaluate(() => (window as Faults).__thrown)).toBeGreaterThan(3);
+  await expect(page.locator('.crash-host')).toHaveCount(0);
+  await expect(canvas(page)).toHaveAttribute('data-picture', 'loading');
+  const moved = await partsJson(page);
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => partsJson(page)).toBe(start);
+  await page.keyboard.press('Control+Shift+z');
+  await expect.poll(() => partsJson(page)).toBe(moved);
+  await expect(save).not.toHaveText('Saved');
+  await save.click();
+  await expect(save).toHaveText('Saved');
+  await expect(page.locator('.crash-host')).toHaveCount(0);
+
+  // Healed: the next try draws both, with no change asked for.
+  await broken(page, false);
+  await expect(canvas(page)).toHaveAttribute('data-picture', 'ready', { timeout: 60000 });
+  await expect.poll(() => inked(page, '.editor-canvas-draw')).toBeGreaterThan(300);
+  await expect
+    .poll(() => inked(page, '.editor-minimap canvas'), { timeout: 60000 })
+    .toBeGreaterThan(50);
+  expect(errors).toEqual([]);
+});
+
+test('a canvas that cannot be rendered is made again, with its view and the work', async ({
+  page,
+}) => {
+  await useRealPictures(page);
+  await openTank(page, whole);
+  await ready(page);
+  const box = page.locator('.editor-canvas'),
+    start = await partsJson(page);
+  await page.getByRole('button', { name: 'Zoom in', exact: true }).click();
+  await expect(page.getByLabel('Zoom level')).not.toHaveText('100%');
+  const view = (await box.getAttribute('data-view'))!;
+
+  // The mini-map's frame is clamped to the map's width while it renders.
+  await page.evaluate(() => {
+    const min = Math.min;
+    Math.min = (...values: number[]) => {
+      if ((window as Faults).__broken && values[0] === 132) throw new Error('forced map');
+      return min(...values);
+    };
+  });
+  await broken(page, true);
+  await page.getByRole('button', { name: 'Zoom in', exact: true }).click();
+  await expect(page.locator('.editor-minimap')).toHaveCount(0);
+  await expect(canvas(page)).toBeVisible();
+  await expect(page.locator('.crash-host')).toHaveCount(0);
+  await broken(page, false);
+  await expect(page.locator('.editor-minimap')).toHaveCount(1, { timeout: 60000 });
+  await page.getByRole('button', { name: 'Zoom out', exact: true }).click();
+  await expect(box).toHaveAttribute('data-view', view);
+
+  // The zoom readout rounds the zoom while the canvas renders.
+  await page.evaluate(
+    (percent) => {
+      const round = Math.round;
+      Math.round = (value: number) => {
+        if ((window as Faults).__broken && Math.abs(value - percent) < 1e-6)
+          throw new Error('forced canvas');
+        return round(value);
+      };
+    },
+    Number(view.split(' ')[0]) * 100,
+  );
+  await broken(page, true);
+  // A change that renders the canvas again, at the same zoom.
+  await page.getByRole('button', { name: 'No mirror', exact: true }).click();
+  await expect(canvas(page)).toHaveCount(0);
+  await expect(page.getByRole('group', { name: 'Mirror' })).toBeVisible();
+  await expect(page.locator('.crash-host')).toHaveCount(0);
+  await broken(page, false);
+  await expect(canvas(page)).toHaveCount(1, { timeout: 60000 });
+  await expect(box).toHaveAttribute('data-view', view);
+  expect(await partsJson(page)).toBe(start);
 });
 
 test('an old look keeps the drawn editor, with no sand', async ({ page }) => {

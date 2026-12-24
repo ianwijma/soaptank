@@ -136,15 +136,19 @@ export class EditorTankPicture {
         (shown.view.centerY - view.centerY) * view.zoom,
       scale = (dpr / shown.ratio) * k;
     ctx.save();
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.drawImage(
-      this.canvas,
-      x * dpr,
-      y * dpr,
-      this.canvas.width * scale,
-      this.canvas.height * scale,
-    );
-    ctx.restore();
+    try {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.drawImage(
+        this.canvas,
+        x * dpr,
+        y * dpr,
+        this.canvas.width * scale,
+        this.canvas.height * scale,
+      );
+    } finally {
+      // (A draw that fails must not leave one more saved state each time.)
+      ctx.restore();
+    }
     return { current: shown.look === look, drawn: true };
   }
 
