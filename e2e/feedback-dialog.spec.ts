@@ -390,12 +390,23 @@ test('a lost graphics context: no picture is sent, and the details say it failed
   await withSiteKey(page);
   const seen = await backend(page, [{ status: 201, body: { issue: 13 } }]);
   const paused = await pauseRun(page);
-  // As a phone does to a tab in the background: the game's canvas is blank until it is back.
+  // As a phone does to a tab in the background: the game's canvas is blank until it is back, and
+  // no new one is made while the page is away, however long that is. (In front, a new canvas after
+  // 3 s has the true picture again, and that one may be sent.)
   await page.evaluate(() => {
     const canvas = document.querySelector<HTMLCanvasElement>('.game-canvas canvas')!;
+    canvas.addEventListener('webglcontextlost', () => {
+      Object.defineProperty(document, 'visibilityState', {
+        configurable: true,
+        get: () => 'hidden',
+      });
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
     // Asking again for the context a canvas already has returns that same context.
     canvas.getContext('webgl2')!.getExtension('WEBGL_lose_context')!.loseContext();
   });
+  // Longer than the 3 s after which a page in front gets a new canvas.
+  await page.waitForTimeout(3500);
   await paused.getByRole('button', { name: 'Feedback', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Feedback', exact: true });
   const sentWith = dialog.getByRole('list', { name: 'Sent with your message' });
