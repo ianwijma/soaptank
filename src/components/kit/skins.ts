@@ -1,6 +1,6 @@
 'use client';
 import { useLayoutEffect, useRef, type RefObject } from 'react';
-import { KIT_LOOKS, type KitTone, type KitWater } from '@/game/render/kit/looks';
+import { KIT_LOOKS, type KitTone, type KitWater } from '@/game/render/kit/tones';
 import {
   kick,
   restingMotion,
