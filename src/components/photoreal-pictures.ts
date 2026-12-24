@@ -474,8 +474,9 @@ export class PhotorealPictures {
    * goes `idleMs` after the last hold, ask or play.
    */
   hold(): () => void {
-    // A screen with pictures opens again.
-    if (this.holds++ === 0) this.retry();
+    // A screen with pictures opens again; or, with the maker given up, another view opens over one
+    // that still holds it. A view holds once, as it mounts, so a re-render or a scroll asks nothing.
+    if (this.holds++ === 0 || this.spent) this.retry();
     this.cancelIdle();
     this.warm();
     let released = false;

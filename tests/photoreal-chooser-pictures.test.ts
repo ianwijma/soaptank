@@ -429,9 +429,8 @@ test('a given-up maker starts over at each new occasion, and at nothing else', a
   f.pictures.ask(one, 72, 2);
   await exhaust(f);
   expect(f.counts.loads).toBe(5);
-  // A card that scrolls into view, a second holder, a changed part, a remake: none.
+  // A card that scrolls into view, a changed part, a remake: none.
   f.pictures.ask(two, 72, 2);
-  f.pictures.hold()();
   f.pictures.block()();
   await exhaust(f);
   expect(f.counts.loads).toBe(5);
@@ -451,6 +450,31 @@ test('a given-up maker starts over at each new occasion, and at nothing else', a
   f.refuse.refused = false;
   f.pictures.retry();
   expect(await f.pictures.ask(one, 72, 2).done).not.toBeNull();
+});
+
+test('a view opened over a screen that holds a given-up maker starts it over, once', async () => {
+  const f = refusing();
+  // The editor, open all along.
+  const editor = f.pictures.live();
+  f.pictures.ask(two, 72, 2);
+  await exhaust(f);
+  expect([f.counts.loads, editor.spent()]).toEqual([5, true]);
+  // A window opened in it, with its preview: five tries again, and then nothing more.
+  const closeWindow = f.pictures.hold(),
+    closeCard = f.pictures.hold();
+  await exhaust(f);
+  await exhaust(f);
+  expect([f.counts.loads, editor.spent(), f.clock.pending()]).toEqual([10, true, 0]);
+  closeCard();
+  closeWindow();
+  // Opened again once the maker can start: the preview comes.
+  f.refuse.refused = false;
+  f.pictures.hold();
+  const ask = f.pictures.ask(one, 72, 2);
+  await settle();
+  await f.clock.advance(0);
+  expect(await ask.done).not.toBeNull();
+  editor.release();
 });
 
 test('a picture that comes through gives the maker its tries back', async () => {
