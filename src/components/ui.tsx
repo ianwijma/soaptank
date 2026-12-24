@@ -2,6 +2,7 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react';
 import { canonicalHotkey, mouseCode } from '@/game/core/hotkeys';
 import { FOCUS_FALLBACK_ATTRIBUTE, focusAfterDialog } from './focus-return';
+import { Panel, Pill } from './kit/kit';
 export function BubbleText({
   children,
   size = 24,
@@ -46,7 +47,7 @@ export function Icon({
     | 'lock'
     | 'sliders'
     | 'feedback';
-  size?: number;
+  size?: number | string;
 }) {
   const paths = {
     play: <path d="M8 4 21 12 8 20Z" fill="currentColor" stroke="none" />,
@@ -188,6 +189,14 @@ export function useBusyFocus(root: RefObject<HTMLElement | null>, busy: boolean)
       control.focus({ preventScroll: true });
   }, [root, busy]);
 }
+/** The part of a `split` dialog that scrolls when the window is short. */
+export function DialogBody({ className = '', ...props }: React.ComponentProps<'div'>) {
+  return <div {...props} className={`dialog-body kit-scroll ${className}`} />;
+}
+/**
+ * A window over the screen: a bubble of the UI kit. A `stage-dialog` is a whole screen in the
+ * stage's box instead and brings its own look.
+ */
 export function Dialog({
   title,
   children,
@@ -200,7 +209,13 @@ export function Dialog({
   behind,
   busy = false,
   closeButton = true,
+  split = false,
 }: {
+  /**
+   * The children bring their own `DialogBody`, so that what follows it (the buttons) stays in view.
+   * Without it all of the content scrolls.
+   */
+  split?: boolean;
   /** The heading's × button. Without it, Escape still closes when `onClose` is given. */
   closeButton?: boolean;
   title: string;
@@ -229,6 +244,8 @@ export function Dialog({
       )?.focus({ preventScroll: true });
   }, [active]);
   useBusyFocus(ref, busy);
+  const stage = className.split(' ').includes('stage-dialog'),
+    Box = stage ? 'div' : Panel;
   return (
     <div
       className={`modal-scrim ${scrimClassName}`}
@@ -236,7 +253,7 @@ export function Dialog({
       inert={!active}
     >
       {behind}
-      <div
+      <Box
         ref={ref}
         tabIndex={-1}
         role={active ? 'dialog' : undefined}
@@ -289,14 +306,14 @@ export function Dialog({
       >
         <div className="dialog-heading">
           <h2>{title}</h2>
-          {onClose && closeButton && !className.split(' ').includes('stage-dialog') ? (
-            <button className="icon-button" aria-label="Close" onClick={onClose}>
-              <Icon name="close" size={17} />
-            </button>
+          {onClose && closeButton && !stage ? (
+            <Pill className="dialog-close" data-round aria-label="Close" onClick={onClose}>
+              <Icon name="close" size="1.2em" />
+            </Pill>
           ) : null}
         </div>
-        {children}
-      </div>
+        {stage || split ? children : <DialogBody>{children}</DialogBody>}
+      </Box>
     </div>
   );
 }

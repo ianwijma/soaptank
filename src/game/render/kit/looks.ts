@@ -10,7 +10,7 @@
 export type KitColour = readonly [red: number, green: number, blue: number];
 type Cover = readonly [...KitColour, alpha: number];
 export type KitWater = 'smoked' | 'clear';
-export type KitTone = 'water' | 'panel' | 'sun' | 'danger' | 'tube';
+export type KitTone = 'water' | 'panel' | 'sun' | 'danger' | 'tube' | 'well';
 
 export interface KitLook {
   /** Colour and cover in the middle and at the edge. */
@@ -34,6 +34,14 @@ const water: KitLook = {
   bow: 1.5,
   jelly: 3,
 };
+/** The empty part of a switch, a choice or a field. */
+const tube: KitLook = {
+  ...water,
+  inner: [0.01, 0.07, 0.09, 0.42],
+  outer: [0.01, 0.05, 0.07, 0.6],
+  bow: 0,
+  jelly: 1.5,
+};
 const smoked: Record<KitTone, KitLook> = {
   water,
   panel: {
@@ -51,14 +59,9 @@ const smoked: Record<KitTone, KitLook> = {
     warm: 0.2,
   },
   danger: { ...water, inner: [0.66, 0.27, 0.33, 0.92], outer: [0.5, 0.17, 0.24, 0.94] },
-  /** The empty part of a switch, a choice or a field. */
-  tube: {
-    ...water,
-    inner: [0.01, 0.07, 0.09, 0.42],
-    outer: [0.01, 0.05, 0.07, 0.6],
-    bow: 0,
-    jelly: 1.5,
-  },
+  tube,
+  /** A tube with room for more than a line: a text box, a list, a picture. */
+  well: { ...tube, corner: 22 },
 };
 const clear = (look: KitLook, inner: Cover, outer: Cover): KitLook => ({
   ...look,
@@ -76,5 +79,6 @@ export const KIT_LOOKS: Record<KitWater, Record<KitTone, KitLook>> = {
     // It hardly bows: the blur ends at the panel's box, and past it the sand would show undimmed.
     panel: { ...clear(smoked.panel, [0.05, 0.16, 0.2, 0.16], [0.05, 0.16, 0.2, 0.3]), bow: 1.5 },
     tube: clear(smoked.tube, [0.01, 0.07, 0.09, 0.3], [0.01, 0.06, 0.08, 0.42]),
+    well: clear(smoked.well, [0.01, 0.07, 0.09, 0.3], [0.01, 0.06, 0.08, 0.42]),
   },
 };

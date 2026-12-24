@@ -1,6 +1,5 @@
 /* The Feedback dialog (mockup B, decision 106): window-sized, in real pixels, so its text stays
-   readable on a phone. The game's dark dialog, two panes on a wide window, one column on a narrow
-   one. */
+   readable on a phone. Two panes on a wide window, one column on a narrow one; made of the UI kit. */
 .feedback-window {
   position: absolute;
   inset: 0;
@@ -17,23 +16,16 @@
 .dialog.feedback-dialog {
   width: min(460px, calc(100% - 24px));
   max-height: calc(100% - 24px);
-  padding: 22px 26px 20px;
+  padding: 22px 30px 22px;
+  font-size: 16px;
+  --kit-tap: 44px;
 }
 .dialog.feedback-dialog.feedback-wide {
   width: min(920px, calc(100% - 24px));
-  padding: 24px 34px 22px;
+  padding: 24px 38px 24px;
 }
 .dialog.feedback-dialog h2 {
   font-size: 34px;
-}
-.dialog.feedback-wide h2 {
-  font-size: 40px;
-}
-.dialog.feedback-dialog .dialog-heading > .icon-button {
-  width: 40px;
-  height: 40px;
-  right: -14px;
-  top: -12px;
 }
 .feedback-panes {
   display: grid;
@@ -52,23 +44,15 @@
   text-transform: uppercase;
   color: #c4dde4;
 }
-.tank-code.feedback-message {
-  height: auto;
-  font:
-    17px/1.6 Verdana,
-    Arial,
-    sans-serif;
-  padding: 14px 18px;
-  border-radius: 8px;
-}
-.tank-code.feedback-message::placeholder {
-  color: #6f9aa6;
+.feedback-message {
+  font-size: 17px;
+  line-height: 1.6;
 }
 .feedback-count {
   margin-top: 6px;
   text-align: right;
   font-size: 15px;
-  color: #789ca5;
+  color: #b9d6d8;
 }
 .feedback-chips {
   display: flex;
@@ -76,30 +60,10 @@
   gap: 10px;
   margin-top: 12px;
 }
-.feedback-chip {
-  min-height: 44px;
-  padding: 0 20px;
-  border-radius: 999px;
-  background: #1b3a49;
-  border: 1px solid #88bed333;
-  color: #b8d5de;
-  font-size: 17px;
-}
-.feedback-chip:hover:not(:disabled) {
-  background: #24495b;
-}
-.feedback-chip[aria-pressed='true'] {
-  background: #558a9c;
-  border-color: #a6f3ff66;
-  color: #f4fbff;
-}
 .feedback-preview {
   margin: 0;
-  padding: 14px 18px 16px;
+  padding: 16px 20px 18px;
   list-style: none;
-  background: #0d2a38;
-  border: 1px solid #88bed322;
-  border-radius: 10px;
 }
 .feedback-item {
   display: flex;
@@ -132,12 +96,6 @@
 /* "Show everything": the exact details that are sent, in a box that scrolls. */
 .feedback-everything {
   margin-top: 10px;
-}
-.dialog.feedback-dialog .feedback-everything-toggle {
-  min-height: 44px;
-  padding: 0 4px;
-  text-decoration: underline;
-  text-underline-offset: 3px;
 }
 .feedback-everything-text {
   max-height: 220px;
@@ -175,11 +133,12 @@
   height: 26px;
   margin-top: 1px;
   border-radius: 50%;
-  background: #558a9c;
+  background: radial-gradient(circle, #f5dea3 40%, #deb870 100%);
   display: grid;
   place-items: center;
   font-size: 15px;
-  color: #f4fbff;
+  font-weight: bold;
+  color: #402b00;
 }
 .dialog.feedback-dialog .feedback-consent {
   margin: 18px 0 0;
@@ -188,7 +147,7 @@
   text-align: left;
   font-size: 15px;
   line-height: 1.6;
-  color: #9fc3cd;
+  color: #b9d6d8;
 }
 .feedback-consent a {
   color: #a6f3ff;
@@ -197,19 +156,10 @@
 .dialog.feedback-dialog .dialog-actions {
   margin-top: 18px;
 }
-.dialog.feedback-dialog .game-button {
-  min-height: 44px;
-  padding: 12px 28px;
-  font-size: 17px;
-  border-radius: 8px;
+.dialog.feedback-dialog .dialog-actions .kit-pill {
+  padding: 0 28px;
 }
-.dialog.feedback-dialog .text-button {
-  min-height: 44px;
-  font-size: 17px;
-  padding: 8px 12px;
-}
-.dialog.feedback-dialog .text-button:disabled,
-.dialog.feedback-dialog .game-button:disabled {
+.dialog.feedback-dialog .kit-pill:disabled {
   opacity: 0.55;
 }
 .feedback-end p {
@@ -233,8 +183,10 @@
   color: #fff;
   text-shadow: 0 0 9px #fff7;
 }
-.feedback-end .tank-code.feedback-message {
+.feedback-end .kit-field {
   margin-top: 10px;
+}
+.feedback-end .feedback-message {
   font-size: 14px;
   text-align: left;
 }
@@ -261,34 +213,9 @@
 .dialog-actions.feedback-center {
   justify-content: center;
 }
-/* The footer: the bot check and the buttons, in every state. On the form it sticks to the bottom
-   of the dialog's scroll area (the message and the list scroll under it), with a solid back. The
-   negative margins reach out over the dialog's padding, which the footer's own padding gives back. */
-.dialog.feedback-dialog.feedback-wide {
-  --feedback-pad-x: 34px;
-  --feedback-pad-bottom: 22px;
-}
-/* Keys that scroll a focused chip or link into view keep it clear of the sticky footer
-   (about 80px high, about 190px with the check box). */
-.dialog.feedback-dialog.feedback-wide {
-  scroll-padding-bottom: 96px;
-}
-.dialog.feedback-dialog.feedback-wide:has(.feedback-check[data-needed]) {
-  scroll-padding-bottom: 200px;
-}
-.feedback-foot[data-sticky] {
-  position: sticky;
-  /* Sticky holds a box inside the scroller's padding: bottom reaches out over that padding. */
-  bottom: calc(-1 * var(--feedback-pad-bottom));
-  z-index: 2;
-  margin: 14px calc(-1 * var(--feedback-pad-x)) calc(-1 * var(--feedback-pad-bottom));
-  padding: 14px var(--feedback-pad-x) var(--feedback-pad-bottom);
-  background: #12232d;
-  border-top: 1px solid #88bed322;
-  border-radius: 0 0 12px 12px;
-}
-.dialog.feedback-dialog .feedback-foot[data-sticky] .dialog-actions {
-  margin-top: 0;
+/* The footer: the bot check and the buttons, in every state, under the part that scrolls. */
+.feedback-foot {
+  flex: none;
 }
 /* The check: nothing is seen (no height) until Turnstile asks for a click. Its widget is never
    display:none, and its note is a live region that stays in the page. */
@@ -299,7 +226,7 @@
 }
 .feedback-check[data-needed] {
   gap: 8px;
-  margin-bottom: 12px;
+  margin-top: 12px;
 }
 .dialog.feedback-dialog .feedback-check-note {
   margin: 0;
@@ -314,9 +241,6 @@
 }
 /* SEND while it sends: still disabled, the label gives way to a spinner and the button keeps its
    size (the hidden label still sets the width). */
-.dialog.feedback-dialog .feedback-send {
-  position: relative;
-}
 .feedback-send[data-busy] .feedback-send-label {
   visibility: hidden;
 }
@@ -330,7 +254,7 @@
   width: 28px;
   height: 28px;
   box-sizing: border-box;
-  /* Dark on the button's light teal: a clear ring with one strong arc. */
+  /* Dark on the sun-coloured button: a clear ring with one strong arc. */
   border: 4px solid #04141c40;
   border-top-color: #04141c;
   border-radius: 50%;
@@ -346,12 +270,9 @@
 /* A narrow window (a phone held upright): one column, the list of what is sent under the message. */
 @media (max-width: 700px) {
   .dialog.feedback-dialog.feedback-wide {
-    padding: 16px 16px 14px;
-    --feedback-pad-x: 16px;
-    --feedback-pad-bottom: 14px;
+    padding: 16px 20px 18px;
   }
-  .dialog.feedback-dialog h2,
-  .dialog.feedback-wide h2 {
+  .dialog.feedback-dialog h2 {
     font-size: 26px;
   }
   .feedback-panes {
@@ -361,9 +282,8 @@
   .feedback-pane-title {
     font-size: 13px;
   }
-  .tank-code.feedback-message {
+  .feedback-message {
     font-size: 16px;
-    padding: 10px 12px;
   }
   .feedback-item {
     font-size: 14px;
@@ -396,9 +316,6 @@
   z-index: 25;
   left: calc(12px + var(--safe-left));
   bottom: calc(12px + var(--safe-bottom));
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
   min-height: 34px;
   padding: 0 14px 0 12px;
   font-size: 12px;

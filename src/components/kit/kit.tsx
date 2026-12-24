@@ -1,5 +1,11 @@
 'use client';
-import { createContext, useContext, type ComponentProps, type ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  type ComponentProps,
+  type ElementType,
+  type ReactNode,
+} from 'react';
 import type { KitWater } from '@/game/render/kit/looks';
 import { useSkin, type SkinState } from './skins';
 import './kit.css';
@@ -31,23 +37,74 @@ export function Panel({ className, children, ...props }: ComponentProps<'div'>) 
   );
 }
 
-/** A button. `sun` is the one main action of a screen, `danger` cannot be undone. */
-export function Pill({
+/** A hollow in a panel: a list, a picture, numbers, or a choice with its tick (`as="label"`). */
+export function Well<T extends ElementType = 'div'>({
+  as,
+  className,
+  children,
+  ...props
+}: { as?: T } & Omit<ComponentProps<T>, 'as'>) {
+  const Tag: ElementType = as ?? 'div';
+  return (
+    <Tag {...props} className={classes('kit-part kit-well', className as string | undefined)}>
+      <Skin tone="well" />
+      {children as ReactNode}
+    </Tag>
+  );
+}
+
+export type PillTone = 'water' | 'sun' | 'danger';
+/**
+ * A button. `sun` is the one main action of a screen, `danger` cannot be undone. A link looks the
+ * same (`as="a"`, `PillLink`), and so does the label of a file field (`as="label"`).
+ */
+export function Pill<T extends ElementType = 'button'>({
+  as,
   tone = 'water',
   className,
   children,
   ...props
-}: ComponentProps<'button'> & { tone?: 'water' | 'sun' | 'danger' }) {
+}: { as?: T; tone?: PillTone } & Omit<ComponentProps<T>, 'as' | 'tone'>) {
+  const Tag: ElementType = as ?? 'button',
+    // A press that is refused with a reason (`aria-disabled`) still feels like a press.
+    { disabled } = props as { disabled?: boolean };
   return (
-    <button
-      type="button"
+    <Tag
+      type={as ? undefined : 'button'}
       {...props}
-      className={classes('kit-part kit-pill', className)}
+      className={classes('kit-part kit-pill', className as string | undefined)}
       data-tone={tone}
     >
-      <Skin tone={tone} pressable={!props.disabled} />
-      {children}
-    </button>
+      <Skin tone={tone} pressable={!disabled} />
+      {children as ReactNode}
+    </Tag>
+  );
+}
+
+/**
+ * A small choice of its own, as in a row of filters: full of sun while it is on. It says so with
+ * `aria-pressed`; in a group of radio buttons or tabs, pass `role` and it uses that role's word.
+ */
+export function Chip({
+  on,
+  className,
+  role,
+  ...props
+}: Omit<ComponentProps<'button'>, 'aria-pressed'> & { on: boolean }) {
+  const said =
+    role === 'radio'
+      ? { 'aria-checked': on }
+      : role === 'tab'
+        ? { 'aria-selected': on }
+        : { 'aria-pressed': on };
+  return (
+    <Pill
+      {...props}
+      {...said}
+      role={role}
+      tone={on ? 'sun' : 'water'}
+      className={classes('kit-chip', className)}
+    />
   );
 }
 
@@ -106,12 +163,33 @@ export function Segments<T extends string | number>({
   );
 }
 
-/** The tube round an `<input>` or a `<select>`, which keeps working as the browser made it. */
-export function Field({ className, children, ...props }: ComponentProps<'span'>) {
+/**
+ * The tube round an `<input>` or a `<select>`, which keeps working as the browser made it. `tall`
+ * for a `<textarea>`.
+ */
+export function Field({
+  tall = false,
+  className,
+  children,
+  ...props
+}: ComponentProps<'span'> & { tall?: boolean }) {
   return (
-    <span {...props} className={classes('kit-part kit-field', className)}>
-      <Skin tone="tube" />
+    <span
+      {...props}
+      className={classes('kit-part kit-field', className)}
+      data-tall={tall || undefined}
+    >
+      <Skin tone={tall ? 'well' : 'tube'} />
       {children}
     </span>
   );
+}
+
+/** A tick box or a radio button: a drop that fills with sun. The label is the caller's. */
+export function Tick({
+  type = 'checkbox',
+  className,
+  ...props
+}: Omit<ComponentProps<'input'>, 'type'> & { type?: 'checkbox' | 'radio' }) {
+  return <input {...props} type={type} className={classes('kit-tick', className)} />;
 }

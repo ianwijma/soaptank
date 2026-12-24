@@ -397,10 +397,11 @@ p {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 6px 6px 6px 14px;
-  border-radius: 9px;
-  background: #08171ee6;
-  color: #e1f5f7;
+  padding: 6px 6px 6px 18px;
+  border-radius: 26px;
+  background: #0c2a33e6;
+  box-shadow: inset 0 0 0 1px rgb(200 225 232 / 0.6);
+  color: #effbfb;
   font-size: 11px;
   letter-spacing: 1px;
   white-space: nowrap;
@@ -410,6 +411,7 @@ p {
 .address-notice:empty {
   padding: 0;
   background: none;
+  box-shadow: none;
 }
 /* The pointer to actions with no key: the same box, but its sentence wraps, and it is on top. */
 .keys-notice,
@@ -936,26 +938,30 @@ p {
   background: #041c2c66;
   backdrop-filter: blur(3px);
 }
+/* A bubble of the UI kit, but for the `stage-dialog`s below. Its body scrolls, never the box. */
 .dialog {
-  background: #12232df5;
-  border: 1px solid #b6e8f433;
-  box-shadow: 0 10px 35px #00131f66;
-  border-radius: 13px;
+  display: flex;
+  flex-direction: column;
   width: 432px;
-  padding: 22px 25px;
+  padding: 18px 25px 20px;
   max-height: 420px;
-  overflow: auto;
   outline: 0 !important;
   text-align: center;
+  font-size: 11px;
   color: #e9f7fa;
+}
+.dialog-body {
+  flex: 0 1 auto;
+  min-height: 0;
 }
 .dialog-heading {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex: none;
   position: relative;
-  margin-bottom: 20px;
-  min-height: 22px;
+  margin-bottom: 14px;
+  min-height: 26px;
 }
 .dialog h2 {
   font:
@@ -966,10 +972,11 @@ p {
   margin: 0;
   width: 100%;
 }
-.dialog-heading > .icon-button {
+.dialog-heading > .dialog-close {
   position: absolute;
-  right: -9px;
-  top: -9px;
+  right: -8px;
+  top: 50%;
+  translate: 0 -50%;
 }
 .icon-button {
   display: inline-flex;
@@ -985,52 +992,22 @@ p {
 }
 .dialog p {
   font-size: 11px;
-  color: #b8d5de;
-}
-.game-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  background: #3f5562;
-  border-radius: 6px;
-  color: #f4fbff;
-  padding: 9px 19px;
-  font-size: 11px;
-  letter-spacing: 1px;
-  font-weight: bold;
-  white-space: nowrap;
-}
-.game-button:hover {
-  background: #577380;
-}
-.game-button.primary {
-  background: #558a9c;
-}
-.game-button.primary:hover {
-  background: #6aa6b9;
-}
-.text-button {
-  font-size: 10px;
-  padding: 8px 6px;
-  color: #9ccad6;
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  color: #cfe3e6;
 }
 .dialog-actions {
   display: flex;
+  flex: none;
   justify-content: space-between;
   align-items: center;
-  margin-top: 20px;
-  gap: 15px;
+  margin-top: 16px;
+  gap: 10px;
 }
 /* The tank code window can offer four buttons: they wrap to a second row instead of overflowing. */
 .code-actions {
   flex-wrap: wrap;
   justify-content: flex-end;
-  row-gap: 10px;
 }
-.code-actions > .text-button {
+.code-actions > :first-child {
   margin-right: auto;
 }
 /* The enemy sources screen: two panes, the choices left and the tier chart of the pool right. */
@@ -1041,27 +1018,11 @@ p {
   --weekly: #c39bf0;
   width: min(540px, calc(var(--view-width) - 24px));
   max-height: min(420px, calc(var(--view-height) - 24px));
-  padding: 16px 22px 14px;
+  padding: 14px 24px 16px;
   text-align: left;
-  /* The panes scroll where the window is short; the buttons stay in view. */
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-.sources-screen .sources-columns {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
 }
 .sources-screen .dialog-heading {
-  margin-bottom: 12px;
-}
-.sources-screen h2 {
-  text-align: left;
-}
-.sources-screen .dialog-heading > .icon-button {
-  right: -8px;
-  top: -6px;
+  margin-bottom: 10px;
 }
 .sources-columns {
   display: grid;
@@ -1077,7 +1038,7 @@ p {
   margin: 0 0 6px;
   font-size: 8px !important;
   letter-spacing: 1.5px;
-  color: #6fa2b2 !important;
+  color: #a9cdd4 !important;
 }
 /* The card is the radio: its own input covers it, unseen, and takes the press and the focus. */
 .sources-input {
@@ -1115,26 +1076,18 @@ p {
   gap: 5px;
   margin-bottom: 12px;
 }
-.sources-mix-card {
-  position: relative;
+.sources-mix > .sources-mix-card {
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: flex-start;
+  min-height: 0;
   gap: 6px;
-  padding: 7px 4px 6px;
-  border: 1px solid #8dd6eb26;
-  border-radius: 7px;
-  background: #8aeaff08;
+  padding: 8px 6px 7px;
+  border-radius: 13px;
   font-size: 9px;
-  font-weight: bold;
-  color: #b8d5de;
+  white-space: normal;
   text-align: center;
-  cursor: pointer;
-}
-.sources-mix-card[data-selected='true'] {
-  border-color: #a6f3ff;
-  background: #558a9c33;
-  color: #f4fbff;
 }
 .sources-mix-card:has(:focus-visible),
 .sources-tile:has(:focus-visible) {
@@ -1159,35 +1112,22 @@ p {
   grid-template-columns: 1fr 1fr;
   gap: 6px;
 }
-.sources-tile {
-  position: relative;
+.sources-tiles > .sources-tile {
   display: flex;
   flex-direction: column;
   gap: 3px;
-  min-height: 62px;
-  padding: 8px 9px 7px;
-  border: 1px solid #8dd6eb26;
-  border-radius: 8px;
-  background: #8aeaff08;
+  min-height: 60px;
+  padding: 9px 11px 8px;
+  border-radius: 13px;
   cursor: pointer;
 }
 .sources-tile:has(> input:disabled) {
   cursor: not-allowed;
 }
-.sources-tile[data-on='true'] {
-  border-color: #8fe3f488;
-  background: #8aeaff12;
-}
-.sources-tile[data-soon='true'] {
-  border-style: dashed;
-  opacity: 0.55;
-  cursor: default;
-}
 .sources-tile > input {
   position: absolute;
-  top: 7px;
-  right: 7px;
-  margin: 0;
+  top: 8px;
+  right: 9px;
 }
 .sources-tile strong {
   font-size: 10px;
@@ -1196,16 +1136,7 @@ p {
 .sources-tile small {
   font-size: 8px;
   line-height: 1.4;
-  color: #6fa2b2;
-}
-.sources-soon {
-  align-self: flex-start;
-  margin-top: auto;
-  padding: 1px 5px;
-  border: 1px solid #f0c36a55;
-  border-radius: 8px;
-  font-size: 7px;
-  color: #f0c36a;
+  color: #b9d6d8;
 }
 .sources-avatars {
   display: flex;
@@ -1214,13 +1145,12 @@ p {
   margin-top: 10px;
   font-size: 9px;
 }
-.sources-pool {
+.sources-pane > .sources-pool {
   flex: 1;
   display: flex;
   flex-direction: column;
-  padding: 10px 12px;
-  border-radius: 8px;
-  background: #0a171e;
+  padding: 10px 14px;
+  border-radius: 13px;
 }
 .sources-total {
   display: flex;
@@ -1259,7 +1189,7 @@ p {
 }
 .sources-count {
   text-align: right;
-  color: #6fa2b2;
+  color: #b9d6d8;
 }
 .sources-legend {
   display: flex;
@@ -1304,7 +1234,7 @@ p {
   border-top: 1px solid #8dd6eb12;
   font-size: 8px !important;
   line-height: 1.6;
-  color: #789ca5 !important;
+  color: #a9cdd4 !important;
 }
 .sources-screen .dialog-actions {
   margin-top: 12px;
@@ -2560,14 +2490,7 @@ html[data-reduced-motion='on'] *:after {
   margin: 0;
 }
 .tank-code {
-  width: 100%;
   height: 150px;
-  resize: none;
-  background: #071f2c;
-  border: 1px solid #88bed344;
-  border-radius: 5px;
-  padding: 12px;
-  color: #add5e5;
   font: 9px/1.6 monospace;
   overflow-wrap: anywhere;
 }
@@ -3221,8 +3144,8 @@ html[data-reduced-motion='on'] *:after {
   gap: 15px;
   margin-top: 24px;
 }
-.legal-links .game-button {
-  min-height: 44px;
+.legal-links {
+  --kit-tap: 44px;
 }
 
 /*
@@ -3341,17 +3264,8 @@ html[data-look='new'] .menu-new-game::before {
   content: none;
 }
 
-/* A glass capsule: top sheen over a faint fill, a pale outline, strokes inward from the edge. */
-html[data-look='new'] .dialog:not(.stage-dialog) {
-  background: var(--glass-highlight), var(--glass-fill-solid);
-  border: 1px solid var(--glass-outline);
-  box-shadow:
-    inset 0 0 0 1px var(--glass-edge-1),
-    inset 0 0 0 3px var(--glass-edge-2),
-    inset 0 0 0 6px var(--glass-edge-3),
-    0 10px 35px #00131f66;
-}
-/* The minimap hint has no border to grow by: its outline is an inset line. */
+/* A glass capsule: top sheen over a faint fill, a pale outline, strokes inward from the edge. The
+   minimap hint has no border to grow by: its outline is an inset line. */
 html[data-look='new'] .map-held-hint {
   background: var(--glass-highlight), var(--glass-fill-solid);
   box-shadow:
@@ -3384,10 +3298,6 @@ html[data-look='new'] .stage-dialog.tank-info-screen {
     inset 0 0 0 7px var(--glass-edge-3);
 }
 @supports (backdrop-filter: blur(1px)) {
-  html[data-look='new'] .dialog:not(.stage-dialog) {
-    background: var(--glass-highlight), var(--glass-fill);
-    backdrop-filter: blur(6px);
-  }
   html[data-look='new'] .map-held-hint {
     background: var(--glass-highlight), var(--glass-fill);
     backdrop-filter: blur(6px);
