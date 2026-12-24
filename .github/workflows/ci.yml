@@ -49,8 +49,8 @@ jobs:
       # possible (see docs/delivery.md). If they no longer match the number of
       # tests, Playwright scales them, and every test still runs exactly once.
       # The old creator's specs are retired (step 9, row E22): one Playwright project runs
-      # every spec in file order. The weights were cut again on 2026-12-23, for the 1036
-      # tests that run on the test build, from each test's median time over six runs.
+      # every spec in file order. The weights were cut again on 2026-12-24, for the 1074
+      # tests that run on the test build, from each test's time in run 51457214043.
       # GitHub's free plan runs at most 20 jobs at once: 18 slices + playthrough
       # + rules + recorded runs + backend tests = 22 jobs, so a few jobs wait
       # until the short ones (recorded runs, backend tests) are done. Waiting
@@ -58,7 +58,7 @@ jobs:
       - name: Choose the browser slices
         id: slices
         env:
-          SHARD_WEIGHTS: '66:49:30:65:54:32:60:54:139:37:20:56:62:43:43:34:127:92'
+          SHARD_WEIGHTS: '71:57:24:72:48:36:28:35:45:138:43:24:58:79:53:32:139:92'
         run: |
           count=$(echo "$SHARD_WEIGHTS" | tr ':' '\n' | wc -l)
           echo "count=$count" >> "$GITHUB_OUTPUT"
