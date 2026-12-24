@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { builtInTanks } from './helpers/built-in-tanks';
 import type { TankDesign, TankPart } from '../src/game/core/types';
+import { expectFewContexts } from './helpers/contexts';
 import { watchForPageErrors } from './helpers/journey/app';
 import { openMyTanks } from './helpers/journey/editor';
 import { waitForMainMenu } from './helpers/main-menu';
@@ -65,8 +66,6 @@ async function watchContexts(page: Page) {
     requestAnimationFrame(frame);
   });
 }
-const mostAlive = (page: Page) =>
-  page.evaluate(() => (window as unknown as { __seen: { mostAlive: number } }).__seen.mostAlive);
 
 const canvas = (page: Page) => page.locator('.editor-canvas-draw');
 
@@ -184,11 +183,13 @@ test('dragging one part leaves the other bubbles as they were, on the sand', asy
   await ready(page);
   expect(changed(moverBefore, await around(page, { x: 70, y: 0 }, 20))).toBeGreaterThan(100);
   await expect.poll(async () => changed(before, await around(page, still, 30))).toBe(0);
-  expect(await mostAlive(page)).toBeLessThanOrEqual(2);
+  await expectFewContexts(page);
   expect(errors).toEqual([]);
 });
 
-test('the test arena and Play from the editor keep to two GL contexts', async ({ page }) => {
+test('the test arena and Play from the editor keep to two GL contexts at rest', async ({
+  page,
+}) => {
   const errors = watchForPageErrors(page);
   await useRealPictures(page);
   await watchContexts(page);
@@ -197,7 +198,7 @@ test('the test arena and Play from the editor keep to two GL contexts', async ({
   await page.getByRole('button', { name: 'Test in arena', exact: true }).click();
   await expect(page.locator('.game-canvas canvas')).toBeVisible({ timeout: 90000 });
   await page.waitForTimeout(3000);
-  expect(await mostAlive(page)).toBeLessThanOrEqual(2);
+  await expectFewContexts(page);
   // A fresh page, and the tank from the library again.
   await page.goto('/');
   await page.getByRole('button', { name: 'Play' }).click();
@@ -212,7 +213,7 @@ test('the test arena and Play from the editor keep to two GL contexts', async ({
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await expect(page.getByLabel('Tank health')).toBeAttached({ timeout: 90000 });
   await page.waitForTimeout(3000);
-  expect(await mostAlive(page)).toBeLessThanOrEqual(2);
+  await expectFewContexts(page);
   expect(errors).toEqual([]);
 });
 

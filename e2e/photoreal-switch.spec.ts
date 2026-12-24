@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { contextsAtRest, expectFewContexts } from './helpers/contexts';
 import { gamePicture } from './helpers/game-picture';
 import { enterRunFromLanding, useRealPictures } from './helpers/photoreal';
 import { useClassicLook } from './helpers/journey/app';
@@ -712,8 +713,7 @@ test('a card shows an empty box with a loader until its photoreal picture, never
   expect(await pictureLog<number>(page, 'paintedWhileLoading')).toBe(0);
   expect(await pictureLog<number>(page, 'images')).toBe(0);
   expect(await pictureLog<number>(page, 'pictureUrls')).toBe(0);
-  // One context for the game and one for the pictures.
-  expect(await pictureLog<number>(page, 'mostAlive')).toBeLessThanOrEqual(2);
+  await expectFewContexts(page);
 });
 
 test('a lost picture context is made again, the pictures come and the run goes on', async ({
@@ -729,6 +729,7 @@ test('a lost picture context is made again, the pictures come and the run goes o
     'ready',
     { timeout: 60000 },
   );
+  await contextsAtRest(page);
   const lost = await page.evaluate(() => {
     const { contexts } = (
       window as unknown as { __pictures: { contexts: WebGL2RenderingContext[] } }
@@ -753,7 +754,7 @@ test('a lost picture context is made again, the pictures come and the run goes o
     'ready',
     { timeout: 60000 },
   );
-  expect(await pictureLog<number>(page, 'mostAlive')).toBeLessThanOrEqual(2);
+  await expectFewContexts(page);
   await panel.locator('.upgrade-row-pick').first().click();
   await expect(menu).toBeHidden({ timeout: 60000 });
   const frames = () => withWorld(page, (world) => world.stats.frames as number);
