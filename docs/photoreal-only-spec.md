@@ -338,7 +338,7 @@ Limit: **never more than 2 live contexts.** One for the game, one shared picture
 
 `P/thumbnail.ts` becomes a general maker: a design or live pose, a size, a scale, a centre and zoom, drawn into a 2D canvas the caller owns. Users: choosers, portrait, editor canvas, part icons.
 - Order of work: the visible live picture (portrait or editor) first, then icons and cards in view, then the rest.
-- Lost or failed maker: throw it away, make a new one, ask again, with growing pauses up to 30 s. Boxes keep their loader meanwhile. No "failed for ever" list and no `broken` state.
+- Lost or failed maker: throw it away, make a new one, ask again, with growing pauses. Boxes keep their loader meanwhile. After 5 failures in a row nothing more is tried and the boxes stand without a loader, until a new occasion: a screen with pictures opened again, the page shown again, back online, or the game repaired. A failure while the game's own picture is being repaired does not count.
 - Interrupted by a release (page hidden) is not a failure: the picture is asked again when the page is back.
 - Released when the page hides, and 10 s after no screen needs it.
 
