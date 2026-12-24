@@ -292,7 +292,7 @@ export function GameViewport({
         },
         block: () => livePictures.block(),
         onHold: () => {
-          input?.clear();
+          input?.hold();
           holdRef.current?.();
           crashStore.broke();
         },

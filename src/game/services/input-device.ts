@@ -39,8 +39,12 @@ export interface InputDevice {
    * next `poll`.
    */
   watch?(pause?: Settings, keep?: boolean): void;
-  /** Focus loss, pause, or GameInput.clear. With `stopFire` false the device sends no release-fire action. */
-  release(stopFire?: boolean): void;
+  /**
+   * Focus loss, pause, GameInput.clear, or a hold of the run. With `stopFire` false the device
+   * sends no release-fire action. With `hold` (the settings, for its bindings) the run is only
+   * held: a device that is read may keep what steers.
+   */
+  release(stopFire?: boolean, hold?: Settings): void;
   dispose(): void;
 }
 
@@ -109,8 +113,8 @@ export class DeviceCombiner {
   watch(pause?: Settings, keep?: boolean) {
     for (const device of this.devices) device.watch?.(pause, keep);
   }
-  release(stopFire?: boolean) {
-    for (const device of this.devices) device.release(stopFire);
+  release(stopFire?: boolean, hold?: Settings) {
+    for (const device of this.devices) device.release(stopFire, hold);
   }
   dispose() {
     for (const device of this.devices) device.dispose();

@@ -104,6 +104,10 @@ export class GameInput {
   clear(stopFire = true) {
     this.devices.release(stopFire);
   }
+  /** The run is held, for a repair of the picture: see `InputDevice.release`. */
+  hold() {
+    this.devices.release(true, this.settings());
+  }
   dispose() {
     this.devices.dispose();
   }

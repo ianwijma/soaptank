@@ -36,6 +36,12 @@ interface Reading {
 }
 const REST: Reading = { left: null, right: null, buttons: new Set() };
 
+/** The buttons the settings bind to the four directions: they steer, and do nothing else. */
+const movementButtons = (settings: Settings) =>
+  (['h1', 'h2', 'h3', 'h4'] as const).flatMap(
+    (action) => padButton(settings[padSetting(action)]) ?? [],
+  );
+
 export interface GamepadOptions {
   /** The pads the browser knows of; by default `navigator.getGamepads()`. */
   pads?: () => ArrayLike<Gamepad | null>;
@@ -126,6 +132,11 @@ export class GamepadDevice implements InputDevice {
   private last = REST;
   /** Held through a release: it counts as resting until it has been let go. */
   private muted = new Set<'left' | 'right' | number>();
+  /**
+   * Sticks pushed and buttons pressed in frames without a step, and held ever since: the next
+   * `poll` counts a stick or a movement button among them as used.
+   */
+  private unpolled = new Set<'left' | 'right' | number>();
   /** The primary fire button was held at the latest poll. */
   private firing = false;
   /** What steps slow motion left out saw, for the next real one: new presses, and fire let go. */
@@ -190,6 +201,7 @@ export class GamepadDevice implements InputDevice {
     this.pad = null;
     this.last = REST;
     this.muted.clear();
+    this.unpolled.clear();
     this.pushed = [false, false];
     this.leftUse.used(null);
     this.rightUse.used(null);
@@ -205,10 +217,16 @@ export class GamepadDevice implements InputDevice {
     // Both sticks are looked at in every reading, so each knows where it was.
     const sticks = [this.leftUse.used(now.left), this.rightUse.used(now.right)];
     this.last = now;
-    return { now, before, pushed: sticks.includes(true) };
+    for (const control of this.unpolled)
+      if (!(typeof control === 'number' ? now.buttons.has(control) : now[control]))
+        this.unpolled.delete(control);
+    return { now, before, sticks };
   }
   watch(pause?: Settings, keep = false) {
-    const { now, before } = this.take();
+    const { now, before, sticks } = this.take();
+    if (sticks[0]) this.unpolled.add('left');
+    if (sticks[1]) this.unpolled.add('right');
+    for (const button of now.buttons) if (!before.buttons.has(button)) this.unpolled.add(button);
     const button = (action: Hotkey) => (pause ? padButton(pause[padSetting(action)]) : null);
     const pressed = (action: Hotkey) => {
       const index = button(action);
@@ -234,7 +252,7 @@ export class GamepadDevice implements InputDevice {
     else if (actions.includes('pause') && !this.silenced()) this.closePause();
   }
   poll(settings: Settings, view: ViewGeometry = viewGeometry()): DeviceInput {
-    const { now, before, pushed } = this.take();
+    const { now, before, sticks } = this.take();
     // Read from the buttons themselves, so that one held while the bindings change is no press.
     const has = (reading: Reading, action: Hotkey) => {
       const button = padButton(settings[padSetting(action)]);
@@ -242,7 +260,13 @@ export class GamepadDevice implements InputDevice {
     };
     const held = (action: Hotkey) => has(now, action),
       pressed = (action: Hotkey) => held(action) && !has(before, action);
-    const used = pushed || HOTKEYS.some(([action]) => pressed(action));
+    const used =
+      sticks.includes(true) ||
+      HOTKEYS.some(([action]) => pressed(action)) ||
+      ['left' as const, 'right' as const, ...movementButtons(settings)].some((control) =>
+        this.unpolled.has(control),
+      );
+    this.unpolled.clear();
     this.firing = held('h7');
     const input: DeviceInput = {
       ...this.movement(now.left, held),
@@ -299,11 +323,18 @@ export class GamepadDevice implements InputDevice {
       y: view.box.cy + stick.y * scale,
     });
   }
-  release(stopFire = true) {
-    if (this.last.left) this.muted.add('left');
-    if (this.last.right) this.muted.add('right');
-    for (const button of this.last.buttons) this.muted.add(button);
-    this.last = REST;
+  release(stopFire = true, hold?: Settings) {
+    // A hold of the run keeps what only steers: the sticks, and the movement buttons, as a key
+    // held on the keyboard steers again with its repeat.
+    const { left, right, buttons } = this.last,
+      steering = new Set(hold ? movementButtons(hold).filter((button) => buttons.has(button)) : []);
+    if (!hold) {
+      if (left) this.muted.add('left');
+      if (right) this.muted.add('right');
+      this.unpolled.clear();
+    }
+    for (const button of buttons) if (!steering.has(button)) this.muted.add(button);
+    this.last = hold ? { left, right, buttons: steering } : REST;
     this.firing = false;
     this.later = [];
     this.letGo = false;
