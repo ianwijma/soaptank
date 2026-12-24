@@ -2,7 +2,7 @@
  * Paints the parts of the UI kit. One hidden WebGL canvas (the sheet) draws every part that is due,
  * side by side; the caller copies each to where it belongs, so the sheet is read once a frame.
  */
-import { KIT_LOOKS, type KitColour, type KitLook } from './looks';
+import { KIT_LOOKS, type KitColour, type KitLook } from './tones';
 
 /** What lies in a part: a switch's or a choice's bubble, with or without liquid up to it. */
 export interface KitKnob {
