@@ -45,7 +45,20 @@ async function watchContexts(page: Page) {
 }
 const alive = (page: Page) => page.evaluate(() => (window as any).__alive() as number);
 
-async function openHome(page: Page) {
+/**
+ * Opens home. The test computer has no graphics chip, and such a device keeps the still picture: the
+ * page is told that it has one (`chip`), so that the live reef is made all the same.
+ */
+async function openHome(page: Page, { chip = true } = {}) {
+  if (chip)
+    await page.addInitScript(() => {
+      const gl = WebGL2RenderingContext.prototype,
+        read = gl.getParameter;
+      // UNMASKED_RENDERER_WEBGL
+      gl.getParameter = function (this: WebGL2RenderingContext, name: number) {
+        return name === 0x9246 ? 'A graphics chip' : read.call(this, name);
+      };
+    });
   await page.goto('/');
   await passStartScreen(page);
   await waitForMainMenu(page);
@@ -80,6 +93,14 @@ test('the reef is live behind the menus, and gives its context back before a run
   // The game and the pictures, or the reef and the pictures, and for a moment the UI kit.
   expect(await page.evaluate(() => (window as any).__reef.most)).toBeLessThanOrEqual(3);
   expect(errors).toEqual([]);
+});
+
+test('without a graphics chip the still picture stays, and no reef is made', async ({ page }) => {
+  await watchContexts(page);
+  await openHome(page, { chip: false });
+  await expect(still(page)).toBeVisible();
+  await page.waitForTimeout(3000);
+  await expect(live(page)).toHaveCount(0);
 });
 
 test('a lost context leaves the picture, and the reef comes back', async ({ page }) => {

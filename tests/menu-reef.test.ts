@@ -11,6 +11,7 @@ import {
   menuReefPlace,
   menuReefSway,
   reefTooSlow,
+  softwareGraphics,
   TIMED_FRAMES,
 } from '../src/game/render/menu-reef';
 
@@ -62,12 +63,35 @@ test('the still pictures have the shapes of the table', async () => {
 
 test('a device is too slow by its middle frame, not by a hitch or a pause', () => {
   const frames = (ms: number, count = TIMED_FRAMES) => Array<number>(count).fill(ms);
-  expect(reefTooSlow(frames(200, TIMED_FRAMES - 1))).toBeNull();
+  expect(reefTooSlow(frames(80, TIMED_FRAMES - 1))).toBeNull();
   expect(reefTooSlow(frames(17))).toBe(false);
   expect(reefTooSlow([900, 1500, ...frames(17, TIMED_FRAMES - 2)])).toBe(false);
   expect(reefTooSlow(frames(90))).toBe(true);
   // Slower than a second a frame counts too.
   expect(reefTooSlow(frames(1400))).toBe(true);
+  // Five in a row that crawl are enough; four, or five with a good one between, are not.
+  expect(reefTooSlow([17, ...frames(200, 5)])).toBe(true);
+  expect(reefTooSlow([17, ...frames(200, 4)])).toBeNull();
+  expect(reefTooSlow([200, 200, 17, 200, 200, 200])).toBeNull();
+});
+
+test('graphics worked out by the processor are known by their name', () => {
+  for (const name of [
+    'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)',
+    'llvmpipe (LLVM 17.0.6, 256 bits)',
+    'ANGLE (Microsoft, Microsoft Basic Render Driver Direct3D11 vs_5_0 ps_5_0, D3D11)',
+    'Apple Software Renderer',
+  ])
+    expect(softwareGraphics(name)).toBe(true);
+  for (const name of [
+    '',
+    'Apple GPU',
+    'Adreno (TM) 740',
+    'Mali-G78',
+    'ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Direct3D11 vs_5_0 ps_5_0, D3D11)',
+    'ANGLE (Intel, Mesa Intel(R) UHD Graphics 620 (KBL GT2), OpenGL 4.6)',
+  ])
+    expect(softwareGraphics(name)).toBe(false);
 });
 
 test('the camera starts on the picture and never strays far', () => {

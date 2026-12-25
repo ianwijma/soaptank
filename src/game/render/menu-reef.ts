@@ -59,12 +59,24 @@ export function menuReefPlace(width: number, height: number) {
 /** This many frames are timed; slower than `SLOW_MS` in the middle one, and the device is too slow. */
 export const TIMED_FRAMES = 20;
 const SLOW_MS = 60;
+/** This many frames in a row over `CRAWL_MS`: no need to wait for the rest, the menu hardly moves. */
+const CRAWL_FRAMES = 5,
+  CRAWL_MS = 100;
+
+/**
+ * Whether the graphics are worked out by the processor (from the name of the graphics chip): a
+ * window full of moving reef then holds the whole menu up, so it gets the still picture only.
+ */
+export const softwareGraphics = (renderer: string): boolean =>
+  /swiftshader|llvmpipe|softpipe|software|basic render/i.test(renderer);
 
 /**
  * Whether a moving reef is too much for this device, from the time between its first frames (ms). The
  * middle one counts, so a hitch or two (shaders, a busy start) do not decide it. Null: not yet known.
  */
 export function reefTooSlow(gaps: readonly number[]): boolean | null {
+  if (gaps.length >= CRAWL_FRAMES && gaps.slice(-CRAWL_FRAMES).every((gap) => gap > CRAWL_MS))
+    return true;
   if (gaps.length < TIMED_FRAMES) return null;
   const sorted = gaps.slice(0, TIMED_FRAMES).sort((a, b) => a - b);
   return sorted[TIMED_FRAMES / 2]! > SLOW_MS;

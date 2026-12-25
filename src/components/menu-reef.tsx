@@ -1,10 +1,11 @@
 'use client';
 import { useLayoutEffect, useRef } from 'react';
 import { importMenuReef } from '@/game/render/look';
-import { menuReefSway, reefTooSlow, TIMED_FRAMES } from '@/game/render/menu-reef';
+import { menuReefSway, reefTooSlow, softwareGraphics, TIMED_FRAMES } from '@/game/render/menu-reef';
 import { menuReefPixelRatio } from '@/game/render/sharpness';
 import type { MenuReef as Reef } from '@/game/render/photoreal/menu-reef-view';
 import type { StageRuntime } from '@/game/services/stage-runtime';
+import { deviceRead } from '@/game/services/start-failure';
 import { LOADING_REEF_UPRIGHT, LOADING_REEF_WIDE } from './loading-pictures';
 
 /** After a reef that could not be made or was lost: this long (ms) until the next try, and how many. */
@@ -19,12 +20,14 @@ let tooSlow = false;
  * and gives its graphics context back in the very step that `live` ends, before a game asks for one
  * (decision 297), and while the page is hidden. Whatever goes wrong with it, the picture is left.
  *
- * It stands still with reduced motion, in Efficiency Mode, and on a device that is too slow for it.
+ * It stands still with reduced motion, in Efficiency Mode, and on a device that is too slow for it. A
+ * device without a graphics chip keeps the picture.
  */
 export function MenuReef({ stage, live }: { stage: StageRuntime; live: boolean }) {
   const host = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    if (!live) return;
+    // (The device check has read the name before any menu shows.)
+    if (!live || softwareGraphics(deviceRead.facts?.renderer ?? '')) return;
     const box = host.current!;
     let reef: Reef | null = null,
       making: AbortController | null = null,
@@ -96,7 +99,7 @@ export function MenuReef({ stage, live }: { stage: StageRuntime; live: boolean }
       const gap = last ? now - last : 0;
       last = now;
       if (!still) {
-        if (gap > 0 && gaps.length < TIMED_FRAMES) {
+        if (gap > 0 && !tooSlow && gaps.length < TIMED_FRAMES) {
           gaps.push(gap);
           tooSlow = reefTooSlow(gaps) ?? false;
         }
