@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 test(`Buster retains pose and dispatches virtual deflected walls`, async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto('http://127.0.0.1:3102/?look=classic');
+  await page.goto('http://127.0.0.1:3102/?reducedMotion=1&renderTime=1000');
   await page.getByLabel('Fixture').selectOption('bubble-buster');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   const status = page.locator('#status');
@@ -29,6 +29,7 @@ test(`Buster retains pose and dispatches virtual deflected walls`, async ({ page
     proof.panels.every((p: { ink: number; painted: number }) => p.ink > 20 && p.painted > 20),
     JSON.stringify(proof),
   ).toBe(true);
+  expect(proof.panels.map((p: { control: number }) => p.control)).toEqual([0, 0, 0, 0, 0, 0]);
   const displayedHash = await page.locator('#stage canvas').evaluate(async (element) => {
     await new Promise<void>((resolve) =>
       requestAnimationFrame(() => requestAnimationFrame(() => resolve())),

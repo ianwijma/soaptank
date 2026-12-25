@@ -4,7 +4,7 @@ test(`special projectiles use fresh shots, timeline phases and stopped state art
 }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto('http://127.0.0.1:3102/?look=classic');
+  await page.goto('http://127.0.0.1:3102/?reducedMotion=1&renderTime=1000');
   await page.getByLabel('Fixture').selectOption('special-projectiles');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   const status = page.locator('#status');
@@ -34,6 +34,7 @@ test(`special projectiles use fresh shots, timeline phases and stopped state art
     proof.panels.every((panel: { painted: number }) => panel.painted > 20),
     JSON.stringify(proof),
   ).toBe(true);
+  expect(proof.panels.map((p: { control: number }) => p.control)).toEqual([0, 0, 0, 0, 0, 0]);
   const displayedHash = await page.locator('#stage canvas').evaluate(async (element) => {
     await new Promise<void>((resolve) =>
       requestAnimationFrame(() => requestAnimationFrame(() => resolve())),

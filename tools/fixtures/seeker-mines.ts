@@ -1,19 +1,19 @@
 import { importActorFixtures } from './actor-attachments';
-import { captureCanvas } from './pixi-capture';
+import { fixtureRenderer } from './fixture-renderer';
+import { onStage, paintPanel, shotPicture, stageCrop } from './picture-pixels';
 import type { AssetPack } from '../../src/game/assets/asset-pack';
 import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
 import { STARTER } from '../../src/game/data/catalog';
 import type { Projectile } from '../../src/game/core/types';
 import { World, emptyInput } from '../../src/game/simulation/world';
 import { createTank } from '../../src/game/simulation/tank';
-import { GameRenderer } from '../../src/game/render/pixi-renderer';
 import { overlaps } from '../../src/game/simulation/mines';
 import { Rectangle } from 'pixi.js';
 
 /** Production geometry distinguishes AABB contact from painted pixels; mine clocks run while paused. */
 export async function showSeekerMineProof(pack: AssetPack, host: HTMLElement) {
   const world = new World([], [], 12),
-    renderer = new GameRenderer(pack);
+    renderer = await fixtureRenderer(pack, host);
   world.field.tutorial = 0;
   world.fieldDisplays.selectTutorial(world.field, 0);
   const owner = createTank(
@@ -67,32 +67,20 @@ export async function showSeekerMineProof(pack: AssetPack, host: HTMLElement) {
     pack.hitProjectile(incoming, mine.x + offset, mine.y),
   );
   const rectangleContact = overlaps(mb, world.projectileBounds(incoming));
-  await renderer.init(host, DEFAULT_SETTINGS);
   const canvas = document.createElement('canvas');
   canvas.width = 550;
   canvas.height = 450;
-  const ctx = canvas.getContext('2d')!;
-  const galleryInk: number[] = [];
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+  const galleryInk: number[] = [],
+    controls: number[] = [];
+  const zoom = new Rectangle(330, 190, 180, 100);
   const capture = (row: number) => {
-    renderer.draw(world, DEFAULT_SETTINGS);
-    const frame = captureCanvas(renderer.app.renderer, {
-      target: renderer.app.stage,
-      frame: new Rectangle(0, 0, 550, 450),
-      resolution: 2,
-    }) as HTMLCanvasElement;
-    ctx.drawImage(frame, 0, row * 150, 550 / 3, 150);
-    ctx.drawImage(frame, 330 * 2, 190 * 2, 180 * 2, 100 * 2, 200, row * 150, 350, 150);
-    const pixels = ctx.getImageData(200, row * 150, 350, 150).data;
-    let ink = 0;
-    for (let index = 0; index < pixels.length; index += 4)
-      if (
-        pixels[index] > 50 &&
-        pixels[index] >= pixels[index + 1] * 0.8 &&
-        pixels[index] >= pixels[index + 2] * 0.8
-      )
-        ink++;
-    galleryInk.push(ink);
+    const picture = shotPicture(renderer, world, DEFAULT_SETTINGS, zoom);
+    ctx.drawImage(stageCrop(renderer, new Rectangle(0, 0, 550, 450)), 0, row * 150, 550 / 3, 150);
+    galleryInk.push(paintPanel(ctx, picture, 200, row * 150, 350, 150));
+    controls.push(picture.control);
   };
+  await renderer.settle(world);
   try {
     capture(0);
     world.step(emptyInput());
@@ -135,10 +123,20 @@ export async function showSeekerMineProof(pack: AssetPack, host: HTMLElement) {
     };
     // The ally mine deliberately disappears on frames 7–15, then loops to frame 2.
     advanceAllyTo(7);
-    renderer.draw(world, DEFAULT_SETTINGS);
+    // The ally mine alone, around its own place: what it paints while its art is empty.
+    const bullets = world.bullets;
+    world.bullets = [ally];
+    const unseen = shotPicture(
+      renderer,
+      world,
+      DEFAULT_SETTINGS,
+      onStage(renderer, new Rectangle(ally.x - 20, ally.y - 20, 40, 40)),
+    );
+    world.bullets = bullets;
     const blink = {
       frame: ally.artFrame,
       emptyBounds: !!world.projectileBounds(ally).empty,
+      ink: unseen.ink,
     };
     advanceAllyTo(2);
     capture(2);
@@ -146,6 +144,7 @@ export async function showSeekerMineProof(pack: AssetPack, host: HTMLElement) {
       contact,
       animation,
       galleryInk,
+      controls,
       blink,
       mineBounds: mb,
     };

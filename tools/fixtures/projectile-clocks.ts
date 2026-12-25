@@ -1,9 +1,9 @@
-import { captureCanvas } from './pixi-capture';
+import { fixtureRenderer } from './fixture-renderer';
+import { onStage, paintPanel, shotPicture } from './picture-pixels';
 import { Rectangle } from 'pixi.js';
 import type { AssetPack } from '../../src/game/assets/asset-pack';
 import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
 import type { Projectile } from '../../src/game/core/types';
-import { GameRenderer } from '../../src/game/render/pixi-renderer';
 import { createProjectile } from '../../src/game/simulation/create-projectile';
 import { tickBullet } from '../../src/game/simulation/projectiles';
 import { whipSamples } from '../../src/game/simulation/whip';
@@ -12,7 +12,7 @@ import { World, emptyInput } from '../../src/game/simulation/world';
 /** Retained stage-clock poses are consumed by the real renderer and collision adapter. */
 export async function showProjectileClocksProof(pack: AssetPack, host: HTMLElement) {
   const world = new World([], [], 27),
-    renderer = new GameRenderer(pack);
+    renderer = await fixtureRenderer(pack, host);
   world.rng.next = () => 0.5;
   world.hitTest = () => false;
   world.field.enemies = [];
@@ -39,52 +39,53 @@ export async function showProjectileClocksProof(pack: AssetPack, host: HTMLEleme
     world.pause();
     for (let i = 0; i < count; i++) world.step(emptyInput());
   };
-  await renderer.init(host, DEFAULT_SETTINGS);
   const canvas = document.createElement('canvas');
   canvas.width = 550;
   canvas.height = 450;
   const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
   ctx.fillStyle = '#0b3c5a';
   ctx.fillRect(0, 0, 550, 450);
-  const panels: { label: string; ink: number; painted: number; hash: number }[] = [];
+  const panels: {
+    label: string;
+    ink: number;
+    painted: number;
+    control: number;
+    hash: number;
+    again: number;
+  }[] = [];
+  // The crop of each shot kind is placed once, so that two panels of one shot can be compared.
+  const crops = new Map<string, Rectangle>();
   const extract = (b: Projectile) => {
-    renderer.draw(world, DEFAULT_SETTINGS);
-    const points = b.kind === 'whip' ? whipSamples(b) : [b];
-    const xs = points.map((p) => p.x),
-      ys = points.map((p) => p.y);
-    const center = {
-      x: (Math.min(...xs) + Math.max(...xs)) / 2,
-      y: (Math.min(...ys) + Math.max(...ys)) / 2,
-    };
-    const frame = captureCanvas(renderer.app.renderer, {
-      target: renderer.projectiles,
-      frame: new Rectangle(center.x - 100, center.y - 54.5, 200, 109),
-      resolution: 2,
-    }) as HTMLCanvasElement;
-    const pixels = frame.getContext('2d')!.getImageData(0, 0, frame.width, frame.height).data;
-    let ink = 0,
-      hash = 2166136261;
-    for (let i = 0; i < pixels.length; i++) {
-      if (i % 4 === 3 && pixels[i]) ink++;
-      hash = Math.imul(hash ^ pixels[i], 16777619);
+    let crop = crops.get(b.kind);
+    if (!crop) {
+      const points = b.kind === 'whip' ? whipSamples(b) : [b];
+      const xs = points.map((p) => p.x),
+        ys = points.map((p) => p.y);
+      crops.set(
+        b.kind,
+        (crop = new Rectangle(
+          (Math.min(...xs) + Math.max(...xs)) / 2 - 100,
+          (Math.min(...ys) + Math.max(...ys)) / 2 - 54.5,
+          200,
+          109,
+        )),
+      );
     }
-    return { frame, ink, hash: hash >>> 0 };
+    return shotPicture(renderer, world, DEFAULT_SETTINGS, onStage(renderer, crop));
   };
   const capture = (label: string, b: Projectile) => {
-    const { frame, ink, hash } = extract(b);
+    const picture = extract(b);
     const index = panels.length,
       x = (index % 2) * 275,
       y = Math.floor(index / 2) * 150;
-    ctx.drawImage(frame, x, y, 275, 150);
-    const pixels = ctx.getImageData(x, y, 275, 150).data;
-    let painted = 0;
-    for (let i = 0; i < pixels.length; i += 4)
-      if (pixels[i] !== 11 || pixels[i + 1] !== 60 || pixels[i + 2] !== 90) painted++;
+    const painted = paintPanel(ctx, picture, x, y, 275, 150);
     ctx.fillStyle = '#e7f7ff';
     ctx.font = '12px Arial';
     ctx.fillText(label, x + 8, y + 17);
-    panels.push({ label, ink, painted, hash });
+    const { ink, control, hash, again } = picture;
+    panels.push({ label, ink, painted, control, hash, again });
   };
+  await renderer.settle(world);
   try {
     const whip = make('whip');
     const root = whip.artPose!,

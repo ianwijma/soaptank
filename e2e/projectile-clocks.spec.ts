@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 test(`Whip Grow and Flak retain stage clocks through pause`, async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto('http://127.0.0.1:3102/?look=classic');
+  await page.goto('http://127.0.0.1:3102/?reducedMotion=1&renderTime=1000');
   await page.getByLabel('Fixture').selectOption('projectile-clocks');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   const status = page.locator('#status');
@@ -34,6 +34,11 @@ test(`Whip Grow and Flak retain stage clocks through pause`, async ({ page }) =>
     proof.panels.every((p: { ink: number; painted: number }) => p.ink > 20 && p.painted > 20),
     JSON.stringify(proof),
   ).toBe(true);
+  // The scene holds still (render time pinned), so a changed hash is the shot's own change.
+  for (const panel of proof.panels) {
+    expect(panel.control, panel.label).toBe(0);
+    expect(panel.again, panel.label).toBe(panel.hash);
+  }
   expect(proof.panels[0].hash).not.toBe(proof.panels[1].hash);
   const displayedHash = await page.locator('#stage canvas').evaluate(async (element) => {
     await new Promise<void>((resolve) =>

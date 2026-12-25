@@ -4,7 +4,7 @@ test(`seeker mines use rectangle contact and animate through paused simulation`,
 }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('http://127.0.0.1:3102/?look=classic');
+  await page.goto('http://127.0.0.1:3102/?reducedMotion=1&renderTime=1000');
   await page.getByLabel('Fixture').selectOption('seeker-mines');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   const status = page.locator('#status');
@@ -22,8 +22,11 @@ test(`seeker mines use rectangle contact and animate through paused simulation`,
   expect(proof.mineBounds.width).toBeGreaterThan(0);
   expect(proof.mineBounds.height).toBeGreaterThan(0);
   expect(
-    proof.galleryInk.every((ink: number) => ink > 0),
+    proof.galleryInk.every((ink: number) => ink > 20),
     JSON.stringify(proof),
   ).toBe(true);
+  expect(proof.controls).toEqual([0, 0, 0]);
+  // While the ally mine's art is empty it can't be touched, and it is not in the picture.
+  expect(proof.blink).toEqual({ frame: 7, emptyBounds: true, ink: 0 });
   expect(errors).toEqual([]);
 });
