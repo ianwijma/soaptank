@@ -28,6 +28,16 @@ export async function useRealPictures(page: Page) {
 }
 
 /**
+ * The light game renderer of the test build (plain blue circles on a 2D canvas, decision 288,
+ * `tools/test-look/renderer.ts`). For specs that do not look at the game's picture.
+ */
+export async function useTestRenderer(page: Page) {
+  await page.addInitScript(() => {
+    (window as unknown as { __soaptankTestRenderer: boolean }).__soaptankTestRenderer = true;
+  });
+}
+
+/**
  * Opens an address, goes through the landing page and the menu as a new visitor does, and presses
  * PLAY: the run is on screen when this returns. `url` is where the page is opened, with or
  * without the photoreal switch. The start screen loads the photoreal files before Play shows

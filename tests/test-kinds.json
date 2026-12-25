@@ -340,6 +340,7 @@
     "tank-stats.test.ts": "engine",
     "tank-shapes.test.ts": "engine",
     "test-kinds.test.ts": "engine",
+    "test-look-renderer.test.ts": "engine",
     "test-look.test.ts": "engine",
     "test-run-gate.test.ts": "engine",
     "text-engine.test.ts": "presentation",

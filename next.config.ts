@@ -43,9 +43,10 @@ const config: NextConfig = {
   ],
 };
 
-// The build of the browser tests (docs/photoreal-only-spec.md, section 7): the light start of
-// `tools/test-look` in the place of `src/game/render/look`, in a folder of its own. No other build
-// holds that code. The types are checked by `bun run typecheck` and by the normal build.
+// The build of the browser tests (docs/photoreal-only-spec.md, section 7): the light start,
+// pictures and renderer of `tools/test-look` in the place of `src/game/render/look`, in a folder of
+// its own. No other build holds that code. The types are checked by `bun run typecheck` and by the
+// normal build.
 if (wantsTestLook(process.env)) {
   config.distDir = TEST_LOOK_DIR;
   config.typescript = { ignoreBuildErrors: true };
@@ -58,5 +59,9 @@ if (wantsTestLook(process.env)) {
     );
     return webpackConfig;
   };
+} else {
+  // `sw.js/route.ts` names both folders, so a test build left in the checkout would be copied into
+  // `.next/standalone`.
+  config.outputFileTracingExcludes = { '/*': [`${TEST_LOOK_DIR}/**/*`] };
 }
 export default config;

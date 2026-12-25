@@ -76,7 +76,8 @@ test('a volume at zero silences its own channel only; a pause change is stored b
     .getByRole('dialog', { name: 'Enemy sources' })
     .getByRole('button', { name: 'PLAY', exact: true })
     .click();
-  await expect(page.locator('.game-canvas canvas')).toBeVisible();
+  // The first test of its slice: the game's first start on a fresh machine can take over 5 s.
+  await expect(page.locator('.game-canvas canvas')).toBeVisible({ timeout: 30000 });
 
   const full = await fire(page, ['music', 'sound']);
   expect(full.music).toBeGreaterThan(0);

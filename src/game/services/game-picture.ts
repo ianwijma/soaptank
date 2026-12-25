@@ -9,40 +9,12 @@ import type { Settings, Vec } from '../core/types';
 import type { ViewGeometry } from '../core/view-geometry';
 import { NO_SHAKE } from '../render/drawn-shake';
 import { logLine } from './game-log';
-import type { DrawOutcome, GameRenderer } from '../render/pixi-renderer';
+import type { DrawOutcome, PictureRenderer } from '../render/picture-renderer';
 import { Repair, type RepairCommand, type RepairEvent, type RepairLog } from '../render/repair';
 import type { RenderScale } from '../render/sharpness';
 import type { World } from '../simulation/world';
 
-/** What is asked of a renderer; `GameRenderer`, or a test's stand-in. */
-export type PictureRenderer = Pick<
-  GameRenderer,
-  | 'init'
-  | 'destroy'
-  | 'draw'
-  | 'frame'
-  | 'present'
-  | 'cameraLag'
-  | 'setView'
-  | 'setRenderScale'
-  | 'setHudLayout'
-  | 'loadProgress'
-  | 'failure'
-  | 'showPhotoreal'
-  | 'unsee'
-  | 'reattach'
-  | 'pictureLost'
-  | 'contextLost'
-  | 'captionsShown'
-  | 'avatarShown'
-  | 'captionsHidden'
-  | 'avatarHidden'
-  | 'holdBehindScreens'
-  | 'menuOpen'
-  | 'onContext'
-  | 'rendered'
-  | 'photoreal'
-> & { app: { canvas: HTMLCanvasElement } };
+export type { PictureRenderer };
 
 /** The browser, as far as the picture needs it. */
 export interface PictureHost {
