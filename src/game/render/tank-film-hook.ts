@@ -41,6 +41,16 @@ export interface FilmTank {
    */
   life?: number;
   maxLife?: number;
+  /**
+   * The build, the guns and the art clock (a `Tank` has all three): the Massive Cannon's charge
+   * (`photoreal/cannon-charge.ts`) reads them; render only.
+   */
+  design?: { parts: readonly { key?: string; x?: number; y?: number; scale: number }[] };
+  guns?: readonly {
+    part: { key: string; type: number };
+    mountedPlay?: { age: number };
+  }[];
+  artAge?: number;
 }
 
 /** A 2D matrix in Pixi's layout: x' = a x + c y + tx, y' = b x + d y + ty. */

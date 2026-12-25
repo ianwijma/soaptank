@@ -37,6 +37,7 @@ import type { FilmAtlas } from './film-atlas';
 import { FilmMotion } from './film-motion';
 import { wallPress } from './press';
 import { GunLive } from './gun-live';
+import { CannonCharge } from './cannon-charge';
 import { PopShaderLayer } from './pop-layer';
 import { renderTimeMs } from '../render-clock';
 
@@ -167,7 +168,11 @@ export class ShaderFilm implements TankFilmHook {
     // The film, then the live guns over it (the body's veil and lens must not tint the steel), the
     // collars on top.
     this.root.addChild(this.mesh, this.live.root, this.popLayer.root, this.collars.root);
+    this.root.addChild(this.charge.root);
   }
+
+  /** PROTOTYPE (decision 298): the Massive Cannon's charge, over the guns. */
+  private readonly charge = new CannonCharge();
 
   private readonly gunArt = new GunArtFilter();
 
@@ -211,6 +216,12 @@ export class ShaderFilm implements TankFilmHook {
     this.live.setLight(scene.light);
     this.popLight = scene.light;
     this.live.setView(scene.rootX, scene.rootY, scene.width, scene.height);
+    this.charge.setScene(
+      scene.background,
+      scene.lens,
+      [scene.rootX, scene.rootY, scene.width, scene.height],
+      scene.light,
+    );
     if (scene.background !== this.background) {
       this.background = scene.background;
       this.shader.resources.uBg = scene.background;
@@ -234,6 +245,7 @@ export class ShaderFilm implements TankFilmHook {
   beginFrame() {
     this.count = 0;
     this.gunCount = 0;
+    this.charge.begin();
     this.motion.beginFrame();
     this.collars.begin();
     this.live.begin();
@@ -248,6 +260,7 @@ export class ShaderFilm implements TankFilmHook {
   }
 
   drawTank(tank: FilmTank, matrix: FilmMatrix, circles: Float64Array, count: number) {
+    this.charge.addTank(tank, matrix, circles, count);
     // Where a gun model is drawn, the old gun art's small bubbles of its part are left out (drawing
     // only); the bubble that holds the gun and every other part's bubbles stay.
     const art = this.gunArt.apply(circles, count, (type) => this.live.hasModel(type));
@@ -327,6 +340,7 @@ export class ShaderFilm implements TankFilmHook {
     // The pops' droplets and loose guns (a loose gun is a live gun drawn before the live layer ends).
     this.popLayer.end(this.motion.pops.fx, this.popLight, this.live);
     this.live.end();
+    this.charge.end();
     this.appendGuns();
     this.mesh.visible = this.count > 0;
     if (this.count === 0) return;
@@ -361,6 +375,7 @@ export class ShaderFilm implements TankFilmHook {
   destroy() {
     if (this.destroyed) return;
     this.destroyed = true;
+    this.charge.destroy();
     this.root.destroy({ children: true });
     this.shader.destroy();
     this.geometry.destroy(true);
