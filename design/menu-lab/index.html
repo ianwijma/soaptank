@@ -1,0 +1,374 @@
+<!doctype html>
+<html lang="en" data-place="home">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Soap Tank menu prototype</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;700;800&display=swap"
+    />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <div id="water"></div>
+    <canvas id="low" aria-hidden="true"></canvas>
+    <canvas id="foam" aria-hidden="true"></canvas>
+    <canvas id="life" aria-hidden="true"></canvas>
+    <main id="world">
+      <section class="place" id="p-home" aria-label="Home">
+        <h1 class="sr">Soap Tank</h1>
+        <div id="menu"></div>
+        <div class="corner tl">
+          <button class="pill" data-toast="Log in opens here">Log in</button>
+        </div>
+        <div class="corner tr quiet">v0.6.0</div>
+        <div class="corner bl">
+          <button class="pill" data-toast="Feedback opens here">Feedback</button>
+        </div>
+      </section>
+
+      <section class="place" id="p-tanks" aria-label="My tanks">
+        <header class="bar">
+          <button class="back" data-go="home">Home</button>
+          <h2>My tanks</h2>
+          <span class="grow"></span>
+          <button class="pill wide-only" data-toast="Enter tank code">Enter code</button>
+          <button class="pill main" data-go="editor">New tank</button>
+        </header>
+        <div class="float-shelf" id="shelf"></div>
+        <aside class="panel side" id="tank-info"></aside>
+      </section>
+
+      <section class="place" id="p-workshop" aria-label="Workshop">
+        <header class="bar">
+          <button class="back" data-go="home">Home</button>
+          <h2>Workshop</h2>
+          <span class="grow"></span>
+          <label class="field wide-only"
+            ><span class="sr">Search</span><input placeholder="Search tanks"
+          /></label>
+        </header>
+        <div class="shop">
+          <article class="panel pack">
+            <div>
+              <span class="tag new">New</span>
+              <h3>This week's pack</h3>
+              <p>Six tanks from the deep reef.</p>
+              <button class="pill main" data-toast="Pack added to your enemies">
+                Get the pack
+              </button>
+            </div>
+            <div class="pack-tanks" id="pack"></div>
+          </article>
+          <div class="chips" role="group" aria-label="Tier">
+            <button class="chip" aria-pressed="true">All</button>
+            <button class="chip" aria-pressed="false">Tier 1–3</button>
+            <button class="chip" aria-pressed="false">Tier 4–6</button>
+            <button class="chip" aria-pressed="false">Tier 7–8</button>
+          </div>
+          <div class="cards" id="cards"></div>
+        </div>
+      </section>
+
+      <section class="place" id="p-editor" aria-label="Tank editor">
+        <header class="bar">
+          <button class="back" data-go="tanks">My tanks</button>
+          <h2>Crab Fortress</h2>
+          <span class="grow"></span>
+          <button class="pill wide-only" data-go="arena">Test in arena</button>
+          <button class="pill main" data-toast="Saved">Save</button>
+        </header>
+        <aside class="panel dock">
+          <div class="seg" role="group" aria-label="Parts">
+            <button aria-pressed="true">Body</button><button aria-pressed="false">Guns</button
+            ><button aria-pressed="false">Extra</button>
+          </div>
+          <div class="parts" id="parts"></div>
+        </aside>
+        <aside class="panel detail wide-only">
+          <h3>Large bubble</h3>
+          <label>Size <input type="range" value="62" /></label>
+          <label>Turn <input type="range" value="20" /></label>
+          <div class="row">
+            <span>Mirror</span
+            ><button class="toggle" role="switch" aria-checked="true" aria-label="Mirror"></button>
+          </div>
+          <button class="pill danger" data-toast="Part popped">Pop this part</button>
+        </aside>
+        <footer class="panel stats">
+          <span class="tag new">Tier 7</span>
+          <div class="meter"><span>Gun points</span><b>14 / 20</b><u style="--v: 70%"></u></div>
+          <div class="meter">
+            <span>Complexity</span><b>82 / 100</b><u class="near-full" style="--v: 82%"></u>
+          </div>
+          <div class="meter wide-only"><span>Health</span><b>640</b><u style="--v: 64%"></u></div>
+          <div class="meter wide-only"><span>Speed</span><b>74%</b><u style="--v: 74%"></u></div>
+        </footer>
+      </section>
+
+      <section class="place" id="p-settings" aria-label="Settings">
+        <header class="bar">
+          <button class="back" data-go="prev">Back</button>
+          <h2>Settings</h2>
+        </header>
+        <div class="panel sheet">
+          <div class="seg" role="group" aria-label="Settings group">
+            <button aria-pressed="true">Sound</button><button aria-pressed="false">Picture</button
+            ><button aria-pressed="false">Controls</button
+            ><button aria-pressed="false">Account</button>
+          </div>
+          <label>Music <input type="range" value="70" /></label>
+          <label>Sound <input type="range" value="90" /></label>
+          <div class="row">
+            <span>Screen shake</span
+            ><button
+              class="toggle"
+              role="switch"
+              aria-checked="true"
+              aria-label="Screen shake"
+            ></button>
+          </div>
+          <div class="row">
+            <span>Efficiency mode</span
+            ><button
+              class="toggle"
+              role="switch"
+              aria-checked="false"
+              aria-label="Efficiency mode"
+            ></button>
+          </div>
+          <div class="row">
+            <span>Reduced motion</span>
+            <div class="seg small" role="group" aria-label="Reduced motion">
+              <button aria-pressed="true">Device</button><button aria-pressed="false">Off</button
+              ><button aria-pressed="false">On</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="place" id="p-enemies" aria-label="Enemies">
+        <header class="bar">
+          <button class="back" data-go="home">Home</button>
+          <h2>Enemies</h2>
+        </header>
+        <div class="panel sheet">
+          <h3>Who lives down here?</h3>
+          <div class="row">
+            <span>Built-in tanks <em>49</em></span
+            ><button
+              class="toggle"
+              role="switch"
+              aria-checked="true"
+              aria-label="Built-in tanks"
+            ></button>
+          </div>
+          <div class="row">
+            <span>My tanks <em>6</em></span
+            ><button
+              class="toggle"
+              role="switch"
+              aria-checked="true"
+              aria-label="My tanks"
+            ></button>
+          </div>
+          <div class="row">
+            <span>Weekly pack <em>6</em></span
+            ><button
+              class="toggle"
+              role="switch"
+              aria-checked="false"
+              aria-label="Weekly pack"
+            ></button>
+          </div>
+          <div class="row">
+            <span>Subscribed <em>0</em></span
+            ><button
+              class="toggle"
+              role="switch"
+              aria-checked="false"
+              aria-label="Subscribed"
+            ></button>
+          </div>
+          <div class="tiers" id="tiers" aria-label="Tanks per tier"></div>
+          <button class="pill main" data-play>Play with these</button>
+        </div>
+      </section>
+
+      <section class="place" id="p-arena" aria-label="Test arena">
+        <header class="bar">
+          <button class="back" data-go="prev">Back</button>
+          <h2>Test arena</h2>
+        </header>
+        <aside class="panel side">
+          <h3>Loki</h3>
+          <button class="pill main" data-spawn>Spawn enemy</button>
+          <div class="row">
+            <span>Invulnerable</span
+            ><button
+              class="toggle"
+              role="switch"
+              aria-checked="true"
+              aria-label="Invulnerable"
+            ></button>
+          </div>
+          <div class="row">
+            <span>Enemy fire</span
+            ><button
+              class="toggle"
+              role="switch"
+              aria-checked="false"
+              aria-label="Enemy fire"
+            ></button>
+          </div>
+          <div class="row">
+            <span>Speed</span>
+            <div class="seg small" role="group" aria-label="Speed">
+              <button aria-pressed="true">1</button><button aria-pressed="false">½</button
+              ><button aria-pressed="false">¼</button>
+            </div>
+          </div>
+        </aside>
+      </section>
+
+      <section class="place" id="p-kit" aria-label="UI kit">
+        <header class="bar">
+          <button class="back" data-go="home">Home</button>
+          <h2>UI kit</h2>
+        </header>
+        <div class="kit">
+          <div class="panel">
+            <h3>Bubbles go places</h3>
+            <div class="demo">
+              <button class="bub xl" data-pop><i data-icon="play"></i><b>Play</b></button>
+              <button class="bub lg" data-pop><i data-icon="workshop"></i><b>Workshop</b></button>
+              <button class="bub sm" data-pop aria-label="Settings">
+                <i data-icon="settings"></i>
+              </button>
+            </div>
+          </div>
+          <div class="panel">
+            <h3>Pills do things</h3>
+            <div class="demo">
+              <button class="pill main">Save</button><button class="pill">Share</button
+              ><button class="pill danger">Delete</button
+              ><button class="pill" disabled>Publish</button>
+            </div>
+          </div>
+          <div class="panel">
+            <h3>Choices</h3>
+            <div class="row">
+              <span>Switch</span
+              ><button
+                class="toggle"
+                role="switch"
+                aria-checked="true"
+                aria-label="Switch"
+              ></button>
+            </div>
+            <div class="seg" role="group" aria-label="Choices">
+              <button aria-pressed="true">One</button><button aria-pressed="false">Two</button
+              ><button aria-pressed="false">Three</button>
+            </div>
+            <label>Slider <input type="range" value="55" /></label>
+          </div>
+          <div class="panel">
+            <h3>Labels</h3>
+            <div class="demo">
+              <span class="tag new">New</span><span class="tag">Tier 7</span
+              ><span class="tag foe">Enemy</span><button class="chip" aria-pressed="true">On</button
+              ><button class="chip" aria-pressed="false">Off</button>
+            </div>
+            <div class="health"><i style="--v: 64%"></i></div>
+            <div class="health xp"><i style="--v: 38%"></i></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="place" id="p-game" aria-label="Game">
+        <div class="hud map"><canvas id="mini" width="260" height="260"></canvas></div>
+        <div class="hud guns panel">
+          <div><i data-icon="target"></i><span>Cannon</span><u style="--v: 80%"></u></div>
+          <div><i data-icon="library"></i><span>Seeker</span><u style="--v: 35%"></u></div>
+        </div>
+        <div class="hud life panel">
+          <div class="who"><b>Manta</b><span>Level 24</span></div>
+          <div class="health"><i style="--v: 72%"></i><b>302 / 420</b></div>
+          <div class="health xp"><i style="--v: 45%"></i></div>
+        </div>
+        <div class="hud dev">
+          <button class="chip" id="dev-open" aria-expanded="false">
+            <span id="fps">60</span> fps
+          </button>
+          <div class="panel" id="dev-panel" hidden>
+            <h3>Developer</h3>
+            <div class="row">
+              <span>Invisible</span
+              ><button
+                class="toggle"
+                role="switch"
+                aria-checked="false"
+                aria-label="Invisible"
+              ></button>
+            </div>
+            <div class="row">
+              <span>Unlock all</span
+              ><button
+                class="toggle"
+                role="switch"
+                aria-checked="false"
+                aria-label="Unlock all"
+              ></button>
+            </div>
+            <div class="demo">
+              <button class="pill">Heal</button><button class="pill">Rank up</button
+              ><button class="pill" data-spawn>Spawn</button>
+            </div>
+          </div>
+        </div>
+        <button class="hud bub sm pausebtn" id="pause" aria-label="Pause">
+          <i data-icon="pause"></i>
+        </button>
+      </section>
+    </main>
+
+    <div id="paused" hidden>
+      <h2>Paused</h2>
+      <div class="foam">
+        <canvas id="pause-foam" aria-hidden="true"></canvas>
+        <button class="bub cell" data-x="0" data-y="0" data-r="112" id="resume">
+          <i data-icon="play"></i><b>Resume</b>
+        </button>
+        <button class="bub cell" data-x="-158" data-y="22" data-r="70" id="quit">
+          <i data-icon="back"></i><b>Quit</b>
+        </button>
+        <button
+          class="bub cell"
+          data-x="158"
+          data-y="22"
+          data-r="70"
+          id="pause-settings"
+          data-go="settings"
+        >
+          <i data-icon="settings"></i><b>Settings</b>
+        </button>
+        <button
+          class="bub cell"
+          data-x="0"
+          data-y="158"
+          data-r="68"
+          id="pause-tank"
+          data-toast="Tank info opens here"
+        >
+          <i data-icon="info"></i><b>My tank</b>
+        </button>
+      </div>
+    </div>
+    <div id="toast" role="status"><span></span></div>
+    <nav id="proto" aria-label="Prototype switches"></nav>
+    <script type="module" src="main.js"></script>
+  </body>
+</html>
