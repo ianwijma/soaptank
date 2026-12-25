@@ -66,15 +66,11 @@ import { projectEffects, projectLowerEffectMasks } from './effect-projection';
 import { HeldPicture, screenHoldsFlashes, screenHoldsPicture } from './held-picture';
 import { markGameDraw } from './game-busy';
 import { FieldUnderAvatarView } from './field-under-avatar-view';
+import type { DrawOutcome, StageRenderer } from './picture-renderer';
 
-/**
- * What one `draw` came to. `ok`: nothing is wrong (a picture went through, or was left as it is).
- * `waiting`: nothing to show yet (context lost, a new layer still loading). `failed`: the draw threw.
- * `layer-failed`: the photoreal layer will not come.
- */
-export type DrawOutcome = 'ok' | 'waiting' | 'failed' | 'layer-failed';
+export type { DrawOutcome } from './picture-renderer';
 
-export class GameRenderer {
+export class GameRenderer implements StageRenderer {
   app = new Application();
   root = new Container();
   fields = new Container();

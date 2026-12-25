@@ -22,6 +22,8 @@ import { drawnShake } from '@/game/render/drawn-shake';
 import { screenHoldsFlashes } from '@/game/render/held-picture';
 import { GameInput } from '@/game/services/game-input';
 import { GamePicture } from '@/game/services/game-picture';
+import { importGameRenderer } from '@/game/render/look';
+import type { StageRenderer } from '@/game/render/picture-renderer';
 import { livePictures } from './photoreal-pictures-live';
 import { GamepadDevice } from '@/game/services/gamepad-device';
 import { photorealWanted } from '@/game/core/photoreal-switch';
@@ -226,7 +228,7 @@ export function GameViewport({
       releaseFlashes: (() => void) | undefined,
       releaseCameraLag: (() => void) | undefined,
       // The renderer, which a repair replaces: nothing here may hold on to one of them.
-      picture: GamePicture<import('@/game/render/pixi-renderer').GameRenderer> | undefined,
+      picture: GamePicture<StageRenderer> | undefined,
       input: GameInput | undefined,
       stickHeld = false,
       // "Try again": when it was pressed, and the failures on this screen.
@@ -258,7 +260,7 @@ export function GameViewport({
     async function start() {
       // A new try after a failure keeps its "cannot start" screen until it is decided.
       setStarting((now) => (now?.failure ? { ...now, busy: true } : { busy: false }));
-      const { GameRenderer } = await import('@/game/render/pixi-renderer');
+      const GameRenderer = await importGameRenderer();
       if (cancelled || !host.current) return;
       const create = () => {
         const renderer = new GameRenderer(pack, true);
