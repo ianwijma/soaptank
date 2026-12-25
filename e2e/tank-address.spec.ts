@@ -36,7 +36,7 @@ async function withLibrary(page: Page, more: TankDesign[] = []) {
     [player, enemy, ...more],
   );
 }
-async function pressPlay(page: Page) {
+async function gameOpens(page: Page) {
   await passStartScreen(page);
 }
 const where = (page: Page) => {
@@ -52,7 +52,7 @@ test('a library tank opened for editing is in the address, and a reload returns 
   const errors = watchForPageErrors(page);
   await withLibrary(page);
   await page.goto('/');
-  await pressPlay(page);
+  await gameOpens(page);
   await waitForMainMenu(page);
   await openMyTanks(page);
   await loadTankFromLibrary(page, player.name);
@@ -60,7 +60,7 @@ test('a library tank opened for editing is in the address, and a reload returns 
   await expect(shownName(page)).toHaveText(player.name);
 
   await page.reload();
-  await pressPlay(page);
+  await gameOpens(page);
   await expect(page.locator('.editor-screen')).toBeVisible();
   expect(where(page)).toEqual({ path: '/editor', tank: 'local:L10000001' });
   await expect(shownName(page)).toHaveText(player.name);
@@ -72,7 +72,7 @@ test('a library tank opened for editing is in the address, and a reload returns 
 test('a new tank has no tank in the address', async ({ page }) => {
   await withLibrary(page);
   await page.goto('/editor');
-  await pressPlay(page);
+  await gameOpens(page);
   await expect(page.locator('.editor-screen')).toBeVisible();
   expect(where(page)).toEqual({ path: '/editor', tank: null });
   await expect(notice(page)).toHaveCount(0);
@@ -84,7 +84,7 @@ test('a link to a tank the library does not have opens a new tank and says so', 
   const errors = watchForPageErrors(page);
   await withLibrary(page);
   await page.goto('/editor?tank=local:L99999999');
-  await pressPlay(page);
+  await gameOpens(page);
   await expect(page.locator('.editor-screen')).toBeVisible();
   // The address names what is shown: a new tank.
   await expect.poll(() => where(page)).toEqual({ path: '/editor', tank: null });
@@ -102,7 +102,7 @@ test('the notice for a tank that is not on this device offers the workshop, and 
   const errors = watchForPageErrors(page);
   await withLibrary(page);
   await page.goto('/editor?tank=local:L99999999');
-  await pressPlay(page);
+  await gameOpens(page);
   await expect(page.locator('.editor-screen')).toBeVisible();
   await expect(notice(page)).toContainText('This tank is not in your library');
   // The old words promised a workshop "later": now there is a way to it.
@@ -119,7 +119,7 @@ test('the notice that offers the workshop goes when the player leaves the screen
 }) => {
   await withLibrary(page);
   await page.goto('/editor?tank=local:L99999999');
-  await pressPlay(page);
+  await gameOpens(page);
   await expect(page.locator('.editor-screen')).toBeVisible();
   await expect(notice(page).getByRole('button', { name: 'WORKSHOP' })).toBeVisible();
   await page
@@ -134,7 +134,7 @@ test('the notice that offers the workshop goes when the player leaves the screen
 test('the same notice in the arena offers the workshop too', async ({ page }) => {
   await withLibrary(page);
   await page.goto('/arena?tank=local:L99999999');
-  await pressPlay(page);
+  await gameOpens(page);
   await expect(notice(page)).toContainText('This tank is not in your library');
   await notice(page).getByRole('button', { name: 'WORKSHOP' }).click();
   await expect(page.getByTestId('workshop-screen')).toBeVisible();
@@ -146,7 +146,7 @@ test('Back from a link to a tank that is gone leaves it, and does not stop on it
   await withLibrary(page);
   await page.goto('/');
   await page.goto('/editor?tank=local:L99999999');
-  await pressPlay(page);
+  await gameOpens(page);
   await expect(page.locator('.editor-screen')).toBeVisible();
   await expect.poll(() => where(page)).toEqual({ path: '/editor', tank: null });
   // The link was rewritten, not pushed on: the entry before it is next.
@@ -160,13 +160,13 @@ test('a tank whose id holds odd characters is in the address and a reload return
   const odd: TankDesign = { ...player, id: 'L+1 a&b', name: 'Odd id' };
   await withLibrary(page, [odd]);
   await page.goto('/');
-  await pressPlay(page);
+  await gameOpens(page);
   await waitForMainMenu(page);
   await openMyTanks(page);
   await loadTankFromLibrary(page, odd.name);
   await expect.poll(() => where(page)).toEqual({ path: '/editor', tank: 'local:L+1 a&b' });
   await page.reload();
-  await pressPlay(page);
+  await gameOpens(page);
   await expect(page.locator('.editor-screen')).toBeVisible();
   await expect(shownName(page)).toHaveText(odd.name);
   await expect(notice(page)).toHaveCount(0);
@@ -176,12 +176,12 @@ test('the arena takes a player tank from the address and keeps it there', async 
   const errors = watchForPageErrors(page);
   await withLibrary(page);
   await page.goto('/arena?tank=local:L10000001');
-  await pressPlay(page);
+  await gameOpens(page);
   await expect(page.getByRole('region', { name: 'Test arena' })).toBeVisible();
   expect(where(page)).toEqual({ path: '/arena', tank: 'local:L10000001' });
   await expect(notice(page)).toHaveCount(0);
   await page.reload();
-  await pressPlay(page);
+  await gameOpens(page);
   await expect(page.getByRole('region', { name: 'Test arena' })).toBeVisible();
   expect(where(page)).toEqual({ path: '/arena', tank: 'local:L10000001' });
   expect(errors).toEqual([]);
@@ -192,13 +192,13 @@ test('the arena cannot drive an enemy tank, or one the library lacks, and says s
 }) => {
   await withLibrary(page);
   await page.goto('/arena?tank=local:L10000002');
-  await pressPlay(page);
+  await gameOpens(page);
   await expect(page.getByRole('region', { name: 'Test arena' })).toBeVisible();
   await expect.poll(() => where(page)).toEqual({ path: '/arena', tank: null });
   await expect(notice(page)).toContainText('enemy tank and cannot be driven');
   await notice(page).getByRole('button', { name: 'DISMISS' }).click();
   await page.goto('/arena?tank=local:L99999999');
-  await pressPlay(page);
+  await gameOpens(page);
   await expect(page.getByRole('region', { name: 'Test arena' })).toBeVisible();
   await expect.poll(() => where(page)).toEqual({ path: '/arena', tank: null });
   await expect(notice(page)).toContainText('This tank is not in your library');

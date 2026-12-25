@@ -13,7 +13,7 @@ const parts: { id: number; name: string; gp: number; bp: number }[] = JSON.parse
 const starter: TankDesign = builtInTanks.avatar_defaults[0];
 
 /**
- * The editor's own address; Play on the start screen: a new tank. A brand-new tank starts with both
+ * The editor's own address: a new tank. A brand-new tank starts with both
  * role boxes ticked (decision 169), which makes it a player tank; these tests are about an enemy
  * tank's parts, so the player box is unticked first.
  */

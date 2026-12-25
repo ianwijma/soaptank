@@ -1,4 +1,6 @@
 import { expect, test } from '@playwright/test';
+import { waitForMainMenu } from './helpers/main-menu';
+import { passStartScreen } from './helpers/start-screen';
 
 // `/terms` and `/privacy` are plain document pages outside the game frame. Both are real text with
 // no legal review (decision 91), and say so; only the terms carry a version.
@@ -80,15 +82,15 @@ test('the privacy page names the Discord server as its contact and the services 
   ).toBeVisible();
 });
 
-test('the start screen links to both pages and the pages lead back to the game', async ({
-  page,
-}) => {
+test('home links to both pages and the pages lead back to the game', async ({ page }) => {
   await page.goto('/');
+  await passStartScreen(page);
+  await waitForMainMenu(page);
   const links = page.getByRole('navigation', { name: 'Terms and privacy' });
   await expect(links.getByRole('link', { name: 'Terms' })).toHaveAttribute('href', '/terms');
   await expect(links.getByRole('link', { name: 'Privacy' })).toHaveAttribute('href', '/privacy');
   await links.getByRole('link', { name: 'Terms' }).click();
   await expect(page).toHaveURL(/\/terms$/);
   await page.getByRole('link', { name: 'BACK TO THE GAME' }).click();
-  await expect(page.getByRole('heading', { name: 'Build a tank out of bubbles.' })).toBeVisible();
+  await waitForMainMenu(page);
 });

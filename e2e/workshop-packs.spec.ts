@@ -14,7 +14,7 @@ const WEEKS = fridays(LATEST, 12);
 const path = (page: Page) => new URL(page.url()).pathname + new URL(page.url()).search;
 const rows = (page: Page) => page.getByTestId('pack-row');
 
-/** Loads an address of the workshop and presses Play: the frame then shows that place. */
+/** Loads an address of the workshop: the frame then shows that place. */
 async function openWorkshop(page: Page, address: string) {
   await page.goto(address);
   await passStartScreen(page);

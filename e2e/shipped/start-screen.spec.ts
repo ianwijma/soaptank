@@ -8,15 +8,16 @@ import {
 } from '../../src/components/loading-pictures';
 import { watchForPageErrors } from '../helpers/journey/app';
 import { distance, readAreas, screenshot } from '../helpers/read-areas';
+import { expectHeld, holdStart } from '../helpers/start-screen';
 import { boxOf, insideOf } from '../helpers/wide-window';
 
-// The start screen's pictures (decisions 278 and 289) in the windows of `wide-view.spec.ts` and on
+// The loading screen's pictures (decisions 278 and 289) in the windows of `wide-view.spec.ts` and on
 // the phones of `mobile-page.spec.ts`. The test build shows no pictures there, so this is checked on
 // the shipped build.
 test.describe.configure({ mode: 'parallel' });
 
 /**
- * The start screen is the loading screen: the reef over the whole window, with no box in it and no
+ * The loading screen: the reef over the whole window, with no box in it and no
  * page showing at an edge. The screen's box is the window, and every corner is the colour the reef
  * picture has there (as the screen draws it: cover-fitted, brighter and less saturated, with the dark
  * strip at the bottom), not the page behind. The reef itself is soft, so the match is loose.
@@ -107,10 +108,11 @@ for (const { name, width, height, phone } of windows)
       hasTouch: phone,
       deviceScaleFactor: phone ? 3 : 1,
     });
-    test('the start screen shows the reef in every corner', async ({ page }) => {
+    test('the loading screen shows the reef in every corner', async ({ page }) => {
       const errors = watchForPageErrors(page);
+      await holdStart(page);
       await page.goto('/');
-      await expect(page.getByRole('button', { name: 'Play' })).toBeVisible({ timeout: 60000 });
+      await expectHeld(page);
       await expectStartCornersAreReef(page, width, height);
       expect(errors).toEqual([]);
     });
@@ -130,13 +132,14 @@ for (const { width, height, insets } of phones)
     });
     /**
      * Inside the safe area, as wide as decision 278 says (62 % of the width, at most 40 % of the
-     * height) and clear of Play, so nothing is cut off or covered.
+     * height) and clear of the bar, so nothing is cut off or covered.
      */
-    test('the icon of the start screen is whole', async ({ page }) => {
+    test('the icon of the loading screen is whole', async ({ page }) => {
       const session = await page.context().newCDPSession(page);
       await session.send('Emulation.setSafeAreaInsetsOverride', { insets });
+      await holdStart(page);
       await page.goto('/');
-      await expect(page.getByRole('button', { name: 'Play' })).toBeVisible({ timeout: 60000 });
+      await expectHeld(page);
       const icon = await boxOf(page, '.loading-icon');
       const safe = {
         x: insets.left,
@@ -147,7 +150,16 @@ for (const { width, height, insets } of phones)
       expect(insideOf(icon, safe, 1), `icon ${JSON.stringify(icon)}`).toBe(true);
       expect(icon.width).toBeCloseTo(Math.min(0.62 * width, 0.4 * height), 0);
       expect(icon.width).toBeCloseTo(icon.height, 0);
-      const play = await boxOf(page, '.play-button');
-      expect(icon.y + icon.height, 'icon above Play').toBeLessThanOrEqual(play.y);
+      const bar = await boxOf(page, '.loading-screen progress');
+      expect(icon.y + icon.height, 'icon above the bar').toBeLessThanOrEqual(bar.y);
+      // The links under the bar: whole, a thumb's size, and a press reaches them.
+      for (const name of ['Terms', 'Privacy']) {
+        const link = page.locator('.asset-gate').getByRole('link', { name });
+        const box = (await link.boundingBox())!;
+        expect(insideOf(box, safe, 1), `${name} ${JSON.stringify(box)}`).toBe(true);
+        expect(box.height).toBeGreaterThanOrEqual(43.9);
+        expect(box.y, `${name} under the bar`).toBeGreaterThanOrEqual(bar.y + bar.height);
+        await link.click({ trial: true });
+      }
     });
   });

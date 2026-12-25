@@ -80,7 +80,7 @@ async function running(page: Page) {
   await page.waitForTimeout(3000);
 }
 
-/** From the reloaded page: start screen, Play, menu, Continue. */
+/** From the reloaded page: loading, menu, Continue. */
 async function continueRun(page: Page) {
   await passStartScreen(page);
   await waitForMainMenu(page);

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { passStartScreen } from './helpers/start-screen';
+import { expectHeld, holdStart, passStartScreen } from './helpers/start-screen';
 import { waitForMainMenu } from './helpers/main-menu';
 
 // Decisions 169 to 172: "Look" (Classic / New) and "Reduced motion" (Device / Off / On) are rows of
@@ -53,15 +53,15 @@ test('switch look in settings and reload', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test('the stored look is on the page before Play', async ({ page }) => {
+test('the stored look is on the page while it loads', async ({ page }) => {
   await openMenu(page);
   await openSettings(page);
   await dialog(page).getByRole('radio', { name: 'Classic', exact: true }).check();
   await expect(html(page)).toHaveAttribute('data-look', 'classic');
-  // Reloaded, the page is still on its start screen: the stored look is already set.
+  // Reloaded, the page is still on its loading screen: the stored look is already set.
+  await holdStart(page);
   await page.reload();
-  // The start screen now covers all loading (the files and the artwork).
-  await expect(page.getByRole('button', { name: 'Play' })).toBeVisible({ timeout: 60000 });
+  await expectHeld(page);
   await expect(html(page)).toHaveAttribute('data-look', 'classic');
 });
 

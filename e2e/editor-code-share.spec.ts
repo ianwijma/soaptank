@@ -14,7 +14,7 @@ const pasted: TankDesign & { sourceCode: string } = builtInTanks.avatar_defaults
   (tank: TankDesign) => tank.id === 'A10000057',
 );
 
-/** Load the editor's own address, and press Play on the start screen. */
+/** Load the editor's own address. */
 async function openNewEditor(page: Page) {
   await page.goto('/editor');
   await passStartScreen(page);

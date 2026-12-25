@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import { passStartScreen } from './helpers/start-screen';
 import { openGame, reloadGame, watchForPageErrors } from './helpers/journey/app';
 import { quitToMainMenu, startNewGame } from './helpers/journey/play';
@@ -17,8 +17,13 @@ async function dismissDialog(page: Page) {
   await expect(updateDialog(page)).toHaveCount(0);
 }
 const reloadButton = (page: Page) => page.getByRole('button', { name: 'RELOAD', exact: true });
-const startScreen = (page: Page) =>
-  page.getByRole('heading', { name: 'Build a tank out of bubbles.' });
+/** Presses a button that loads the page again, and waits until the game is back. */
+async function pressAndReload(page: Page, button: Locator) {
+  const loaded = page.waitForEvent('domcontentloaded');
+  await button.click();
+  await loaded;
+  await passStartScreen(page);
+}
 const workerReady = (page: Page) =>
   page.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated');
 // The builds' caches. The photoreal files have a cache of their own that all builds share.
@@ -223,8 +228,7 @@ test('Update now in the dialog takes the new version', async ({ page, server }) 
   await findNewVersion(page);
   await expect(updateDialog(page)).toBeVisible();
   await mark(page);
-  await page.getByRole('button', { name: 'UPDATE NOW', exact: true }).click();
-  await expect(startScreen(page)).toBeVisible();
+  await pressAndReload(page, page.getByRole('button', { name: 'UPDATE NOW', exact: true }));
   expect(await marked(page)).toBe(false);
   await expectStored(page, 1);
 });
@@ -250,12 +254,10 @@ test('on the main menu a new version is offered, and reload takes it', async ({ 
   await expect(notice(page)).toBeVisible();
 
   await mark(page);
-  await reloadButton(page).click();
-  await expect(startScreen(page)).toBeVisible();
+  await pressAndReload(page, reloadButton(page));
   expect(await marked(page)).toBe(false);
   await expectStored(page, 1);
   expect(await storedVersions(page)).not.toEqual(first);
-  await passStartScreen(page);
   await waitForMainMenu(page);
   await expect(notice(page)).toHaveCount(0);
   expect(errors).toEqual([]);
@@ -281,8 +283,7 @@ test('a run is not interrupted, also when another window takes the new version',
   await expect(notice(page)).toHaveCount(0);
   await expect(updateDialog(page)).toHaveCount(0);
 
-  await reloadButton(other).click();
-  await expect(startScreen(other)).toBeVisible();
+  await pressAndReload(other, reloadButton(other));
   // The run goes on: no reload, no notice, and the files it was loaded with are still stored.
   await expect(page.locator('.game-canvas canvas')).toBeVisible();
   await expect(notice(page)).toHaveCount(0);
@@ -298,8 +299,7 @@ test('a run is not interrupted, also when another window takes the new version',
   // The other window dismissed this version: only the corner notice shows here.
   await expect(updateDialog(page)).toHaveCount(0);
   await expect(notice(page)).toBeVisible();
-  await reloadButton(page).click();
-  await expect(startScreen(page)).toBeVisible();
+  await pressAndReload(page, reloadButton(page));
   expect(await marked(page)).toBe(false);
   // No window runs the old version now: its files go.
   await expectStored(page, 1);
@@ -319,8 +319,7 @@ test('the old files go once the window that needed them is closed', async ({
   server.release();
   await findNewVersion(page);
   await dismissDialog(other);
-  await reloadButton(other).click();
-  await expect(startScreen(other)).toBeVisible();
+  await pressAndReload(other, reloadButton(other));
   expect(await storedVersions(other)).toHaveLength(2);
 
   await page.close();
@@ -340,8 +339,7 @@ test('a version already waiting when the page loads is offered', async ({ page, 
   await comeBack(page);
   await page.waitForTimeout(1000);
   expect(await storedVersions(page)).toHaveLength(2);
-  await reloadButton(page).click();
-  await expect(startScreen(page)).toBeVisible();
+  await pressAndReload(page, reloadButton(page));
   await expectStored(page, 1);
 });
 
@@ -380,8 +378,7 @@ test('a reload asked for just before Play does not land in the run', async ({ pa
   // The run still has the files it was loaded with, and the reload is offered afterwards.
   expect(await storedVersions(page)).toHaveLength(2);
   await quitToMainMenu(page);
-  await reloadButton(page).click();
-  await expect(startScreen(page)).toBeVisible();
+  await pressAndReload(page, reloadButton(page));
   expect(errors).toEqual([]);
 });
 

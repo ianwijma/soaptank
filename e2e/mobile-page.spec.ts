@@ -417,9 +417,7 @@ const INFO_PIECES =
   '.tank-info-title, .tank-info-attributes b, .tank-info-category, .tank-info-back, ' +
   '[data-field="txtPrimaryWeapons_txt"], [data-field="txtSecondaryWeapons_txt"], ' +
   '[data-field="txtPassiveWeapons_txt"], .tank-info-attributes i';
-// The start screen is the loading screen (decision 278): Play and the two links are the pieces that
-// screen readers reach. Its icon and reef are only in the shipped build (`shipped/start-screen.spec.ts`).
-const START_PIECES = '.play-button, .gate-legal a';
+const HOME_LINKS = '.menu-version, .terms-links a';
 
 /** Opens the bindings, has one choice refused (the longest message), and checks the page. */
 async function expectBindingsLaidOut(page: Page, phone: Phone) {
@@ -455,7 +453,7 @@ async function settled(page: Page) {
     .toBe(true);
 }
 
-// Settings, tank information and the start screen are shown at the draw size when held upright.
+// Settings and tank information are shown at the draw size when held upright.
 for (const phone of [
   PHONES[0]!,
   { name: 'short', width: 360, height: 640, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
@@ -463,16 +461,14 @@ for (const phone of [
   test.describe(`upright screens, ${phone.width}x${phone.height}`, () => {
     test.use(touchScreen(phone.width, phone.height));
 
-    test('the start screen and the menu settings are whole and tappable', async ({ page }) => {
+    test('the links of home and the menu settings are whole and tappable', async ({ page }) => {
       const errors = watchForPageErrors(page);
       await emulateInsets(page, phone.insets);
       await page.goto('/');
-      // The start screen now covers all loading (the files and the artwork).
-      await expect(page.getByRole('button', { name: 'Play' })).toBeVisible({ timeout: 60000 });
-      // Play and the two links.
-      expect(await expectLaidOut(page, phone, START_PIECES)).toBe(3);
       await passStartScreen(page, { tap: true });
       await waitForMainMenu(page);
+      // The version and the two links under it.
+      expect(await expectLaidOut(page, phone, HOME_LINKS)).toBe(3);
 
       await page.getByRole('button', { name: 'Settings', exact: true }).tap();
       expect(await expectLaidOut(page, phone, SETTINGS_PIECES)).toBeGreaterThan(11);

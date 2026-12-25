@@ -12,7 +12,7 @@ interface BarLog {
 
 type LoggingWindow = Window & { __bar: BarLog };
 
-/** The start screen's bar moves while the files and the artwork load and is gone before the menu shows. */
+/** The loading screen's bar moves while the files and the artwork load and is gone before the menu shows. */
 test('the loading bar advances during the load and is gone before the menu appears', async ({
   page,
 }) => {
@@ -41,12 +41,10 @@ test('the loading bar advances during the load and is gone before the menu appea
   // Slowing the CPU keeps the load many slices long.
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
-  // Loading starts when the game opens (decision 277): the bar runs before Play, which shows when
-  // the files and the artwork are all in.
+  // Loading starts when the page opens (decision 277), and the menu shows by itself when the files
+  // and the artwork are all in (decision 292).
   await page.goto('/');
-  const play = page.getByRole('button', { name: 'Play', exact: true });
-  await expect(play).toBeEnabled({ timeout: 90000 });
-  await play.click();
+  await expect(page.locator('.main-menu')).toBeVisible({ timeout: 90000 });
   await waitForMainMenu(page);
   const { updated, painted, barAtMenu } = await page.evaluate(
     () => (window as unknown as LoggingWindow).__bar,

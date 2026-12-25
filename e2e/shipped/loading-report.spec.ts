@@ -46,7 +46,7 @@ async function failShader(page: Page) {
   });
 }
 
-/** The start screen after one failed retry: "Try again" and the report button. */
+/** The loading screen after one failed retry: "Try again" and the report button. */
 async function failedRetry(page: Page) {
   await failShader(page);
   await page.goto('/');
@@ -114,10 +114,27 @@ test('loading that takes long offers the report; it opens the form and the loadi
   await dialog(page).getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(dialog(page)).toHaveCount(0);
   await expect(report(page)).toBeFocused();
-  // The loading went on behind the form: the last file comes in, Play shows, the button is gone.
+  // The loading goes on behind the form. When the last file comes in the game waits for the player,
+  // who is still writing.
+  await report(page).click();
+  await message(page).fill('It takes long here.');
   release();
+  await expect
+    .poll(
+      () =>
+        screen(page)
+          .locator('progress')
+          .evaluate((bar) => (bar as HTMLProgressElement).value),
+      { timeout: 90000 },
+    )
+    .toBe(1);
+  await page.waitForTimeout(500);
+  await expect(message(page)).toHaveValue('It takes long here.');
+  await expect(page.locator('.main-menu')).toHaveCount(0);
+  // Closed, the game opens.
+  await dialog(page).getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible({
-    timeout: 90000,
+    timeout: 60000,
   });
   await expect(report(page)).toHaveCount(0);
 });

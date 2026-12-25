@@ -15,7 +15,7 @@ export type LoadingPhase =
   | 'files'
   /** The artwork is being made (the files are all in). */
   | 'artwork'
-  /** Everything is in: Play shows. */
+  /** Everything is in: the game opens. */
   | 'ready'
   /** The device check failed (or the artwork could not be made). */
   | 'cannot-start';
@@ -83,8 +83,8 @@ export const LOADING_WORDS = {
   noConnection: 'No connection. Loading goes on when you are back online.',
   filesFailing: 'Some files do not load. Still trying.',
   cannotStart: 'The game cannot start.',
-  /** Only spoken (screen readers): the Play button takes the place of the bar. */
-  ready: 'Ready. Press Play.',
+  /** Only spoken (screen readers): the game has taken the loading screen's place. */
+  ready: 'Ready.',
   tryAgain: 'Try again',
   report: 'Report a problem',
 } as const;
