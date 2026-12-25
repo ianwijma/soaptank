@@ -647,9 +647,26 @@ test('a picture maker that never starts leaves cards and parts by name, and heal
   await visitAdjacentFieldAndReturn(page);
 
   await openList();
+  // The loader is there for the few seconds of the tries, and a slow machine can miss them: the page
+  // itself notes that it was shown.
+  await page.evaluate(() => {
+    const look = () => {
+      if (document.querySelector('.editor-cards .editor-card .tank-loader'))
+        (window as unknown as { __loaderSeen: boolean }).__loaderSeen = true;
+    };
+    new MutationObserver(look).observe(document.body, { childList: true, subtree: true });
+  });
   await menu.getByRole('button', { name: 'Edit Your Current Tank', exact: true }).click();
   const tile = page.locator('.editor-cards .editor-card').first();
-  await expect(tile.locator('.tank-loader')).toBeAttached({ timeout: 60000 });
+  await expect
+    .poll(
+      () =>
+        page.evaluate(
+          () => (window as unknown as { __loaderSeen?: boolean }).__loaderSeen === true,
+        ),
+      { timeout: 60000 },
+    )
+    .toBe(true);
   await expect(tile.locator('.tank-loader')).toHaveCount(0, { timeout: 60000 });
   await expect(tile.locator('.editor-card-name')).toBeVisible();
   await expect(page.locator('.editor-canvas .tank-loader')).toHaveCount(0);
