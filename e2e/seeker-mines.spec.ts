@@ -28,7 +28,16 @@ test(`seeker mines use rectangle contact and animate through paused simulation`,
   expect(proof.controls).toEqual([0, 0, 0]);
   // The seeker mine by itself: the panels above hold other shots too.
   expect(proof.mineInk).toBeGreaterThan(200);
-  // While the ally mine's art is empty it can't be touched, and it is not in the picture.
-  expect(proof.blink).toEqual({ frame: 7, emptyBounds: true, ink: 0 });
+  // The ally mine is always in the picture, and in one place, also while its art is empty (decision
+  // 301): it still goes off then when a tank touches it.
+  type Loop = { frame: number; emptyBounds: boolean; box: number[] };
+  const loop = proof.allyLoop as Loop[],
+    note = JSON.stringify(loop);
+  expect(loop.map(({ frame }) => frame)).toEqual(Array.from({ length: 14 }, (_, i) => i + 2));
+  expect(loop.map(({ emptyBounds }) => emptyBounds)).toEqual(loop.map(({ frame }) => frame >= 7));
+  const [left, top, right, bottom] = loop[0].box;
+  expect(right - left, note).toBeGreaterThan(20);
+  expect(bottom - top, note).toBeGreaterThan(20);
+  for (const { frame, box } of loop) expect(box, `frame ${frame}: ${note}`).toEqual(loop[0].box);
   expect(errors).toEqual([]);
 });

@@ -17,8 +17,9 @@ import { World, emptyInput } from '../../src/game/simulation/world';
 
 /**
  * What each beam paints: the screen with the beams against the screen without them. For every
- * beam, the changed pixels across it at four places of its length (`along`), in a strip 35 to 70
- * px past its end (`beyond`), and the mean colour of what changed strongly around its middle.
+ * beam, the changed pixels across it at four places of its length (`along`), how many px past its
+ * end the last changed pixel is (`last`, -1 for none, looked for up to 80 px), and the mean colour
+ * of what changed strongly around its middle.
  */
 function beamPaint(renderer: GameRenderer, world: World) {
   const { width, height } = renderer.app.screen;
@@ -70,7 +71,7 @@ function beamPaint(renderer: GameRenderer, world: World) {
         }
       return found;
     };
-    const past = Array.from({ length: 36 }, (_, i) => size + 35 + i),
+    const past = Array.from({ length: 81 }, (_, i) => size + i),
       rgb = [0, 0, 0];
     let strong = 0;
     for (let d = size * 0.3; d <= size * 0.7; d++)
@@ -86,7 +87,7 @@ function beamPaint(renderer: GameRenderer, world: World) {
       along: [0.25, 0.5, 0.75, 0.9]
         .filter((u) => at(size * u, 0) >= 0)
         .map((u) => count(shown, [size * u], 8)),
-      beyond: count(shown, past, 8),
+      last: past.findLastIndex((d) => count(shown, [d], 8) > 0),
       control: count(again, past, 8),
       rgb: rgb.map((v) => v / Math.max(1, strong)),
     };

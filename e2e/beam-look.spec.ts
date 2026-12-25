@@ -15,7 +15,7 @@ type Shown = {
   paint: {
     kind: Shot['kind'];
     along: number[];
-    beyond: number;
+    last: number;
     control: number;
     rgb: number[];
   }[];
@@ -132,7 +132,7 @@ for (const light of [1, 0])
     for (const shot of proof.shots.filter((s) => s.touching)) {
       // The beam ends on the tank it touches (a body of 22.5 px).
       const contact = proof.contacts[shot.kind];
-      expect(Math.hypot(shot.end.x - contact.x, shot.end.y - contact.y)).toBeLessThan(30);
+      expect(Math.hypot(shot.end.x - contact.x, shot.end.y - contact.y)).toBeLessThan(22.5);
     }
     expect(proof.paint).toHaveLength(3);
     for (const [index, beam] of proof.paint.entries()) {
@@ -140,17 +140,22 @@ for (const light of [1, 0])
       // Painted all along its length (the wall beam's far half is off the screen) ...
       expect(beam.along.length, note).toBeGreaterThanOrEqual(proof.shots[index].touching ? 4 : 2);
       for (const across of beam.along) expect(across, note).toBeGreaterThanOrEqual(3);
-      // ... and, past a touching beam's burst, not at all.
       expect(beam.control, note).toBe(0);
-      if (proof.shots[index].touching) expect(beam.beyond, note).toBe(0);
+      if (!proof.shots[index].touching) continue;
+      // ... and ending in its burst, which reaches 17 to 22 px past the end, by its pulse: less is a
+      // beam that stops short, more is one that runs on.
+      expect(beam.last, note).toBeGreaterThanOrEqual(16);
+      expect(beam.last, note).toBeLessThanOrEqual(23);
     }
     const damage = proof.paint.find((p, i) => p.kind === 'beam' && proof.shots[i].touching)!,
       heal = proof.paint.find((p) => p.kind === 'healBeam')!;
     const note = `heal ${heal.rgb} damage ${damage.rgb}`;
-    // The heal beam is green; the player's damage beam is the side's blue.
+    // The heal beam is green; the player's damage beam is the side's blue, not the enemy's pink (which
+    // has more blue than green too, but the most red).
     expect(heal.rgb[1], note).toBeGreaterThan(heal.rgb[0] + 30);
     expect(heal.rgb[1], note).toBeGreaterThan(heal.rgb[2] + 15);
-    expect(damage.rgb[2], note).toBeGreaterThan(damage.rgb[1]);
+    expect(damage.rgb[2], note).toBeGreaterThan(damage.rgb[1] + 25);
+    expect(damage.rgb[2], note).toBeGreaterThan(damage.rgb[0] + 50);
   });
 
 // Old look only: goes with step 14. Classic's beam line and the drop beam (`R/beam-view.ts`).

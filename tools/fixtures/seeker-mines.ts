@@ -1,6 +1,6 @@
 import { importActorFixtures } from './actor-attachments';
 import { fixtureRenderer } from './fixture-renderer';
-import { onStage, paintPanel, shotPicture, stageCrop } from './picture-pixels';
+import { bytesOf, onStage, paintPanel, shotPicture, stageCrop } from './picture-pixels';
 import type { AssetPack } from '../../src/game/assets/asset-pack';
 import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
 import { STARTER } from '../../src/game/data/catalog';
@@ -81,21 +81,38 @@ export async function showSeekerMineProof(pack: AssetPack, host: HTMLElement) {
     controls.push(picture.control);
   };
   await renderer.settle(world);
-  /** What one mine paints by itself, around its own place. */
-  const alone = (shot: Projectile) => {
+  /** One mine by itself, within `reach` px of its own place. */
+  const alone = (shot: Projectile, reach = 20) => {
     const bullets = world.bullets;
     world.bullets = [shot];
     const picture = shotPicture(
       renderer,
       world,
       DEFAULT_SETTINGS,
-      onStage(renderer, new Rectangle(shot.x - 20, shot.y - 20, 40, 40)),
+      onStage(renderer, new Rectangle(shot.x - reach, shot.y - reach, 2 * reach, 2 * reach)),
     );
     world.bullets = bullets;
-    return picture.ink;
+    return picture;
+  };
+  /** The box of what a mine clearly changes in the picture, in half px; empty when it is not drawn. */
+  const paintedBox = (shot: Projectile) => {
+    const { shown, bare } = alone(shot, 40),
+      a = bytesOf(shown),
+      b = bytesOf(bare),
+      box = [Infinity, Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < a.length; i += 4) {
+      if ([0, 1, 2].every((c) => Math.abs(a[i + c]! - b[i + c]!) <= 40)) continue;
+      const x = (i / 4) % shown.width,
+        y = Math.floor(i / 4 / shown.width);
+      box[0] = Math.min(box[0]!, x);
+      box[1] = Math.min(box[1]!, y);
+      box[2] = Math.max(box[2]!, x);
+      box[3] = Math.max(box[3]!, y);
+    }
+    return box[2]! < 0 ? [] : box;
   };
   try {
-    const mineInk = alone(mine);
+    const mineInk = alone(mine).ink;
     capture(0);
     world.step(emptyInput());
     capture(1);
@@ -135,15 +152,18 @@ export async function showSeekerMineProof(pack: AssetPack, host: HTMLElement) {
       for (let i = 0; i < 32 && ally.artFrame !== frame; i++) world.step(emptyInput());
       if (ally.artFrame !== frame) throw new Error(`Ally mine never reached frame ${frame}`);
     };
-    // The ally mine deliberately disappears on frames 7–15, then loops to frame 2.
-    advanceAllyTo(7);
-    const blink = {
-      frame: ally.artFrame,
-      emptyBounds: !!world.projectileBounds(ally).empty,
-      // While its art is empty.
-      ink: alone(ally),
-    };
+    // The ally mine's art is empty on frames 7–15, then loops to frame 2; photoreal draws the mine
+    // on all of them (decision 301). `box` is what it paints: left, top, right, bottom.
     advanceAllyTo(2);
+    const allyLoop: { frame: number; emptyBounds: boolean; box: number[] }[] = [];
+    for (let i = 0; i < 14; i++) {
+      allyLoop.push({
+        frame: ally.artFrame!,
+        emptyBounds: !!world.projectileBounds(ally).empty,
+        box: paintedBox(ally),
+      });
+      world.step(emptyInput());
+    }
     capture(2);
     return {
       contact,
@@ -151,7 +171,7 @@ export async function showSeekerMineProof(pack: AssetPack, host: HTMLElement) {
       galleryInk,
       mineInk,
       controls,
-      blink,
+      allyLoop,
       mineBounds: mb,
     };
   } finally {
