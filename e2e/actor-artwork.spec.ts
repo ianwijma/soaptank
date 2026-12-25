@@ -6,7 +6,7 @@ test(`retained actor mounts keep clock, paint, contact and identity through cach
 }, testInfo) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto('http://127.0.0.1:3102/?look=classic');
+  await page.goto('http://127.0.0.1:3102/?reducedMotion=1&renderTime=1000');
   await page.getByLabel('Fixture').selectOption('actor-artwork');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   const status = page.locator('#status');
@@ -31,6 +31,8 @@ test(`retained actor mounts keep clock, paint, contact and identity through cach
   ]);
   expect(proof.rotorFrames).toEqual([1, 1, 1, 1, 1, 1]);
   expect(new Set(proof.childFrames).size).toBeGreaterThan(2); // Finite advancement, not equality to an independent RNG.
+  expect(proof.empty).toBe(0);
+  for (const panel of proof.panels) expect(panel.again, panel.label).toBe(panel.hash);
   expect(proof.panels.every((panel: { ink: number }) => panel.ink > 50)).toBe(true);
   expect(proof.panels[2].hash).not.toBe(proof.panels[0].hash);
   expect(proof.panels[2].changedContact).toBeGreaterThan(0);

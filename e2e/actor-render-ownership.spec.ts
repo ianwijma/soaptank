@@ -6,7 +6,7 @@ test(`renderer follows actual actor objects, parents, order and child presence`,
 }, testInfo) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto('http://127.0.0.1:3102/?look=classic');
+  await page.goto('http://127.0.0.1:3102/?reducedMotion=1&renderTime=1000');
   await page.getByLabel('Fixture').selectOption('actor-render-ownership');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   const status = page.locator('#status');
@@ -40,6 +40,7 @@ test(`renderer follows actual actor objects, parents, order and child presence`,
   expect(proof.displayOnlyArtDelta).toBe(1);
   expect(proof.identity).toEqual({ distinct: true, count: 2 });
   expect(proof.empty).toEqual({ retained: true, parented: true, children: 0 });
+  expect(proof.bareInk).toBe(0);
   expect(proof.livePaint.ink).toBeGreaterThan(50);
   expect(proof.deadPaint).toEqual(proof.livePaint);
   expect(proof.livePaint.children).toContain('forcefield');

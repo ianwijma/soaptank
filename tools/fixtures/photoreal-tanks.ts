@@ -65,8 +65,36 @@ export async function photorealTanks(app: Application, pack: AssetPack, textures
     drawDomes(tank, circles, matrix);
   };
 
+  const frame = (shown: [TankView, Tank][]) => {
+    bubbles = 0;
+    domes = [];
+    scene();
+    film.beginFrame();
+    shields.beginFrame();
+    for (const [view, tank] of shown) {
+      view.update(tank);
+      view.drawFilm(tank);
+      view.drawShield(tank);
+    }
+    film.endFrame();
+    shields.endFrame();
+    app.render();
+    const sprites = shown.reduce((sum, [view]) => sum + visibleBubbleSprites(view), 0);
+    return { bubbles, sprites, domes };
+  };
+
   return {
     root,
+    /** The film (bubbles and guns) and the dome layer, for a fixture that measures one of them. */
+    film: film.root,
+    shields: shields.root,
+    /**
+     * Forgets what the film remembers of these tanks, so that a bubble which went away does not
+     * stay popping in a picture at a fixed time: the picture then follows the tank's state alone.
+     */
+    forget(...tanks: Tank[]) {
+      for (const tank of tanks) motion.forget(tank.uid);
+    },
     /** A tank view that draws photoreal; the caller places its container and destroys it. */
     view(design: TankDesign, poses: PoseReader) {
       const view = new TankView(design, pack, textures, poses, tankLook.look);
@@ -94,23 +122,18 @@ export async function photorealTanks(app: Application, pack: AssetPack, textures
     },
     /** One frame of these views, and what the film and the dome got for it. */
     draw(...shown: [TankView, Tank][]) {
-      bubbles = 0;
-      domes = [];
-      scene();
-      film.beginFrame();
-      shields.beginFrame();
-      for (const [view, tank] of shown) {
-        view.update(tank);
-        view.drawFilm(tank);
-        view.drawShield(tank);
-      }
-      film.endFrame();
-      shields.endFrame();
-      app.render();
-      const sprites = shown.reduce((sum, [view]) => sum + visibleBubbleSprites(view), 0);
-      if (!bubbles || sprites)
-        throw new Error(`Not a photoreal picture: ${bubbles} film bubbles, ${sprites} sprites`);
-      return { bubbles, sprites, domes };
+      const drawn = frame(shown);
+      if (!drawn.bubbles || drawn.sprites)
+        throw new Error(
+          `Not a photoreal picture: ${drawn.bubbles} film bubbles, ${drawn.sprites} sprites`,
+        );
+      return drawn;
+    },
+    /** As `draw`, for a frame which may hold no bubble (a wiped tank, or no tank at all). */
+    drawBare(...shown: [TankView, Tank][]) {
+      const drawn = frame(shown);
+      if (drawn.sprites) throw new Error(`Not a photoreal picture: ${drawn.sprites} sprites`);
+      return drawn;
     },
     /** Destroy the views first. */
     destroy() {

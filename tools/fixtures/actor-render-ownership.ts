@@ -1,13 +1,14 @@
 import { importAvatarFixture } from './avatar-attachments';
 import { setFieldFixtureLayout } from './field-layout';
 import type { ArtClip } from '../../src/game/core/art/art-clip';
-import { Container, Rectangle } from 'pixi.js';
+import { Application, Container, Rectangle } from 'pixi.js';
 import type { AssetPack } from '../../src/game/assets/asset-pack';
 import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
 import type { Tank } from '../../src/game/core/types';
 import { STARTER } from '../../src/game/data/catalog';
-import { GameRenderer } from '../../src/game/render/pixi-renderer';
-import { TankView } from '../../src/game/render/tank-view';
+import type { TankView } from '../../src/game/render/tank-view';
+import { fixtureRenderer } from './fixture-renderer';
+import { photorealTanks } from './photoreal-tanks';
 import { ArtTextures } from '../../src/game/render/art-textures';
 import { createTank, deactivateTankData } from '../../src/game/simulation/tank';
 import { applyProjectileStatus } from '../../src/game/simulation/status';
@@ -17,8 +18,7 @@ import { captureFrame } from './pixi-capture';
 
 /** Artificial display operations, not a claim of ordinary encounter reachability. */
 export async function showActorRenderOwnership(pack: AssetPack, host: HTMLElement) {
-  const world = new World([], [], 151),
-    renderer = new GameRenderer(pack);
+  const world = new World([], [], 151);
   for (const tank of world.actorParents.owned(world.field)) world.actorParents.detach(tank);
   world.field.enemies = [];
   const make = (name: string, side: Tank['side'], x: number) =>
@@ -49,7 +49,18 @@ export async function showActorRenderOwnership(pack: AssetPack, host: HTMLElemen
     world.attachActor(tank, world.field);
   }
   world.pause();
-  await renderer.init(host, DEFAULT_SETTINGS);
+  const renderer = await fixtureRenderer(pack, host);
+  await renderer.settle(world);
+  // The lone views' own stage, for their paint apart from the field.
+  const app = new Application();
+  await app.init({
+    width: 200,
+    height: 120,
+    backgroundAlpha: 0,
+    autoStart: false,
+    preference: 'webgl',
+    preserveDrawingBuffer: true,
+  });
   const sheet = document.createElement('canvas');
   sheet.width = 550;
   sheet.height = 750;
@@ -61,6 +72,10 @@ export async function showActorRenderOwnership(pack: AssetPack, host: HTMLElemen
   const nodes = () =>
     (renderer as unknown as { tankNodes: Map<Tank | number, TankView> }).tankNodes;
   const view = (tank: Tank) => nodes().get(tank) ?? nodes().get(tank.uid);
+  // The tank's own children: without the two sprite layers of the look before photoreal, which a
+  // view holds empty however bare the tank is (they go in step 14).
+  const actual = (view: TankView) =>
+    view.container.children.filter((child) => child !== view.bodyLayer && child !== view.filmLayer);
   const displayed = () => {
     const names: string[] = [];
     const visit = (root: Container) => {
@@ -87,6 +102,7 @@ export async function showActorRenderOwnership(pack: AssetPack, host: HTMLElemen
   };
   const panels: { label: string; order: string[] }[] = [];
   const textures = new ArtTextures();
+  const rig = await photorealTanks(app, pack, textures);
   let childView: TankView | undefined, statusView: TankView | undefined;
   try {
     panel('Actual enemy / ally / display-only order');
@@ -172,7 +188,7 @@ export async function showActorRenderOwnership(pack: AssetPack, host: HTMLElemen
     const empty = {
       retained: !!emptyOuter && view(a) === emptyOuter,
       parented: !!view(a)?.container.parent,
-      children: view(a)?.container.children.length ?? -1,
+      children: view(a) ? actual(view(a)!).length : -1,
     };
     world.actorParents.detach(a);
     draw();
@@ -202,17 +218,31 @@ export async function showActorRenderOwnership(pack: AssetPack, host: HTMLElemen
       emptyInput(),
     );
     applyProjectileStatus(world, protectedTank, 'infect');
-    childView = new TankView(protectedTank.design, pack, textures, world.poses);
+    childView = rig.view(protectedTank.design, world.poses);
+    childView.container.position.set(100, 60);
+    await rig.ready(protectedTank.design);
     let paintIndex = 5;
-    const paint = (label: string, target = childView!, tank = protectedTank) => {
-      target.update(tank);
-      const frame = captureFrame(renderer.app.renderer, {
-        target: target.container,
-        frame: new Rectangle(-100, -60, 200, 120),
+    const stage = () => {
+      const frame = captureFrame(app.renderer, {
+        target: app.stage,
+        frame: new Rectangle(0, 0, 200, 120),
         resolution: 1,
       });
       let ink = 0;
       for (let i = 3; i < frame.pixels.length; i += 4) if (frame.pixels[i]) ink++;
+      return { frame, ink };
+    };
+    // Nothing drawn counts no ink.
+    childView.container.visible = false;
+    rig.drawBare();
+    const bareInk = stage().ink;
+    // What the views and the film hold for this one tank now; nothing remembered from before it.
+    const paint = (label: string, target = childView!, tank = protectedTank) => {
+      for (const view of [childView, statusView])
+        if (view) view.container.visible = view === target;
+      rig.forget(tank);
+      rig.drawBare([target, tank]);
+      const { frame, ink } = stage();
       const index = paintIndex++,
         x = (index % 2) * 275,
         y = Math.floor(index / 2) * 150;
@@ -221,7 +251,7 @@ export async function showActorRenderOwnership(pack: AssetPack, host: HTMLElemen
       ctx.drawImage(frame.canvas, x, y, 275, 130);
       ctx.fillStyle = '#e7f7ff';
       ctx.fillText(label, x + 6, y + 145);
-      return { ink, children: target.container.children.map((child) => child.label) };
+      return { ink, children: actual(target).map((child) => child.label) };
     };
     const livePaint = paint('Retained status / shield / forcefield');
     const retainedChildren = [...childView.container.children];
@@ -238,14 +268,16 @@ export async function showActorRenderOwnership(pack: AssetPack, host: HTMLElemen
     const partDetached = part.parent === null;
     protectedTank.displayChildren.push('part:p0');
     childView.update(protectedTank);
-    const partReattached = childView.container.children.at(-1) === part;
+    const partReattached = actual(childView).at(-1) === part;
     deactivateTankData(protectedTank);
     // Leave stale status durations/decoration and shield scalar to expose invented paint.
     const wipedPaint = paint('Tank wipe: zero actual children, zero paint');
     const statusTank = make('retained status', 'enemy', 0);
     applyProjectileStatus(world, statusTank, 'stun');
     applyProjectileStatus(world, statusTank, 'infect');
-    statusView = new TankView(statusTank.design, pack, textures, world.poses);
+    statusView = rig.view(statusTank.design, world.poses);
+    statusView.container.position.set(100, 60);
+    await rig.ready(statusTank.design);
     statusView.update(statusTank);
     const statusChildren = [...statusView.container.children];
     statusTank.dead = true;
@@ -253,11 +285,11 @@ export async function showActorRenderOwnership(pack: AssetPack, host: HTMLElemen
     const statusRetained = statusChildren.every((child) =>
       statusView!.container.children.includes(child),
     );
-    const statusKeys = statusView.container.children.map((child) => child.label);
+    const statusKeys = actual(statusView).map((child) => child.label);
     const statusDeadPaint = paint('Retained dead status / infection', statusView, statusTank);
     deactivateTankData(statusTank);
     statusView.update(statusTank);
-    const statusWiped = statusView.container.children.length === 0;
+    const statusWiped = actual(statusView).length === 0;
     const statusWipedPaint = paint(
       'Wiped status: no residual filter or marks',
       statusView,
@@ -281,6 +313,7 @@ export async function showActorRenderOwnership(pack: AssetPack, host: HTMLElemen
       identity,
       empty,
       emptyRemoved,
+      bareInk,
       livePaint,
       deadPaint,
       deadChildrenRetained,
@@ -296,6 +329,8 @@ export async function showActorRenderOwnership(pack: AssetPack, host: HTMLElemen
   } finally {
     statusView?.destroy();
     childView?.destroy();
+    rig.destroy();
+    app.destroy(true, { children: true });
     textures.destroy();
     renderer.destroy();
     host.replaceChildren(sheet);
