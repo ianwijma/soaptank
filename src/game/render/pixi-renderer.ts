@@ -1097,8 +1097,9 @@ export class GameRenderer implements StageRenderer {
         // "Steel and glass" the special kinds (decision 206): a turret needs its tether target, a
         // whip its samples.
         if (this.photorealHandle) {
-          // A shot with empty art (a flak after its fuse, an ally mine as it blinks) can't be
-          // touched and is not painted, as in the other looks. A beam is light, not art.
+          // A shot with empty art (a flak after its fuse, an ally mine as it blinks) is not painted,
+          // as in the other looks. Other shots can't touch it then; a tank still sets the mine off.
+          // A beam is light, not art.
           const beam = b.kind === 'beam' || b.kind === 'healBeam';
           if (b.artPose && !b.artPose.placements.length && !beam) continue;
           // The tether ends at the owner's smoothed place, in field pixels like the shot.

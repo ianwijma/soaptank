@@ -72,8 +72,10 @@ export async function showArtworkProof(pack: AssetPack, host: HTMLElement) {
     // crop halves without moving that avatar.
     const frame = onStage(renderer, new Rectangle(-60, -40, 240, 80));
     renderer.draw(world, DEFAULT_SETTINGS);
-    const shown = stageCrop(renderer, frame),
-      again = bytesOf(stageCrop(renderer, frame));
+    const shown = stageCrop(renderer, frame);
+    // The same scene drawn once more.
+    renderer.draw(world, DEFAULT_SETTINGS);
+    const again = bytesOf(stageCrop(renderer, frame));
     guns.visible = false;
     const bare = stageCrop(renderer, frame);
     guns.visible = true;

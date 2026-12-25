@@ -28,7 +28,7 @@ test(`seeker mines use rectangle contact and animate through paused simulation`,
   expect(proof.controls).toEqual([0, 0, 0]);
   // The seeker mine by itself: the panels above hold other shots too.
   expect(proof.mineInk).toBeGreaterThan(200);
-  // While the ally mine's art is empty it can't be touched, and it is not in the picture.
+  // While the ally mine's art is empty it has no bounds, and it is not in the picture.
   expect(proof.blink).toEqual({ frame: 7, emptyBounds: true, ink: 0 });
   expect(errors).toEqual([]);
 });
