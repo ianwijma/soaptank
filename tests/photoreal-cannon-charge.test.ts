@@ -9,11 +9,11 @@ import {
   KIND_BUBBLE,
   MAX_CHARGES,
   MAX_SHAPES,
-  RELEASE_STEPS,
   SHAPE_FLOATS,
-  SHOT_STEP,
-  chargeAt,
 } from '../src/game/render/photoreal/cannon-charge-pack';
+import { captureCheckpoint } from '../src/game/simulation/checkpoint';
+import { restoreCheckpoint } from '../src/game/simulation/checkpoint-restore';
+import { SHOT_RELEASE_STEPS } from '../src/game/simulation/shot-charges';
 import { ShaderFilm } from '../src/game/render/photoreal/film-shader';
 import { FilmMotion, motionRules } from '../src/game/render/photoreal/film-motion';
 import {
@@ -47,11 +47,9 @@ const cannon = (key: string, placed: Partial<TankPart> = {}): TankPart => ({
   ...placed,
 });
 
-/** A tank of these parts and the circle list its view would hand to the film. */
-function build(parts: TankPart[], side: 'player' | 'enemy' = 'player') {
-  const design: TankDesign = { ...STARTER, parts },
-    tank = createTank(1, design, side),
-    bubbles = tankBubbles(design),
+/** The circle list a view of this design would hand to the film. */
+function circlesOf(design: TankDesign) {
+  const bubbles = tankBubbles(design),
     circles = new Float64Array(bubbles.length * FILM_STRIDE);
   bubbles.forEach((b, i) => {
     const o = i * FILM_STRIDE;
@@ -64,16 +62,62 @@ function build(parts: TankPart[], side: 'player' | 'enemy' = 'player') {
     circles[o + FILM_ALPHA] = b.alpha;
     circles[o + FILM_OWN] = b.own ? 1 : 0;
   });
-  return { tank, circles, count: bubbles.length };
+  return { circles, count: bubbles.length };
+}
+
+/** A tank of these parts with its circle list. */
+function build(parts: TankPart[], side: 'player' | 'enemy' = 'player') {
+  const design: TankDesign = { ...STARTER, parts };
+  return { tank: createTank(1, design, side), ...circlesOf(design) };
 }
 
 type Built = ReturnType<typeof build>;
 
-/** Puts gun `index` of the tank `elapsed` steps into its charge. */
+/** The rules' time from the trigger to the shot, in steps (`fireWeapon`). */
+const SHOT_STEP = 26;
+
+/** Puts gun `index` of the tank `elapsed` steps into its charge: the shot leaves at `SHOT_STEP`. */
 function charge(tank: Tank, elapsed: number, index = 0) {
-  tank.artAge = 100;
-  tank.guns[index]!.mountedPlay = { child: 'bullet_mc', age: 101 - elapsed, frames: 27 };
+  tank.guns[index]!.charge = {
+    frame: Math.min(elapsed, SHOT_STEP),
+    total: SHOT_STEP,
+    steps: Math.min(elapsed, SHOT_STEP),
+    shot: elapsed < SHOT_STEP ? -1 : elapsed - SHOT_STEP,
+  };
 }
+
+/** A running world whose player is one cannon, and that cannon's real trigger and steps. */
+function realRun() {
+  const world = new World([], [], 3);
+  world.field.enemies = [];
+  world.player = createTank(
+    world.nextId(),
+    { ...STARTER, parts: [STARTER.parts[0]!, cannon('massive')] },
+    'player',
+  );
+  importAvatarFixture(world);
+  const tank = world.player,
+    gun = tank.guns.find((candidate) => candidate.part.type === CANNON_TYPE)!;
+  const step = (fire = false) => {
+    world.field.enemies = [];
+    world.step({ ...emptyInput(), fire, secondary: fire });
+  };
+  /** Pulls the trigger and runs `steps` more steps. */
+  const trigger = (steps = 0) => {
+    gun.counter = 0;
+    step(true);
+    expect(picture().length).toBeGreaterThan(0);
+    for (let i = 0; i < steps; i++) step();
+  };
+  const built = circlesOf(tank.design);
+  /** What the film would draw of the charge now. */
+  const picture = () => pack({ tank, ...built });
+  return { world, tank, gun, step, trigger, picture };
+}
+
+/** Before the shot every bubble of the boil is at full strength; from the burst on they fade. */
+const bursting = (shapes: ReturnType<typeof pack>) =>
+  bubblesOf(shapes).some((s) => s.strength! < 0.999);
 
 function pack(
   { tank, circles, count }: Built,
@@ -107,40 +151,91 @@ const bubblesOf = (shapes: ReturnType<typeof pack>) => shapes.filter((s) => s.ki
 const reachOf = (shapes: ReturnType<typeof pack>) =>
   Math.max(...bubblesOf(shapes).map((s) => Math.hypot(s.x, s.y)));
 
-test('the charge runs from the trigger to the shot, is released, and is then gone', () => {
-  expect(chargeAt(-1)).toBeNull();
-  expect(chargeAt(0)).toMatchObject({ charge: 0, release: -1 });
-  expect(chargeAt(SHOT_STEP - 1)).toMatchObject({ charge: 1, release: -1 });
-  expect(chargeAt(SHOT_STEP)!.release).toBeGreaterThan(0);
-  expect(chargeAt(SHOT_STEP + RELEASE_STEPS - 1)!.release).toBeLessThan(1);
-  expect(chargeAt(SHOT_STEP + RELEASE_STEPS)).toBeNull();
-  expect(chargeAt(Number.NaN)).toBeNull();
+test('a real shot: the boil bursts on the step the shot appears, then is gone', () => {
+  const { world, step, trigger, picture } = realRun();
+  trigger();
+  let steps = 0;
+  while (!world.bullets.length && steps < 40) {
+    expect(bursting(picture()), `step ${steps}`).toBe(false);
+    step();
+    steps++;
+  }
+  expect(world.bullets.length).toBe(1);
+  expect(bursting(picture())).toBe(true);
+  for (let i = 1; i < 9; i++) {
+    step();
+    expect(picture().length).toBeGreaterThan(0);
+  }
+  step();
+  expect(picture()).toEqual([]);
 });
 
-test('the release begins on the step the rules fire the shot', () => {
-  const world = new World([], [], 3);
-  world.field.enemies = [];
-  world.player = createTank(7, { ...STARTER, parts: [cannon('massive')] }, 'player');
-  const tank = world.player,
-    gun = tank.guns[0]!;
-  importAvatarFixture(world);
-  world.fireGun(tank, gun, emptyInput());
-  let left = -1;
-  for (let i = 0; i < 40 && left < 0; i++) {
-    world.step(emptyInput());
-    if (world.bullets.length) left = tank.artAge + 1 - gun.mountedPlay!.age;
-  }
-  expect(left).toBe(SHOT_STEP);
+test('paused or in the upgrade menu the charge stands still and still ends with its shot', () => {
+  for (const [hold, goOn] of [
+    ['pause', (world: World) => world.resume()],
+    ['upgrade', (world: World) => world['flow'].closeUpgrade()],
+  ] as const)
+    for (const held of [10, 20, 27, 60]) {
+      const { world, step, trigger, picture } = realRun(),
+        at = `${hold} ${held}`;
+      trigger(10);
+      const still = picture();
+      if (hold === 'pause') world.pause();
+      else world['flow'].openUpgrade();
+      for (let i = 0; i < held; i++) {
+        step();
+        expect(picture(), at).toEqual(still);
+      }
+      expect(world.bullets.length).toBe(0);
+      goOn(world);
+      let steps = 0;
+      while (!world.bullets.length && steps < 40) {
+        // Still charging for as long as the shot is to come.
+        expect(bubblesOf(picture()).length, at).toBeGreaterThan(0);
+        expect(bursting(picture()), at).toBe(false);
+        step();
+        steps++;
+      }
+      expect(world.bullets.length, at).toBe(1);
+      expect(bursting(picture()), at).toBe(true);
+    }
+});
+
+test('a dropped shot takes its charge with it, and a crossing leaves none behind', () => {
+  const dropped = realRun();
+  dropped.trigger(5);
+  for (const carrier of dropped.world['runtime'].pending)
+    dropped.world.effectEngine.discard(carrier);
+  dropped.step();
+  expect(dropped.gun.charge).toBeUndefined();
+
+  const crossing = realRun();
+  crossing.trigger(5);
+  crossing.tank.x = 100000;
+  for (let i = 0; i < 200; i++) crossing.step();
+  expect(crossing.gun.charge).toBeUndefined();
+});
+
+test('a save taken during a charge holds none of it', () => {
+  const { world, trigger } = realRun();
+  trigger(8);
+  world.pause();
+  const captured = captureCheckpoint(world);
+  if (!captured.safe) throw new Error(captured.reason);
+  const restored = restoreCheckpoint(JSON.parse(JSON.stringify(captured.checkpoint)));
+  if (!restored.ok) throw new Error(restored.reason);
+  const gun = restored.world.player.guns.find((g) => g.part.type === CANNON_TYPE)!;
+  expect(gun.charge).toBeUndefined();
 });
 
 test('a tank at rest, a card tank and a tank without a cannon pack nothing', () => {
   const built = build([cannon('massive')]);
   expect(pack(built)).toEqual([]);
-  charge(built.tank, SHOT_STEP + RELEASE_STEPS);
+  charge(built.tank, SHOT_STEP + SHOT_RELEASE_STEPS);
   expect(pack(built)).toEqual([]);
   charge(built.tank, 10);
   const { uid, side, design } = built.tank;
-  // A card or editor picture: no guns and no art clock, so the gun is at rest.
+  // A card or editor picture: no guns, so the gun is at rest.
   expect(pack({ ...built, tank: { uid, side, design } as Tank })).toEqual([]);
   expect(pack(build([...STARTER.parts]))).toEqual([]);
 });
@@ -227,10 +322,10 @@ test('the boil goes with its part: lost, faded, phased out or dead', () => {
   expect(pack(built)).toEqual([]);
 });
 
-test('the picture follows the charge alone: paused it stands still, skipped frames are right', () => {
+test('the picture follows the record alone: skipped frames and a new batch are right', () => {
   const built = build([cannon('massive')]),
     used = new ChargeBatch();
-  for (let elapsed = 0; elapsed < 20; elapsed++) {
+  for (let elapsed = 1; elapsed < 20; elapsed++) {
     charge(built.tank, elapsed);
     pack(built, { batch: used });
   }

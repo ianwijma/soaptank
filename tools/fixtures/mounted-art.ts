@@ -62,7 +62,6 @@ export async function showMountedArt(pack: AssetPack, host: HTMLElement) {
     again: number;
     guns: number[][];
     extraContact: number;
-    charge: number[];
   }[] = [];
   /** Where the steel of each mount is: the box of the solid pixels of its half, in half pixels. */
   const steel = (bytes: Uint8ClampedArray, width: number) => {
@@ -95,10 +94,10 @@ export async function showMountedArt(pack: AssetPack, host: HTMLElement) {
   };
   /** The same picture with the drawing told of no charge: what the charge is measured against. */
   const atRest = () => {
-    const plays = tank.guns.map((g) => g.mountedPlay);
-    for (const g of tank.guns) g.mountedPlay = undefined;
+    const records = tank.guns.map((g) => g.charge);
+    for (const g of tank.guns) g.charge = undefined;
     const frame = picture();
-    tank.guns.forEach((g, i) => (g.mountedPlay = plays[i]));
+    tank.guns.forEach((g, i) => (g.charge = records[i]));
     return frame;
   };
   /**
@@ -155,7 +154,6 @@ export async function showMountedArt(pack: AssetPack, host: HTMLElement) {
       // The charge's own paint is left out: this is where the steel is.
       guns: steel(still, frame.width),
       extraContact,
-      charge: chargePaint(bytes, still, frame.width).map((half) => half.pixels),
     });
   };
   const tick = (count: number) => {
@@ -187,8 +185,25 @@ export async function showMountedArt(pack: AssetPack, host: HTMLElement) {
       ...world.poses.forcefieldPartClip(tank, tank.guns[0].part).children.values(),
     ].find((c) => c.placement.name === 'bullet_mc')!.clip.frame;
     const clocks = { age: tank.age, artAge: tank.artAge };
+    // The charge is drawn from the pending shot, which moves only while the game runs. The shots
+    // fired above are still pending: let them leave.
+    world.resume();
+    tick(60);
+    const painted = () => measure().map((half) => half.pixels);
+    // Each mount's charge on its own, and both standing still while paused.
+    const rest = painted();
+    fire(0);
+    tick(8);
+    const first = painted();
+    fire(1);
+    tick(8);
+    const both = painted();
+    world.pause();
+    tick(30);
+    const held = painted();
+    world.resume();
+    tick(60);
     // One whole charge of the first mount, for each side's colour: growing, full, then gone.
-    tick(40);
     fire(0);
     // Only the first mount charges, so whatever differs from rest, in either half, is its charge.
     const course = [4, 9, 12, 15].map((steps) => {
@@ -201,7 +216,14 @@ export async function showMountedArt(pack: AssetPack, host: HTMLElement) {
       });
       return { player: player!, enemy: enemy! };
     });
-    return { panels, firstPlayAge, cloneFrame, ...clocks, course };
+    return {
+      panels,
+      firstPlayAge,
+      cloneFrame,
+      ...clocks,
+      mounts: { rest, first, both, held },
+      course,
+    };
   } finally {
     view.destroy();
     rig.destroy();

@@ -24,12 +24,14 @@ test(`mounted Massive charges animate and share contact geometry`, async ({ page
   expect(proof.panels[4].extraContact).toBe(0);
   for (const panel of proof.panels) expect(panel.again, panel.label).toBe(panel.hash);
   // The charge is drawn (decisions 298 and 302), each mount's on its own.
-  const [idle, first, both] = proof.panels.map((p: { charge: number[] }) => p.charge);
-  expect(idle).toEqual([0, 0]);
+  const { rest, first, both, held } = proof.mounts;
+  expect(rest).toEqual([0, 0]);
   expect(first[0]).toBeGreaterThan(200);
   expect(first[1]).toBe(0);
   expect(both[0]).toBeGreaterThan(200);
   expect(both[1]).toBeGreaterThan(200);
+  // Paused for longer than a charge takes, it stands as it was.
+  expect(held).toEqual(both);
   // One charge at 4, 13, 25 and 40 steps: it grows, is in the side's colour and is gone.
   const [start, half, full, after] = proof.course;
   for (const side of ['player', 'enemy'] as const) {

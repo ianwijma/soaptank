@@ -177,6 +177,11 @@ export class ShaderFilm implements TankFilmHook {
   /** The Massive Cannon's charge (decisions 298 and 302), over the guns. */
   private readonly charge: ChargeLayer = new ChargeLayer();
 
+  /** For the game's own film: compile what is otherwise first needed in play. */
+  warmUp() {
+    this.charge.warmUp();
+  }
+
   private readonly gunArt = new GunArtFilter();
 
   /** The droplets, tiny bubbles and loose guns of the pops (package 6). */

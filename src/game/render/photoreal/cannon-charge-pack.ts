@@ -1,18 +1,17 @@
 // The Massive Cannon's charge (decisions 298 and 302, "Boiling muzzle"): the barrel's three rings
 // heat up one after the other and the water at the muzzle boils. This file turns a charging tank
 // into a list of small soft shapes; `cannon-charge-layer.ts` draws them all in one instanced call.
-// Drawing only: it reads the charge the rules started and changes nothing. Nothing is kept from one
-// draw to the next, so a paused game stands still and a skipped or repaired picture is right.
+// Drawing only: it reads the record of the pending shot (`simulation/shot-charges.ts`), which moves
+// only on steps that can fire it and is marked by the shot itself. So a paused game or an open menu
+// stands still and the burst comes with the shot. Nothing is kept here from one draw to the next.
 
+import type { ShotCharge } from '../../core/types';
+import { SHOT_RELEASE_STEPS } from '../../simulation/shot-charges';
 import type { FilmMatrix, FilmTank } from '../tank-film-hook';
 import { forEachCollar, type CollarPlace } from './collars';
 import { tintOf } from './film-data';
 
 export const CANNON_TYPE = 3008;
-/** The rules fire the shot this many steps after the trigger (`fireWeapon`). */
-export const SHOT_STEP = 26;
-/** The charge is gone this many steps after the shot left. */
-export const RELEASE_STEPS = 9;
 /**
  * How far ahead of the gun's own bubble the muzzle's boil sits, in the part's units: the shot
  * starts 34 ahead of the part's centre, and the bubble that holds the gun sits 11.6 behind it.
@@ -40,14 +39,21 @@ export const COLOUR_DEEP = 0;
 export const COLOUR_PALE = 1;
 export const COLOUR_WHITE = 2;
 
-/** Where a charge is, `elapsed` steps after its trigger; null before it and once it is gone. */
-export function chargeAt(elapsed: number) {
-  if (!(elapsed >= 0) || elapsed >= SHOT_STEP + RELEASE_STEPS) return null;
+/** Whether there is anything to draw for this record. */
+const shows = (record: ShotCharge | undefined): record is ShotCharge =>
+  !!record && (record.shot >= 0 ? record.shot < SHOT_RELEASE_STEPS : record.frame > 0);
+
+/** Where a charge is, from the record on its gun; null when there is nothing to draw. */
+export function chargeAt(record: ShotCharge | undefined) {
+  if (!shows(record)) return null;
+  const { frame, total, steps, shot } = record;
   return {
-    elapsed,
-    charge: Math.min(1, elapsed / (SHOT_STEP - 1)),
+    /** The clock of the boil's movement. */
+    time: shot < 0 ? steps : steps + shot,
+    // Full on the last step before the shot.
+    charge: shot < 0 ? Math.min(1, frame / (total - 1)) : 1,
     /** 0..1 once the shot has left, -1 before. */
-    release: elapsed < SHOT_STEP ? -1 : (elapsed - SHOT_STEP + 1) / (RELEASE_STEPS + 1),
+    release: shot < 0 ? -1 : (shot + 1) / (SHOT_RELEASE_STEPS + 1),
   };
 }
 
@@ -123,8 +129,7 @@ export class ChargeBatch {
     let at = null;
     for (let i = 0; i < guns.length && !at; i++) {
       const gun = guns[i]!;
-      if (gun.part.key === part?.key && gun.mountedPlay)
-        at = chargeAt(tank.artAge! + 1 - gun.mountedPlay.age);
+      if (gun.part.key === part?.key) at = chargeAt(gun.charge);
     }
     // A phased-out part has no alpha left: the charge goes with it.
     const alpha = clamp01(place.alpha);
@@ -144,18 +149,17 @@ export class ChargeBatch {
     this.head[2] = cos * unit;
     this.head[3] = sin * unit;
     this.side = tintOf(tank) === 1 ? 1 : 0;
-    // Half as strong on the trigger's own step.
-    this.strength = alpha * (at.elapsed > 0 ? 1 : 0.5);
-    this.boil(at.elapsed, at.charge, at.release, motion);
+    this.strength = alpha;
+    this.boil(at.time, at.charge, at.release, motion);
   }
 
-  private boil(elapsed: number, charge: number, release: number, motion: ChargeMotion) {
+  private boil(time: number, charge: number, release: number, motion: ChargeMotion) {
     const before = release < 0,
       fade = before ? 1 : 1 - release,
       heat = before ? 0.14 + 0.86 * charge : 1,
       cool = before ? 1 : fade * fade,
       // The boil's own time: the steps of the charge, so it stands still with the game.
-      t = motion.boil ? elapsed : 0,
+      t = motion.boil ? time : 0,
       spread = before || !motion.burst ? 0 : 1 - (1 - release) * (1 - release);
     // Three hot rings on the barrel, from the back to the front.
     for (let i = 0; i < 3; i++) {
@@ -227,11 +231,10 @@ export class ChargeBatch {
 /** Whether a cannon of this tank is charging; allocates nothing, as almost every tank is not. */
 function charging(tank: FilmTank) {
   const guns = tank.guns;
-  if (!guns || !tank.design || tank.artAge === undefined) return false;
+  if (!guns || !tank.design) return false;
   for (let i = 0; i < guns.length; i++) {
-    const gun = guns[i]!,
-      play = gun.mountedPlay;
-    if (play && gun.part.type === CANNON_TYPE && chargeAt(tank.artAge + 1 - play.age)) return true;
+    const gun = guns[i]!;
+    if (gun.part.type === CANNON_TYPE && shows(gun.charge)) return true;
   }
   return false;
 }

@@ -4,6 +4,8 @@
 // gives it (`PhotorealHandle.film`) and puts it on each `TankView`; without the switch there is no
 // hook and the tank views draw exactly as before.
 
+import type { ShotCharge } from '../core/types';
+
 /** The numbers per bubble in the circle list a tank view hands over. */
 export const FILM_STRIDE = 8;
 /** Offsets inside one bubble's numbers. */
@@ -42,16 +44,15 @@ export interface FilmTank {
   life?: number;
   maxLife?: number;
   /**
-   * The build, the guns, the art clock and whether it died (a `Tank` has them): the Massive
-   * Cannon's charge (`photoreal/cannon-charge-pack.ts`) reads them; render only. A card's tank has
-   * no guns, so its cannon is drawn at rest.
+   * The build, the guns and whether it died (a `Tank` has them): the Massive Cannon's charge
+   * (`photoreal/cannon-charge-pack.ts`) reads them; render only. A card's tank has no guns, so
+   * its cannon is drawn at rest.
    */
   design?: { parts: readonly { key?: string; scale?: number }[] };
   guns?: readonly {
     part: { key: string; type: number };
-    mountedPlay?: { age: number };
+    charge?: ShotCharge;
   }[];
-  artAge?: number;
   dead?: boolean;
 }
 

@@ -119,13 +119,27 @@ export class ChargeLayer {
     return MAX_SHAPES * SHAPE_FLOATS * 4;
   }
 
+  private warm = false;
+
+  /**
+   * The next draw with no charge draws one shape of no size, so that the shader is compiled with
+   * the game's first picture and not on the first charge.
+   */
+  warmUp() {
+    this.warm = true;
+  }
+
   /** Once per draw, after the tanks. */
   end() {
-    const { count } = this.batch;
-    this.mesh.visible = count > 0;
-    if (count === 0) return;
-    this.geometry.instanceCount = count;
-    this.source.update();
+    const { count } = this.batch,
+      // Nothing has been packed yet then, so the one shape is all zeros: it covers no pixel.
+      shown = count || (this.warm ? 1 : 0);
+    this.warm = false;
+    this.mesh.visible = shown > 0;
+    if (shown === 0) return;
+    this.geometry.instanceCount = shown;
+    // Only the rows in use.
+    this.source.update(0, shown * (SHAPE_FLOATS / 4));
   }
 
   destroy() {
