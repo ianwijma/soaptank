@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { passStartScreen } from './helpers/start-screen';
 import { fakeCards, fakePacks, fakeWorkshop, fridays } from './helpers/workshop-fake';
 
 // The weekly packs page (step 9, row G12; mockup `mockups/v6/packs.png`; decisions 94, 111, 115,
@@ -16,8 +17,7 @@ const rows = (page: Page) => page.getByTestId('pack-row');
 /** Loads an address of the workshop and presses Play: the frame then shows that place. */
 async function openWorkshop(page: Page, address: string) {
   await page.goto(address);
-  await expect(page.getByRole('heading', { name: 'Build a tank out of bubbles.' })).toBeVisible();
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await expect(page.getByTestId('workshop-screen')).toBeVisible({ timeout: 60000 });
 }
 
@@ -121,7 +121,7 @@ test('a link to an earlier week opens it; a week with no pack says so and keeps 
   await expect(page.locator('.wk-week')).toHaveCount(12);
 
   await page.goto('/workshop/packs/2020-01-03');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await expect(page.getByTestId('packs-missing')).toBeVisible({ timeout: 60000 });
   await expect(page.locator('.wk-week')).toHaveCount(12);
   await page.getByRole('button', { name: 'Back to this week' }).click();

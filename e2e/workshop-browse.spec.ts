@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { passStartScreen } from './helpers/start-screen';
 import { waitForMainMenu } from './helpers/main-menu';
 import { fakeCards, fakeWorkshop } from './helpers/workshop-fake';
 
@@ -15,8 +16,7 @@ const firstPage = (page: Page) => expect.poll(() => cards(page).count()).toBeGre
 /** Loads an address of the workshop and presses Play: the frame then shows that place. */
 async function openWorkshop(page: Page, address = '/workshop') {
   await page.goto(address);
-  await expect(page.getByRole('heading', { name: 'Build a tank out of bubbles.' })).toBeVisible();
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await expect(page.getByTestId('workshop-screen')).toBeVisible({ timeout: 60000 });
 }
 
@@ -59,7 +59,7 @@ test('a tier is in the address, shows only that tier, and is the one the next vi
   expect(new Set(tiers)).toEqual(new Set(['Tier 1']));
   // A visit with no tier in the address opens on the tier looked at last (decision 97).
   await page.goto('/workshop');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await expect(page.getByRole('button', { name: 'Tier 1', exact: true })).toHaveAttribute(
     'aria-pressed',
     'true',

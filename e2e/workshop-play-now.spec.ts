@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { passStartScreen } from './helpers/start-screen';
 import { waitForMainMenu, openRunSetup } from './helpers/main-menu';
 import { fakeCards, fakeWorkshop } from './helpers/workshop-fake';
 
@@ -15,8 +16,7 @@ const PROFILE = 'soaptank.profile.v1';
 
 async function openTank(page: Page, address: string) {
   await page.goto(address);
-  await expect(page.getByRole('heading', { name: 'Build a tank out of bubbles.' })).toBeVisible();
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await expect(page.getByTestId('workshop-screen')).toBeVisible({ timeout: 60000 });
 }
 const play = (page: Page) => page.locator('.wk-action[data-action="play"]');
@@ -45,7 +45,7 @@ const subscribedIds = async (page: Page) => (await subscriptions(page)).map((s) 
 /** A run, left to the menu: it is saved, and the menu offers Continue. */
 async function saveARun(page: Page) {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
   await openRunSetup(page);
   await page
@@ -92,7 +92,7 @@ test('the version on the page is the version held, and a tank already held is no
   await expect.poll(() => subscriptions(page)).toEqual([{ id: versioned.id, version: 1 }]);
   // Already subscribed: Play now starts the run and adds nothing.
   await page.goto(`/workshop/tank/${versioned.id}`);
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await expect(page.getByTestId('workshop-screen')).toBeVisible({ timeout: 60000 });
   await expect(page.locator('.wk-action[data-action="subscribe"]')).toHaveAttribute(
     'aria-pressed',

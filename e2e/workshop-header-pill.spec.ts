@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { passStartScreen } from './helpers/start-screen';
 import { defaultAccount, fakeAccountApi, rememberLogin } from './helpers/account-fake';
 import { fakeCards, fakeWorkshop } from './helpers/workshop-fake';
 
@@ -25,7 +26,7 @@ const path = (page: Page) => new URL(page.url()).pathname;
 
 async function openWorkshop(page: Page, address: string) {
   await page.goto(address);
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await expect(page.getByTestId('workshop-screen')).toBeVisible({ timeout: 60000 });
 }
 
@@ -44,7 +45,7 @@ for (const { name, address } of PAGES)
     api.account = defaultAccount({ id: ME, handle: 'ada' });
     await rememberLogin(page);
     await page.reload();
-    await page.getByRole('button', { name: 'Play' }).click();
+    await passStartScreen(page);
     await expect(pill(page)).toHaveText('ada');
     expect(errors).toEqual([]);
   });
@@ -59,7 +60,7 @@ test('logged out, the login comes back to the same workshop page', async ({ page
   await dialog.getByRole('button', { name: 'Log in with Discord' }).click();
   // The fake Discord sends the browser straight back, to the page it left.
   expect(api.returned).toBe(`/workshop/tank/${OTHER.id}`);
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await expect(page.getByRole('heading', { name: OTHER.name })).toBeVisible();
   expect(path(page)).toBe(`/workshop/tank/${OTHER.id}`);
   await expect(pill(page)).toHaveText('Logged in');

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { passStartScreen } from './helpers/start-screen';
 import type { TankDesign } from '../src/game/core/types';
 import { fakeAccountApi, defaultAccount, rememberLogin } from './helpers/account-fake';
 import { builtInTanks } from './helpers/built-in-tanks';
@@ -58,7 +59,7 @@ async function openMenu(page: Page, address = '/') {
     [JSON.stringify(mine), JSON.stringify([link])],
   );
   await page.goto(address);
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   if (address === '/') await waitForMainMenu(page);
 }
 const header = (page: Page) => page.getByLabel('Editor tools');
@@ -189,7 +190,7 @@ test('COPY TO LIBRARY of a code that carries the id of an own published tank add
   await expect(page.locator('.editor-screen')).toBeVisible({ timeout: 60000 });
   await expect(version(page)).toHaveText('Not published');
   await page.goto('/');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
   await openMyTanks(page);
   await edit('Foam Fortress').click();
@@ -252,7 +253,7 @@ test('the same code opened in the editor from the arena is not published either,
 
   // The player's own tank, opened from My tanks, is v3 as it was.
   await page.goto('/');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
   await openMyTanks(page);
   await page

@@ -1,4 +1,5 @@
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { passStartScreen } from './helpers/start-screen';
 import {
   defaultAccount,
   newFakeApi,
@@ -26,8 +27,7 @@ test.afterEach(async () => {
 /** The tab on a device that is open on the pack page. */
 async function openPacks(page: Page) {
   await page.goto('/workshop/packs');
-  await expect(page.getByRole('heading', { name: 'Build a tank out of bubbles.' })).toBeVisible();
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await expect(page.getByTestId('workshop-screen')).toBeVisible({ timeout: 60000 });
 }
 

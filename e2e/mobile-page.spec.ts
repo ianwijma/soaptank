@@ -1,4 +1,5 @@
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
+import { passStartScreen } from './helpers/start-screen';
 import type { Insets, Rect } from '../src/game/core/hud-layout';
 import { watchForPageErrors } from './helpers/journey/app';
 import { waitForMainMenu } from './helpers/main-menu';
@@ -57,7 +58,7 @@ async function emulateInsets(page: Page, insets: Insets) {
 
 async function openMenu(page: Page) {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
 }
 
@@ -470,7 +471,7 @@ for (const phone of [
       await expect(page.getByRole('button', { name: 'Play' })).toBeVisible({ timeout: 60000 });
       // Play and the two links.
       expect(await expectLaidOut(page, phone, START_PIECES)).toBe(3);
-      await page.getByRole('button', { name: 'Play' }).tap();
+      await passStartScreen(page, { tap: true });
       await waitForMainMenu(page);
 
       await page.getByRole('button', { name: 'Settings', exact: true }).tap();

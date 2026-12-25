@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { passStartScreen } from './helpers/start-screen';
 import { waitForMainMenu } from './helpers/main-menu';
 import { watchAudio, audioState, loudness, resetLoudness } from './helpers/audio';
 
@@ -66,7 +67,7 @@ test('a volume at zero silences its own channel only; a pause change is stored b
   test.setTimeout(120000);
   await watchAudio(page);
   await page.goto('/');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
   await page.getByRole('button', { name: 'Enemy sources', exact: true }).click();
   await page
@@ -105,7 +106,7 @@ test('a volume at zero silences its own channel only; a pause change is stored b
   expect(await stored(page)).toEqual({ ...untouched, soundVolume: 0 });
   // The stored volume applies to the next visit, before any slider is touched.
   await page.reload();
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await expect(page.getByRole('slider', { name: 'Sound volume' })).toHaveValue('0');

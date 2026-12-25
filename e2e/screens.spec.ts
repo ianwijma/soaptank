@@ -1,11 +1,12 @@
 import { waitForMainMenu } from './helpers/main-menu';
+import { passStartScreen } from './helpers/start-screen';
 import { setStageScale } from './helpers/stage-scale';
 import { expectTankInfoSettled } from './helpers/tank-info';
 import { expect, test } from './helpers/frame-paced-test';
 
 test('Info exit keeps the immediate pause key on the returned dialog', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await page.getByRole('button', { name: 'Enemy sources', exact: true }).click();
   await page
     .getByRole('dialog', { name: 'Enemy sources' })
@@ -48,7 +49,7 @@ test(`tank information shows tier attributes and returns to a frozen pause`, asy
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
   await page.getByRole('button', { name: 'Enemy sources', exact: true }).click({ timeout: 60000 });
   await setStageScale(page, 1);

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { passStartScreen } from './helpers/start-screen';
 import { waitForMainMenu } from './helpers/main-menu';
 
 // Workstream G, "Workshop client": the game is unaffected when the workshop cannot be reached.
@@ -18,7 +19,7 @@ test('the game plays with the workshop unreachable and never calls it on its own
     return route.abort('connectionrefused');
   });
   await page.goto('/');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
   await page.getByRole('button', { name: 'Enemy sources', exact: true }).click();
   await page

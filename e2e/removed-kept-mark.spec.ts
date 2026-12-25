@@ -1,4 +1,5 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
+import { passStartScreen } from './helpers/start-screen';
 import {
   defaultAccount,
   newFakeApi,
@@ -65,7 +66,7 @@ async function removedOnStart(page: Page) {
     },
   );
   await page.goto('/');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
 }
 
@@ -165,7 +166,7 @@ async function secondDevice(browser: Browser, api: FakeApi) {
   const page = await context.newPage();
   await device(page, api);
   await page.goto('/');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
   return { page, context };
 }
@@ -182,14 +183,14 @@ test('the mark and the author reach the second device of the account', async ({
 
   // Device A subscribes, the tank is removed, and A's start-up keeps it as its own tank.
   await page.goto(`/workshop/tank/${removed.id}`);
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await expect(page.getByTestId('workshop-screen')).toBeVisible({ timeout: 60000 });
   await action(page, 'subscribe').click();
   await expect(action(page, 'subscribe')).toContainText('Subscribed');
   await expect.poll(() => api.subscriptions.map((held) => held.id)).toEqual([removed.id]);
   workshop.gone.add(removed.id);
   await page.goto('/');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
   await expect(page.locator('.address-notice')).toContainText(
     `${removed.name} was removed from the workshop. It stays in your library as your own tank.`,

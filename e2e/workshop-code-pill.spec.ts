@@ -1,4 +1,5 @@
 import { builtInTanks } from './helpers/built-in-tanks';
+import { passStartScreen } from './helpers/start-screen';
 import { expect, test, type Page } from '@playwright/test';
 import type { TankDesign } from '../src/game/core/types';
 import { watchForPageErrors } from './helpers/journey/app';
@@ -22,8 +23,7 @@ async function openWorkshop(page: Page, address: string) {
   await fakeWorkshop(page, CARDS);
   await fakePacks(page, fridays('2026-12-04', 3), 4);
   await page.goto(address);
-  await expect(page.getByRole('heading', { name: 'Build a tank out of bubbles.' })).toBeVisible();
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await expect(page.getByTestId('workshop-screen')).toBeVisible({ timeout: 60000 });
 }
 

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { passStartScreen } from './helpers/start-screen';
 import { expectFewContexts } from './helpers/contexts';
 import { gamePicture } from './helpers/game-picture';
 import { watchForPageErrors } from './helpers/journey/app';
@@ -428,7 +429,7 @@ test('the run is saved as the hold begins, and Continue goes on from there', asy
   await expect.poll(stored, { message: 'saved at once' }).toBe(held);
 
   await page.reload();
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(page.locator(GAME)).toBeVisible({ timeout: 30000 });

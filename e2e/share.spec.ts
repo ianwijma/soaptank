@@ -1,4 +1,5 @@
 import { builtInTanks } from './helpers/built-in-tanks';
+import { passStartScreen } from './helpers/start-screen';
 import { expect, test, type Page } from '@playwright/test';
 import type { TankDesign } from '../src/game/core/types';
 import { watchForPageErrors } from './helpers/journey/app';
@@ -48,7 +49,7 @@ async function openMenu(page: Page) {
     );
   }, tank);
   await page.goto('/');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
 }
 async function openLibrary(page: Page) {

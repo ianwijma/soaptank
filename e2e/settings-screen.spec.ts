@@ -1,4 +1,5 @@
 import { waitForMainMenu } from './helpers/main-menu';
+import { passStartScreen } from './helpers/start-screen';
 import { expect, test, type Page } from '@playwright/test';
 
 test(`menu settings use authored frames and commit hotkeys on Back, refusing conflicts`, async ({
@@ -7,7 +8,7 @@ test(`menu settings use authored frames and commit hotkeys on Back, refusing con
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Settings', exact: true });
@@ -105,7 +106,7 @@ test(`menu settings use authored frames and commit hotkeys on Back, refusing con
 });
 test('leaving the hotkeys with BACK or Escape discards the unsaved bindings', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Settings', exact: true });
@@ -169,7 +170,7 @@ async function seedProfile(page: Page, record: object) {
 }
 async function startGame(page: Page) {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
 }
 const pointer = (page: Page) => page.locator('.keys-notice');

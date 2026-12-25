@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { passStartScreen } from './helpers/start-screen';
 import { fakeAccountApi, rememberLogin, defaultAccount } from './helpers/account-fake';
 import { waitForMainMenu } from './helpers/main-menu';
 import { openSettings } from './helpers/journey/settings';
@@ -11,7 +12,7 @@ test.describe.configure({ mode: 'parallel' });
 
 async function toMenu(page: Page) {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
 }
 const pill = (page: Page) => page.locator('.account-pill');
@@ -39,7 +40,7 @@ test('log in from the menu: back at the menu, logged in, the address clean, stat
   await expect(dialog(page)).toBeVisible();
   await dialog(page).getByRole('button', { name: 'Log in with Discord' }).click();
   // The fake Discord sends the browser back to the game; the game asks who is logged in.
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
   expect(api.returned).toBe('/');
   await expect(pill(page)).toHaveText('Logged in');
@@ -48,7 +49,7 @@ test('log in from the menu: back at the menu, logged in, the address clean, stat
   expect(page.url()).not.toContain('soaptank-login-name');
   // A reload asks again (the device remembers) and is still logged in.
   await page.reload();
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
   await expect(pill(page)).toHaveText('Logged in');
 });
@@ -194,7 +195,7 @@ test('a hand-written login fragment on a fresh page is ignored and removed from 
 }) => {
   const api = await fakeAccountApi(page);
   await page.goto('/#soaptank-login-name=Mallory');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
   await expect.poll(() => new URL(page.url()).hash).toBe('');
   expect(api.requests).toEqual([]);
@@ -319,7 +320,7 @@ test('"Your name": set logged out, kept over a reload, and the author of the tan
   expect(authors).toEqual(['Ada']);
   // A reload: the name is still there.
   await page.reload();
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
   await pill(page).click();
   await expect(dialog(page).getByRole('textbox', { name: 'Your name' })).toHaveValue('Ada');

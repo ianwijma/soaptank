@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { passStartScreen } from './start-screen';
 import { resolve } from 'node:path';
 import { expect, type Page } from '@playwright/test';
 import { defaultDrawSize } from '../../src/game/core/draw-size';
@@ -36,7 +37,7 @@ export const drawSizeOf = ({ width, height, phone }: Device) =>
  */
 export async function beginRun(page: Page) {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
   await page.getByRole('button', { name: 'Enemy sources', exact: true }).click();
   await fixNextRunSeed(page, 185);

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { passStartScreen } from './helpers/start-screen';
 import { builtInTanks } from './helpers/built-in-tanks';
 import type { TankDesign, TankPart } from '../src/game/core/types';
 import { watchForPageErrors } from './helpers/journey/app';
@@ -51,8 +52,7 @@ const SPOT = { x: 50, y: -30 };
 
 async function openTank(page: Page, tank: TankDesign) {
   await page.goto('/editor');
-  await expect(page.getByRole('heading', { name: 'Build a tank out of bubbles.' })).toBeVisible();
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await expect(page.locator('.editor-screen')).toBeVisible();
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
   await waitForMainMenu(page);

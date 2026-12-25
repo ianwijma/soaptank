@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { passStartScreen } from './helpers/start-screen';
 import { backToMainMenu, openGame, reloadGame, watchForPageErrors } from './helpers/journey/app';
 import {
   leaveEditor,
@@ -25,7 +26,7 @@ const placePartAgain = (page: Page) => placePartAt(page, 'Small Bubble', 5, -10)
 /** Reload the editor's own address: Play on the start screen comes back to the editor. */
 const reloadIntoEditor = async (page: Page) => {
   await page.reload();
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await expect(page.locator('.editor-screen')).toBeVisible();
   await waitForEditorView(page);
 };

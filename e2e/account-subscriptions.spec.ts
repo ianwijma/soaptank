@@ -1,4 +1,5 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
+import { passStartScreen } from './helpers/start-screen';
 import {
   defaultAccount,
   fakeAccountApi,
@@ -34,7 +35,7 @@ async function device(browser: Browser, api: FakeApi, address: string) {
   await serveAccountApi(page, api);
   await fakeWorkshop(page, CARDS, 6, api);
   await page.goto(address);
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   return { page, context };
 }
 
@@ -75,7 +76,7 @@ test('a subscription made on one device appears on the other at login, and unsub
   const workshopA = await fakeWorkshop(page, CARDS, 6, api);
   workshopA.existence = true;
   await page.goto(`/workshop/tank/${first.id}`);
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await expect(page.getByTestId('workshop-screen')).toBeVisible({ timeout: 60000 });
   await action(page, 'subscribe').click();
   await expect(action(page, 'subscribe')).toContainText('Subscribed');
@@ -100,7 +101,7 @@ test('a subscription made on one device appears on the other at login, and unsub
 
   // Unsubscribe on B (from the tank's page); the account loses it and A follows.
   await b.page.goto(`/workshop/tank/${first.id}`);
-  await b.page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(b.page);
   await expect(action(b.page, 'subscribe')).toContainText('Subscribed');
   await action(b.page, 'subscribe').click();
   await b.page
@@ -141,7 +142,7 @@ test('logging in on a device that holds subscriptions merges them with the accou
   await fakeWorkshop(page, CARDS, 6, api);
   // Logged out first: the player subscribes with no account to call.
   await page.goto(`/workshop/tank/${first.id}`);
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await expect(page.getByTestId('workshop-screen')).toBeVisible({ timeout: 60000 });
   await action(page, 'subscribe').click();
   await expect(action(page, 'subscribe')).toContainText('Subscribed');
@@ -150,7 +151,7 @@ test('logging in on a device that holds subscriptions merges them with the accou
   // Now the login is known (the same reload a login return makes): both lists meet.
   await rememberLogin(page);
   await page.goto('/');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
   await expect
     .poll(() => api.subscriptions.map((held) => held.id).sort())
@@ -166,7 +167,7 @@ test('a device that is not logged in makes no call to the account about subscrip
   const api = await fakeAccountApi(page);
   const fake = await fakeWorkshop(page, CARDS, 6, api);
   await page.goto(`/workshop/tank/${first.id}`);
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await expect(page.getByTestId('workshop-screen')).toBeVisible({ timeout: 60000 });
   await action(page, 'subscribe').click();
   await expect(action(page, 'subscribe')).toContainText('Subscribed');
@@ -187,7 +188,7 @@ test('an account that cannot be reached leaves the subscriptions on the device, 
   await rememberLogin(page);
   await fakeWorkshop(page, CARDS, 6, api);
   await page.goto(`/workshop/tank/${first.id}`);
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await expect(page.getByTestId('workshop-screen')).toBeVisible({ timeout: 60000 });
   // The login is known; then the account goes away (the network, a restart).
   await expect.poll(() => api.requests).toContain('GET /me/subscriptions');

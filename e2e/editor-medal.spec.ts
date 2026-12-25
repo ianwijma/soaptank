@@ -1,4 +1,5 @@
 import { watchForPageErrors } from './helpers/journey/app';
+import { passStartScreen } from './helpers/start-screen';
 import {
   openEditor,
   placePart,
@@ -21,7 +22,7 @@ test(`the editor saves fresh edited copies and persists the Tank Creator medal`,
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('/');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
   await page.getByRole('button', { name: 'My tanks', exact: true }).click({ timeout: 60000 });
   for (const [index, avatar] of [true, false].entries())
@@ -77,7 +78,7 @@ test(`the editor saves fresh edited copies and persists the Tank Creator medal`,
   // A reload would reopen the editor at /editor; the test starts the page again from the menu.
   await page.goto('/');
   expect((await read()).achievements).toContain('Tank Creator');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
   await page.getByRole('button', { name: 'My tanks', exact: true }).click({ timeout: 60000 });
   await expect(page.getByText('Edited copy', { exact: true })).toBeVisible();
@@ -104,7 +105,7 @@ test(`the editor saves fresh edited copies and persists the Tank Creator medal`,
 test('a new tank is saved with the name of the profile slot as its author', async ({ page }) => {
   const errors = watchForPageErrors(page);
   await page.goto('/');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
   // The slot's own name: the one a new profile has, and then one the player gave it.
   await openEditor(page);
@@ -123,7 +124,7 @@ test('a new tank is saved with the name of the profile slot as its author', asyn
     localStorage.setItem('soaptank.profile.v1', JSON.stringify(profile));
   });
   await page.goto('/');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
   await openEditor(page);
   await placePart(page, 'Small Bubble');
@@ -143,7 +144,7 @@ test('an editor address that starts the game gives the new tank the slot name as
 }) => {
   const errors = watchForPageErrors(page);
   await page.goto('/');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
   await page.evaluate(() => {
     const profile = JSON.parse(localStorage.getItem('soaptank.profile.v1')!);
@@ -152,7 +153,7 @@ test('an editor address that starts the game gives the new tank the slot name as
   });
   // The address opens the editor in the very step that loads the profile.
   await page.goto('/editor');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await expect(page.locator('.editor-screen')).toBeVisible();
   await waitForEditorView(page);
   await placePartAt(page, 'Small Bubble', 5, -10);
@@ -169,7 +170,7 @@ test('an editor address that starts the game gives the new tank the slot name as
 test('a tank with no author is saved under the default author', async ({ page }) => {
   const errors = watchForPageErrors(page);
   await page.goto('/');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
   await page.getByRole('button', { name: 'My tanks', exact: true }).click({ timeout: 60000 });
   await page.getByLabel('Import tank design').setInputFiles({

@@ -1,4 +1,5 @@
 import { waitForMainMenu } from './helpers/main-menu';
+import { passStartScreen } from './helpers/start-screen';
 import { test, expect, type Page } from '@playwright/test';
 import { watchAudio, musicPlaying, musicState, suspendAudio, soundPlayed } from './helpers/audio';
 
@@ -16,7 +17,7 @@ test('sound, gesture resume, P/Escape, draw size, guide and centered creator but
 }) => {
   await watchAudio(page);
   await page.goto('/');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await expect(page.locator('.main-menu')).toHaveAttribute('data-menu-parked', 'false');
   const create = page.getByRole('button', { name: 'Enemy tank creator' });
   const box = await create.boundingBox(),
@@ -76,7 +77,7 @@ test('cleared origin can be revisited and its traveled map edge is drawn once', 
   page,
 }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await play(page);
   await page.locator('.game-canvas').focus();
   await page.keyboard.down('KeyD');

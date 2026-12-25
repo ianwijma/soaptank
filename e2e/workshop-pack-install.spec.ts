@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { passStartScreen } from './helpers/start-screen';
 import { waitForMainMenu } from './helpers/main-menu';
 import { API_HOST, fakeCards, fakePacks, fakeWorkshop, fridays } from './helpers/workshop-fake';
 
@@ -63,8 +64,7 @@ async function dropStored(page: Page, id: string) {
 /** Loads an address of the workshop and presses Play: the frame then shows that place. */
 async function openWorkshop(page: Page, address: string) {
   await page.goto(address);
-  await expect(page.getByRole('heading', { name: 'Build a tank out of bubbles.' })).toBeVisible();
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await expect(page.getByTestId('workshop-screen')).toBeVisible({ timeout: 60000 });
 }
 
@@ -227,7 +227,7 @@ test('the pack plays with the workshop unreachable, after a reload', async ({ pa
   // From here every call to the workshop fails, as with a dead network.
   await page.route(API_HOST, (route) => route.abort('connectionrefused'));
   await page.goto('/');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
   expect(await stored(page)).toEqual(held);
   await page.getByRole('button', { name: 'Enemy sources', exact: true }).click();

@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { passStartScreen } from '../helpers/start-screen';
 import { expectFewContexts } from '../helpers/contexts';
 import { watchForPageErrors } from '../helpers/journey/app';
 import { enterRunFromLanding } from '../helpers/photoreal';
@@ -96,7 +97,7 @@ test('the editor canvas and a part icon are photoreal, on the sand', async ({ pa
   const errors = watchForPageErrors(page);
   await watchContexts(page);
   await page.goto('/editor');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await expect(page.locator('.editor-screen')).toBeVisible({ timeout: 180000 });
   await expect(page.locator('.editor-sand')).toHaveAttribute('data-picture', 'ready', {
     timeout: 180000,
