@@ -2,8 +2,9 @@ import { expect, type Page } from '@playwright/test';
 
 /**
  * From a page that was just opened (or loaded again) into the game: past the start screen, whose Play
- * comes when everything is loaded. Every spec goes in through here, so that only this helper knows how
- * the game starts. Specs about the start screen itself look at it themselves.
+ * comes when everything is loaded. A spec that only wants to be in the game goes in through here, so
+ * that this helper alone knows how the game starts. Specs about the start screen itself press it
+ * themselves (`shipped/load-progress`, `shipped/stuck-update`, `one-profile`, `window-shell`).
  *
  * `tap` presses with a finger, for the specs in which the first touch matters (touch, audio).
  */
