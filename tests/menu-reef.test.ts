@@ -12,7 +12,7 @@ import {
   menuReefSway,
   reefTooSlow,
   TIMED_FRAMES,
-} from '../src/game/core/menu-reef';
+} from '../src/game/render/menu-reef';
 
 // The live reef behind the menus lies exactly where the loading screen's still picture lies.
 

@@ -14,7 +14,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import sharp from 'sharp';
-import { MENU_REEF_SHAPES, type MenuReefShape } from '../src/game/core/menu-reef';
+import { MENU_REEF_SHAPES, type MenuReefShape } from '../src/game/render/menu-reef';
 import { REEF_SAND_COLOURS } from '../src/game/render/photoreal/reef-colours';
 import { placeReefPieces, type ReefPieceSet } from '../src/game/render/photoreal/reef-pieces';
 
@@ -23,7 +23,7 @@ const pieceDir = join(root, 'public/photoreal');
 const outDir = join(root, 'public/loading');
 
 /**
- * One picture: the part of the reef it shows (`core/menu-reef.ts`, shared with the live reef behind
+ * One picture: the part of the reef it shows (`render/menu-reef.ts`, shared with the live reef behind
  * the menus, which lies at the same place) and how many picture pixels it has.
  */
 interface Shape extends MenuReefShape {

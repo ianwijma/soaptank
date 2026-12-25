@@ -96,6 +96,12 @@ export function canvasPixelRatio(): number {
 }
 
 /**
+ * Device pixels per CSS pixel of the live reef behind the menus: the screen's own, up to 2. It is a
+ * soft picture over the whole window, so more only costs time.
+ */
+export const menuReefPixelRatio = (): number => Math.min(2, canvasPixelRatio());
+
+/**
  * The resolution of the hidden renderer that draws the photoreal chooser pictures (decision 237):
  * 1, because the picture's own pixel scale is already in the canvas size it is drawn at.
  */

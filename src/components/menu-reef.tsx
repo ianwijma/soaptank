@@ -1,7 +1,8 @@
 'use client';
 import { useLayoutEffect, useRef } from 'react';
-import { menuReefSway, reefTooSlow, TIMED_FRAMES } from '@/game/core/menu-reef';
 import { importMenuReef } from '@/game/render/look';
+import { menuReefSway, reefTooSlow, TIMED_FRAMES } from '@/game/render/menu-reef';
+import { menuReefPixelRatio } from '@/game/render/sharpness';
 import type { MenuReef as Reef } from '@/game/render/photoreal/menu-reef-view';
 import type { StageRuntime } from '@/game/services/stage-runtime';
 import { LOADING_REEF_UPRIGHT, LOADING_REEF_WIDE } from './loading-pictures';
@@ -86,7 +87,7 @@ export function MenuReef({ stage, live }: { stage: StageRuntime; live: boolean }
         size = {
           width: window.innerWidth,
           height: window.innerHeight,
-          pixelRatio: window.devicePixelRatio || 1,
+          pixelRatio: menuReefPixelRatio(),
         },
         // A still reef is drawn again only when something about the picture changes.
         key = still ? `${size.width} ${size.height} ${size.pixelRatio} ${efficient}` : '',

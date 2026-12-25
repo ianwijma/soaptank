@@ -1,13 +1,11 @@
 import { autoDetectRenderer, Container, type WebGLRenderer } from 'pixi.js';
 import { NO_FIELD_LIGHT } from '../../core/world-light';
 import { fieldBaseRadius } from '../../core/field-radius';
-import { menuReefPlace } from '../../core/menu-reef';
+import { menuReefPlace } from '../menu-reef';
 import type { Field } from '../../core/types';
 import { loseCanvasContext, requireContext } from '../context-probe';
 import { loadReefSteps, ReefView } from './reef';
 
-/** The most canvas pixels per CSS pixel: the reef is soft, more only costs time. */
-const MAX_PIXEL_RATIO = 2;
 /** An ordinary field, for the open sand in the middle. */
 const FIELD = { boss: false } as Field;
 
@@ -97,11 +95,7 @@ export async function createMenuReef(signal: AbortSignal): Promise<MenuReef> {
       const place = menuReefPlace(width, height);
       // In reef pixels, so the stage needs no scale of its own: the reef takes its sharpness from the
       // scale of the last picture, and a still reef has only one.
-      renderer.resize(
-        place.width,
-        place.height,
-        Math.min(pixelRatio, MAX_PIXEL_RATIO) * place.scale,
-      );
+      renderer.resize(place.width, place.height, pixelRatio * place.scale);
       const x = sway.x / place.scale,
         y = sway.y / place.scale;
       reef.update(
