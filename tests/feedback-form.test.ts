@@ -144,6 +144,17 @@ describe('"Sent with your message"', () => {
     expect(feedbackSentItems(details, { screenshot: false, profile: false, run: false })).toEqual(
       feedbackSentItems(details),
     );
+    // A part that failed keeps its row; one there was nothing of has none.
+    expect(
+      feedbackSentItems(details, { profile: true }, [
+        { file: 'screenshot', reason: 'timed-out' },
+        { file: 'run', reason: 'none' },
+      ]).map((item) => [item.title, item.text, !!item.notIncluded]),
+    ).toEqual([
+      ['Screenshot', 'Not included', true],
+      ['Save', 'Profile', false],
+      expect.arrayContaining(['Game details']),
+    ]);
   });
 });
 

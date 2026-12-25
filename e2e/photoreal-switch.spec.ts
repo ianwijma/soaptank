@@ -146,8 +146,6 @@ test('with the switch the readout shows and its numbers change', async ({ page }
   await expect(readout(page)).toHaveAttribute('data-photoreal-readout', '');
   await expect(readout(page)).toHaveAttribute('aria-hidden', 'true');
   const first = await readout(page).innerText();
-  // The live film shader is the default route (decision 250).
-  expect(first).toContain('route B');
   expect(first).toContain('depth 0');
   await expect
     .poll(async () => (await readout(page).innerText()) !== first, { timeout: 4000 })
@@ -166,21 +164,44 @@ test('with the switch the readout shows and its numbers change', async ({ page }
   }).toPass({ timeout: 40000 });
 });
 
-test('film=sprite draws the tanks with the baked sprites (route A) and says why', async ({
-  page,
-}) => {
-  await enterRunFromLanding(page, '/?photoreal=1&film=sprite');
+test('an enemy met after a crossing has its gun in its first drawn frame', async ({ page }) => {
+  test.setTimeout(150000);
+  await smallWindow(page);
+  await enterRunFromLanding(page, '/?photoreal=1');
   await expect(readout(page)).toBeVisible({ timeout: 30000 });
-  await expect(readout(page)).toContainText('route A (film=sprite)');
-});
-
-test('film=shader draws the tanks with the live film shader (route B), not the sprites', async ({
-  page,
-}) => {
-  await enterRunFromLanding(page, '/?photoreal=1&film=shader');
-  await expect(readout(page)).toBeVisible({ timeout: 30000 });
-  await expect(readout(page)).toContainText('route B');
-  await expect(readout(page)).not.toContainText('route A');
+  // An enemy with a gun nobody here carries, waiting in the field to the right: made and put away
+  // in one go, so it is never drawn before the crossing.
+  // It is the player's own tank with an enemy's gun (4001) in place of its own.
+  const uid = await withWorld(page, (world) => {
+    const own = world.player.design;
+    const design = {
+      ...own,
+      parts: own.parts.map((part: { type: number }) =>
+        part.type >= 2000 ? { ...part, type: 4001 } : part,
+      ),
+    };
+    const enemy = world.spawnEnemy(design, { x: 0, y: 0 });
+    const here = world.currentWrapper.enemies;
+    here.splice(here.indexOf(enemy), 1);
+    world.actorParents.detach(enemy);
+    world.cache.store({ col: 1, row: 0, scale: 1, enemies: [enemy] }, 1, 0);
+    return enemy.uid as number;
+  });
+  // Time for its gun to come ahead of it: a few frames each.
+  const start = await withWorld(page, (world) => world.stats.frames as number);
+  await expect
+    .poll(() => withWorld(page, (world) => world.stats.frames as number), { timeout: 60000 })
+    .toBeGreaterThan(start + 150);
+  await page.evaluate(() => (window.__soaptankGunLog = []));
+  await withWorld(page, (world) => world.jump({ x: 1, y: 0 }));
+  const drawn = () =>
+    page.evaluate(
+      (uid) =>
+        window.__soaptankGunLog!.filter(([tank]) => tank === uid).map(([, , drawn]) => drawn),
+      uid,
+    );
+  await expect.poll(async () => (await drawn()).length, { timeout: 60000 }).toBeGreaterThan(0);
+  expect(await drawn()).not.toContain(false);
 });
 
 test('with the switch the reef and arena pictures load, within the 20 MB budget', async ({
@@ -379,6 +400,36 @@ test('with the switch a crossing plays the pinch-off journey and arrives, at dep
   expect(errors).toEqual([]);
 });
 
+test('a player’s own run, with no switch, draws the pinch-off journey on a crossing too', async ({
+  page,
+}) => {
+  test.setTimeout(180000);
+  await smallWindow(page);
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.addInitScript(() => {
+    window.__soaptankJourneyProbe = true;
+  });
+  await page.addInitScript(notePhases);
+  await enterRunFromLanding(page, '/');
+  await expect
+    .poll(() => page.evaluate(() => window.__soaptankPhotoreal), { timeout: 30000 })
+    .toBe(true);
+  // The rules are the ordinary ones: only the picture has the journey.
+  expect(
+    await withWorld(page, (world) => {
+      world.invulnerable = true;
+      return world.journey;
+    }),
+  ).toBe(false);
+  await page.waitForTimeout(4000);
+  const seen = await crossRight(page, '1');
+  // (The neck is three steps here: a slow machine may draw none of them.)
+  for (const phase of ['travel', 'join', 'ring']) expect(seen).toContain(phase);
+  await expect.poll(() => journeyProbe(page), { timeout: 60000, intervals: [100] }).toBeNull();
+  expect(errors).toEqual([]);
+});
+
 test('without photoreal a crossing is today’s slide and no journey code runs', async ({ page }) => {
   const requests: string[] = [];
   page.on('request', (request) => requests.push(request.url()));
@@ -475,6 +526,194 @@ test('the journey layer with nothing bent draws the arena edge as the arena film
   expect(difference.counted).toBeGreaterThan(5000);
   expect(difference.max).toBeLessThanOrEqual(2);
 });
+
+/**
+ * The page's clock and frames, held by the test: after `__hold()` a frame is drawn only by
+ * `__tick()`, a step later, or by `__again()`, for which the clock stands still. The time a frame is
+ * given goes on in both: the game leaves out a draw that comes too soon after the last one.
+ */
+const holdableClock = () => {
+  const real = performance.now.bind(performance),
+    realFrame = window.requestAnimationFrame.bind(window);
+  const queue = new Map<number, FrameRequestCallback>();
+  let held = false,
+    now = 0,
+    frameTime = 0,
+    next = 1;
+  const frame = () => {
+    frameTime += 20;
+    const all = [...queue.values()];
+    queue.clear();
+    for (const callback of all) callback(frameTime);
+  };
+  performance.now = () => (held ? now : real());
+  window.requestAnimationFrame = (callback) => {
+    const id = next++;
+    queue.set(id, callback);
+    if (!held)
+      realFrame(() => {
+        if (!held && queue.delete(id)) callback(performance.now());
+      });
+    return id;
+  };
+  window.cancelAnimationFrame = (id) => void queue.delete(id);
+  Object.assign(window, {
+    __hold: () => {
+      now = frameTime = real();
+      held = true;
+    },
+    __tick: () => {
+      now += 20;
+      frame();
+    },
+    __again: frame,
+  });
+};
+
+for (const depth of [0, 60])
+  test(`a crossing keeps the arenas' light, at depth ${depth}: before, on the way and after`, async ({
+    page,
+  }) => {
+    test.setTimeout(300000);
+    // One layer unit is one CSS pixel in this window.
+    await page.setViewportSize({ width: 1200, height: 1000 });
+    await page.addInitScript(holdableClock);
+    await page.addInitScript(() => {
+      window.__soaptankJourneyProbe = true;
+    });
+    await enterRunFromLanding(page, `/?photoreal=1&depth=${depth}`);
+    await expect(readout(page)).toBeVisible({ timeout: 60000 });
+    // Nobody throws the tank back, and no enemy leans on a wall.
+    await withWorld(page, (world) => {
+      world.invulnerable = true;
+      world.currentWrapper.enemies = [];
+    });
+    await expect(position(page)).toContainText(`Position (${depth}, 0)`, { timeout: 60000 });
+    await page.addStyleTag({ content: '[data-photoreal-readout]{display:none !important}' });
+    await page.waitForTimeout(6000);
+    const tick = () => page.evaluate(() => (window as unknown as { __tick: () => void }).__tick());
+    const again = () =>
+      page.evaluate(() => (window as unknown as { __again: () => void }).__again());
+    const force = (value: boolean | 'off') =>
+      page.evaluate((value) => void (window.__soaptankJourneyForce = value), value);
+    await page.evaluate(() => (window as unknown as { __hold: () => void }).__hold());
+    await tick();
+    const box = (await page.locator('.game-canvas canvas').boundingBox())!;
+
+    /**
+     * The share of the pixels that differ between this moment as it is drawn and with the arena film
+     * in the journey's place, away from the tank's way, in the arena the tank is in or comes to:
+     * the whole of it with its wall and halo, or only its inside, where no bend of the film reaches.
+     */
+    const difference = async (
+      part: 'whole' | 'inside',
+      journey: boolean,
+      plain: boolean | 'off',
+    ) => {
+      const shots: string[] = [];
+      // The world stands still too; one frame of that, and nothing is between two places any more.
+      await withWorld(page, (world) => void (world.step = () => {}));
+      await again();
+      for (const value of [journey, plain]) {
+        await force(value);
+        await again();
+        shots.push((await page.screenshot()).toString('base64'));
+      }
+      await force(false);
+      await withWorld(page, (world) => void delete world.step);
+      const arena = await withWorld(page, (world) => {
+        const { x, y } = world.transit?.offset ?? { x: 0, y: 0 };
+        const { scale } = world.transit?.next ?? world.currentWrapper;
+        return { x: x - world.player.x, y: y - world.player.y, r: 423.75 * scale };
+      });
+      return page.evaluate(
+        async ({ shots, arena, box, deep }) => {
+          const [a, b] = await Promise.all(
+            shots.map(async (png) => {
+              const bytes = Uint8Array.from(atob(png), (letter) => letter.charCodeAt(0));
+              const image = await createImageBitmap(new Blob([bytes]));
+              const canvas = new OffscreenCanvas(image.width, image.height);
+              const context = canvas.getContext('2d')!;
+              context.drawImage(image, 0, 0);
+              return context.getImageData(0, 0, image.width, image.height);
+            }),
+          );
+          const cx = box.x + box.width / 2,
+            cy = box.y + box.height / 2;
+          let differ = 0,
+            counted = 0,
+            /** The same round the tank, where the journey's own bubble is. */
+            bubble = 0;
+          for (let y = 130; y < a!.height - 110; y++)
+            for (let x = 0; x < a!.width; x++) {
+              const px = x - cx,
+                py = y - cy;
+              const i = (y * a!.width + x) * 4;
+              let d = 0;
+              for (let c = 0; c < 3; c++)
+                d = Math.max(d, Math.abs(a!.data[i + c]! - b!.data[i + c]!));
+              if (Math.hypot(px, py) < 60) bubble = Math.max(bubble, d);
+              // The crossing goes up: the tank, its bubble and the bends are on this column.
+              if (Math.abs(px) < 200) continue;
+              if (arena.r - Math.hypot(px - arena.x, py - arena.y) < deep) continue;
+              counted++;
+              // (The bright line of a very large wall, 2 px wide, rounds to 3 to 5 levels apart.)
+              if (d > 8) differ++;
+            }
+          return { differ: differ / Math.max(counted, 1), counted, bubble };
+        },
+        { shots, arena, box, deep: part === 'whole' ? -20 : 0.3 * arena.r },
+      );
+    };
+    const same = (result: { differ: number; counted: number }) => {
+      expect(result.counted).toBeGreaterThan(2000);
+      expect(result.differ).toBeLessThan(0.0005);
+    };
+    /** Lets the rules run on without drawing, then draws two steps. */
+    const run = async (steps: number) => {
+      await withWorld(
+        page,
+        (world, steps) => {
+          const idle = { move: { x: 0, y: 0 }, held: { x: false, y: false } };
+          for (let i = 0; i < steps; i++)
+            world.step({ ...idle, fire: false, secondary: false, aim: { x: 375, y: 225 } });
+        },
+        steps,
+      );
+      await tick();
+      await tick();
+    };
+
+    // Just before: the journey's layer with nothing bent, against the arena film.
+    same(await difference('whole', true, false));
+    // On the way, close to the next arena, whose film nothing has bent yet. (The crossing starts at
+    // the wall, as a player's does.)
+    await withWorld(page, (world) => {
+      world.shiftFieldObjects({ x: 0, y: -423.75 * world.currentWrapper.scale });
+      world.jump({ x: 0, y: -1 });
+      world.transit.next.enemies = [];
+    });
+    await tick();
+    const planned = await withWorld(page, (world) => world.transit.plannedSteps as number);
+    // (Two steps of `run`, one before it, and one that the measurement's own frame blends in.)
+    await run((await journeyProbe(page))!.events!.touch - 5);
+    expect((await journeyProbe(page))?.phase).toBe('travel');
+    const travel = await difference('whole', false, 'off');
+    same(travel);
+    // The two pictures are really two: only one of them has the tank's own bubble.
+    expect(travel.bubble).toBeGreaterThan(10);
+    // Just arrived.
+    await run(await withWorld(page, (world) => world.transit.plannedSteps - world.transit.age));
+    expect((await journeyProbe(page))?.phase).toBe('ring');
+    same(await difference('inside', false, 'off'));
+    // The end of the ring: the arena film is about to take over again, wall and all.
+    await run(52);
+    const last = (await journeyProbe(page))!;
+    expect(last.phase).toBe('ring');
+    expect(last.age - planned).toBeGreaterThan(50);
+    expect(last.age - planned).toBeLessThan(60);
+    same(await difference('whole', false, 'off'));
+  });
 
 test('with the switch the upgrade cards show tank pictures of the same size, not empty (decision 237)', async ({
   page,
@@ -607,12 +846,10 @@ test('letting go of the chooser renderer leaves the running game photoreal and d
   await page.evaluate(() =>
     (window as unknown as { __setHidden: (on: boolean) => void }).__setHidden(false),
   );
-  // The run goes on drawing: frames keep advancing, and the game stays photoreal (not the old look,
-  // no failed mark in the tab).
+  // The run goes on drawing: frames keep advancing, and the game stays photoreal.
   await expect.poll(frames, { timeout: 60000 }).toBeGreaterThan(before + 20);
   await page.waitForTimeout(1500);
   expect(await page.evaluate(() => window.__soaptankPhotoreal)).toBe(true);
-  expect(await page.evaluate(() => sessionStorage.getItem('soaptank.photoreal.failed'))).toBeNull();
   expect(problems).toEqual([]);
 });
 
@@ -716,6 +953,25 @@ test('a card shows an empty box with a loader until its photoreal picture, never
   expect(await pictureLog<number>(page, 'mostAlive')).toBeLessThanOrEqual(2);
 });
 
+test('a card whose gun cannot be had ends as a box without a loader, and can be picked', async ({
+  page,
+}) => {
+  test.setTimeout(180000);
+  // The gun of one of the first choices (Insidious or Infiltrator); the player's own is 2001.
+  await page.route('**/photoreal/guns/2006.glb*', (route) => route.abort());
+  const menu = await openUpgradeMenu(page);
+  const card = menu
+    .locator('.upgrade-card')
+    .filter({ has: page.locator('canvas.tank-preview[data-picture="loading"]') });
+  // The other choices are drawn; only this one is left.
+  await expect(card).toHaveCount(1, { timeout: 60000 });
+  await card.scrollIntoViewIfNeeded();
+  await expect(card.locator('.tank-loader')).toHaveCount(0, { timeout: 90000 });
+  await expect(card.locator('canvas.tank-preview')).toHaveAttribute('data-picture', 'loading');
+  await card.locator('.upgrade-pick').click();
+  await expect(menu).toBeHidden({ timeout: 60000 });
+});
+
 test('a lost picture context is made again, the pictures come and the run goes on', async ({
   page,
 }) => {
@@ -760,7 +1016,6 @@ test('a lost picture context is made again, the pictures come and the run goes o
   const before = await frames();
   await expect.poll(frames, { timeout: 60000 }).toBeGreaterThan(before + 20);
   expect(await page.evaluate(() => window.__soaptankPhotoreal)).toBe(true);
-  expect(await page.evaluate(() => sessionStorage.getItem('soaptank.photoreal.failed'))).toBeNull();
   expect(problems).toEqual([]);
 });
 

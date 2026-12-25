@@ -7,6 +7,7 @@ import { photorealPicturesWantedNow } from '@/game/services/photoreal-store';
 import type { PictureTarget } from '../photoreal-pictures';
 import { livePictures } from '../photoreal-pictures-live';
 import { paintShapes } from '../tank-card-renderer';
+import { PictureBoundary } from '../picture-boundary';
 import { usePixelRatio } from './use-pixel-ratio';
 
 /** The side of an icon, in CSS pixels. */
@@ -23,7 +24,16 @@ export function PartIcon({ type }: { type: number }) {
     }),
     [type],
   );
-  return photoreal ? <PhotorealIcon design={design} /> : <DrawnIcon design={design} />;
+  return (
+    // Given up, the tile's own name (beside the icon in every list) stands alone, with no loader.
+    <PictureBoundary
+      key={type}
+      fallback={<span className="tank-loader" aria-hidden="true" />}
+      spent={<canvas className="editor-part-icon" width={SIZE} height={SIZE} aria-hidden="true" />}
+    >
+      {photoreal ? <PhotorealIcon design={design} /> : <DrawnIcon design={design} />}
+    </PictureBoundary>
+  );
 }
 
 type Design = Pick<TankDesign, 'parts'>;
@@ -49,7 +59,12 @@ function PhotorealIcon({ design }: { design: Design }) {
     // What the canvas holds (the part and the pixel ratio).
     drawn = useRef(''),
     // Raised to ask again for a picture whose pixels were dropped from the cache.
-    [again, setAgain] = useState(0);
+    [again, setAgain] = useState(0),
+    // The maker has tried as often as it does: no loader until the icon is asked for again.
+    [gaveUp, setGaveUp] = useState(false),
+    // What copying the picture threw after the render: thrown again here, for the box's boundary.
+    [broken, setBroken] = useState<{ error: unknown } | null>(null);
+  if (broken) throw broken.error;
   useEffect(() => {
     const node = canvas.current;
     if (!node || typeof IntersectionObserver === 'undefined') return setNear(true);
@@ -68,7 +83,9 @@ function PhotorealIcon({ design }: { design: Design }) {
       if (!node || !picture.width) return false;
       node.width = picture.width;
       node.height = picture.height;
-      node.getContext('2d')?.drawImage(picture, 0, 0);
+      const ctx = node.getContext('2d');
+      if (!ctx) throw new Error('no 2D context');
+      ctx.drawImage(picture, 0, 0);
       drawn.current = key;
       setReady(true);
       return true;
@@ -80,13 +97,19 @@ function PhotorealIcon({ design }: { design: Design }) {
     const made = livePictures.peek(alone, SIZE, dpr, 'icon');
     if (made && show(made)) return;
     setReady(false);
+    setGaveUp(false);
     // Leaving before the picture is made takes the ask back.
     if (!near) return;
     let current = true;
-    const ask = livePictures.ask(alone, SIZE, dpr, { kind: 'icon' });
-    void ask.done.then((picture) => {
-      if (current && !(picture && show(picture))) setAgain((n) => n + 1);
+    const ask = livePictures.ask(alone, SIZE, dpr, {
+      kind: 'icon',
+      gaveUp: () => current && setGaveUp(true),
     });
+    void ask.done
+      .then((picture) => {
+        if (current && !(picture && show(picture))) setAgain((n) => n + 1);
+      })
+      .catch((error: unknown) => setBroken({ error }));
     return () => {
       current = false;
       ask.cancel();
@@ -108,7 +131,7 @@ function PhotorealIcon({ design }: { design: Design }) {
         aria-hidden="true"
         data-picture={ready ? 'ready' : 'loading'}
       />
-      {!ready && slow ? <span className="tank-loader" aria-hidden="true" /> : null}
+      {!ready && slow && !gaveUp ? <span className="tank-loader" aria-hidden="true" /> : null}
     </span>
   );
 }

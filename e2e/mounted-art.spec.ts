@@ -5,7 +5,7 @@ test(`mounted Massive charges animate and share contact geometry`, async ({ page
   await page.goto('http://127.0.0.1:3102/?look=classic');
   await page.getByLabel('Fixture').selectOption('mounted-art');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
-  const status = page.getByRole('status');
+  const status = page.locator('#status');
   await expect(status).toContainText('Ready', { timeout: 60000 });
   const proof = JSON.parse((await status.getAttribute('data-mounted-art'))!);
   expect(proof).toMatchObject({ firstPlayAge: 2, cloneFrame: 1, age: 0, artAge: 42 });

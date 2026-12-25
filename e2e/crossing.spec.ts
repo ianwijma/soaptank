@@ -8,7 +8,7 @@ test(`crossing renders both live field populations and retains the destination`,
   await page.goto('http://127.0.0.1:3102/?look=classic');
   await page.getByLabel('Fixture').selectOption('crossing-combat');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
-  const status = page.getByRole('status');
+  const status = page.locator('#status');
   await expect(status).toContainText('Ready', { timeout: 60000 });
   const proof = JSON.parse((await status.getAttribute('data-crossing'))!);
   expect(proof.retained).toBe(true);
@@ -38,7 +38,7 @@ test(`replaced next wrapper keeps its stage pose and artwork without combat Run`
   await page.goto('http://127.0.0.1:3102/?look=classic');
   await page.getByLabel('Fixture').selectOption('crossing-nested');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
-  const status = page.getByRole('status');
+  const status = page.locator('#status');
   await expect(status).toContainText('Ready', { timeout: 60000 });
   const proof = JSON.parse((await status.getAttribute('data-crossing'))!);
   expect(proof.logicalPosition).toEqual({ col: 2, row: 0 });

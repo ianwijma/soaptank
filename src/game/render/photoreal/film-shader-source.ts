@@ -239,11 +239,6 @@ void main() {
     add += vec3(1.0, 0.58, 0.80) * (0.04 + 0.12 * fr * fr) * (tn - pk) * deepK;
     // The piñata glows green in its body at every depth (decisions 240 and 242).
     add += vec3(0.50, 1.00, 0.25) * (0.07 + 0.16 * fr * fr) * pk;
-    // A gun bubble (vB.z = 1) sits over today's gold ring: the film's glow lifts the ring, more so in
-    // deep water where the baked ring is dim, so the gun reads at a glance at every depth. Where a
-    // model is drawn instead (vB.w = 1) there is no ring and no glow; the gun lies over the film.
-    float ringBand = smoothstep(0.60, 0.72, rn) * (1.0 - smoothstep(0.96, 1.0, rn));
-    add += vec3(1.0, 0.80, 0.36) * ringBand * vB.z * (1.0 - vB.w) * (0.10 + 0.34 * deepK);
     // Thin-film interference over the whole body, weak in the middle and stronger to the rim, with
     // the film thickness drifting slowly. The sheen has no brightness of its own (the mean over the
     // colours is taken off), so the team colour stays the base: pink stays pink.

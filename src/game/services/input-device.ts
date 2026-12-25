@@ -31,13 +31,20 @@ export interface InputDevice {
    */
   poll(settings: Settings, view?: ViewGeometry): DeviceInput;
   /**
-   * Called instead of `poll` on artwork-only frames (the upgrade and edit menus). A device that is
-   * read, not told by events, keeps track of what is held, so that it is no new press afterwards.
-   * It sends no action of a press.
+   * Called instead of `poll` on a frame without a step (the upgrade and edit menus, a held run, a
+   * step slow motion leaves out). A device that is read, not told by events, keeps track of what is
+   * held, so that it is no new press afterwards. With `pause` (the settings, for its binding) a new
+   * press of its pause button acts; it sends no other action of a press. With `keep` (a step slow
+   * motion leaves out, the run going on) its other new presses, and fire let go, are kept for the
+   * next `poll`.
    */
-  watch?(): void;
-  /** Focus loss, pause, or GameInput.clear. With `stopFire` false the device sends no release-fire action. */
-  release(stopFire?: boolean): void;
+  watch?(pause?: Settings, keep?: boolean): void;
+  /**
+   * Focus loss, pause, GameInput.clear, or a hold of the run. With `stopFire` false the device
+   * sends no release-fire action. With `hold` (the settings, for its bindings) the run is only
+   * held: a device that is read may keep what steers.
+   */
+  release(stopFire?: boolean, hold?: Settings): void;
   dispose(): void;
 }
 
@@ -103,11 +110,11 @@ export class DeviceCombiner {
       ...(input.teleport && { teleport: visibleToBox(view, input.teleport) }),
     };
   }
-  watch() {
-    for (const device of this.devices) device.watch?.();
+  watch(pause?: Settings, keep?: boolean) {
+    for (const device of this.devices) device.watch?.(pause, keep);
   }
-  release(stopFire?: boolean) {
-    for (const device of this.devices) device.release(stopFire);
+  release(stopFire?: boolean, hold?: Settings) {
+    for (const device of this.devices) device.release(stopFire, hold);
   }
   dispose() {
     for (const device of this.devices) device.dispose();

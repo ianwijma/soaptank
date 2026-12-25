@@ -18,6 +18,7 @@ import {
 } from '@/game/services/feedback-client';
 import {
   filesSent,
+  settledFiles,
   type FeedbackFiles,
   type FeedbackFileSet,
 } from '@/game/services/feedback-files';
@@ -49,7 +50,15 @@ export function FeedbackDialog({
   performance,
   prefill,
   showEverything = false,
+  finish,
+  onSent,
 }: {
+  /**
+   * What is only known after the dialog opened (a crash report: the repair succeeded), added to the
+   * details as shown and as sent. It may change while the dialog is open; nothing else moves.
+   */
+  finish?: (details: FeedbackDetailsInput) => FeedbackDetailsInput;
+  onSent?: () => void;
   /** The game details as they are when the dialog opens. */
   details: FeedbackDetailsInput;
   /**
@@ -74,22 +83,26 @@ export function FeedbackDialog({
   showEverything?: boolean;
 }) {
   const client = useMemo(() => given ?? browserFeedbackClient(), [given]);
-  const report = useMemo(() => buildFeedbackDetails(details), [details]);
-  // The files once made, and the picture's address for its preview. Until then, and for a file
-  // that could not be made, the column lists nothing it does not send.
+  const built = useMemo(() => buildFeedbackDetails(details), [details]);
+  const report = useMemo(() => (finish ? finish(built) : built), [built, finish]);
+  // A send waits for the files and the bot check: it takes the report as it is by then.
+  const latest = useRef(report);
+  useLayoutEffect(() => {
+    latest.current = report;
+  }, [report]);
+  // The files once every one is decided (made, or left out), and the picture's address for its
+  // preview; null while they are being prepared, and Send waits. What is shown here is exactly what
+  // is sent: nothing that comes later is taken.
   const [attached, setAttached] = useState<{
     files: FeedbackFiles;
     picture: string | null;
     leftOut: FeedbackFileSet['leftOut'];
-  }>({
-    files: {},
-    picture: null,
-    leftOut: [],
-  });
+  } | null>(null);
   useEffect(() => {
     let live = true;
     let picture: string | null = null;
-    void files.then((ready) => {
+    setAttached(null);
+    void settledFiles(files).then((ready) => {
       if (!live) return;
       picture = ready.files.screenshot ? URL.createObjectURL(ready.files.screenshot) : null;
       setAttached({ files: ready.files, picture, leftOut: ready.leftOut });
@@ -100,21 +113,34 @@ export function FeedbackDialog({
     };
   }, [files]);
   const items = useMemo(
-    () => feedbackSentItems(report, { ...filesSent(attached.files), performance: !!performance }),
-    [report, attached.files, performance],
+    () =>
+      feedbackSentItems(
+        report,
+        { ...filesSent(attached?.files ?? {}), performance: !!performance },
+        attached?.leftOut,
+      ),
+    [report, attached, performance],
   );
+  // Said to a screen reader once the dialog is there (a live region must be there first).
+  const [announce, setAnnounce] = useState('');
+  const preparing = !attached;
+  useEffect(() => {
+    setAnnounce((now) =>
+      preparing ? 'Preparing the picture and the save.' : now ? 'Ready to send.' : '',
+    );
+  }, [preparing]);
   // What the details say once the files are made: the text a send carries (the backend's own limit
   // applies to it, as to the send), shown as it is when the player asks for everything.
   const [everything, setEverything] = useState(false);
   const everythingText = useMemo(() => {
     if (!showEverything) return '';
-    const sent = detailsJson(addLeftOut(report, attached.leftOut));
+    const sent = detailsJson(addLeftOut(report, attached?.leftOut ?? []));
     try {
       return JSON.stringify(JSON.parse(sent), null, 2);
     } catch {
       return sent;
     }
-  }, [showEverything, report, attached.leftOut]);
+  }, [showEverything, report, attached]);
   const [message, setMessage] = useState(() =>
     clipFeedback(performance?.message ?? prefill?.message ?? ''),
   );
@@ -170,10 +196,10 @@ export function FeedbackDialog({
   }, [phase.kind]);
 
   const send = async () => {
-    if (!canSendFeedback(message) || phase.kind === 'sending') return;
+    // Only the files that were shown.
+    const ready = attached;
+    if (!ready || !canSendFeedback(message) || phase.kind === 'sending') return;
     setPhase({ kind: 'sending' });
-    // The files are made by now in nearly every case; a send waits for them, never without them.
-    const ready = await files;
     // The check is already running; it gives its token, or waits for the player's click.
     const running = await check.current;
     if (!running) return alive.current ? setPhase({ kind: 'unavailable' }) : undefined;
@@ -185,12 +211,13 @@ export function FeedbackDialog({
       message: message.trim(),
       category,
       // The files left out and why, always listed, also when none is sent (decision 130).
-      details: addLeftOut(report, ready.leftOut),
+      details: addLeftOut(latest.current, ready.leftOut),
       token: answer.token,
       files: ready.files,
       performance: performance?.file,
     });
     if (!alive.current) return;
+    if (outcome.kind === 'sent') onSent?.();
     setPhase(outcome.kind === 'sent' ? { kind: 'sent', issue: outcome.issue } : outcome);
   };
 
@@ -256,14 +283,28 @@ export function FeedbackDialog({
                   Sent with your message
                 </h3>
                 <ul className="feedback-preview" aria-labelledby="feedback-sent-with">
+                  {preparing ? (
+                    <li className="feedback-item" data-feedback-item="preparing">
+                      <span className="feedback-tick off" aria-hidden="true">
+                        …
+                      </span>
+                      <span className="feedback-item-body">
+                        <b>Picture and save</b>
+                        Preparing
+                      </span>
+                    </li>
+                  ) : null}
                   {items.map((item) => (
                     <li key={item.id} className="feedback-item" data-feedback-item={item.id}>
-                      <span className="feedback-tick" aria-hidden="true">
-                        ✓
+                      <span
+                        className={`feedback-tick${item.notIncluded ? ' off' : ''}`}
+                        aria-hidden="true"
+                      >
+                        {item.notIncluded ? '–' : '✓'}
                       </span>
                       <span className="feedback-item-body">
                         <b>{item.title}</b>
-                        {item.id === 'screenshot' && attached.picture ? (
+                        {item.id === 'screenshot' && attached?.picture ? (
                           // The picture that is sent, as it is sent: the larger preview of mockup B.
                           <img
                             className="feedback-picture"
@@ -278,6 +319,9 @@ export function FeedbackDialog({
                     </li>
                   ))}
                 </ul>
+                <p className="sr-only" id="feedback-files-status" role="status">
+                  {announce}
+                </p>
                 {showEverything ? (
                   <div className="feedback-everything">
                     <button
@@ -378,7 +422,8 @@ export function FeedbackDialog({
                 <button
                   type="button"
                   className="game-button primary feedback-send"
-                  disabled={busy || !canSendFeedback(message)}
+                  disabled={busy || preparing || !canSendFeedback(message)}
+                  aria-describedby={preparing ? 'feedback-files-status' : undefined}
                   aria-busy={busy || undefined}
                   aria-label={busy ? 'Sending' : undefined}
                   data-busy={busy || undefined}

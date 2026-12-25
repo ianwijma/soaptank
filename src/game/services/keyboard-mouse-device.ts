@@ -9,12 +9,15 @@ const bound = (s: Settings) => [s.h1, s.h2, s.h3, s.h4, s.h5, s.h6, s.h7, s.h8, 
 /** What of the page holds the game and what lies over it. */
 const stageOf = (host: HTMLElement) =>
   host.closest('.site-shell') ?? host.closest('.stage-space') ?? host;
+/** True while the crash pop-up or its form is up. They stand beside the game's page part. */
+export const coveredByCrash = (host: HTMLElement) =>
+  !!host.ownerDocument?.querySelector('.crash-host [role="dialog"]');
 /**
  * True while a dialog or the editor (opened over a run) lies over the game: its keys and buttons
  * do nothing then.
  */
 export const coveredByDialog = (host: HTMLElement) =>
-  !!stageOf(host).querySelector('[role="dialog"],.editor-screen');
+  !!stageOf(host).querySelector('[role="dialog"],.editor-screen') || coveredByCrash(host);
 
 /**
  * The keyboard and the mouse (pointer on the stage). A held mouse button counts as a held key
@@ -138,7 +141,8 @@ export class KeyboardMouseDevice implements InputDevice {
     window.addEventListener(
       'keydown',
       (e) => {
-        if ((e.target as HTMLElement).closest('input,select,textarea')) return;
+        // Also the buttons of a run that will not start: Space and Enter press them.
+        if ((e.target as HTMLElement).closest('input,select,textarea,.run-start')) return;
         const within = stage();
         if (coveredByDialog(host)) return;
         if (!within.contains(document.activeElement) && document.activeElement !== document.body)

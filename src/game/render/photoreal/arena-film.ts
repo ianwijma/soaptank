@@ -30,6 +30,26 @@ export interface RimLevel {
   shimmer: number;
 }
 
+/** The arenas' light this draw, the same for the arena film and the journey. */
+export interface ArenaLight {
+  /** The rim's time in frames; 0 with reduced motion. */
+  time: number;
+  /** The field the cleared pulse is on (the current one), and its level. */
+  field?: Field;
+  level?: RimLevel;
+  /** How dark the water is, 0 to 1. */
+  dark?: number;
+}
+
+/** Writes the shaders' rim vector (`arena-rim-glsl.ts`) of the wall of `field`. */
+export function writeRim(into: Float32Array, field: Field, light?: ArenaLight) {
+  const level = light?.field === field ? light.level : undefined;
+  into[0] = light?.time ?? 0;
+  into[1] = level?.breathe ?? 0;
+  into[2] = level?.shimmer ?? 0;
+  into[3] = light?.dark ?? 0;
+}
+
 const vertex = `
 in vec2 aPosition;
 out vec2 vLocal;
@@ -118,11 +138,7 @@ void main() {
     // The wave lifts the film a little towards the wall as well as brightening it.
     vec4 film = texture(uStrip, vec2(x, clamp((inside - wave * 7.0) / uBand, 0.0, 1.0)));
     film += vec4(0.78, 0.9, 1.0, 0.55) * wave * 0.4;
-    // Polish 3: in dark water a soft cool light lies over the whole play area, a little stronger in
-    // the middle, so the tanks, shots and wall do not get lost; none in shallow water.
-    float lightD = clamp(uRim.w, 0.0, 1.0);
-    float pool = lightD * (0.11 + 0.09 * (1.0 - clamp(r / uRadius, 0.0, 1.0)));
-    vec4 veil = (uVeil + vec4(vec3(0.20, 0.44, 0.70) * pool, pool)) * coverage;
+    vec4 veil = arenaVeil(uVeil, r / uRadius, uRim.w) * coverage;
     vec4 base = film * coverage + veil * (1.0 - film.a * coverage);
     // The clear rim lies over everything: line and sheen bend with the press and brighten with the wave.
     vec4 rimLight = arenaRim(inside, ang, vPixels, wave, uRim);
@@ -251,7 +267,7 @@ export class ArenaFilm {
     fields: readonly FieldPlacement[],
     now = 0,
     hidden?: ReadonlySet<Field>,
-    rim?: { time: number; field?: Field; level?: RimLevel; dark?: number },
+    rim?: ArenaLight,
   ) {
     // The set and the wall records are reused from frame to frame (no allocation in the draw).
     const keep = this.keep;
@@ -291,12 +307,7 @@ export class ArenaFilm {
       const geometry = this.geometry(fieldBaseRadius(field), extra);
       if (node.geometry !== geometry) node.geometry = geometry;
       // The rim's time and, for the current field only, the cleared pulse.
-      const level = rim?.field === field ? rim.level : undefined;
-      const rimUniform = uniforms.uniforms.uRim as Float32Array;
-      rimUniform[0] = rim?.time ?? 0;
-      rimUniform[1] = level?.breathe ?? 0;
-      rimUniform[2] = level?.shimmer ?? 0;
-      rimUniform[3] = rim?.dark ?? 0;
+      writeRim(uniforms.uniforms.uRim as Float32Array, field, rim);
       uniforms.update();
       const wall = this.walls[index] ?? { x: 0, y: 0, r: 0 };
       wall.x = transform.x;

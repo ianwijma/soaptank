@@ -8,7 +8,7 @@ import {
   type PictureTarget,
 } from '../src/components/photoreal-pictures';
 import { CARD_FRAME_MS, type CardClock } from '../src/components/tank-card-renderer';
-import { photorealPicturesWanted, type PhotorealMode } from '../src/game/core/photoreal-switch';
+import { photorealWanted, type PhotorealMode } from '../src/game/core/photoreal-switch';
 import type { Look, TankDesign } from '../src/game/core/types';
 import { AVATARS } from '../src/game/data/catalog';
 import {
@@ -22,7 +22,7 @@ import {
 import { solidPixel } from '../src/game/render/photoreal/solid-pass';
 import { TankPose, tankBubbles, tankShapes } from '../src/game/render/tank-shapes';
 import { gameBusy, GAME_BUSY_MS, markGameDraw } from '../src/game/render/game-busy';
-import { photorealFailed, resetPhotorealSwitch } from '../src/game/services/photoreal-store';
+import { resetPhotorealSwitch } from '../src/game/services/photoreal-store';
 
 // Decision 237: the photoreal tank pictures. The queue and the cache are tested here with a
 // stand-in maker (no WebGL), its own clock, timers and frames.
@@ -359,11 +359,8 @@ test('a maker failure drops the maker, keeps the ask and pauses longer each time
   expect(f.counts.loads).toBe(2);
   await f.clock.advance(1);
   expect(f.counts.loads).toBe(3);
-  // Never more than 30 s apart, for as long as somebody waits.
-  for (let i = 0; i < 10; i++) await f.clock.advance(PICTURE_PAUSE_MAX_MS);
-  expect(f.counts.loads).toBe(13);
   lost = false;
-  await f.clock.advance(PICTURE_PAUSE_MAX_MS);
+  await f.clock.advance(1000);
   expect(await ask.done).not.toBeNull();
   // After a success the pause starts short again.
   lost = true;
@@ -372,7 +369,220 @@ test('a maker failure drops the maker, keeps the ask and pauses longer each time
   const loads = f.counts.loads;
   await f.clock.advance(250);
   expect(f.counts.loads).toBe(loads + 1);
-  expect(photorealFailed()).toBe(false);
+});
+
+/** A maker that cannot be made while `refused`: by its load failing, or never ending. */
+function refusing(how: 'fails' | 'hangs' = 'fails') {
+  const state = { refused: true };
+  const f = fixture({
+    load: () => {
+      if (!state.refused) return Promise.resolve();
+      return how === 'fails'
+        ? Promise.reject(new DeviceFailureError('no GL context'))
+        : new Promise<void>(() => {});
+    },
+  });
+  return { ...f, refuse: state };
+}
+
+test('a maker that fails five times in a row is given up: no timer, load or paint', async () => {
+  for (const how of ['fails', 'hangs'] as const) {
+    const f = refusing(how),
+      live = f.pictures.live(),
+      target = { width: 0, height: 0 } as PictureTarget,
+      request = { design: one } as unknown as PictureRequest;
+    let told = 0,
+      liveTold = 0;
+    live.subscribe(() => liveTold++);
+    const ask = f.pictures.ask(one, 72, 2, { gaveUp: () => told++ });
+    await settle();
+    for (const pause of [250, 500, 1000, 2000]) {
+      if (how === 'hangs') await f.clock.advance(20000);
+      expect([told, live.spent()]).toEqual([0, false]);
+      await f.clock.advance(pause);
+    }
+    if (how === 'hangs') await f.clock.advance(20000);
+    expect([f.counts.loads, told, liveTold, live.spent()]).toEqual([5, 1, 1, true]);
+    for (let i = 0; i < 5; i++) await f.clock.advance(PICTURE_PAUSE_MAX_MS);
+    expect(live.paint(target, request)).toBe('unavailable');
+    expect([f.counts.loads, f.painted.length, f.clock.pending()]).toEqual([5, 0, 0]);
+    expect(f.pictures.queued).toBe(1);
+    // An ask made now hears it too, but not from inside the call.
+    let late = 0;
+    const other = f.pictures.ask(two, 72, 2, { gaveUp: () => late++ });
+    expect(late).toBe(0);
+    await settle();
+    expect([late, told, f.counts.loads, f.clock.pending()]).toEqual([1, 1, 5, 0]);
+    // Nor does a play start one.
+    const played = playing(f, one);
+    await settle();
+    expect([played.count.ends, f.counts.loads]).toEqual([1, 5]);
+    ask.cancel();
+    other.cancel();
+    live.release();
+  }
+});
+
+test('a given-up maker starts over at each new occasion, and at nothing else', async () => {
+  const f = refusing();
+  const closeScreen = f.pictures.hold();
+  f.pictures.ask(one, 72, 2);
+  await exhaust(f);
+  expect(f.counts.loads).toBe(5);
+  // A card that scrolls into view, a changed part, a remake: none.
+  f.pictures.ask(two, 72, 2);
+  f.pictures.block()();
+  await exhaust(f);
+  expect(f.counts.loads).toBe(5);
+  // The page shown again, `online`, and a screen with pictures opened again.
+  f.pictures.suspend();
+  f.pictures.unsuspend();
+  await exhaust(f);
+  expect(f.counts.loads).toBe(10);
+  f.pictures.retry();
+  await exhaust(f);
+  expect(f.counts.loads).toBe(15);
+  closeScreen();
+  f.pictures.live();
+  await exhaust(f);
+  expect(f.counts.loads).toBe(20);
+  // Healed, and opened again after the end: the pictures come.
+  f.refuse.refused = false;
+  f.pictures.retry();
+  expect(await f.pictures.ask(one, 72, 2).done).not.toBeNull();
+});
+
+test('a view opened over a screen that holds a given-up maker starts it over, once', async () => {
+  const f = refusing();
+  // The editor, open all along.
+  const editor = f.pictures.live();
+  f.pictures.ask(two, 72, 2);
+  await exhaust(f);
+  expect([f.counts.loads, editor.spent()]).toEqual([5, true]);
+  // A window opened in it, with its preview: five tries again, and then nothing more.
+  const closeWindow = f.pictures.hold(),
+    closeCard = f.pictures.hold();
+  await exhaust(f);
+  await exhaust(f);
+  expect([f.counts.loads, editor.spent(), f.clock.pending()]).toEqual([10, true, 0]);
+  closeCard();
+  closeWindow();
+  // Opened again once the maker can start: the preview comes.
+  f.refuse.refused = false;
+  f.pictures.hold();
+  const ask = f.pictures.ask(one, 72, 2);
+  await settle();
+  await f.clock.advance(0);
+  expect(await ask.done).not.toBeNull();
+  editor.release();
+});
+
+test('a picture that comes through gives the maker its tries back', async () => {
+  let lost = true;
+  const f = fixture({
+    paint: (design) => {
+      if (design.parts === three.parts) return 'failed';
+      if (lost) throw new DeviceFailureError('GL context lost');
+      return 'ready';
+    },
+  });
+  f.pictures.hold();
+  for (const design of [one, two]) {
+    let gaveUp = 0;
+    lost = true;
+    f.pictures.ask(design, 72, 2, { gaveUp: () => gaveUp++ });
+    await settle();
+    // Four failures, one less than the end.
+    for (const pause of [250, 500, 1000]) await f.clock.advance(pause);
+    lost = false;
+    await f.clock.advance(2000);
+    expect(f.pictures.peek(design, 72, 2)).toBeDefined();
+    expect(gaveUp).toBe(0);
+  }
+  // A bad design uses up none of the maker's tries.
+  f.pictures.ask(three, 72, 2);
+  await exhaust(f);
+  expect(await f.pictures.ask(one, 36, 2).done).not.toBeNull();
+});
+
+test('a picture that breaks every maker ends the maker, also while others succeed', async () => {
+  let paints = 0;
+  const f = fixture({
+    paint: (design) => {
+      if (design.parts !== one.parts) return 'ready';
+      paints++;
+      throw new DeviceFailureError('GL context lost');
+    },
+  });
+  f.pictures.hold();
+  let gaveUp = 0;
+  f.pictures.ask(one, 72, 2, { gaveUp: () => gaveUp++ });
+  await settle();
+  for (const pause of [250, 500, 1000, 2000]) {
+    f.pictures.ask(two, 72 + pause, 2);
+    await f.clock.advance(pause);
+  }
+  expect([paints, gaveUp, f.clock.pending()]).toEqual([5, 1, 0]);
+});
+
+test('while the game is broken a failing maker uses up no try, and none is made', async () => {
+  const f = refusing('hangs'),
+    live = f.pictures.live();
+  let told = 0;
+  live.subscribe(() => told++);
+  const ask = f.pictures.ask(one, 72, 2, { gaveUp: () => told++ });
+  await settle();
+  // Four failures, one less than the end.
+  for (const pause of [250, 500, 1000, 2000]) {
+    await f.clock.advance(20000);
+    await f.clock.advance(pause);
+  }
+  expect(f.counts.loads).toBe(5);
+  // Lost, and the maker's load fails before step B takes the maker down.
+  f.pictures.gameBroke();
+  await f.clock.advance(20000);
+  for (let i = 0; i < 5; i++) await f.clock.advance(PICTURE_PAUSE_MAX_MS);
+  expect([f.counts.loads, f.clock.pending(), told]).toEqual([5, 0, 0]);
+  // Step B's block, a new screen and `online` start none either.
+  f.pictures.block()();
+  f.pictures.retry();
+  live.release();
+  f.pictures.live();
+  await exhaust(f);
+  expect(f.counts.loads).toBe(5);
+  // Healthy: it starts over, with all its tries.
+  f.pictures.gameHealthy();
+  await settle();
+  expect(f.counts.loads).toBe(6);
+  for (const pause of [250, 500, 1000, 2000]) {
+    await f.clock.advance(20000);
+    await f.clock.advance(pause);
+  }
+  expect([f.counts.loads, told]).toEqual([10, 0]);
+  await f.clock.advance(20000);
+  expect([f.counts.loads, told]).toEqual([10, 1]);
+  ask.cancel();
+});
+
+test('a release by a block or a hidden page uses up no try', async () => {
+  const f = refusing('hangs');
+  let told = 0;
+  f.pictures.hold();
+  f.pictures.ask(one, 72, 2, { gaveUp: () => told++ });
+  await settle();
+  for (let i = 0; i < 8; i++) {
+    f.pictures.block()();
+    await settle();
+    f.pictures.suspend();
+    f.pictures.unsuspend();
+    await settle();
+  }
+  for (const pause of [250, 500, 1000]) {
+    await f.clock.advance(20000);
+    await f.clock.advance(pause);
+  }
+  await f.clock.advance(20000);
+  expect(told).toBe(0);
 });
 
 test('a shown page with a screen on it has its maker at once, and tells its live pictures', async () => {
@@ -423,6 +633,20 @@ test('a still whose gun keeps failing is tried five times, then left until a new
   expect(f.painted.length).toBe(20);
   ask.cancel();
   again.cancel();
+});
+
+test('an ask hears once that its picture is given up, so that its box can stop its loader', async () => {
+  const f = fixture({ paint: () => 'failed' });
+  let told = 0;
+  const ask = f.pictures.ask(one, 72, 2, { gaveUp: () => told++ });
+  await settle();
+  for (const pause of [250, 500, 1000]) await f.clock.advance(pause);
+  expect([f.painted.length, told]).toEqual([4, 0]);
+  await f.clock.advance(2000);
+  expect([f.painted.length, told]).toEqual([5, 1]);
+  await f.clock.advance(PICTURE_PAUSE_MAX_MS);
+  expect(told).toBe(1);
+  ask.cancel();
 });
 
 test('a live picture whose gun keeps failing paints five times, however often it draws', async () => {
@@ -508,24 +732,22 @@ test('nothing loops without a viewer: a left ask leaves the queue', async () => 
   expect(f.clock.pending()).toBe(0);
 });
 
-test('a slow maker is waited for 20 s; no other one starts until it settled and was let go', async () => {
+test('a slow maker is waited for 20 s, then given up: a new one starts, the late one goes', async () => {
   const gates: (() => void)[] = [];
   const f = fixture({ load: () => new Promise<void>((resolve) => gates.push(resolve)) });
   const ask = f.pictures.ask(one, 72, 2);
   await settle();
   await f.clock.advance(19999);
-  expect(f.counts.released).toBe(0);
+  expect([f.counts.loads, f.counts.released]).toEqual([1, 0]);
   await f.clock.advance(1);
-  await f.clock.advance(PICTURE_PAUSE_MAX_MS);
-  await f.clock.advance(PICTURE_PAUSE_MAX_MS);
-  expect(f.counts.loads).toBe(1);
+  // After the pause of a failure, though the first one still hangs.
+  await f.clock.advance(250);
+  expect(f.counts.loads).toBe(2);
   gates[0]!();
   await settle();
-  expect(f.counts.released).toBe(1);
-  expect(f.counts.loads).toBe(2);
+  expect([f.counts.released, f.pictures.holding]).toEqual([1, false]);
   gates[1]!();
   expect(await ask.done).not.toBeNull();
-  expect(photorealFailed()).toBe(false);
 });
 
 test('a picture waits for its guns, but not for ever', async () => {
@@ -659,17 +881,16 @@ test('a live picture is told when painting again makes sense', async () => {
   expect(f.pictures.holding).toBe(false);
 });
 
-test('the browser maker, without WebGL2, keeps trying and never marks the game as failed', async () => {
+test('the browser maker, without WebGL2, keeps trying', async () => {
   const { livePictures } = await import('../src/components/photoreal-pictures-live');
   const ask = livePictures.ask(one, 72, 2);
   await settle();
   ask.cancel();
   expect(await ask.done).toBeNull();
   expect(livePictures.holding).toBe(false);
-  expect(photorealFailed()).toBe(false);
 });
 
-test('the pictures are photoreal with the New look, also after the game failed', () => {
+test('the pictures are photoreal with the New look', () => {
   const rows: [PhotorealMode, Look, boolean][] = [
     ['auto', 'classic', false],
     ['auto', 'new', true],
@@ -678,7 +899,7 @@ test('the pictures are photoreal with the New look, also after the game failed',
     ['test', 'new', true],
   ];
   for (const [mode, look, wanted] of rows)
-    expect([mode, look, photorealPicturesWanted(mode, look)]).toEqual([mode, look, wanted]);
+    expect([mode, look, photorealWanted(mode, look)]).toEqual([mode, look, wanted]);
 });
 
 test('the game counts as busy for a short while after it built a picture', () => {
@@ -889,7 +1110,6 @@ test('a play that throws (lost context) ends once and drops the maker', async ()
   for (let i = 0; i < 5; i++) c.advance();
   expect([count.ends, c.live(), f.counts.released]).toEqual([1, 0, 1]);
   expect(f.pictures.holding).toBe(false);
-  expect(photorealFailed()).toBe(false);
 });
 
 test('hiding the page ends a play; a maker that arrives afterwards is let go', async () => {

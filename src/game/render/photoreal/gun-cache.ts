@@ -7,7 +7,7 @@
 /**
  * One model of the table (`public/photoreal/gun-models.json`): its file (default `<id>.glb` in the
  * base folder), how far its housing reaches from its pivot in units (the sprite path has no mesh to
- * measure, so it fits inside the bubble by this, the same as live), a scale for the whole model, and
+ * measure, so it fits inside the bubble by this), a scale for the whole model, and
  * its accent: `side` takes the side's colour, `#rrggbb` is a fixed colour.
  */
 export interface GunModelEntry {
@@ -27,8 +27,8 @@ export interface GunManifest {
 export const GUN_MANIFEST_FILE = 'gun-models.json';
 
 /**
- * The models the renderer knows, from the table once it is fetched; until then no weapon has one
- * (its gold ring shows). Nothing is hard-coded per weapon.
+ * The models the renderer knows, from the table once it is fetched; until then no weapon has one.
+ * Nothing is hard-coded per weapon.
  */
 export class GunModels {
   private manifest: GunManifest = { base: '', models: {} };
@@ -111,7 +111,7 @@ interface Entry<T> {
 export interface GunCacheOptions {
   freeAfterMs?: number;
   retryAfterMs?: number;
-  /** Which part IDs have a model; others are never loaded (they keep the gold ring). */
+  /** Which part IDs have a model; others are never loaded. */
   has?: (partType: number) => boolean;
   /**
    * With a budget (the picture maker): the entries nobody holds are kept up to this many bytes,
@@ -175,7 +175,7 @@ export class GunCache<T extends CachedGun> {
   /**
    * Marks the weapon as wanted at `now` (ms) and returns its entry when it is loaded; starts the
    * load when it is not there yet. Null while loading, when the load failed, and for a weapon
-   * without a model: the caller then keeps the gold ring.
+   * without a model: the caller then draws no gun.
    */
   want(partType: number, now: number): T | null {
     if (this.destroyed || !this.has(partType)) return null;
@@ -209,7 +209,7 @@ export class GunCache<T extends CachedGun> {
           if (this.entries.get(partType) !== made) return;
           made.state = 'failed';
           made.failedAt = now;
-          console.warn(`photoreal: gun ${partType} not loaded, keeping the ring`, error);
+          console.warn(`photoreal: gun ${partType} not loaded, its bubble shows alone`, error);
         },
       );
     }
@@ -249,6 +249,12 @@ export class GunCache<T extends CachedGun> {
       if (entry.value) freed++;
     }
     return freed;
+  }
+
+  /** True while a load is running. */
+  get loading(): boolean {
+    for (const entry of this.entries.values()) if (entry.state === 'loading') return true;
+    return false;
   }
 
   /** The graphics memory of the loaded entries, in bytes. */

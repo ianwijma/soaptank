@@ -10,9 +10,10 @@ import {
   STICK_PUSH_ZONE,
 } from '../src/game/services/gamepad-device';
 import type { DeviceAction } from '../src/game/services/input-device';
+import type { Settings } from '../src/game/core/types';
 import { installInputDom } from './support/input-dom';
 
-const settings = { ...DEFAULT_SETTINGS };
+const settings: Settings = { ...DEFAULT_SETTINGS };
 const { cx, cy } = SIMULATION_BOX;
 
 /** Where the default layout has the buttons, by their standard index. */
@@ -52,8 +53,334 @@ beforeEach(() => {
   });
 });
 afterEach(() => {
+  settings.g1 = DEFAULT_SETTINGS.g1;
   device.dispose();
   dom.restore();
+});
+
+/** A game input over the test's pad, with what it asked the game for. */
+function padGame(options: { blocked?: () => boolean; silenced?: () => boolean } = {}) {
+  const asked: string[] = [];
+  const game = new GameInput(
+    dom.hostElement,
+    () => settings,
+    () => {
+      asked.push('pause');
+      // As the viewport does.
+      game.clear(false);
+    },
+    () => asked.push('lock'),
+    () => asked.push('release-fire'),
+    {
+      onMap: () => asked.push('map'),
+      devices: [
+        (emit) =>
+          new GamepadDevice(emit, {
+            pads: () => pads,
+            closePause: () => asked.push('close'),
+            ...options,
+          }),
+      ],
+    },
+  );
+  return { game, asked };
+}
+
+test('a frame without a step: only the pause button acts, and one press once', () => {
+  const { game, asked } = padGame();
+  for (const button of ['fire', 'secondary', 'lock', 'map'] as const) pad.hold(button);
+  pad.left(1, 0);
+  game.watch(true);
+  expect(asked).toEqual([]);
+  pad.hold('pause');
+  game.watch(true);
+  game.watch(true);
+  expect(asked).toEqual(['pause']);
+  // The run goes on with everything still held: no second pause, no shot, no movement.
+  expect(game.frame()).toMatchObject({ fire: false, secondary: false, move: { x: 0, y: 0 } });
+  expect(asked).toEqual(['pause']);
+  // Without the flag (the upgrade menu) a press is only kept track of.
+  pad.hold('pause', false);
+  game.watch();
+  pad.hold('pause');
+  game.watch();
+  game.frame();
+  expect(asked).toEqual(['pause']);
+  game.dispose();
+});
+
+test('a step slow motion leaves out keeps a lock, a map press and a fire release, once', () => {
+  const { game, asked } = padGame();
+  pad.hold('fire');
+  game.frame();
+  asked.length = 0;
+  pad.hold('lock');
+  pad.hold('map');
+  pad.hold('fire', false);
+  game.watch(true, true);
+  // Let go of lock again before the next real step: the press is still one press.
+  pad.hold('lock', false);
+  game.watch(true, true);
+  expect(asked).toEqual([]);
+  game.frame();
+  expect(asked).toEqual(['lock', 'map', 'release-fire']);
+  game.frame();
+  expect(asked).toEqual(['lock', 'map', 'release-fire']);
+  // What a release of the input forgets is not sent later.
+  pad.hold('map', false);
+  game.watch(true, true);
+  pad.hold('map');
+  game.watch(true, true);
+  game.clear(false);
+  asked.length = 0;
+  game.frame();
+  expect(asked).toEqual([]);
+  game.dispose();
+});
+
+test('what is held into a hold and let go in it does not stick', () => {
+  const { game, asked } = padGame();
+  pad.hold('fire');
+  expect(game.frame().fire).toBe(true);
+  game.clear();
+  asked.length = 0;
+  game.watch(true);
+  // Still held when the run goes on: it shoots only after a new press.
+  expect(game.frame().fire).toBe(false);
+  pad.hold('fire', false);
+  game.watch(true);
+  expect(game.frame().fire).toBe(false);
+  pad.hold('fire');
+  expect(game.frame().fire).toBe(true);
+  expect(asked).toEqual([]);
+  game.dispose();
+});
+
+/** The frames without a step: start-up and a hold, the upgrade menu, slow motion. */
+const WITHOUT_STEP = [
+  ['a held run', true, false],
+  ['start-up or the upgrade menu', false, false],
+  ['a step slow motion leaves out', true, true],
+] as const;
+
+/** The d-pad's up. The default layout binds no button to a direction: these tests do. */
+const DPAD_UP = 12;
+const bindDpad = () => (settings.g1 = `Pad${DPAD_UP}`);
+
+for (const [name, pauses, keep] of WITHOUT_STEP) {
+  test(`${name}: a stick or d-pad still held then steers at the next step`, () => {
+    bindDpad();
+    for (const push of [() => pad.left(0, -1), () => (pad.raw.buttons[DPAD_UP].pressed = true)]) {
+      const { game } = padGame();
+      // The keyboard is in control.
+      dom.keydown('KeyD');
+      expect(game.frame().move).toEqual({ x: 1, y: 0 });
+      push();
+      game.watch(pauses, keep);
+      game.watch(pauses, keep);
+      expect(game.frame().move).toEqual({ x: 0, y: -1 });
+      game.dispose();
+      dom.keyup('KeyD');
+      pad.left(0, 0);
+      pad.raw.buttons[DPAD_UP].pressed = false;
+    }
+  });
+
+  test(`${name}: a push that ended before the next step takes nothing over`, () => {
+    bindDpad();
+    const { game } = padGame();
+    dom.keydown('KeyD');
+    game.frame();
+    pad.left(0, -1);
+    pad.raw.buttons[DPAD_UP].pressed = true;
+    game.watch(pauses, keep);
+    pad.left(0, 0);
+    pad.raw.buttons[DPAD_UP].pressed = false;
+    game.watch(pauses, keep);
+    expect(game.frame().move).toEqual({ x: 1, y: 0 });
+    game.dispose();
+  });
+
+  test(`${name}: a worn stick back under the push zone takes nothing over`, () => {
+    // Settled before the step, or only just; from rest, or already resting a little off centre.
+    for (const [rest, watches] of [
+      [0, 2],
+      [0, 0],
+      [0.24, 2],
+      [0.24, 0],
+    ] as const) {
+      const { game } = padGame();
+      if (rest) {
+        pad.left(0, -0.6);
+        game.frame();
+        pad.left(0, -rest);
+        game.frame();
+        game.frame();
+      }
+      dom.keydown('KeyD');
+      game.frame();
+      pad.left(0, -0.36);
+      game.watch(pauses, keep);
+      pad.left(0, -0.24);
+      for (let i = 0; i < watches; i++) game.watch(pauses, keep);
+      expect(game.frame().move).toEqual({ x: 1, y: 0 });
+      expect(game.frame().move).toEqual({ x: 1, y: 0 });
+      game.dispose();
+      dom.keyup('KeyD');
+      pad.left(0, 0);
+    }
+  });
+
+  test(`${name}: a latched stick back under the push zone takes nothing over either`, () => {
+    // Latched a little off centre; a short push past the zone, or none at all, before the step.
+    for (const side of ['left', 'right'] as const)
+      for (const between of [[0.31], [0.299], [0.31, 0.295], []]) {
+        const { game } = padGame();
+        pad[side](0, -0.6);
+        game.frame();
+        pad[side](0, -0.19);
+        game.frame();
+        pad[side](0, -0.35);
+        game.frame();
+        // Eased back to just out of rest, step by step: the stick stays latched there.
+        pad[side](0, -0.21);
+        game.frame();
+        dom.keydown('KeyD');
+        game.frame();
+        dom.pointerdown();
+        for (const push of between) {
+          pad[side](0, -push);
+          game.watch(pauses, keep);
+        }
+        // Moved far enough round to be a use, and under the push zone at the step.
+        pad[side](0.2, -0.216);
+        for (let step = 0; step < 3; step++)
+          expect(game.frame()).toMatchObject({ move: { x: 1, y: 0 }, fire: true });
+        // Really pushed, it does take over at that step.
+        pad[side](0, -0.6);
+        expect(game.frame().fire).toBe(false);
+        game.dispose();
+        dom.keyup('KeyD');
+        pad[side](0, 0);
+      }
+  });
+
+  test(`${name}: a stick that eases off steers as it is at the step`, () => {
+    const { game } = padGame();
+    pad.left(1, 0);
+    game.watch(pauses, keep);
+    pad.left(0, -0.5);
+    expect(game.frame().move).toEqual({ x: 0, y: -1 });
+    game.dispose();
+    pad.left(0, 0);
+  });
+}
+
+test('a stick and the d-pad held into a hold steer on; a button acts once only', () => {
+  bindDpad();
+  for (const push of [() => pad.left(0, -1), () => (pad.raw.buttons[DPAD_UP].pressed = true)]) {
+    const { game, asked } = padGame();
+    push();
+    pad.hold('fire');
+    pad.hold('map');
+    expect(game.frame()).toMatchObject({ move: { x: 0, y: -1 }, fire: true });
+    game.hold();
+    asked.length = 0;
+    game.watch(true);
+    expect(game.frame()).toMatchObject({ move: { x: 0, y: -1 }, fire: false });
+    expect(asked).toEqual([]);
+    // A new press shoots again.
+    pad.hold('fire', false);
+    game.frame();
+    pad.hold('fire');
+    expect(game.frame().fire).toBe(true);
+    game.dispose();
+    pad.left(0, 0);
+    pad.raw.buttons[DPAD_UP].pressed = false;
+    pad.hold('fire', false);
+    pad.hold('map', false);
+  }
+});
+
+test('a stick let go during a hold steers no longer', () => {
+  const { game } = padGame();
+  pad.left(1, 0);
+  game.frame();
+  game.hold();
+  game.watch(true);
+  pad.left(0, 0);
+  game.watch(true);
+  expect(game.frame().move).toEqual({ x: 0, y: 0 });
+  game.dispose();
+});
+
+test('the keyboard stays in control over a hold, with a resting or a worn stick', () => {
+  for (const x of [0.1, 0.6]) {
+    const { game } = padGame();
+    pad.left(x, 0);
+    game.frame();
+    dom.keydown('KeyW');
+    expect(game.frame().move).toEqual({ x: 0, y: -1 });
+    game.hold();
+    game.watch(true);
+    // The repeat of the key held brings it back.
+    dom.keydown('KeyW');
+    expect(game.frame().move).toEqual({ x: 0, y: -1 });
+    game.dispose();
+    dom.keyup('KeyW');
+    pad.left(0, 0);
+  }
+});
+
+test('a pause after a hold still mutes the stick until it is let go', () => {
+  const { game } = padGame();
+  pad.left(1, 0);
+  game.frame();
+  game.hold();
+  game.clear(false);
+  expect(game.frame().move).toEqual({ x: 0, y: 0 });
+  pad.left(0, 0);
+  game.frame();
+  pad.left(1, 0);
+  expect(game.frame().move).toEqual({ x: 1, y: 0 });
+  game.dispose();
+});
+
+test('a pad unplugged during a hold leaves nothing held, and pauses once when back', () => {
+  const { game, asked } = padGame();
+  pad.hold('fire');
+  pad.left(1, 0);
+  game.frame();
+  game.clear();
+  asked.length = 0;
+  const plugged = pads;
+  pads = [];
+  game.watch(true);
+  pad.hold('fire', false);
+  pad.left(0, 0);
+  pad.hold('pause');
+  pads = plugged;
+  game.watch(true);
+  game.watch(true);
+  expect(asked).toEqual(['pause']);
+  pad.hold('pause', false);
+  expect(game.frame()).toMatchObject({ fire: false, move: { x: 0, y: 0 } });
+  game.dispose();
+});
+
+test('over a dialog the pause button closes the menu, over the crash pop-up it does nothing', () => {
+  let crashed = false;
+  const { game, asked } = padGame({ blocked: () => true, silenced: () => crashed });
+  for (const press of [() => game.watch(true), () => void game.frame()])
+    for (const up of [false, true]) {
+      crashed = up;
+      pad.hold('pause');
+      press();
+      pad.hold('pause', false);
+      press();
+    }
+  expect(asked).toEqual(['close', 'close']);
+  game.dispose();
 });
 
 test('a stick inside the dead zone neither moves, aims nor counts as used', () => {
@@ -302,8 +629,8 @@ test('what is pressed during a menu is no new press once play goes on', () => {
   pad.hold('map');
   device.watch();
   expect(actions).toEqual([]);
-  // Held through the menu's end: it moves, but presses nothing and takes nothing over.
-  expect(poll()).toMatchObject({ move: { x: 1, y: 0 }, used: false });
+  // Held through the menu's end: the pushed stick is a use now, the buttons are no press.
+  expect(poll()).toMatchObject({ move: { x: 1, y: 0 }, used: true });
   expect(actions).toEqual([]);
   // Let go during a menu and pressed after it: a press again.
   pad.hold('map', false);

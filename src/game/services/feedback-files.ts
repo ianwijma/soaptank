@@ -7,6 +7,8 @@
  */
 import {
   FEEDBACK_FILE_FIELDS,
+  FEEDBACK_FILES_LIMIT_MS,
+  FEEDBACK_PART_LIMIT_MS,
   FEEDBACK_SAVE_MAX_BYTES,
   FEEDBACK_SAVE_MAX_UNZIPPED_BYTES,
   FEEDBACK_SCREENSHOT_MAX_BYTES,
@@ -238,20 +240,47 @@ async function saveFile(save: Promise<SaveText>): Promise<Blob | FeedbackLeftOut
   }
 }
 
+/** `work`, or `late` when it is not done within `milliseconds`: what comes after is dropped. */
+function within<T>(work: Promise<T>, milliseconds: number, late: T): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => resolve(late), milliseconds);
+    work.then(resolve, reject).finally(() => clearTimeout(timer));
+  });
+}
+
+const noFiles = (reason: FeedbackLeftOutReason): FeedbackFileSet => ({
+  files: {},
+  leftOut: FEEDBACK_FILE_FIELDS.map((file) => ({ file, reason })),
+});
+
 /**
- * The report's files, each made on its own: one that fails or is over its cap is left out, with
- * its reason, and the others still go. Never rejects.
+ * The dialog's own guard over the set of files (decision 130): one that rejects, or does not come
+ * in its limit, is every part left out. Never rejects.
+ */
+export function settledFiles(
+  files: Promise<FeedbackFileSet>,
+  limit = FEEDBACK_FILES_LIMIT_MS,
+): Promise<FeedbackFileSet> {
+  return within(files, limit, noFiles('timed-out')).catch(() => noFiles('failed'));
+}
+
+/**
+ * The report's files, each made on its own: one that fails, hangs past its limit or is over its cap
+ * is left out, with its reason, and the others still go. Never rejects.
  */
 export async function collectFeedbackFiles({
   picture,
   profile,
   run,
+  limit = FEEDBACK_PART_LIMIT_MS,
 }: {
   picture: StageCapture;
   /** The profile file's text (the save). */
   profile: SaveText;
   /** The run checkpoint (`readRunSave`). */
   run: SaveText | Promise<SaveText>;
+  /** How long each part may take, in milliseconds. */
+  limit?: number;
 }): Promise<FeedbackFileSet> {
   const made: Record<FeedbackFileField, Promise<Blob | FeedbackLeftOutReason>> = {
     screenshot:
@@ -265,9 +294,16 @@ export async function collectFeedbackFiles({
     profile: saveFile(Promise.resolve(profile)),
     run: saveFile(Promise.resolve(run)),
   };
+  const limited = Object.fromEntries(
+    FEEDBACK_FILE_FIELDS.map((file) => [
+      file,
+      within<Blob | FeedbackLeftOutReason>(made[file], limit, 'timed-out'),
+    ]),
+  ) as typeof made;
   const set: FeedbackFileSet = { files: {}, leftOut: [] };
   for (const file of FEEDBACK_FILE_FIELDS) {
-    const result = await made[file];
+    // Every limit runs from the call: the parts are being made at once.
+    const result = await limited[file];
     if (typeof result === 'string') set.leftOut.push({ file, reason: result });
     else set.files[file] = result;
   }
