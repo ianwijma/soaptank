@@ -151,15 +151,43 @@ test('after one failed retry the state allows a report; a reload in the tab keep
   await expect(play(page)).toBeFocused();
 });
 
+/**
+ * Try again is busy for half a second, and on a slow machine the press alone can take longer: the page
+ * itself records each time the button turns busy or free. With `pressAgain` it is pressed once more in
+ * the moment it turns busy.
+ */
+async function recordBusy(page: Page, { pressAgain = false } = {}) {
+  await tryAgain(page).evaluate((button, pressAgain) => {
+    const seen: { busy: string | null; disabled: string | null; focused: boolean }[] = [];
+    (window as unknown as { __busy: typeof seen }).__busy = seen;
+    new MutationObserver(() => {
+      const busy = button.getAttribute('aria-busy');
+      seen.push({
+        busy,
+        disabled: button.getAttribute('aria-disabled'),
+        focused: document.activeElement === button,
+      });
+      if (pressAgain && busy === 'true') (button as HTMLElement).click();
+    }).observe(button, { attributeFilter: ['aria-busy'] });
+  }, pressAgain);
+}
+const busySoFar = (page: Page) =>
+  page.evaluate(() => (window as unknown as { __busy: unknown[] }).__busy.slice());
+
 test('Try again is busy for a moment, so a quick second failure is seen as a new try', async ({
   page,
 }) => {
   await blockWebgl2(page);
   await page.goto('/');
   await expect(tryAgain(page)).toBeEnabled();
+  await recordBusy(page);
   await tryAgain(page).click();
-  await expect(tryAgain(page)).toBeDisabled();
-  await expect(tryAgain(page)).toHaveAttribute('aria-busy', 'true');
+  await expect
+    .poll(() => busySoFar(page))
+    .toMatchObject([
+      { busy: 'true', disabled: 'true' },
+      { busy: 'false', disabled: 'false' },
+    ]);
   await expect(tryAgain(page)).toBeEnabled();
 });
 
@@ -167,14 +195,18 @@ test('Try again keeps the keyboard focus while it is busy', async ({ page }) => 
   await blockWebgl2(page);
   await page.goto('/');
   await expect(tryAgain(page)).toBeEnabled();
+  await recordBusy(page, { pressAgain: true });
   await tryAgain(page).focus();
   await page.keyboard.press('Enter');
-  await expect(tryAgain(page)).toHaveAttribute('aria-busy', 'true');
-  // Busy, not disabled for the browser: the focus is still on the button.
-  await expect(tryAgain(page)).toBeFocused();
-  // A second press while busy starts nothing.
-  await page.keyboard.press('Enter');
-  await expect(tryAgain(page)).toHaveAttribute('aria-busy', 'false');
+  // Busy, not disabled for the browser: the focus is still on the button, then and after.
+  const once = [
+    { busy: 'true', focused: true },
+    { busy: 'false', focused: true },
+  ];
+  await expect.poll(() => busySoFar(page)).toMatchObject(once);
+  // The second press, made while it was busy, started nothing: it does not turn busy once more.
+  await page.waitForTimeout(700);
+  expect(await busySoFar(page)).toMatchObject(once);
   await expect(tryAgain(page)).toBeFocused();
 });
 
