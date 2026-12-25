@@ -11,10 +11,11 @@ import { HUD, LIFE_REST_Y, firePanelHeight } from '../../src/game/core/hud';
 import { hudLayout, type HudLayoutKind, type Rect } from '../../src/game/core/hud-layout';
 import { windowView } from '../../src/game/core/view-geometry';
 import { STARTER } from '../../src/game/data/catalog';
-import { GameRenderer } from '../../src/game/render/pixi-renderer';
+import type { GameRenderer } from '../../src/game/render/pixi-renderer';
 import { createTank } from '../../src/game/simulation/tank';
 import { World } from '../../src/game/simulation/world';
 import { importAvatarFixture } from './avatar-attachments';
+import { fixtureRenderer } from './fixture-renderer';
 
 export interface HudShow {
   width: number;
@@ -120,10 +121,10 @@ export function showHudLayoutFixture(pack: AssetPack, host: HTMLElement) {
     container.append(style, canvasHost, overlays);
     host.append(container);
 
-    renderer = new GameRenderer(pack, true);
+    const photoreal = await fixtureRenderer(pack, canvasHost, DEFAULT_SETTINGS, true);
+    renderer = photoreal;
     if (given) renderer.setHudLayout(given);
-    await renderer.init(canvasHost, DEFAULT_SETTINGS);
-    renderer.draw(world, DEFAULT_SETTINGS);
+    await photoreal.settle(world);
     const app = renderer.app;
     app.renderer.resize(width, height, 1);
     app.canvas.style.width = `${width}px`;
@@ -140,21 +141,31 @@ export function showHudLayoutFixture(pack: AssetPack, host: HTMLElement) {
       return ctx.getImageData(0, 0, width, height).data;
     };
 
-    // The HUD alone, then one group at a time.
-    const gameRoot = renderer.root;
-    gameRoot.visible = false;
+    // The HUD alone, then one group at a time. The photoreal ground is opaque, so every layer of
+    // the stage but the HUD's is hidden.
+    const behind = app.stage.children.filter((child) => child !== renderer!.mapArt);
+    const shownBehind = behind.map((child) => child.visible);
+    for (const child of behind) child.visible = false;
     let hash = 2166136261;
     for (const byte of read()) hash = Math.imul(hash ^ byte, 16777619);
     const [minimap, bars, slider] = renderer.mapArt.children as Container[];
-    // By label: the new look's glass layers are children of the HUD root too, sorted under the bars.
+    // By label: the glass layers are children of the HUD root too, sorted under the bars.
     const life = bars.getChildByLabel('life-bar') as Container;
     const fire = bars.getChildByLabel('fire-bar') as Container;
-    const nodes = { minimap, life, fire, slider };
-    const alone = (name: keyof typeof nodes) => {
-      const before = Object.values(nodes).map((node) => node.visible);
-      for (const node of Object.values(nodes)) node.visible &&= node === nodes[name];
+    // A panel is its bar and the glass under it: the life glass, then the weapons'.
+    const [lifeGlass, fireGlass] = bars.children.filter((child) => child.zIndex === -1);
+    const groups = {
+      minimap: [minimap!],
+      life: [life, lifeGlass!],
+      fire: [fire, fireGlass!],
+      slider: [slider!],
+    };
+    const nodes = Object.values(groups).flat();
+    const alone = (name: keyof typeof groups) => {
+      const before = nodes.map((node) => node.visible);
+      for (const node of nodes) node.visible &&= groups[name].includes(node);
       const rect = painted(read(), width);
-      Object.values(nodes).forEach((node, i) => (node.visible = before[i]!));
+      nodes.forEach((node, i) => (node.visible = before[i]!));
       return rect;
     };
     const drawn = {
@@ -169,8 +180,8 @@ export function showHudLayoutFixture(pack: AssetPack, host: HTMLElement) {
       count: plain(count!.getBounds()),
     };
     // Leave the whole picture up: the field behind the HUD, centred in this view.
-    gameRoot.visible = true;
-    gameRoot.position.set(view.visible.cx, view.visible.cy);
+    behind.forEach((child, i) => (child.visible = shownBehind[i]!));
+    renderer.root.position.set(view.visible.cx, view.visible.cy);
     app.render();
 
     root = createRoot(overlays);

@@ -9,7 +9,7 @@ test(`menu picks shape contours, dispatches release actions once and retains key
 }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto('http://127.0.0.1:3102/?look=classic');
+  await page.goto('http://127.0.0.1:3102/');
   await page.getByLabel('Fixture').selectOption('main-menu');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   const menu = page.locator('.main-menu'),
@@ -98,7 +98,7 @@ test(`the Workshop button is picked, hovered, pressed and focused like the other
 }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto('http://127.0.0.1:3102/?look=classic');
+  await page.goto('http://127.0.0.1:3102/');
   await page.getByLabel('Fixture').selectOption('main-menu');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   const menu = page.locator('.main-menu'),

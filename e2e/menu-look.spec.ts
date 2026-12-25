@@ -1,7 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 
-async function openMenu(page: Page, look: 'new' | 'classic') {
-  await page.goto(`http://127.0.0.1:3102/?fixture=main-menu&look=${look}`);
+/** `query`: nothing for the page's own look. */
+async function openMenu(page: Page, query = '') {
+  await page.goto(`http://127.0.0.1:3102/?fixture=main-menu${query}`);
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   await expect(page.locator('.main-menu')).toHaveAttribute('data-menu-age', '0', {
     timeout: 60000,
@@ -37,7 +38,7 @@ test(`the new look paints the menu orbs as bubbles, with a visible focus ring`, 
 }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await openMenu(page, 'new');
+  await openMenu(page);
   expect(await page.evaluate(() => document.documentElement.dataset.look)).toBe('new');
   const play = page.locator('.menu-play');
   expect(await play.evaluate((node) => getComputedStyle(node).backgroundImage)).toContain(
@@ -61,10 +62,11 @@ test(`the new look paints the menu orbs as bubbles, with a visible focus ring`, 
   expect(errors).toEqual([]);
 });
 
+// Old look only: goes with step 13; covers the `data-look` orb rules of `globals.css`.
 test(`the classic look keeps the flat menu orbs`, async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await openMenu(page, 'classic');
+  await openMenu(page, '&look=classic');
   expect(await page.evaluate(() => document.documentElement.dataset.look)).toBe('classic');
   expect(
     await page.locator('.menu-play').evaluate((node) => getComputedStyle(node).backgroundImage),

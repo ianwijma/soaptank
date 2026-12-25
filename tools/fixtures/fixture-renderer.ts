@@ -42,8 +42,10 @@ class FixtureGameRenderer extends GameRenderer {
   }
 
   override draw(world: World, settings: Settings, alpha = 1): DrawOutcome {
+    // Without this a fixture that forgets `settle` would pass on an unfinished picture.
+    if (!this.settled) throw new Error('Draw before settle');
     const outcome = super.draw(world, settings, alpha);
-    if (this.settled && outcome !== 'ok')
+    if (outcome !== 'ok')
       throw new Error(`Draw after settle: ${outcome} (${String(this.failure)})`);
     return outcome;
   }
@@ -64,12 +66,14 @@ class FixtureGameRenderer extends GameRenderer {
   }
 }
 
+/** `externalMainEffects` is GameRenderer's: shake and flashes are painted outside the canvas. */
 export async function fixtureRenderer(
   pack: AssetPack,
   host: HTMLElement,
   settings: Settings = DEFAULT_SETTINGS,
+  externalMainEffects = false,
 ) {
-  const renderer = new FixtureGameRenderer(pack);
+  const renderer = new FixtureGameRenderer(pack, externalMainEffects);
   renderer.photoreal = true;
   await renderer.init(host, settings);
   return renderer;
@@ -83,8 +87,9 @@ export async function oldLookRenderer(
   pack: AssetPack,
   host: HTMLElement,
   settings: Settings = DEFAULT_SETTINGS,
+  externalMainEffects = false,
 ) {
-  const renderer = new GameRenderer(pack);
+  const renderer = new GameRenderer(pack, externalMainEffects);
   await renderer.init(host, settings);
   return renderer;
 }
