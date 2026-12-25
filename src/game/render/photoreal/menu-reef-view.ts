@@ -95,8 +95,13 @@ export async function createMenuReef(signal: AbortSignal): Promise<MenuReef> {
     },
     draw({ width, height, pixelRatio }, sway, still, efficient) {
       const place = menuReefPlace(width, height);
-      renderer.resize(width, height, Math.min(pixelRatio, MAX_PIXEL_RATIO));
-      stage.scale.set(place.scale);
+      // In reef pixels, so the stage needs no scale of its own: the reef takes its sharpness from the
+      // scale of the last picture, and a still reef has only one.
+      renderer.resize(
+        place.width,
+        place.height,
+        Math.min(pixelRatio, MAX_PIXEL_RATIO) * place.scale,
+      );
       const x = sway.x / place.scale,
         y = sway.y / place.scale;
       reef.update(

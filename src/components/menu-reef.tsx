@@ -1,6 +1,6 @@
 'use client';
 import { useLayoutEffect, useRef } from 'react';
-import { menuReefSway } from '@/game/core/menu-reef';
+import { menuReefSway, reefTooSlow, TIMED_FRAMES } from '@/game/core/menu-reef';
 import { importMenuReef } from '@/game/render/look';
 import type { MenuReef as Reef } from '@/game/render/photoreal/menu-reef-view';
 import type { StageRuntime } from '@/game/services/stage-runtime';
@@ -9,10 +9,7 @@ import { LOADING_REEF_UPRIGHT, LOADING_REEF_WIDE } from './loading-pictures';
 /** After a reef that could not be made or was lost: this long (ms) until the next try, and how many. */
 const RETRY_MS = 3000,
   TRIES = 3;
-/** This many frames are timed; slower than `SLOW_MS` each on average, and the reef stands still. */
-const TIMED_FRAMES = 20,
-  SLOW_MS = 60;
-/** This device was too slow for a moving reef: it stays still until the page is loaded again. */
+/** This device is too slow for a moving reef: it stays still until the page is loaded again. */
 let tooSlow = false;
 
 /**
@@ -35,8 +32,7 @@ export function MenuReef({ stage, live }: { stage: StageRuntime; live: boolean }
       drawn = '',
       seconds = 0,
       last = 0,
-      timed = 0,
-      spent = 0;
+      gaps: number[] = [];
     const pointer = { x: 0, y: 0 },
       lean = { x: 0, y: 0 };
     const drop = () => {
@@ -61,7 +57,8 @@ export function MenuReef({ stage, live }: { stage: StageRuntime; live: boolean }
           if (!made) return;
           reef = made;
           drawn = '';
-          seconds = last = timed = spent = 0;
+          seconds = last = 0;
+          gaps = [];
           try {
             draw();
           } catch {
@@ -78,7 +75,14 @@ export function MenuReef({ stage, live }: { stage: StageRuntime; live: boolean }
       if (!reef) return;
       if (reef.lost) return failed();
       const efficient = stage.background.efficient,
-        still = efficient || tooSlow || document.documentElement.dataset.reducedMotion === 'on',
+        why = efficient
+          ? 'efficiency'
+          : document.documentElement.dataset.reducedMotion === 'on'
+            ? 'reduced-motion'
+            : tooSlow
+              ? 'slow'
+              : '',
+        still = why !== '',
         size = {
           width: window.innerWidth,
           height: window.innerHeight,
@@ -91,10 +95,9 @@ export function MenuReef({ stage, live }: { stage: StageRuntime; live: boolean }
       const gap = last ? now - last : 0;
       last = now;
       if (!still) {
-        // (A long gap is a page that was away, not a slow frame.)
-        if (gap > 0 && gap < 1000 && timed < TIMED_FRAMES) {
-          spent += gap;
-          if (++timed === TIMED_FRAMES && spent / timed > SLOW_MS) tooSlow = true;
+        if (gap > 0 && gaps.length < TIMED_FRAMES) {
+          gaps.push(gap);
+          tooSlow = reefTooSlow(gaps) ?? false;
         }
         const step = Math.min(gap, 100) / 1000,
           follow = 1 - Math.exp(-3 * step);
@@ -104,6 +107,8 @@ export function MenuReef({ stage, live }: { stage: StageRuntime; live: boolean }
       }
       reef.draw(size, menuReefSway(seconds, lean), still, efficient);
       drawn = key;
+      // Why it stands still, for the tests and for a look with the browser's tools.
+      if (reef.canvas.dataset.still !== why) reef.canvas.dataset.still = why;
     };
     const move = (event: PointerEvent) => {
       // A finger is not a pointer that hovers: the reef would jump with every tap.

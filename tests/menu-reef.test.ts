@@ -10,6 +10,8 @@ import {
   MENU_REEF_SHAPES,
   menuReefPlace,
   menuReefSway,
+  reefTooSlow,
+  TIMED_FRAMES,
 } from '../src/game/core/menu-reef';
 
 // The live reef behind the menus lies exactly where the loading screen's still picture lies.
@@ -56,6 +58,16 @@ test('the still pictures have the shapes of the table', async () => {
   }
   // The blur of the picture stays inside what it sticks out.
   expect(LOADING_LOOK.blur * 3).toBeLessThan(MENU_REEF_BLEED);
+});
+
+test('a device is too slow by its middle frame, not by a hitch or a pause', () => {
+  const frames = (ms: number, count = TIMED_FRAMES) => Array<number>(count).fill(ms);
+  expect(reefTooSlow(frames(200, TIMED_FRAMES - 1))).toBeNull();
+  expect(reefTooSlow(frames(17))).toBe(false);
+  expect(reefTooSlow([900, 1500, ...frames(17, TIMED_FRAMES - 2)])).toBe(false);
+  expect(reefTooSlow(frames(90))).toBe(true);
+  // Slower than a second a frame counts too.
+  expect(reefTooSlow(frames(1400))).toBe(true);
 });
 
 test('the camera starts on the picture and never strays far', () => {

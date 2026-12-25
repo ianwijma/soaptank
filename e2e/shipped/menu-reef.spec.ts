@@ -14,7 +14,11 @@ const still = (page: Page) => page.locator('.menu-reef img');
 
 async function watchContexts(page: Page) {
   await page.addInitScript(() => {
-    const log = { contexts: [] as WebGL2RenderingContext[], most: 0 };
+    const log = {
+      contexts: [] as WebGL2RenderingContext[],
+      most: 0,
+      withReef: [] as boolean[],
+    };
     (window as any).__reef = log;
     const alive = () =>
       log.contexts.filter((gl) => !gl.isContextLost() && (gl.canvas as HTMLCanvasElement).width > 0)
@@ -26,6 +30,14 @@ async function watchContexts(page: Page) {
       if (context && String(args[0]).startsWith('webgl') && !log.contexts.includes(context)) {
         log.contexts.push(context);
         log.most = Math.max(log.most, alive());
+        // Once Play is pressed: was the reef's context still held when another one was made?
+        if ((window as any).__playing && this.dataset.kitSheet === undefined)
+          log.withReef.push(
+            log.contexts.some(
+              (gl) =>
+                (gl.canvas as HTMLCanvasElement).dataset.mark === 'same' && !gl.isContextLost(),
+            ),
+          );
       }
       return context;
     } as typeof original;
@@ -56,10 +68,15 @@ test('the reef is live behind the menus, and gives its context back before a run
   await expect(live(page)).toHaveAttribute('data-mark', 'same');
   await page.getByRole('button', { name: 'Back to main menu' }).click();
   await waitForMainMenu(page);
+  await page.evaluate(() => ((window as any).__playing = true));
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await expect(live(page)).toHaveCount(0);
   await expect(page.getByLabel('Tank health')).toBeAttached({ timeout: 60000 });
   await expect.poll(() => alive(page), { timeout: 30000 }).toBeLessThanOrEqual(2);
+  // The run asked for a context, and by then the reef had given its own back.
+  const withReef = await page.evaluate(() => (window as any).__reef.withReef as boolean[]);
+  expect(withReef.length).toBeGreaterThan(0);
+  expect(withReef).not.toContain(true);
   // The game and the pictures, or the reef and the pictures, and for a moment the UI kit.
   expect(await page.evaluate(() => (window as any).__reef.most)).toBeLessThanOrEqual(3);
   expect(errors).toEqual([]);
@@ -95,6 +112,8 @@ test('with reduced motion the reef stands still', async ({ page }) => {
   });
   await openHome(page);
   await expect(live(page)).toHaveCount(1, { timeout: 60000 });
+  // For this reason, and not because the test computer is slow.
+  await expect(live(page)).toHaveAttribute('data-still', 'reduced-motion');
   const draws = () => page.evaluate(() => (window as any).__draws as number);
   // (The UI kit paints its pills too, and is done after a moment.)
   let before = -1;
