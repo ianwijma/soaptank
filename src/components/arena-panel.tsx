@@ -1,5 +1,5 @@
 'use client';
-import { useState, type CSSProperties } from 'react';
+import { useRef, useState, type CSSProperties } from 'react';
 import { ARENA_SPAWN_DISTANCE, ARENA_TARGET_DISTANCE, arenaPlace } from '@/game/core/arena-setup';
 import type { WorldCommand } from '@/game/core/commands';
 import { TOUCH_BUTTON_RADIUS, TOUCH_BUTTON_REST_BOTTOM } from '@/game/core/touch-stick';
@@ -17,6 +17,7 @@ import type { World } from '@/game/simulation/world';
 import type { ArenaShare } from '@/game/core/arena-share';
 import type { TankDesign } from '@/game/core/types';
 import type { WorkshopReference } from '@/game/core/workshop-reference';
+import { Field, Panel, Pill, Segments, Toggle, Water } from './kit/kit';
 import { SharePanel } from './share-panel';
 import { TankCodeDialog } from './tank-code-dialog';
 
@@ -123,10 +124,11 @@ export function ArenaPanel({
     [entering, setEntering] = useState(false);
   const { speed, handling, turnRate, invulnerable, enemyFire, target } = arenaReadout(world);
   /** Runs a control and gives the keyboard back to the game. */
-  const act = (element: HTMLElement, run: () => void) => {
+  const root = useRef<HTMLElement>(null);
+  const act = (run: () => void) => {
     run();
-    element
-      .closest('.site-shell')
+    root.current
+      ?.closest('.site-shell')
       ?.querySelector<HTMLElement>('.game-canvas')
       ?.focus({ preventScroll: true });
   };
@@ -143,157 +145,141 @@ export function ArenaPanel({
   const panel = shown ? (
     <div className="arena-layer">
       <section
+        ref={root}
         className="arena-panel"
         aria-label="Test arena"
         data-frames={world.stats.frames}
         // The stylesheet places the panel and limits its height with these.
         style={{ '--arena-top': `${top}px`, '--arena-room': `${ROOM_BELOW}px` } as CSSProperties}
       >
-        <button
+        <Pill
           className="arena-fold"
           aria-expanded={unfolded}
-          onClick={(event) =>
-            act(event.currentTarget, () => {
+          onClick={() =>
+            act(() => {
               if (!stickHeld) setOpen(!open);
             })
           }
         >
           ARENA <span aria-hidden="true">{unfolded ? '▾' : '▸'}</span>
-        </button>
+        </Pill>
         {unfolded ? (
-          <div className="arena-body">
-            <div>
-              <dl>
-                {rows.map(([label, value]) => (
-                  <div key={label}>
-                    <dt>{label}</dt>
-                    <dd>{value}</dd>
-                  </div>
-                ))}
-              </dl>
-              <p>Per step; damage per 50 steps.</p>
-              {/* With the driven tank's readout, where it adds no height to a phone's panel. */}
-              <div className="arena-actions">
-                <button onClick={(event) => act(event.currentTarget, () => setSharing(shareOf()))}>
-                  Share tank
-                </button>
-                <button
-                  aria-label="Enter tank code"
-                  onClick={(event) => act(event.currentTarget, () => setEntering(true))}
+          <Panel className="arena-box">
+            <div className="arena-body kit-scroll">
+              <div>
+                <dl>
+                  {rows.map(([label, value]) => (
+                    <div key={label}>
+                      <dt>{label}</dt>
+                      <dd>{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+                <p>Per step; damage per 50 steps.</p>
+                {/* With the driven tank's readout, where it adds no height to a phone's panel. */}
+                <div className="arena-actions">
+                  <Pill onClick={() => act(() => setSharing(shareOf()))}>Share tank</Pill>
+                  <Pill aria-label="Enter tank code" onClick={() => act(() => setEntering(true))}>
+                    Enter code
+                  </Pill>
+                  <Pill onClick={() => act(onRestart)}>Restart</Pill>
+                </div>
+              </div>
+              <div className="arena-controls">
+                <Field>
+                  <select
+                    aria-label="Enemy"
+                    value={enemy}
+                    onChange={(event) => act(() => setEnemy(event.target.value))}
+                  >
+                    <optgroup label="Built in">
+                      {ENEMIES.map((design) => (
+                        <option key={design.id} value={design.id}>
+                          {design.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                    {library.length ? (
+                      <optgroup label="My tanks">
+                        {library.map((design) => (
+                          <option key={design.id} value={design.id}>
+                            {design.name}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ) : null}
+                    {followed.length ? (
+                      <optgroup label="Subscribed tanks">
+                        {followed.map((design) => (
+                          <option key={design.id} value={design.id}>
+                            {design.name}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ) : null}
+                    {packed.length ? (
+                      <optgroup label="Weekly pack">
+                        {packed.map((design) => (
+                          <option key={design.id} value={design.id}>
+                            {design.name}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ) : null}
+                  </select>
+                </Field>
+                <Pill
+                  onClick={() =>
+                    act(() => {
+                      const design = arenaEnemy(enemy, world.localTanks);
+                      // A large design is placed nearer the middle, where it fits the field.
+                      const at =
+                        design &&
+                        arenaSpawnPoint(design, world.player, world.field, ARENA_SPAWN_DISTANCE);
+                      if (at) onCommand({ type: 'arena-spawn-enemy', id: enemy, at });
+                    })
+                  }
                 >
-                  Enter code
-                </button>
-                <button onClick={(event) => act(event.currentTarget, onRestart)}>Restart</button>
+                  Spawn enemy
+                </Pill>
+                <Pill
+                  onClick={() =>
+                    act(() =>
+                      onCommand({
+                        type: 'arena-damage-target',
+                        at: target ? null : arenaPlace(world.player, ARENA_TARGET_DISTANCE),
+                      }),
+                    )
+                  }
+                >
+                  {target ? 'Remove target' : 'Place target'}
+                </Pill>
+                <Toggle
+                  label="Invulnerable"
+                  on={invulnerable}
+                  onChange={(on) => act(() => onCommand({ type: 'arena-invulnerable', on }))}
+                />
+                <Toggle
+                  label="Enemy fire"
+                  on={enemyFire}
+                  onChange={(on) => act(() => onCommand({ type: 'arena-enemy-fire', on }))}
+                />
+                <div className="arena-paces">
+                  <span aria-hidden="true">Slow motion</span>
+                  <Segments
+                    label="Slow motion"
+                    options={PACES.map((value) => ({
+                      value,
+                      label: PACE_NAMES[value][0],
+                      name: PACE_NAMES[value][1],
+                    }))}
+                    value={pace}
+                    onChange={(value) => act(() => onPace(value))}
+                  />
+                </div>
               </div>
             </div>
-            <div className="arena-controls">
-              <select
-                aria-label="Enemy"
-                value={enemy}
-                onChange={(event) => act(event.target, () => setEnemy(event.target.value))}
-              >
-                <optgroup label="Built in">
-                  {ENEMIES.map((design) => (
-                    <option key={design.id} value={design.id}>
-                      {design.name}
-                    </option>
-                  ))}
-                </optgroup>
-                {library.length ? (
-                  <optgroup label="My tanks">
-                    {library.map((design) => (
-                      <option key={design.id} value={design.id}>
-                        {design.name}
-                      </option>
-                    ))}
-                  </optgroup>
-                ) : null}
-                {followed.length ? (
-                  <optgroup label="Subscribed tanks">
-                    {followed.map((design) => (
-                      <option key={design.id} value={design.id}>
-                        {design.name}
-                      </option>
-                    ))}
-                  </optgroup>
-                ) : null}
-                {packed.length ? (
-                  <optgroup label="Weekly pack">
-                    {packed.map((design) => (
-                      <option key={design.id} value={design.id}>
-                        {design.name}
-                      </option>
-                    ))}
-                  </optgroup>
-                ) : null}
-              </select>
-              <button
-                onClick={(event) =>
-                  act(event.currentTarget, () => {
-                    const design = arenaEnemy(enemy, world.localTanks);
-                    // A large design is placed nearer the middle, where it fits the field.
-                    const at =
-                      design &&
-                      arenaSpawnPoint(design, world.player, world.field, ARENA_SPAWN_DISTANCE);
-                    if (at) onCommand({ type: 'arena-spawn-enemy', id: enemy, at });
-                  })
-                }
-              >
-                Spawn enemy
-              </button>
-              <button
-                onClick={(event) =>
-                  act(event.currentTarget, () =>
-                    onCommand({
-                      type: 'arena-damage-target',
-                      at: target ? null : arenaPlace(world.player, ARENA_TARGET_DISTANCE),
-                    }),
-                  )
-                }
-              >
-                {target ? 'Remove target' : 'Place target'}
-              </button>
-              <button
-                className="arena-switch"
-                role="switch"
-                aria-checked={invulnerable}
-                onClick={(event) =>
-                  act(event.currentTarget, () =>
-                    onCommand({ type: 'arena-invulnerable', on: !invulnerable }),
-                  )
-                }
-              >
-                Invulnerable
-                <span aria-hidden="true">{invulnerable ? 'ON' : 'OFF'}</span>
-              </button>
-              <button
-                className="arena-switch"
-                role="switch"
-                aria-checked={enemyFire}
-                onClick={(event) =>
-                  act(event.currentTarget, () =>
-                    onCommand({ type: 'arena-enemy-fire', on: !enemyFire }),
-                  )
-                }
-              >
-                Enemy fire
-                <span aria-hidden="true">{enemyFire ? 'ON' : 'OFF'}</span>
-              </button>
-              <fieldset className="arena-paces">
-                <legend>Slow motion</legend>
-                {PACES.map((choice) => (
-                  <button
-                    key={choice}
-                    aria-label={PACE_NAMES[choice][1]}
-                    aria-pressed={pace === choice}
-                    onClick={(event) => act(event.currentTarget, () => onPace(choice))}
-                  >
-                    {PACE_NAMES[choice][0]}
-                  </button>
-                ))}
-              </fieldset>
-            </div>
-          </div>
+          </Panel>
         ) : null}
       </section>
     </div>
@@ -301,7 +287,7 @@ export function ArenaPanel({
   // Beside the layer, which lets the pointer through to the field.
   return (
     <>
-      {panel}
+      <Water kind="clear">{panel}</Water>
       {sharing ? (
         <SharePanel
           tank={world.player.design}
