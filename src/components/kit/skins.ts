@@ -217,13 +217,26 @@ function step(now: number) {
   }
   if (moving) frame = requestAnimationFrame(step);
 }
+/** A hidden page holds no context: a phone takes those first. */
+let unhide: (() => void) | undefined;
+function onVisibility() {
+  if (document.visibilityState === 'hidden') unhide ??= blockKit();
+  else {
+    unhide?.();
+    unhide = undefined;
+  }
+}
 function add(skin: Skin) {
   if (painter === null) return;
-  sizes ??= new ResizeObserver((entries) => {
-    const nodes = new Set(entries.map(({ target }) => target));
-    for (const one of skins) if (nodes.has(one.node)) one.stale = true;
-    wake();
-  });
+  if (!sizes) {
+    sizes = new ResizeObserver((entries) => {
+      const nodes = new Set(entries.map(({ target }) => target));
+      for (const one of skins) if (nodes.has(one.node)) one.stale = true;
+      wake();
+    });
+    document.addEventListener('visibilitychange', onVisibility);
+    onVisibility();
+  }
   // The stage's scale changes with the window, which no size observer reports.
   if (!skins.size) {
     window.addEventListener('resize', refreshAll);
