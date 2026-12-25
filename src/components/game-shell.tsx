@@ -160,6 +160,7 @@ import {
 } from '@/game/core/profile-validation';
 import type { UsableTank } from '@/game/simulation/usable-tanks';
 import { heardVolumes, unsetKeysNotice, type SettingControl } from '@/game/core/settings-screen';
+import { startLook } from '@/game/render/look';
 import { AssetGate } from './asset-gate';
 import { LoadingAnnouncer } from './loading-screen';
 import { LOADING_WORDS } from '@/game/core/loading-state';
@@ -480,6 +481,14 @@ export default function GameShell() {
   const arenaSwitches = useRef<{ invulnerable: boolean; enemyFire: boolean } | null>(null);
   // A run and the test arena are both a world on the stage, at the draw size.
   const inPlay = screen === 'game' || screen === 'arena';
+  // The reef behind the menus (decision 296), in the photoreal look. Still where something covers it:
+  // a world on the stage (which needs the graphics context) and the editor's own sand.
+  const menuReef =
+    pack && profile?.settings.look === 'new' && startLook.backdrop
+      ? inPlay || screen === 'creator'
+        ? 'still'
+        : 'live'
+      : null;
   /** Opens the Feedback dialog from the menu or the pause panel; a run stays paused under it. */
   const openFeedback = (performance?: { message: string; file: Blob }) => {
     if (!profile) return;
@@ -2772,7 +2781,7 @@ export default function GameShell() {
       <LoadingAnnouncer message={pack ? LOADING_WORDS.ready : said.words} repeat={said.repeat} />
       <div className="stage-frame">
         <div ref={stageSpace} className="stage-space">
-          <MainStage runtime={stage} views={views}>
+          <MainStage runtime={stage} views={views} reef={menuReef}>
             {!pack ? (
               <AssetGate
                 reporting={feedback !== null}

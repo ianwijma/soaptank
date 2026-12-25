@@ -14,6 +14,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import sharp from 'sharp';
+import { MENU_REEF_SHAPES, type MenuReefShape } from '../src/game/render/menu-reef';
 import { REEF_SAND_COLOURS } from '../src/game/render/photoreal/reef-colours';
 import { placeReefPieces, type ReefPieceSet } from '../src/game/render/photoreal/reef-pieces';
 
@@ -21,42 +22,20 @@ const root = join(import.meta.dir, '..');
 const pieceDir = join(root, 'public/photoreal');
 const outDir = join(root, 'public/loading');
 
-/** One picture: the part of the reef it shows (stage pixels) and how many picture pixels it has. */
-interface Shape {
-  name: string;
-  /** The window the picture covers, in stage pixels (the stage is shown at 1x on a phone, 2x on a desktop). */
-  stage: { width: number; height: number };
+/**
+ * One picture: the part of the reef it shows (`render/menu-reef.ts`, shared with the live reef behind
+ * the menus, which lies at the same place) and how many picture pixels it has.
+ */
+interface Shape extends MenuReefShape {
   pixels: { width: number; height: number };
-  /** Where the reef's origin lies in the picture (stage pixels): it moves the pieces about. */
-  origin: { x: number; y: number };
-  /**
-   * The open sand round the icon (stage pixels, the picture's own frame): the same rule the game
-   * uses for its start area, where the reef thins toward the arena's middle and the floor is
-   * mostly sand (decision 289).
-   */
-  arena: { x: number; y: number; radius: number };
   quality: number;
 }
 
-const SHAPES: Shape[] = [
-  {
-    name: 'upright',
-    stage: { width: 430, height: 932 },
-    pixels: { width: 690, height: 1496 },
-    origin: { x: 40, y: 120 },
-    // The icon's middle: 45 % of the height, in the middle of the width.
-    arena: { x: 215, y: 419, radius: 470 },
-    quality: 78,
-  },
-  {
-    name: 'wide',
-    stage: { width: 720, height: 450 },
-    pixels: { width: 1600, height: 1000 },
-    origin: { x: 90, y: 60 },
-    arena: { x: 360, y: 202, radius: 300 },
-    quality: 78,
-  },
-];
+const FILES = {
+  upright: { pixels: { width: 690, height: 1496 }, quality: 78 },
+  wide: { pixels: { width: 1600, height: 1000 }, quality: 78 },
+};
+const SHAPES: Shape[] = MENU_REEF_SHAPES.map((shape) => ({ ...shape, ...FILES[shape.name] }));
 /** The version in the file names: `src/components/loading-pictures.ts` has the same number. */
 const VERSION = 2;
 /** The small reef's width in pixels. */

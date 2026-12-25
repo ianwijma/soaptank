@@ -13,6 +13,7 @@ import {
 import { getPerfMonitor } from '@/game/services/perf-monitor';
 import { DEV_TOOLS_ENABLED } from './dev-tools/enabled';
 import { MainBackground } from './main-background';
+import { MenuReef } from './menu-reef';
 
 /**
  * The flash canvas covers the view's visible area and reaches `SHAKE_MARGIN` pixels past it on
@@ -31,10 +32,13 @@ const flashSize = (view: ViewGeometry) => {
 export function MainStage({
   runtime,
   views,
+  reef = null,
   children,
 }: {
   runtime: StageRuntime;
   views?: WindowViewSource;
+  /** The reef over the background: `live` behind the menus, `still` (a picture) where it is covered. */
+  reef?: 'live' | 'still' | null;
   children: ReactNode;
 }) {
   const main = useRef<HTMLDivElement>(null),
@@ -112,6 +116,7 @@ export function MainStage({
   return (
     <div ref={main} className="main-stage">
       <MainBackground stage={runtime} views={views} />
+      {reef ? <MenuReef stage={runtime} live={reef === 'live'} /> : null}
       {children}
       <canvas
         ref={canvas}

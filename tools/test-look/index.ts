@@ -94,6 +94,9 @@ export const importPictureMaker: RealLook['importPictureMaker'] = async (signal)
   return lightMaker();
 };
 
+/** No reef behind the menus: a full window of it costs seconds without a graphics chip. */
+export const importMenuReef: RealLook['importMenuReef'] = async () => null;
+
 /**
  * The game's renderer: the light one (`renderer.ts`). A spec about what the real picture shows (its
  * canvas HUD, shots, effects, repair) sets `window.__soaptankRealRenderer = true` in an init script.
