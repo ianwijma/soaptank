@@ -577,6 +577,22 @@ test('a canvas that cannot be rendered is made again, with its view and the work
   expect(await partsJson(page)).toBe(start);
 });
 
+/**
+ * From now on the page notes when the first of these boxes shows its loader. It is there only for the
+ * few seconds of the maker's tries, which a slow machine can miss between two looks from outside. Only
+ * the first box: one out of view asks for no picture and keeps its loader.
+ */
+async function noteFirstLoader(page: Page, boxes: string) {
+  const seen = await page.evaluateHandle((boxes) => {
+    const note = { shown: false };
+    new MutationObserver(() => {
+      if (document.querySelector(boxes)?.querySelector('.tank-loader')) note.shown = true;
+    }).observe(document.body, { childList: true, subtree: true });
+    return note;
+  }, boxes);
+  return () => seen.evaluate((note) => note.shown);
+}
+
 test('a picture maker that never starts leaves cards and parts by name, and heals', async ({
   page,
 }) => {
@@ -637,8 +653,9 @@ test('a picture maker that never starts leaves cards and parts by name, and heal
     await expect(head).toBeVisible();
     if ((await head.getAttribute('aria-expanded')) === 'false') await head.click();
   };
+  const cardLoaderShown = await noteFirstLoader(page, '.upgrade-row');
   await openList();
-  await expect(card.locator('.tank-loader')).toBeAttached();
+  await expect.poll(cardLoaderShown, { timeout: 60000 }).toBe(true);
   await expect(card.locator('.tank-loader')).toHaveCount(0, { timeout: 60000 });
   await expect(card.locator('canvas.tank-preview')).toHaveAttribute('data-picture', 'loading');
   // The card is picked by its name, and the run goes on.
@@ -647,26 +664,10 @@ test('a picture maker that never starts leaves cards and parts by name, and heal
   await visitAdjacentFieldAndReturn(page);
 
   await openList();
-  // The loader is there for the few seconds of the tries, and a slow machine can miss them: the page
-  // itself notes that it was shown.
-  await page.evaluate(() => {
-    const look = () => {
-      if (document.querySelector('.editor-cards .editor-card .tank-loader'))
-        (window as unknown as { __loaderSeen: boolean }).__loaderSeen = true;
-    };
-    new MutationObserver(look).observe(document.body, { childList: true, subtree: true });
-  });
+  const tileLoaderShown = await noteFirstLoader(page, '.editor-cards .editor-card');
   await menu.getByRole('button', { name: 'Edit Your Current Tank', exact: true }).click();
   const tile = page.locator('.editor-cards .editor-card').first();
-  await expect
-    .poll(
-      () =>
-        page.evaluate(
-          () => (window as unknown as { __loaderSeen?: boolean }).__loaderSeen === true,
-        ),
-      { timeout: 60000 },
-    )
-    .toBe(true);
+  await expect.poll(tileLoaderShown, { timeout: 60000 }).toBe(true);
   await expect(tile.locator('.tank-loader')).toHaveCount(0, { timeout: 60000 });
   await expect(tile.locator('.editor-card-name')).toBeVisible();
   await expect(page.locator('.editor-canvas .tank-loader')).toHaveCount(0);
