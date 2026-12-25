@@ -31,10 +31,11 @@
 }
 /*
  * Shorter than the panel, so that nothing scrolls through the round corners, and a little wider than
- * the text, so that the soft edge of what lies at its side is not cut off.
+ * the text, so that the soft edge of what lies at its side is not cut off. That edge is nothing to
+ * scroll to: only up and down, unless a screen asks for more.
  */
 .kit-scroll {
-  overflow: auto;
+  overflow: hidden auto;
   margin: 0 -0.8em;
   padding: 0 0.8em;
   scrollbar-width: thin;
