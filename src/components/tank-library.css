@@ -142,7 +142,8 @@
   background: rgb(189 219 230 / 0.3);
 }
 /* "Upgrade" (a newer version unseen) is the same pill, gold (decision 103). */
-.library-pill[data-upgrade] {
+.library-pill[data-upgrade],
+.library-pill[data-upgrade]:hover:not(:disabled) {
   background: var(--kit-sun);
   border-color: var(--kit-sun);
   color: #402b00;
