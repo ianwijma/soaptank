@@ -1,6 +1,6 @@
 # Spec: photoreal is the only look
 
-Ian's answers are decisions **275 to 291** in `docs/decisions.md`. Where this spec differs, the decisions win.
+Ian's answers are decisions **275 to 291**, and **298 to 300** (step 12), in `docs/decisions.md`. Where this spec differs, the decisions win.
 
 Line numbers and counts were read at `cb0b6cc1` (PR #455). Later commits moved some lines a little.
 Already done, not part of this work: releasing the chooser renderer no longer breaks the game (`a68227da`, PR #455), and a chooser failure never marks the game as failed (`a7664d6c`).
@@ -472,9 +472,9 @@ Budget: this group under 8 minutes on a runner [value]. If it does not fit, trim
 
   | Spec | What went | Why |
   | --- | --- | --- |
-  | `mounted-art` | the count of pink charge pixels | photoreal draws no charge on the gun; the picture must still change with it and return |
-  | `part-motion` | part 4020 must change its picture | the gun model stands in for the art that moves; its bubbles' circles are checked instead |
-  | `part-motion`, `body-motion` | a weapon at half alpha keeps 0.5 of its paint, now 0.75 | gun and bubble are two layers |
+  | `mounted-art` | the count of pink charge pixels | photoreal draws no charge yet (decision 298: it gets one, in its own pull request, with its own check here); until then the check is that both guns stay put through every charge |
+  | `part-motion` | part 4020 must change its picture | it stands still in photoreal (decision 299); its bubbles' circles are checked instead |
+  | `part-motion`, `body-motion` | a weapon at half alpha keeps 0.5 of its paint, now 0.75 | gun and bubble are two layers; accepted (decision 300) |
   | `artwork` | the live guns' gold against orange | photoreal's guns carry the side's colour, which is checked instead |
   | `pickup-ownership` | the picture object of a removed pickup is destroyed and made again | photoreal pools its sprites; order, presence and history are checked |
   | `pause-backdrop` | the held-picture check no longer covers the panel's own pixels | the browser's blur differs between screenshots |
@@ -482,8 +482,9 @@ Budget: this group under 8 minutes on a runner [value]. If it does not fit, trim
 
 - **For step 13**: `parseFixtureQuery`, `apply-look.ts` and `oldLookRenderer` read or set the look. The two tests above go; `menu-look`'s other test checks `html[data-look]`. The menu overhaul (decisions 292 to 297) replaces the glass menu and HUD: `menu-look`, `hud-glass` and the `html[data-look='new']` rules change again when its screens arrive, so check what is left of them first.
 - **For step 14**: every projectile kind is drawn by the photoreal shot layer; none falls through to the drop code. `visibleBubbleSprites` (`bubble-sprites.ts`), `tank-look.ts` and `beamStats` go with the sprites. Fixtures no spec opens are still on the drop look: `heavy-shot`, `projectiles`, `hit-effect`, `dewdrop-tanks`, `perf-tanks`; their users are `tools/look-compare.ts` and `tools/bench-tanks.ts`.
-- **Fault found and not fixed**: the Massive Cannon (3008) jumps 26 or 46 px forward in about half of its charges, and can stay there until the next one. The charge adds circles to the part, so `GunAnchors.recall` (`P/collars.ts`) forgets the gun's circle and the biggest one is chosen again, which can be another circle of the gun or the charge itself. The picture checks of `mounted-art` may rest on this jump: look at them again when it is fixed.
-- **Faults found in photoreal and fixed**: a shot with empty art was painted (a flak after its fuse, an ally mine in its blink); a gun's collar stayed when its tank had phased out; the film's time did not follow the render clock.
+  The walk over a part's bubbles (`TankView`, `SymbolView.walkBubbles`) and the part art stay: the film gets the gun's bubble from them (`gunBubble` in `R/tank-shapes.ts`, `FILM_OWN`).
+- **Still to build**, in its own pull request: the Massive Cannon's charge in photoreal (decision 298). It does not block steps 13 and 14, but between them and it no look shows the charge.
+- **Faults found in photoreal and fixed**: the Massive Cannon (3008) jumped 26 or 46 px forward in about half of its charges, and the Sapper Drone (4012) could jump as well, because their art adds or takes away bubbles and the gun sat on the biggest one; now it stays on the part's own bubble. A shot with empty art was painted (a flak after its fuse, an ally mine in its blink); a gun's collar stayed when its tank had phased out; the film's time did not follow the render clock.
 
 **Old pixel checks**: a spec that checks a rule through Classic pixels reads the world state instead, or becomes a unit test. A spec that only checks Classic or drop art is deleted together with that art. List every deleted spec in the PR.
 
@@ -648,7 +649,7 @@ Side by side: 2b and 3 after 2a, one after the other where they share `loading-s
 
 ### `docs/decisions.md`
 
-Decisions 275 to 291 are in. In step 15, mark the older rows:
+Decisions 275 to 291 and 298 to 300 are in. In step 15, mark the older rows:
 
 | Decision | Change |
 | --- | --- |
