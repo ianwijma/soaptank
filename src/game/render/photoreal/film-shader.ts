@@ -32,7 +32,7 @@ import {
   type NeighbourCache,
 } from './film-data';
 import { FILM_FRAGMENT, FILM_VERTEX } from './film-shader-source';
-import { CollarLayer, GunAnchors, GunArtFilter } from './collars';
+import { CollarLayer, GunArtFilter } from './collars';
 import type { FilmAtlas } from './film-atlas';
 import { FilmMotion } from './film-motion';
 import { wallPress } from './press';
@@ -169,10 +169,7 @@ export class ShaderFilm implements TankFilmHook {
     this.root.addChild(this.mesh, this.live.root, this.popLayer.root, this.collars.root);
   }
 
-  /** The bubble of each weapon part that carries its gun stays the same (decision 235). */
-  private readonly artAnchors = new GunAnchors();
-  private readonly anchors = new GunAnchors();
-  private readonly gunArt = new GunArtFilter(this.artAnchors);
+  private readonly gunArt = new GunArtFilter();
 
   /** The droplets, tiny bubbles and loose guns of the pops (package 6). */
   private readonly popLayer: PopShaderLayer = new PopShaderLayer();
@@ -252,9 +249,7 @@ export class ShaderFilm implements TankFilmHook {
 
   drawTank(tank: FilmTank, matrix: FilmMatrix, circles: Float64Array, count: number) {
     // Where a gun model is drawn, the old gun art's small bubbles of its part are left out (drawing
-    // only); the part's biggest bubble and every other part's bubbles stay.
-    this.artAnchors.use(tank);
-    this.anchors.use(tank);
+    // only); the bubble that holds the gun and every other part's bubbles stay.
     const art = this.gunArt.apply(circles, count, (type) => this.live.hasModel(type));
     circles = art.circles;
     count = art.count;
@@ -284,7 +279,7 @@ export class ShaderFilm implements TankFilmHook {
     circles = shaped.circles;
     const shapes = shaped.shapes;
     const tint = tintOf(tank);
-    this.live.addTank(tank, matrix, circles, count, unshaped, this.anchors);
+    this.live.addTank(tank, matrix, circles, count, unshaped);
     // Body bubbles go straight into the texture; gun bubbles wait in `guns` and are appended after
     // the last body at the end of the frame, so a gun is drawn above every body (instance order).
     this.reserve(this.count + cache.bodies);
@@ -324,7 +319,7 @@ export class ShaderFilm implements TankFilmHook {
         popped.pop,
       );
     }
-    this.collars.addTank(this.atlas, matrix, circles, count, this.anchors);
+    this.collars.addTank(this.atlas, matrix, circles, count);
   }
 
   endFrame() {

@@ -200,8 +200,11 @@ export class TankPose {
   bubbles(): TankBubble[] {
     const out: TankBubble[] = [];
     for (const { part, index, clip } of this.parts) {
-      const angle = (part.rotation * Math.PI) / 180;
-      clipBubbles(clip, partMatrix(part), IDENTITY_COLOR, (circle, m, alpha) => {
+      const angle = (part.rotation * Math.PI) / 180,
+        gun = gunBubble(part.type);
+      let holder: ArtClipView | undefined = gun && clip;
+      for (const depth of gun?.path ?? []) holder = holder?.children.get(depth)?.clip;
+      clipBubbles(clip, partMatrix(part), IDENTITY_COLOR, (circle, m, alpha, leaf) => {
         out.push({
           x: m[0] * circle.x + m[2] * circle.y + m[4],
           y: m[1] * circle.x + m[3] * circle.y + m[5],
@@ -210,6 +213,9 @@ export class TankPose {
           type: part.type,
           angle,
           alpha,
+          ...(leaf === holder && circle === LEAVES[leaf.id]!.circles[gun!.circle]
+            ? { own: true }
+            : {}),
         });
       });
     }
@@ -234,20 +240,61 @@ export interface TankBubble {
   /** The part's own rotation in radians (a gun's barrel heading). */
   angle: number;
   alpha: number;
+  /** Set on the bubble of a weapon part that holds its gun (see `gunBubble`). */
+  own?: boolean;
+}
+
+/** Which bubble of a part's art: the depths from the part's clip down to a leaf, and its circle. */
+export interface BubblePath {
+  path: readonly number[];
+  circle: number;
+}
+const gunBubbles = new Map<number, BubblePath | undefined>();
+
+/**
+ * The bubble of a weapon part that holds its gun in the photoreal look: the biggest one of the part
+ * at rest. Found once per part type, by its place in the art and not by its size of the moment: the
+ * art breathes, so bubbles of near equal size trade places (decision 235), and some art adds or
+ * takes away bubbles as it plays (the Massive Cannon's charge, the Sapper Drone). Undefined for a
+ * part that is no weapon or has no bubbles.
+ */
+export function gunBubble(type: number): BubblePath | undefined {
+  if (gunBubbles.has(type)) return gunBubbles.get(type);
+  const definition = type >= 2000 ? partById(type) : undefined;
+  let found: BubblePath | undefined,
+    biggest = 0;
+  const visit = (clip: ArtClipView, area: number, path: readonly number[]) => {
+    const leaf = LEAVES[clip.id];
+    leaf?.circles.forEach((c, circle) => {
+      const size = area * c.rx * c.ry;
+      if (size > biggest) {
+        biggest = size;
+        found = { path, circle };
+      }
+    });
+    if (leaf) return;
+    for (const { depth, matrix: m } of clip.placements) {
+      const child = clip.children.get(depth)?.clip;
+      if (child) visit(child, area * Math.abs(m.a * m.d - m.b * m.c), [...path, depth]);
+    }
+  };
+  if (definition) visit(partSnapshot(definition, catalogArt), 1, []);
+  gunBubbles.set(type, found);
+  return found;
 }
 
 function clipBubbles(
   clip: ArtClipView,
   matrix: ShapeMatrix,
   color: ColorTransform,
-  into: (circle: LeafCircle, matrix: ShapeMatrix, alpha: number) => void,
+  into: (circle: LeafCircle, matrix: ShapeMatrix, alpha: number, leaf: ArtClipView) => void,
 ) {
   const leaf = LEAVES[clip.id];
   if (leaf) {
     const { mult, add } = color,
       alpha = Math.max(0, Math.min(1, mult[3] + add[3] / 255));
     if (!alpha) return;
-    for (const circle of leaf.circles) into(circle, matrix, alpha);
+    for (const circle of leaf.circles) into(circle, matrix, alpha, clip);
     return;
   }
   for (const p of clip.placements) {

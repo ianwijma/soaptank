@@ -22,7 +22,7 @@ import {
 import { photorealBytes, photorealJson, photorealPathOf } from './file-loader';
 import type { FilmMatrix, FilmTank } from '../tank-film-hook';
 import { renderTimeMs } from '../render-clock';
-import { forEachCollar, type GunAnchors } from './collars';
+import { forEachCollar } from './collars';
 import { fixedGunRadius } from './gun-rest';
 import { readGltfMesh, type GltfImage } from './gltf-lite';
 import {
@@ -590,11 +590,10 @@ export class GunLive {
     circles: Float64Array,
     count: number,
     base: Float64Array = circles,
-    anchors?: GunAnchors,
   ) {
     const now = renderTimeMs(),
       side = tank.side === 'enemy' ? 1 : 0;
-    this.matchKicks(tank, matrix, circles, count, anchors);
+    this.matchKicks(tank, matrix, circles, count);
     const view = this.view,
       log = (globalThis as { window?: Window }).window?.__soaptankGunLog;
     // The gun's size is its bubble's radius before the wobble (`base`): a steel gun does not
@@ -641,7 +640,6 @@ export class GunLive {
         this.frameInstances++;
       },
       base,
-      anchors,
     );
   }
 
@@ -650,13 +648,7 @@ export class GunLive {
    * the one whose direction from the tank's centre is closest to the shot's (the shot is born at
    * the muzzle). Done once per shot; render only.
    */
-  private matchKicks(
-    tank: FilmTank,
-    matrix: FilmMatrix,
-    circles: Float64Array,
-    count: number,
-    anchors?: GunAnchors,
-  ) {
+  private matchKicks(tank: FilmTank, matrix: FilmMatrix, circles: Float64Array, count: number) {
     const pos = tank as { x?: number; y?: number };
     for (const kick of this.recent) {
       if (kick.owner !== tank.uid || kick.part !== undefined) continue;
@@ -681,7 +673,6 @@ export class GunLive {
           }
         },
         circles,
-        anchors,
       );
       if (best >= 0) kick.part = best;
     }

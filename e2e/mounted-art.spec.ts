@@ -23,10 +23,18 @@ test(`mounted Massive charges animate and share contact geometry`, async ({ page
   expect(proof.panels[1].extraContact).toBeGreaterThan(10);
   expect(proof.panels[4].extraContact).toBe(0);
   for (const panel of proof.panels) expect(panel.again, panel.label).toBe(panel.hash);
-  // Photoreal draws the gun model and no charge art, so there are no pink charge pixels to count.
-  // What the picture does have: it changes with the charge and is the idle one again once empty.
-  for (const i of [1, 2, 3, 5]) expect(proof.panels[i].hash).not.toBe(proof.panels[0].hash);
-  expect(proof.panels[4].hash).toBe(proof.panels[0].hash);
-  expect(proof.panels[1].hash).not.toBe(proof.panels[2].hash);
+  // Both guns stay where they are at rest, whatever the charge of either is (it adds bubbles to the
+  // part's art, one of them bigger than the gun's own). Photoreal does not show the charge yet
+  // (decision 298): its picture gets its own check.
+  const [left, right] = proof.panels[0].guns;
+  for (const [x0, y0, x1, y1] of [left, right]) {
+    expect(x1 - x0).toBeGreaterThan(100);
+    expect(y1 - y0).toBeGreaterThan(50);
+  }
+  for (const panel of proof.panels)
+    panel.guns.flat().forEach((edge: number, i: number) => {
+      // Half pixels: the art moves the gun's bubble by a tenth of a pixel, so one step at most.
+      expect(Math.abs(edge - [...left, ...right][i]), `${panel.label} ${i}`).toBeLessThanOrEqual(1);
+    });
   expect(errors).toEqual([]);
 });

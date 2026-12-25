@@ -14,6 +14,7 @@ import {
   FILM_ALPHA,
   FILM_ANGLE,
   FILM_FIRST_GUN_TYPE,
+  FILM_OWN,
   FILM_PART,
   FILM_R,
   FILM_STRIDE,
@@ -55,34 +56,32 @@ export interface CollarPlace {
   alpha: number;
 }
 
-/**
- * Which bubble of a weapon part carries its gun, remembered per tank and part so it never changes
- * while the part keeps its number of bubbles (decision 235). `use(tank)` before a tank's calls.
- */
-export class GunAnchors {
-  private readonly memory = new WeakMap<object, Map<number, { n: number; k: number }>>();
-  private current = new Map<number, { n: number; k: number }>();
-
-  use(owner: object) {
-    let own = this.memory.get(owner);
-    if (!own) this.memory.set(owner, (own = new Map()));
-    this.current = own;
-  }
-
-  /** The remembered ordinal of the part's bubble among its `n`, or -1. */
-  recall(part: number, n: number): number {
-    const seen = this.current.get(part);
-    return seen && seen.n === n ? seen.k : -1;
-  }
-
-  remember(part: number, n: number, k: number) {
-    this.current.set(part, { n, k });
-  }
+/** The end of the run of circles that belong to the same part as circle `from`. */
+function partEnd(circles: Float64Array, from: number, count: number): number {
+  const part = circles[from * FILM_STRIDE + FILM_PART];
+  let end = from + 1;
+  while (end < count && circles[end * FILM_STRIDE + FILM_PART] === part) end++;
+  return end;
 }
 
 /**
- * The collars of one tank's circle list: one for each weapon part, on the first bubble of that
- * part. Calls `put` for each. `matrix` takes the tank's space into the film layer's. `base` is the
+ * Which circle of a weapon part (`from` up to `end`) holds its gun: the one that is marked
+ * (`FILM_OWN`), so the gun never moves to another bubble when the art breathes, or adds and takes
+ * away bubbles (decision 235, the Massive Cannon's charge). The biggest one in a list without marks.
+ */
+function gunCircle(circles: Float64Array, from: number, end: number): number {
+  let biggest = from;
+  for (let i = from; i < end; i++) {
+    const o = i * FILM_STRIDE;
+    if (circles[o + FILM_OWN]) return i;
+    if (circles[o + FILM_R]! > circles[biggest * FILM_STRIDE + FILM_R]!) biggest = i;
+  }
+  return biggest;
+}
+
+/**
+ * The collars of one tank's circle list: one for each weapon part, on the bubble that holds its
+ * gun. Calls `put` for each. `matrix` takes the tank's space into the film layer's. `base` is the
  * same list before the wobble (same order): a collar's size is its radius there, so a steel gun
  * keeps a constant size while the bubble breathes; the position still follows `circles`.
  */
@@ -92,33 +91,17 @@ export function forEachCollar(
   count: number,
   put: (place: CollarPlace) => void,
   base: Float64Array = circles,
-  anchors?: GunAnchors,
 ): void {
   const scale = Math.sqrt(Math.abs(matrix.a * matrix.d - matrix.b * matrix.c)),
     turn = Math.atan2(matrix.b, matrix.a),
     place: CollarPlace = { x: 0, y: 0, radius: 0, heading: 0, part: 0, type: 0, alpha: 1 };
-  let last = -1;
-  for (let i = 0; i < count; i++) {
-    let o = i * FILM_STRIDE;
-    const part = circles[o + FILM_PART]!,
-      type = circles[o + FILM_TYPE]!;
-    if (type < FILM_FIRST_GUN_TYPE || part === last) continue;
-    last = part;
-    // The part's own bubble is its biggest one (a part may list small satellite bubbles first):
-    // the collar and the gun sit there, and the gun's unit is that bubble's radius. The biggest is
-    // found once; after that the same bubble stays (`GunAnchors`): bubbles of near equal size
-    // trade places as the old art breathes, and the gun must not jump between them (decision 235).
-    let end = i + 1;
-    while (end < count && circles[end * FILM_STRIDE + FILM_PART] === part) end++;
-    const remembered = anchors?.recall(part, end - i) ?? -1;
-    if (remembered >= 0) o = (i + remembered) * FILM_STRIDE;
-    else {
-      for (let j = i + 1; j < end; j++) {
-        const q = j * FILM_STRIDE;
-        if (base[q + FILM_R]! > base[o + FILM_R]!) o = q;
-      }
-      anchors?.remember(part, end - i, o / FILM_STRIDE - i);
-    }
+  for (let i = 0, end = 0; i < count; i = end) {
+    end = partEnd(circles, i, count);
+    const type = circles[i * FILM_STRIDE + FILM_TYPE]!;
+    if (type < FILM_FIRST_GUN_TYPE) continue;
+    // The collar and the gun sit on this bubble, and the gun's unit is its radius.
+    const o = gunCircle(base, i, end) * FILM_STRIDE,
+      part = circles[o + FILM_PART]!;
     const x = circles[o + FILM_X]!,
       y = circles[o + FILM_Y]!;
     place.x = matrix.a * x + matrix.c * y + matrix.tx;
@@ -134,82 +117,37 @@ export function forEachCollar(
 
 /**
  * Leaves out, wherever a gun model is drawn, the old gun art's small bubbles of a weapon part: a
- * part's circles are the outline of its old drawing, and the model replaces that. The part's own
- * (biggest) bubble stays round the gun, and so does every circle of every other part (the body's
+ * part's circles are the outline of its old drawing, and the model replaces that. The bubble that
+ * holds the gun (`gunCircle`) stays round it, and so does every circle of every other part (the body's
  * real bubbles). Drawing only: the tank's hit areas are not touched, and the view's own list is
  * not changed (a copy is made when something is left out). A circle belongs to the part named in
  * its `FILM_PART`, so a separate part (one that can be hit or lost) is never dropped.
  */
 export class GunArtFilter {
   private buffer = new Float64Array(0);
-  /** Per weapon part: how many circles it has, the ordinal and radius of its biggest, the one kept. */
-  private readonly counts = new Map<number, number>();
-  private readonly bigOrdinal = new Map<number, number>();
-  private readonly bigRadius = new Map<number, number>();
-  private readonly ordinals = new Map<number, number>();
-  private readonly keep = new Map<number, number>();
   private readonly result: { circles: Float64Array; count: number } = {
     circles: new Float64Array(0),
     count: 0,
   };
-
-  /** `anchors` (set to the tank with `use`) keeps the chosen bubble of a part from frame to frame. */
-  constructor(private readonly anchors?: GunAnchors) {}
 
   apply(
     circles: Float64Array,
     count: number,
     drawn: (partType: number) => boolean,
   ): { circles: Float64Array; count: number } {
-    this.counts.clear();
-    this.bigOrdinal.clear();
-    this.bigRadius.clear();
-    this.ordinals.clear();
-    this.keep.clear();
-    let extra = 0;
-    for (let i = 0; i < count; i++) {
-      const o = i * FILM_STRIDE,
-        type = circles[o + FILM_TYPE]!;
-      if (type < FILM_FIRST_GUN_TYPE || !drawn(type)) continue;
-      const part = circles[o + FILM_PART]!,
-        n = this.counts.get(part) ?? 0,
-        r = circles[o + FILM_R]!;
-      this.counts.set(part, n + 1);
-      if (n > 0) extra++;
-      if (n === 0 || r > this.bigRadius.get(part)!) {
-        this.bigRadius.set(part, r);
-        this.bigOrdinal.set(part, n);
-      }
-    }
-    if (extra === 0) {
-      this.result.circles = circles;
-      this.result.count = count;
-      return this.result;
-    }
-    // The part's own bubble: the biggest the first time, then the same one (ordinal) every frame.
-    for (const [part, n] of this.counts) {
-      let k = this.anchors?.recall(part, n) ?? -1;
-      if (k < 0) {
-        k = this.bigOrdinal.get(part)!;
-        this.anchors?.remember(part, n, k);
-      }
-      this.keep.set(part, k);
-    }
-    if (this.buffer.length < (count - extra) * FILM_STRIDE)
-      this.buffer = new Float64Array(Math.max(count - extra, 16) * FILM_STRIDE * 2);
+    if (this.buffer.length < count * FILM_STRIDE)
+      this.buffer = new Float64Array(Math.max(count, 16) * FILM_STRIDE * 2);
     let kept = 0;
-    for (let i = 0; i < count; i++) {
-      const o = i * FILM_STRIDE,
-        type = circles[o + FILM_TYPE]!;
-      if (type >= FILM_FIRST_GUN_TYPE && drawn(type)) {
-        const part = circles[o + FILM_PART]!,
-          ordinal = this.ordinals.get(part) ?? 0;
-        this.ordinals.set(part, ordinal + 1);
-        if (this.keep.get(part) !== ordinal) continue;
-      }
-      this.buffer.set(circles.subarray(o, o + FILM_STRIDE), kept++ * FILM_STRIDE);
+    for (let i = 0, end = 0; i < count; i = end) {
+      end = partEnd(circles, i, count);
+      const type = circles[i * FILM_STRIDE + FILM_TYPE]!,
+        gun = type >= FILM_FIRST_GUN_TYPE && drawn(type),
+        from = gun ? gunCircle(circles, i, end) : i,
+        to = gun ? from + 1 : end;
+      this.buffer.set(circles.subarray(from * FILM_STRIDE, to * FILM_STRIDE), kept * FILM_STRIDE);
+      kept += to - from;
     }
-    this.result.circles = this.buffer;
+    this.result.circles = kept === count ? circles : this.buffer;
     this.result.count = kept;
     return this.result;
   }
@@ -228,13 +166,7 @@ export class CollarLayer {
   }
 
   /** Adds the collars of one tank. Nothing is drawn until the atlas is in. */
-  addTank(
-    atlas: FilmAtlas | null,
-    matrix: FilmMatrix,
-    circles: Float64Array,
-    count: number,
-    anchors?: GunAnchors,
-  ) {
+  addTank(atlas: FilmAtlas | null, matrix: FilmMatrix, circles: Float64Array, count: number) {
     if (!atlas) return;
     forEachCollar(
       matrix,
@@ -260,7 +192,6 @@ export class CollarLayer {
         sprite.visible = true;
       },
       circles,
-      anchors,
     );
   }
 

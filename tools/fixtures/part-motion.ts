@@ -4,6 +4,7 @@ import { catalogArt } from '../../src/game/core/art/art-library';
 import { PoseStore } from '../../src/game/core/art/pose-store';
 import type { Tank } from '../../src/game/core/types';
 import { PARTS, STARTER } from '../../src/game/data/catalog';
+import { FILM_STRIDE } from '../../src/game/render/tank-film-hook';
 import type { TankView } from '../../src/game/render/tank-view';
 import { ArtTextures } from '../../src/game/render/art-textures';
 import { createTank } from '../../src/game/simulation/tank';
@@ -58,7 +59,7 @@ export async function showPartMotion(pack: AssetPack, host: HTMLElement, bodies 
       filmCircles: Float64Array;
       filmUsed: number;
     };
-    const circles = JSON.stringify(Array.from(filmCircles.slice(0, filmUsed * 7)));
+    const circles = JSON.stringify(Array.from(filmCircles.slice(0, filmUsed * FILM_STRIDE)));
     return { frame, bubbles, circles };
   };
   try {

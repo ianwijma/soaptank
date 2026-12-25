@@ -23,6 +23,7 @@ import {
   FILM_FIRST_GUN_TYPE,
   FILM_PART,
   FILM_R,
+  FILM_OWN,
   FILM_STRIDE,
   FILM_TYPE,
   FILM_X,
@@ -393,6 +394,7 @@ export class PopSystem {
       out[o + FILM_TYPE] = gh.type;
       out[o + FILM_ANGLE] = gh.angle;
       out[o + FILM_ALPHA] = gh.alpha;
+      out[o + FILM_OWN] = 0;
       pop[p] = pop[p + 1] = pop[p + 2] = pop[p + 3] = 0;
       if (mode === 'fade') {
         out[o + FILM_ALPHA] = gh.alpha * (1 - smooth01(age / FADE_MS));

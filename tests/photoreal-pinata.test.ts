@@ -141,5 +141,5 @@ test('the glow hook gives only a piñata a halo, and passes every call on', () =
     'glow end',
     'inner end',
   ]);
-  expect(FILM_STRIDE).toBe(7);
+  expect(FILM_STRIDE).toBe(8);
 });

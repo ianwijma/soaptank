@@ -60,8 +60,24 @@ export async function showMountedArt(pack: AssetPack, host: HTMLElement) {
     frames: number[];
     hash: number;
     again: number;
+    guns: number[][];
     extraContact: number;
   }[] = [];
+  /** Where the steel of each mount is: the box of the solid pixels of its half, in half pixels. */
+  const steel = (bytes: Uint8ClampedArray, width: number) => {
+    const boxes = [0, 1].map(() => [Infinity, Infinity, -Infinity, -Infinity]);
+    for (let i = 0; i < bytes.length / 4; i++) {
+      if (bytes[i * 4 + 3]! < 240) continue;
+      const x = i % width,
+        y = Math.floor(i / width),
+        box = boxes[x < width / 2 ? 0 : 1]!;
+      box[0] = Math.min(box[0]!, x);
+      box[1] = Math.min(box[1]!, y);
+      box[2] = Math.max(box[2]!, x);
+      box[3] = Math.max(box[3]!, y);
+    }
+    return boxes;
+  };
   const samples = Array.from({ length: 70 * 60 }, (_, i) => ({
     x: (i % 70) * 2 - 125,
     y: Math.floor(i / 70) * 2 - 60,
@@ -96,7 +112,14 @@ export async function showMountedArt(pack: AssetPack, host: HTMLElement) {
     ctx.font = '12px Arial';
     ctx.fillText(label, x + 6, y + 145);
     const hash = hashBytes(bytes);
-    panels.push({ label, frames, hash, again: hashBytes(bytesOf(picture())), extraContact });
+    panels.push({
+      label,
+      frames,
+      hash,
+      again: hashBytes(bytesOf(picture())),
+      guns: steel(bytes, frame.width),
+      extraContact,
+    });
   };
   const tick = (count: number) => {
     for (let i = 0; i < count; i++) world.step(emptyInput());

@@ -20,6 +20,7 @@ import { renderTimeMs } from './render-clock';
 import {
   FILM_ALPHA,
   FILM_ANGLE,
+  FILM_OWN,
   FILM_PART,
   FILM_R,
   FILM_STRIDE,
@@ -37,6 +38,7 @@ type ColorMatrix = ColorMatrixFilter['matrix'];
 const SQUASH_SLOTS = 4;
 const DEG = Math.PI / 180;
 import { SymbolView, type RasterTextures } from './symbol-view';
+import { gunBubble } from './tank-shapes';
 
 /** Shared live pose for the world and tank-information portrait. No simulation clocks advance here. */
 export class TankView {
@@ -151,6 +153,9 @@ export class TankView {
   private filmCircles = new Float64Array(0);
   private filmUsed = 0;
   private filmPart = 0;
+  /** The bubble that holds the gun of the part being walked: its leaf view and circle. */
+  private filmGun?: SymbolView;
+  private filmGunCircle = 0;
   /** Like `walks`, for the film's circles: what the last walk of each part saw and where it wrote. */
   private readonly filmWalks: {
     stamp: number;
@@ -179,6 +184,7 @@ export class TankView {
       f[o + FILM_TYPE] = part.type;
       f[o + FILM_ANGLE] = angle;
       f[o + FILM_ALPHA] = alpha;
+      f[o + FILM_OWN] = view === this.filmGun && ci === this.filmGunCircle ? 1 : 0;
     }
   };
   /** The look this view draws in. */
@@ -610,6 +616,9 @@ export class TankView {
         continue;
       }
       this.filmPart = i;
+      const gun = gunBubble(this.design.parts[i]!.type);
+      this.filmGun = gun && part.animation.at(gun.path);
+      this.filmGunCircle = gun?.circle ?? 0;
       walk.start = this.filmUsed;
       part.animation.walkBubbles(lt, 1, this.visitFilm);
       walk.count = this.filmUsed - walk.start;
