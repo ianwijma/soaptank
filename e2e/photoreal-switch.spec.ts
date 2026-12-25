@@ -922,8 +922,12 @@ async function watchPictures(page: Page) {
       // draws; it is neither the game's nor the pictures'.)
       seen.mostAlive = Math.max(
         seen.mostAlive,
+        // (The UI kit's own is counted by `helpers/contexts.ts`.)
         seen.contexts.filter(
-          (context) => !context.isContextLost() && (context.canvas as HTMLCanvasElement).width > 0,
+          (context) =>
+            !context.isContextLost() &&
+            (context.canvas as HTMLCanvasElement).width > 0 &&
+            (context.canvas as HTMLCanvasElement).dataset.kitSheet === undefined,
         ).length,
       );
       for (const holder of document.querySelectorAll('.upgrade-card .tank-card-holder')) {

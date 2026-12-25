@@ -54,7 +54,11 @@ async function watch(page: Page) {
       for (const gl of seen.contexts)
         if ((gl.canvas as HTMLCanvasElement).parentElement?.matches('.game-canvas'))
           seen.game.add(gl);
-      seen.mostAlive = Math.max(seen.mostAlive, seen.contexts.filter(alive).length);
+      // (The UI kit's own is counted by `helpers/contexts.ts`.)
+      const others = seen.contexts.filter(
+        (gl) => alive(gl) && (gl.canvas as HTMLCanvasElement).dataset.kitSheet === undefined,
+      );
+      seen.mostAlive = Math.max(seen.mostAlive, others.length);
       seen.mostGameAlive = Math.max(seen.mostGameAlive, [...seen.game].filter(alive).length);
     };
     const get = HTMLCanvasElement.prototype.getContext;

@@ -10,6 +10,7 @@ import {
   type KitTouch,
 } from '@/game/render/kit/motion';
 import { KIT_MARGIN, KitPainter, type KitKnob, type KitShape } from '@/game/render/kit/painter';
+import { deviceReducedMotion } from '@/game/render/reduced-motion';
 import { kitResolution } from '@/game/render/sharpness';
 import { RenderScaleSource } from '@/game/services/render-scale';
 
@@ -105,9 +106,15 @@ function paint(shapes: readonly KitShape[]) {
   }, REST);
   return spots;
 }
-function refreshAll() {
+/** Has every part measured and painted again; the shell calls it when the stage's scale changes. */
+export function refreshAll() {
   for (const skin of skins) skin.stale = true;
   wake();
+}
+/** The player's choice, which the shell keeps on the page (decision 150); else the device's. */
+function reducedMotion() {
+  const chosen = document.documentElement.dataset.reducedMotion;
+  return chosen ? chosen === 'on' : deviceReducedMotion();
 }
 function goalOf({ node, state }: Skin): KitGoal {
   if (state.on !== undefined) return { at: state.on ? 1 : 0, half: 0 };
@@ -145,7 +152,7 @@ function knobOf(state: SkinState, motion: KitMotion, width: number, height: numb
 function step(now: number) {
   frame = 0;
   const seconds = (now - before) / 1000,
-    still = matchMedia('(prefers-reduced-motion: reduce)').matches,
+    still = reducedMotion(),
     due: Skin[] = [],
     shapes: KitShape[] = [];
   before = now;
