@@ -85,7 +85,7 @@ On 2026-12-23 the first run of pull request #460 (51166137744) had three slices 
 | `bun run test:e2e` | the test build: `.next-test`, port 3101 | every spec but the ones below | the slices |
 | `bun run test:e2e:shipped` | the build players get: `.next`, port 3103 | `e2e/shipped/`, `playthrough`, `recorded-run`, one test of `update-notice` | `Bot playthrough` |
 
-- The test build (`SOAPTANK_TEST_LOOK=1`) has a light start: no device check, no photoreal file before Play, no reef and icon. The rest of the game is the same code; a photoreal file loads when it is first needed (`docs/photoreal-only-spec.md`, section 7).
+- The test build (`SOAPTANK_TEST_LOOK=1`) has a light start: no device check, no photoreal file before Play, no reef and icon. Its tank pictures are plain blue circles (`useRealPictures` gives a spec the real ones). The game is drawn by the real renderer, or by blue circles in a spec that calls `useTestRenderer` (`e2e/helpers/photoreal.ts`). The rest is the same code; a photoreal file loads when it is first needed (`docs/photoreal-only-spec.md`, section 7).
 - A spec about the start screen's loading or pictures, or about playing offline, goes in `e2e/shipped/`. Keep that group under 8 minutes on a runner.
 - Players cannot get the test build: `next.config.ts` refuses the flag for an image, a release, a preview or Vercel (`tests/test-look.test.ts`), and `e2e/shipped/test-look-absent.spec.ts` searches the shipped build for its marker.
 
