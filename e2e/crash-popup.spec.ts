@@ -206,6 +206,8 @@ test('a rule step that throws: nothing saved, the report sent, then only reload'
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(320);
   }
+  // (The kit paints a bubble's soft edge a little outside its box; the words and buttons must fit.)
+  await page.addStyleTag({ content: '.kit-canvas { display: none }' });
   expect(await dialog.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(
     0,
   );
