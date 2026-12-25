@@ -8,11 +8,90 @@ import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
 import type { FxRecord, Tank } from '../../src/game/core/types';
 import { FieldVisit } from '../../src/game/core/field-visit';
 import { STARTER } from '../../src/game/data/catalog';
-import { GameRenderer } from '../../src/game/render/pixi-renderer';
+import type { GameRenderer } from '../../src/game/render/pixi-renderer';
+import { fixtureRenderer, oldLookRenderer } from './fixture-renderer';
 import { pinRenderTime } from '../../src/game/render/render-clock';
 import { fieldLight } from '../../src/game/render/world-light-source';
 import { createTank } from '../../src/game/simulation/tank';
 import { World, emptyInput } from '../../src/game/simulation/world';
+
+/**
+ * What each beam paints: the screen with the beams against the screen without them. For every
+ * beam, the changed pixels across it at four places of its length (`along`), in a strip 35 to 70
+ * px past its end (`beyond`), and the mean colour of what changed strongly around its middle.
+ */
+function beamPaint(renderer: GameRenderer, world: World) {
+  const { width, height } = renderer.app.screen;
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext('2d', { willReadFrequently: true })!;
+  const read = () => {
+    renderer.draw(world, DEFAULT_SETTINGS);
+    context.drawImage(renderer.app.canvas, 0, 0, width, height);
+    return context.getImageData(0, 0, width, height).data;
+  };
+  const bullets = world.bullets,
+    beams = bullets.filter((b) => b.kind === 'beam' || b.kind === 'healBeam');
+  world.bullets = bullets.filter((b) => !beams.includes(b));
+  const bare = read(),
+    again = read();
+  world.bullets = bullets;
+  const shown = read();
+  const layer = renderer.projectiles.children[0];
+  return beams.map((b) => {
+    const angle = (b.angle * Math.PI) / 180,
+      length = b.beamLength ?? 0,
+      from = layer.toGlobal({ x: b.x, y: b.y }),
+      to = layer.toGlobal({
+        x: b.x + Math.cos(angle) * length,
+        y: b.y + Math.sin(angle) * length,
+      }),
+      size = Math.hypot(to.x - from.x, to.y - from.y),
+      ux = (to.x - from.x) / size,
+      uy = (to.y - from.y) / size;
+    /** The pixel `along` px from the emitter and `across` px to the side; -1 off the screen. */
+    const at = (along: number, across: number) => {
+      const x = Math.round(from.x + ux * along - uy * across),
+        y = Math.round(from.y + uy * along + ux * across);
+      return x < 0 || y < 0 || x >= width || y >= height ? -1 : (y * width + x) * 4;
+    };
+    const differs = (a: Uint8ClampedArray, i: number) =>
+      Math.abs(a[i] - bare[i]) +
+        Math.abs(a[i + 1] - bare[i + 1]) +
+        Math.abs(a[i + 2] - bare[i + 2]) >
+      12;
+    const count = (a: Uint8ClampedArray, along: readonly number[], half: number) => {
+      let found = 0;
+      for (const d of along)
+        for (let s = -half; s <= half; s++) {
+          const i = at(d, s);
+          if (i >= 0 && differs(a, i)) found++;
+        }
+      return found;
+    };
+    const past = Array.from({ length: 36 }, (_, i) => size + 35 + i),
+      rgb = [0, 0, 0];
+    let strong = 0;
+    for (let d = size * 0.3; d <= size * 0.7; d++)
+      for (let s = -4; s <= 4; s++) {
+        const i = at(d, s);
+        if (i < 0 || !differs(shown, i)) continue;
+        for (let c = 0; c < 3; c++) rgb[c] += shown[i + c];
+        strong++;
+      }
+    return {
+      kind: b.kind,
+      // The beam to the wall leaves the screen: only the places on it are measured.
+      along: [0.25, 0.5, 0.75, 0.9]
+        .filter((u) => at(size * u, 0) >= 0)
+        .map((u) => count(shown, [size * u], 8)),
+      beyond: count(shown, past, 8),
+      control: count(again, past, 8),
+      rgb: rgb.map((v) => v / Math.max(1, strong)),
+    };
+  });
+}
 
 /** The renderer's own count of what the beam view shows; null until the beam view exists. */
 type BeamStats = () => { beams: number; ropes: number; splash: boolean } | null;
@@ -20,10 +99,11 @@ type BeamStats = () => { beams: number; ropes: number; splash: boolean } | null;
 /**
  * One field with three beams at a readable size: a damage beam in contact with an enemy about 240
  * px away (the splash), a second damage beam that reaches the wall and hits nothing, and a heal
- * beam from a healer to a wounded ally. Honours `?look=` and `?light=`. The world is stepped to a
- * state where both the damage and the heal beam touched on the last step, the render clock is
- * pinned and the picture is drawn a few times on it, then everything stops: the capture is the
- * same every run. `unmount` releases the clock and the renderer.
+ * beam from a healer to a wounded ally. Photoreal, unless the address names a `?look=` (the old
+ * looks' own tests). Honours `?light=`. The world is stepped to a state where both the damage and
+ * the heal beam touched on the last step, the render clock is pinned and the picture is drawn a
+ * few times on it, then everything stops: the capture is the same every run. `unmount` releases
+ * the clock and the renderer.
  */
 export async function showBeamLook(pack: AssetPack, host: HTMLElement) {
   const query = parseFixtureQuery(location.search),
@@ -62,8 +142,16 @@ export async function showBeamLook(pack: AssetPack, host: HTMLElement) {
   world.field.enemies = [target, healer, patient];
   importActorFixtures(world);
   setFieldFixtureLayout(world);
-  const renderer = new GameRenderer(pack);
-  await renderer.init(host, DEFAULT_SETTINGS);
+  let renderer: GameRenderer;
+  // Old look only: goes with step 14. A `?look=` asks for Classic's line or the drop beam.
+  const oldLook = new URLSearchParams(location.search).has('look');
+  if (oldLook) renderer = await oldLookRenderer(pack, host);
+  else {
+    const photoreal = await fixtureRenderer(pack, host);
+    // Before the first step: a draw empties the FX records.
+    await photoreal.settle(world);
+    renderer = photoreal;
+  }
   const fire = { ...emptyInput(), fire: true },
     isBeam = (kind: string) => kind === 'beam' || kind === 'healBeam';
   // The FX buffer is peeked at, not drained: the renderer's first draw must still receive the
@@ -116,6 +204,7 @@ export async function showBeamLook(pack: AssetPack, host: HTMLElement) {
     return read ? read.call(renderer) : null;
   };
   const proof = {
+    photoreal: !oldLook,
     look: query.look,
     light: query.light ?? fieldLight(world),
     beams: world.bullets.filter((b) => isBeam(b.kind)).length,
@@ -139,6 +228,9 @@ export async function showBeamLook(pack: AssetPack, host: HTMLElement) {
         };
       }),
     stage: { width: renderer.app.screen.width, height: renderer.app.screen.height },
+    paint: oldLook ? [] : beamPaint(renderer, world),
+    // Where the touched tanks stand, in stage px: a beam's end must lie on its tank.
+    contacts: { beam: toStage(target.x, target.y), healBeam: toStage(patient.x, patient.y) },
   };
   return {
     proof,

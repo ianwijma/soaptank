@@ -5,7 +5,7 @@ test(`crossing renders both live field populations and retains the destination`,
 }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto('http://127.0.0.1:3102/?look=classic');
+  await page.goto('http://127.0.0.1:3102/?reducedMotion=1&renderTime=1000');
   await page.getByLabel('Fixture').selectOption('crossing-combat');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   const status = page.locator('#status');
@@ -35,7 +35,7 @@ test(`replaced next wrapper keeps its stage pose and artwork without combat Run`
 }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto('http://127.0.0.1:3102/?look=classic');
+  await page.goto('http://127.0.0.1:3102/?reducedMotion=1&renderTime=1000');
   await page.getByLabel('Fixture').selectOption('crossing-nested');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   const status = page.locator('#status');
@@ -57,7 +57,9 @@ test(`replaced next wrapper keeps its stage pose and artwork without combat Run`
           Math.abs(point.y - snapshot.expected.y) < 0.001,
       ),
     ).toBe(true);
-    expect(snapshot.bodyPixels).toBeGreaterThan(50);
+    expect(snapshot.control).toBe(0);
+    // A photoreal bubble 45 px across.
+    expect(snapshot.bodyPixels).toBeGreaterThan(500);
   }
   await expect(page.locator('#stage > canvas')).toBeVisible();
   expect(errors).toEqual([]);

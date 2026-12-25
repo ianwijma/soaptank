@@ -1,14 +1,21 @@
 import { setFieldFixtureLayout } from './field-layout';
 import { importAvatarFixture } from './avatar-attachments';
 import { importActorFixtures } from './actor-attachments';
-import { captureCanvas } from './pixi-capture';
-import { Rectangle } from 'pixi.js';
+import { fixtureRenderer } from './fixture-renderer';
+import {
+  bytesOf,
+  changedPixels,
+  onStage,
+  paintPanel,
+  shotPicture,
+  stageCrop,
+} from './picture-pixels';
+import { Rectangle, type Container } from 'pixi.js';
 import type { AssetPack } from '../../src/game/assets/asset-pack';
 import { rasterPixels } from '../../src/game/assets/raster';
 import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
 import type { Projectile } from '../../src/game/core/types';
 import { STARTER } from '../../src/game/data/catalog';
-import { GameRenderer } from '../../src/game/render/pixi-renderer';
 import { createProjectile } from '../../src/game/simulation/create-projectile';
 import { tickBullet } from '../../src/game/simulation/projectiles';
 import { createTank } from '../../src/game/simulation/tank';
@@ -17,59 +24,90 @@ import { World, emptyInput } from '../../src/game/simulation/world';
 /** Authored dimensions, the actual procedural paint and the shoot-down adapter. */
 export async function showArtworkProof(pack: AssetPack, host: HTMLElement) {
   const world = new World([], [], 43);
-  const renderer = new GameRenderer(pack);
   const mount = document.createElement('div');
   host.append(mount);
-  await renderer.init(mount, DEFAULT_SETTINGS);
+  const renderer = await fixtureRenderer(pack, mount);
   const canvas = document.createElement('canvas');
   canvas.width = 550;
   canvas.height = 450;
   const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
   ctx.fillStyle = '#0b3c5a';
   ctx.fillRect(0, 0, 550, 450);
-  const panels: { row: number; ink: number; painted: number }[] = [];
-  let livePalette: { player: { g: number }; enemy: { g: number } } | undefined;
-  const capture = (row: number, label: string, entities = false) => {
-    renderer.draw(world, DEFAULT_SETTINGS);
-    const frame = captureCanvas(renderer.app.renderer, {
-      target: entities ? renderer.entities : renderer.projectiles,
-      // The retained avatar stays at World-local0. Place the isolated
-      // live-mount comparison in separate crop halves without moving that avatar.
-      frame: new Rectangle(entities ? -60 : -120, -40, 240, 80),
-      resolution: 2,
-    }) as HTMLCanvasElement;
-    const pixels = frame.getContext('2d')!.getImageData(0, 0, frame.width, frame.height).data;
-    if (row === 0) {
-      const mean = (right: boolean) => {
-        let green = 0,
-          count = 0;
-        for (let i = 0; i < pixels.length; i += 4)
-          if (
-            (i / 4) % frame.width >= frame.width / 2 === right &&
-            pixels[i + 3] > 128 &&
-            pixels[i] - pixels[i + 2] > 100
-          ) {
-            green += pixels[i + 1];
-            count++;
-          }
-        return { g: green / count };
-      };
-      livePalette = { player: mean(false), enemy: mean(true) };
-    }
-    let ink = 0;
-    for (let i = 3; i < pixels.length; i += 4) if (pixels[i]) ink++;
-    const x = 0,
-      y = row * 112.5;
-    ctx.drawImage(frame, x, y, 275, 112.5);
-    const paintedPixels = ctx.getImageData(x, y, 275, 112).data;
-    let painted = 0;
-    for (let i = 0; i < paintedPixels.length; i += 4)
-      if (paintedPixels[i] !== 11 || paintedPixels[i + 1] !== 60 || paintedPixels[i + 2] !== 90)
-        painted++;
+  const panels: { row: number; ink: number; painted: number; control: number }[] = [];
+  // Accent pixels of each live mount: how its side's colour differs from the other side's.
+  type Accents = { bluer: number; redder: number };
+  let livePalette: { player: Accents; enemy: Accents } | undefined;
+  type Picture = {
+    shown: HTMLCanvasElement;
+    bare: HTMLCanvasElement;
+    ink: number;
+    control: number;
+  };
+  const panel = (row: number, label: string, picture: Picture) => {
+    const y = row * 112.5;
+    const painted = paintPanel(ctx, picture, 0, y, 275, 112.5);
     ctx.fillStyle = '#e7f7ff';
     ctx.font = '11px Arial';
-    ctx.fillText(label, x + 7, y + 13);
-    panels.push({ row, ink, painted });
+    ctx.fillText(label, 7, y + 13);
+    panels.push({ row, ink: picture.ink, painted, control: picture.control });
+  };
+  const capture = (row: number, label: string) =>
+    panel(
+      row,
+      label,
+      shotPicture(
+        renderer,
+        world,
+        DEFAULT_SETTINGS,
+        onStage(renderer, new Rectangle(-120, -40, 240, 80)),
+      ),
+    );
+  /** The two live mounts: what the guns alone paint, found by hiding the film's gun meshes. */
+  const captureMounts = (row: number, label: string) => {
+    // The film layer is the piñata glow, the film and the shields; the film's second child holds
+    // the live guns. The ink asserted below proves it is them.
+    const guns = (renderer as unknown as { photorealHandle: { filmLayer: Container } })
+      .photorealHandle.filmLayer.children[1].children[1];
+    // The retained avatar stays at World-local0. Place the live-mount comparison in separate
+    // crop halves without moving that avatar.
+    const frame = onStage(renderer, new Rectangle(-60, -40, 240, 80));
+    renderer.draw(world, DEFAULT_SETTINGS);
+    const shown = stageCrop(renderer, frame),
+      again = bytesOf(stageCrop(renderer, frame));
+    guns.visible = false;
+    const bare = stageCrop(renderer, frame);
+    guns.visible = true;
+    const pixels = bytesOf(shown),
+      without = bytesOf(bare);
+    // The same two guns with the sides swapped: what changes on them is the side's colour.
+    const enemy = world.field.enemies[0];
+    world.player.side = 'enemy';
+    enemy.side = 'ally';
+    renderer.draw(world, DEFAULT_SETTINGS);
+    const swapped = bytesOf(stageCrop(renderer, frame));
+    world.player.side = 'player';
+    enemy.side = 'enemy';
+    renderer.draw(world, DEFAULT_SETTINGS);
+    // Gun pixels of one half that are clearly redder, or bluer, than with the other side.
+    const accents = (right: boolean) => {
+      const found = { bluer: 0, redder: 0 };
+      for (let i = 0; i < pixels.length; i += 4) {
+        if ((i / 4) % shown.width >= shown.width / 2 !== right) continue;
+        const gun = [0, 1, 2].some((c) => pixels[i + c] !== without[i + c]);
+        if (!gun) continue;
+        const warmth = pixels[i] - pixels[i + 2] - (swapped[i] - swapped[i + 2]);
+        if (warmth < -30) found.bluer++;
+        if (warmth > 30) found.redder++;
+      }
+      return found;
+    };
+    livePalette = { player: accents(false), enemy: accents(true) };
+    panel(row, label, {
+      shown,
+      bare,
+      ink: changedPixels(pixels, without),
+      control: changedPixels(pixels, again),
+    });
   };
   const make = (world: World, options: Partial<Projectile>) =>
     createProjectile(world.nextId(), {
@@ -107,12 +145,15 @@ export async function showArtworkProof(pack: AssetPack, host: HTMLElement) {
           parts: [body, { ...STARTER.parts[1], type: 4001, x: 24, y: 0 }],
         },
         'enemy',
-        60,
+        // Far enough right that its mount stays in its own half of the crop.
+        100,
         0,
       ),
     ];
     importActorFixtures(world);
-    capture(0, 'Weapon colors · yellow / orange', true);
+    // Settled with both weapons on the field, so that their gun models are up.
+    await renderer.settle(world);
+    captureMounts(0, 'Weapon colors · player / enemy');
     world.field.enemies = [];
     const rows = [
       [
