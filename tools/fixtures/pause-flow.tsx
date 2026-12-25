@@ -6,7 +6,7 @@ import type { AssetPack } from '../../src/game/assets/asset-pack';
 import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
 import { StageRuntime } from '../../src/game/services/stage-runtime';
 import { World, emptyInput } from '../../src/game/simulation/world';
-import { GameRenderer } from '../../src/game/render/pixi-renderer';
+import { fixtureRenderer } from './fixture-renderer';
 
 function PauseFixture({
   pack,
@@ -48,9 +48,9 @@ export async function showPauseFlow(pack: AssetPack, host: HTMLElement) {
   const world = new World([], [], 5),
     stage = new StageRuntime(world.mainEffects);
   world.pause();
-  const renderer = new GameRenderer(pack);
+  const renderer = await fixtureRenderer(pack, host);
   renderer.holdBehindScreens = true;
-  await renderer.init(host, DEFAULT_SETTINGS);
+  await renderer.settle(world);
   const panel = document.createElement('div');
   panel.style.position = 'absolute';
   panel.style.inset = '0';
@@ -96,6 +96,11 @@ export async function showPauseFlow(pack: AssetPack, host: HTMLElement) {
     };
     controls.appendChild(button);
   }
+  // A draw of the same state: what a comparison of two pictures is checked against.
+  const redraw = document.createElement('button');
+  redraw.textContent = 'Redraw';
+  redraw.onclick = () => stage.advance(0);
+  controls.appendChild(redraw);
   const reset = document.createElement('button');
   reset.textContent = 'Pause again';
   reset.onclick = () => {

@@ -30,7 +30,7 @@ test(`pause retains authored raster extents, caption geometry and the 50% dim ov
 }, testInfo) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto('http://127.0.0.1:3102/?look=classic');
+  await page.goto('http://127.0.0.1:3102/');
   await page.getByLabel('Fixture').selectOption('pause-flow');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   await expect(page.locator('#status')).toContainText('Ready', { timeout: 60000 });
@@ -38,12 +38,18 @@ test(`pause retains authored raster extents, caption geometry and the 50% dim ov
   const dialog = page.getByRole('dialog', { name: 'Paused', exact: true });
   const shadePaint = async () => {
     const shade = page.locator('.dim-layer');
-    const shown = await stage.screenshot();
+    // The new look's pause screen is glass (a blur and a fill) over the dim: taken away for both
+    // pictures, so that only the dim tells them apart.
+    const bare = () =>
+      stage.screenshot({
+        style: '.stage-dialog { background: none !important; backdrop-filter: none !important; }',
+      });
+    const shown = await bare();
     const dimOpacity = await shade.evaluate((node) => Number(getComputedStyle(node).opacity));
     await shade.evaluate((node) => ((node as HTMLElement).style.visibility = 'hidden'));
     let hidden: Buffer;
     try {
-      hidden = await stage.screenshot();
+      hidden = await bare();
     } finally {
       await shade.evaluate((node) => ((node as HTMLElement).style.visibility = ''));
     }

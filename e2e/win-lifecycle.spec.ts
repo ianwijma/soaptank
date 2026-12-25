@@ -1,4 +1,5 @@
 import { expect, test } from './helpers/frame-paced-test';
+import { photorealFiles } from './helpers/photoreal-files';
 
 test(`win shows the live view at birth, shares stopped World frames and releases its lifetime`, async ({
   page,
@@ -6,7 +7,8 @@ test(`win shows the live view at birth, shares stopped World frames and releases
   test.setTimeout(120000);
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto('http://127.0.0.1:3102/?look=classic');
+  const fetched = photorealFiles(page);
+  await page.goto('http://127.0.0.1:3102/');
   await page.getByLabel('Fixture').selectOption('win-screen');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   // The fixture's own output: while the run starts, the loading screen has a status region too.
@@ -16,7 +18,8 @@ test(`win shows the live view at birth, shares stopped World frames and releases
     page.getByRole('button', { name: `Win advance ${count}`, exact: true }).click();
   const complete = () =>
     page.getByRole('button', { name: 'Complete boss field', exact: true }).click();
-  await expect(host).toHaveAttribute('data-ready', 'true');
+  await expect(host).toHaveAttribute('data-ready', 'true', { timeout: 30000 });
+  expect(fetched()).toBeGreaterThan(0);
   await complete();
   const state = page.locator('[data-win-age]');
   await expect(state).toHaveAttribute('data-win-age', '0');
@@ -79,7 +82,7 @@ test(`win shows the live view at birth, shares stopped World frames and releases
     JSON.parse(backgrounds!).map((value: number) => value + 1),
   );
   await page.getByRole('button', { name: 'Win new game', exact: true }).click();
-  await expect(host).toHaveAttribute('data-ready', 'true');
+  await expect(host).toHaveAttribute('data-ready', 'true', { timeout: 30000 });
   await expect(host).toHaveAttribute('data-same-world', 'false');
   await complete();
   await next(20);
@@ -93,7 +96,7 @@ test(`win shows the live view at birth, shares stopped World frames and releases
   await next(5);
   await expect(host).toHaveAttribute('data-art-age', oldArt!);
   await page.getByRole('button', { name: 'Win new game', exact: true }).click();
-  await expect(host).toHaveAttribute('data-ready', 'true');
+  await expect(host).toHaveAttribute('data-ready', 'true', { timeout: 30000 });
   await expect(host).toHaveAttribute('data-same-world', 'false');
   await expect(host).toHaveAttribute('data-boss-defeated', 'false');
   await expect(host).toHaveAttribute('data-player-age', '0');

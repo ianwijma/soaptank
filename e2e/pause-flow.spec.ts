@@ -5,7 +5,7 @@ test(`pause and Info retain one layer and share their transition frames`, async 
   test.setTimeout(120000);
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto('http://127.0.0.1:3102/?look=classic');
+  await page.goto('http://127.0.0.1:3102/?reducedMotion=1&renderTime=1000');
   await page.getByLabel('Fixture').selectOption('pause-flow');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   await expect(page.locator('#status')).toContainText('Ready', { timeout: 60000 });
@@ -29,11 +29,16 @@ test(`pause and Info retain one layer and share their transition frames`, async 
   await title.evaluate((node) => node.setAttribute('data-retained-info', 'original'));
   const portrait = page.locator('.tank-portrait canvas');
   await expect(portrait).toBeVisible();
-  const before = await portrait.evaluate((node) => (node as HTMLCanvasElement).toDataURL());
+  // The picture maker loads its own files: compare only once the portrait is this tank's picture.
+  await expect(portrait).toHaveAttribute('data-picture', 'ready', { timeout: 30000 });
+  const painted = () => portrait.evaluate((node) => (node as HTMLCanvasElement).toDataURL());
+  const before = await painted();
+  // Control: time passes and the same state is drawn again, and the picture is the same.
+  await page.waitForTimeout(500);
+  await page.getByRole('button', { name: 'Redraw', exact: true }).dispatchEvent('click');
+  expect(await painted()).toBe(before);
   await advance(5);
-  expect(await portrait.evaluate((node) => (node as HTMLCanvasElement).toDataURL())).not.toBe(
-    before,
-  );
+  expect(await painted()).not.toBe(before);
   expect(Number(await play.evaluate((node) => getComputedStyle(node).opacity))).toBeCloseTo(
     0.4921875,
     5,

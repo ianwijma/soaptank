@@ -2,6 +2,7 @@ import { waitForMainMenu } from './helpers/main-menu';
 import { setStageScale } from './helpers/stage-scale';
 import { expectTankInfoSettled } from './helpers/tank-info';
 import { expect, test } from './helpers/frame-paced-test';
+import { photorealFiles } from './helpers/photoreal-files';
 
 test('Info exit keeps the immediate pause key on the returned dialog', async ({ page }) => {
   await page.goto('/');
@@ -89,12 +90,14 @@ test(`win screen fades in its controls and omits the parts-pack promotion`, asyn
   // The fixture mounts the production component; no test hooks enter the game.
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('http://127.0.0.1:3102/?look=classic');
+  const fetched = photorealFiles(page);
+  await page.goto('http://127.0.0.1:3102/');
   await page.getByLabel('Fixture').selectOption('win-screen');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   await expect(page.locator('#status')).toContainText('Ready', { timeout: 60000 });
   const host = page.locator('#stage');
-  await expect(host).toHaveAttribute('data-ready', 'true');
+  await expect(host).toHaveAttribute('data-ready', 'true', { timeout: 30000 });
+  expect(fetched()).toBeGreaterThan(0);
   await page.getByRole('button', { name: 'Complete boss field', exact: true }).click();
   const dialog = page.getByRole('dialog', {
     name: "You've Proven Yourself The Greatest!",
@@ -117,7 +120,7 @@ test(`win screen fades in its controls and omits the parts-pack promotion`, asyn
   await expect(page.locator('#status')).toHaveAttribute('data-win-action', 'continue');
   await expect(dialog).toHaveCount(0);
   await page.getByRole('button', { name: 'Win new game', exact: true }).click();
-  await expect(host).toHaveAttribute('data-ready', 'true');
+  await expect(host).toHaveAttribute('data-ready', 'true', { timeout: 30000 });
   await page.getByRole('button', { name: 'Complete boss field', exact: true }).click();
   for (let i = 0; i < 2; i++)
     await page.getByRole('button', { name: 'Win advance 20', exact: true }).click();

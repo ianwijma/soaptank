@@ -10,7 +10,15 @@ import { STARTER } from '../../src/game/data/catalog';
 import { createTank } from '../../src/game/simulation/tank';
 import { World } from '../../src/game/simulation/world';
 
-function ClockViewport({ pack, world }: { pack: AssetPack; world: World }) {
+function ClockViewport({
+  pack,
+  world,
+  onReady,
+}: {
+  pack: AssetPack;
+  world: World;
+  onReady: () => void;
+}) {
   const [settings] = useState(() => ({ ...DEFAULT_SETTINGS })),
     [stage] = useState(() => new StageRuntime(world.mainEffects)),
     [, render] = useState(0);
@@ -24,6 +32,7 @@ function ClockViewport({ pack, world }: { pack: AssetPack; world: World }) {
           audio={null}
           stage={stage}
           onChange={() => render((value) => value + 1)}
+          onReady={onReady}
         />
         <div style={{ position: 'absolute', top: 0, right: 0, zIndex: 2 }}>
           <button
@@ -67,7 +76,10 @@ export function showPlayerClocks(
   world.field.tutorial = 0;
   world.fieldDisplays.selectTutorial(world.field, 0);
   const root = createRoot(host);
-  root.render(<ClockViewport world={world} pack={pack} />);
+  // The game holds the world until its first picture is whole.
+  root.render(
+    <ClockViewport world={world} pack={pack} onReady={() => (host.dataset.picture = 'ready')} />,
+  );
   const inspect = () =>
     report({
       mode: world.mode,

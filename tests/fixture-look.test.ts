@@ -16,6 +16,13 @@ test('reducedMotion=1|0 forces it, anything else follows the device', () => {
   expect(parseFixtureQuery('')).not.toHaveProperty('reducedMotion');
 });
 
+test('renderTime= pins the clock, anything else leaves it running', () => {
+  expect(parseFixtureQuery('?renderTime=1000').renderTime).toBe(1000);
+  expect(parseFixtureQuery('?renderTime=0').renderTime).toBe(0);
+  for (const bad of ['', '?renderTime=', '?renderTime=x', '?renderTime=-1'])
+    expect(parseFixtureQuery(bad)).not.toHaveProperty('renderTime');
+});
+
 test('the fixture and the new look come from the query', () => {
   expect(parseFixtureQuery('?fixture=svg-masks&look=new')).toEqual({
     fixture: 'svg-masks',
