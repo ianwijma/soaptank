@@ -1,8 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 
-// The loading states of the start screen (step 2a of "photoreal is the only look", decisions 277
-// to 279): loading starts when the game opens, no time limit, Play only when everything is in,
-// "Try again" when the game cannot start, and the state that after a failed retry also allows a
+// The states of the loading screen (step 2a of "photoreal is the only look", decisions 277 to 279
+// and 292): loading starts when the page opens, no time limit, home (its Play button) by itself but
+// only when everything is in, "Try again" when the game cannot start, and the state that after a failed retry also allows a
 // report (the button and its form: `loading-report.spec.ts`).
 
 const screen = (page: Page) => page.locator('.loading-screen');
@@ -35,13 +35,13 @@ async function blockWebgl2(page: Page) {
 const photorealRequests = (urls: string[]) =>
   urls.filter((url) => new URL(url).pathname.startsWith('/photoreal/'));
 
-test('loading starts by itself, the bar moves, and Play shows only when every file is in', async ({
+test('loading starts by itself, the bar moves, and home shows only when every file is in', async ({
   page,
 }) => {
   test.setTimeout(120000);
   const requests: string[] = [];
   page.on('request', (request) => requests.push(request.url()));
-  // One small file is held back: everything else comes in, and Play must still wait.
+  // One small file is held back: everything else comes in, and home must still wait.
   let release!: () => void;
   const held = new Promise<void>((resolve) => (release = resolve));
   await page.route('**/photoreal/reef-pieces.json*', async (route) => {
@@ -89,7 +89,7 @@ test('without a connection the bar waits, says so, and loading goes on when it i
   await expect(play(page)).toBeVisible({ timeout: 60000 });
 });
 
-test('files that keep failing while online: still trying, no limit, Play when they load', async ({
+test('files that keep failing while online: still trying, no limit, home when they load', async ({
   page,
 }) => {
   test.setTimeout(120000);
@@ -144,13 +144,11 @@ test('after one failed retry the state allows a report; a reload in the tab keep
   // A reload is a retry too: the failure finds its mark at once.
   await page.reload();
   await expect(screen(page)).toHaveAttribute('data-loading-state', 'cannot-start-retried');
-  // The device works now: Try again goes on to the files and Play, and the mark is gone.
+  // The device works now: Try again goes on to the files and home, and the mark is gone.
   await page.evaluate(() => ((window as unknown as { __noWebgl2: boolean }).__noWebgl2 = false));
   await tryAgain(page).click();
   await expect(play(page)).toBeVisible({ timeout: 90000 });
   expect(await page.evaluate(() => sessionStorage.getItem('soaptank.start-failed'))).toBeNull();
-  // The button that had the focus is gone: the focus moves to Play, so the keyboard goes on there.
-  await expect(play(page)).toBeFocused();
 });
 
 /**
@@ -239,7 +237,7 @@ async function recordSpoken(page: Page) {
 const spokenSoFar = (page: Page) =>
   page.evaluate(() => (window as unknown as { __spoken: string[] }).__spoken.slice());
 
-test('screen readers: one region on the page from the start; a repeated failure and Play are said', async ({
+test('screen readers: one region on the page from the start; a repeated failure and the end are said', async ({
   page,
 }) => {
   test.setTimeout(150000);
@@ -259,12 +257,12 @@ test('screen readers: one region on the page from the start; a repeated failure 
   const spoken = await spokenSoFar(page);
   expect(spoken[spoken.length - 1]).toBe('The game cannot start.');
   expect(spoken.indexOf('')).toBeLessThan(spoken.lastIndexOf('The game cannot start.'));
-  // The device works: Play is announced when it appears.
+  // The device works: the same region says so when home shows.
   await page.evaluate(() => ((window as unknown as { __noWebgl2: boolean }).__noWebgl2 = false));
   await expect(tryAgain(page)).toBeEnabled();
   await tryAgain(page).click();
   await expect(play(page)).toBeVisible({ timeout: 90000 });
-  await expect(region).toHaveText('Ready. Press Play.');
+  await expect(region).toHaveText('Ready.');
 });
 
 /**

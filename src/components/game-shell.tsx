@@ -161,6 +161,8 @@ import {
 import type { UsableTank } from '@/game/simulation/usable-tanks';
 import { heardVolumes, unsetKeysNotice, type SettingControl } from '@/game/core/settings-screen';
 import { AssetGate } from './asset-gate';
+import { LoadingAnnouncer } from './loading-screen';
+import { LOADING_WORDS } from '@/game/core/loading-state';
 import { FeedbackDialog, FeedbackPill } from './feedback-dialog';
 import { buildInfo } from './build-info';
 import type { FeedbackDetailsInput } from '@/game/core/feedback-details';
@@ -569,7 +571,7 @@ export default function GameShell() {
   const [win, setWin] = useState<WinScreen | null>(null);
   const winRef = useRef<WinScreen | null>(null);
   const [stage] = useState(() => new StageRuntime());
-  // Made before the sounds: the first gesture, on the start screen, already starts it.
+  // A browser lets it sound from the first gesture on: the menu's music starts at the first press.
   const [audioOutput] = useState(() => new AudioOutput());
   useEffect(() => () => audioOutput.dispose(), [audioOutput]);
   const [renderScale] = useState(() => new RenderScaleSource());
@@ -725,8 +727,11 @@ export default function GameShell() {
     () => (appUpdate.ready ? `#${appUpdate.version}` : ''),
     () => '',
   );
-  // The failed rounds of a start screen that is stuck, 0 while it is not (`AssetGate`).
+  // The failed rounds of a loading screen that is stuck, 0 while it is not (`AssetGate`).
   const [startStuck, setStartStuck] = useState(0);
+  // What the loading screen has a screen reader say.
+  const [said, setSaid] = useState({ words: '', repeat: 0 });
+  const sayLoading = useCallback((words: string, repeat: number) => setSaid({ words, repeat }), []);
   const updateReady = updateKey !== '';
   const updateVersion = updateKey.slice(1);
   // The version whose dialog was dismissed; read after mount, so that the server's page matches.
@@ -2014,16 +2019,16 @@ export default function GameShell() {
     setOverlay(null);
   }
   /**
-   * Play was pressed on the start screen: exactly the profile it started (`startOneProfile`) is
-   * loaded (not whatever the shared selection says now: another tab may have changed it while the
-   * start screen loaded) and the menu shows. `ready` is the artwork the start screen built before
-   * Play. Answers with the reason when that profile can no longer be played.
+   * Loading is done: exactly the profile the loading screen started (`startOneProfile`) is loaded
+   * (not whatever the shared selection says now: another tab may have changed it) and the game
+   * shows. `ready` is the artwork the loading screen built. Answers with the reason when that
+   * profile can no longer be played.
    */
   function startProfile(ready: AssetPack, choice: PlayChoice): string | null {
     const loaded = loadProfileOfSlot(choice.slot, choice.expect);
     if (!loaded) {
-      // Nothing was started: the start screen shows Play again and keeps the artwork, which was
-      // made before Play (it is not thrown away and built again).
+      // Nothing was started: the loading screen says so with Try again and keeps the artwork (it is
+      // not thrown away and built again).
       return PROFILE_CHANGED;
     }
     liveSession.current += 1;
@@ -2042,8 +2047,8 @@ export default function GameShell() {
     setPack(ready);
     setMenuMotion(new MainMenuMotion());
     setMusicRequest({ mode: 'menu' });
-    // The start screen comes first whatever the address; then the area the address names at this
-    // moment (Back, Forward and Home before Play only moved it). Later calls change nothing.
+    // The loading screen comes first whatever the address; then the area the address names at this
+    // moment (Back, Forward and Home while loading only moved it). Later calls change nothing.
     feed({ type: 'start' });
     return null;
   }
@@ -2763,12 +2768,16 @@ export default function GameShell() {
       onKeyDownCapture={() => audioOutput.unlock()}
     >
       <div ref={fitProbe} className="stage-fit-probe" aria-hidden="true" />
+      {/* Here and not on the loading screen: it still says "Ready" when that screen has gone. */}
+      <LoadingAnnouncer message={pack ? LOADING_WORDS.ready : said.words} repeat={said.repeat} />
       <div className="stage-frame">
         <div ref={stageSpace} className="stage-space">
           <MainStage runtime={stage} views={views}>
             {!pack ? (
               <AssetGate
+                reporting={feedback !== null}
                 onReady={startProfile}
+                onSay={sayLoading}
                 onReport={openLoadingReport}
                 onStuck={setStartStuck}
               />

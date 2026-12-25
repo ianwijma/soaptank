@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { AssetPack } from '@/game/assets/asset-pack';
 import {
   LOADING_WORDS,
@@ -10,8 +10,8 @@ import {
 } from '@/game/core/loading-state';
 import type { LoadingReportFacts } from '@/game/core/loading-report';
 import { startLook } from '@/game/render/look';
-import { FOCUS_FALLBACK_ATTRIBUTE } from './focus-return';
-import { LoadingAnnouncer, LoadingBackdrop, LoadingScreen } from './loading-screen';
+import { LegalLinks } from './legal-links';
+import { LoadingBackdrop, LoadingScreen } from './loading-screen';
 import { photorealFiles, photorealRetryDelay } from '@/game/services/photoreal-files';
 import { expirePreviewStorage } from '@/game/services/preview-expiry';
 import { PROFILE_CHANGED, startOneProfile, type PlayChoice } from '@/game/services/profile-slots';
@@ -73,21 +73,31 @@ function whenVisible() {
 }
 
 /**
- * The start screen. Loading starts when the game opens, with no tap (decision 277): the device
- * check, then every photoreal file, then the artwork. Play shows when all of it is in, and opens the
- * menu at once (`onReady` gets the artwork). There is no time limit; the only way to fail is the
- * device check (or the artwork), which ends in "cannot start" with Try again (decision 279).
+ * The loading screen the game opens on. Loading starts by itself (decision 277): the device check,
+ * then every photoreal file, then the artwork. When all of it is in, the game opens at once, with
+ * nothing to press (decision 292; `onReady` gets the artwork). There is no time limit; the only way
+ * to fail is the device check (or the artwork), which ends in "cannot start" with Try again
+ * (decision 279).
  *
- * `onReady` gets the choice made when Play was pressed, whatever another tab does meanwhile, and
- * answers with the reason when that profile can no longer be played; Play then shows again, and the
- * artwork stays.
+ * `onReady` gets the profile chosen at that moment, whatever another tab does meanwhile, and answers
+ * with the reason when that profile can no longer be played; the screen then says so with Try again,
+ * and the artwork stays.
  */
 export function AssetGate({
+  reporting,
   onReady,
+  onSay,
   onReport,
   onStuck,
 }: {
+  /** The report form is open over this screen: the game waits until it closes. */
+  reporting: boolean;
   onReady: (pack: AssetPack, choice: PlayChoice) => string | null;
+  /**
+   * What a screen reader says (empty: nothing); again whenever `repeat` changes. The region is the
+   * shell's, as it outlives this screen.
+   */
+  onSay: (words: string, repeat: number) => void;
   /**
    * "Report a problem" was pressed: what the screen knows, for the report form. The form is the
    * shell's (it opens over the stage, as the game's own Feedback form does).
@@ -116,7 +126,6 @@ export function AssetGate({
   const pack = useRef<AssetPack | null>(null),
     running = useRef(false),
     startedAt = useRef(0),
-    playButton = useRef<HTMLButtonElement>(null),
     // Why the last attempt failed, for the report. Kept until an attempt works.
     startError = useRef<StartError | null>(null),
     // What the last device check read (null until one has run), for the report.
@@ -247,45 +256,42 @@ export function AssetGate({
     });
   }
 
-  function play() {
+  /** Everything is in: starts the profile and opens the game, or says why that did not work. */
+  function start() {
     const ready = pack.current;
     if (!ready) return;
     setError('');
-    // Preview builds: saves older than 7 days are cleared before the profile or a run is read.
-    expirePreviewStorage();
-    const started = startOneProfile();
-    if (!started.ok) {
-      setError(
-        started.reason === PROFILE_CHANGED
-          ? 'The profile changed in another tab. Press Play again.'
-          : started.reason,
-      );
-      return;
-    }
+    const say = (problem: string) =>
+      setError(problem === PROFILE_CHANGED ? 'The profile changed in another tab.' : problem);
     try {
-      const problem = onReady(ready, started.choice);
-      if (problem)
-        setError(
-          problem === PROFILE_CHANGED
-            ? 'The profile changed in another tab. Press Play again.'
-            : problem,
-        );
+      // Preview builds: saves older than 7 days are cleared before the profile or a run is read.
+      expirePreviewStorage();
+      const started = startOneProfile();
+      const problem = started.ok ? onReady(ready, started.choice) : started.reason;
+      if (problem) say(problem);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Unable to start the game.');
+      say(e instanceof Error ? e.message : 'Unable to start the game.');
     }
   }
 
-  // Keyboard focus: Try again keeps it while busy (it is not disabled). When it goes (the attempt
-  // worked and Play takes its place) the focus moves to Play, so a keyboard player can press it.
+  // The game opens by itself (decision 292). Not under an open report, which would lose the button it
+  // was opened with, and not in a hidden tab: the profile is read when the player gets there, as
+  // another tab may be playing it until then.
+  const open = useEffectEvent(start);
   useEffect(() => {
-    if (phase !== 'ready') return;
-    const active = document.activeElement;
-    if (!active || active === document.body) playButton.current?.focus();
-  }, [phase]);
+    if (phase !== 'ready' || reporting) return;
+    let over = false;
+    void whenVisible().then(() => {
+      if (!over) open();
+    });
+    return () => {
+      over = true;
+    };
+  }, [phase, reporting]);
 
   // While the device check's own chunk loads, its failures stand in for the files'.
   const checking = phase === 'checking';
-  const view = loadingView({
+  const state = loadingView({
     phase,
     elapsedMs,
     online,
@@ -293,6 +299,8 @@ export function AssetGate({
     looked: checking ? chunkFailures > 0 : looked,
     retried,
   });
+  // The button that opened the report stays as long as the form is open: the focus goes back to it.
+  const view = reporting ? { ...state, report: true } : state;
   const stuck = stuckRounds({
     phase,
     failedRounds: checking ? chunkFailures : failedRounds,
@@ -302,26 +310,22 @@ export function AssetGate({
     onStuck(stuck);
     return () => onStuck(0);
   }, [onStuck, stuck]);
-  // What a screen reader says: the words, or that Play is ready.
-  const spoken = phase === 'ready' ? LOADING_WORDS.ready : view.words;
+  useEffect(() => onSay(view.words, startFailures), [onSay, view.words, startFailures]);
   return (
     <div className="asset-gate stage-background">
       {startLook.backdrop ? <LoadingBackdrop /> : null}
       {/* The page's heading; the icon says the rest. */}
       <h1 className="sr-only">Build a tank out of bubbles.</h1>
-      <LoadingAnnouncer message={spoken} repeat={startFailures} />
       <div className="loading-foot">
-        {phase === 'ready' ? (
-          // Play takes the focus when a dialog closes over a button that is gone (the report
-          // button, when loading ended under the open report).
-          <button
-            className="play-button"
-            ref={playButton}
-            onClick={play}
-            {...{ [FOCUS_FALLBACK_ATTRIBUTE]: '' }}
-          >
-            Play <span aria-hidden="true">→</span>
-          </button>
+        {error ? (
+          <>
+            <p className="form-error" role="alert">
+              {error}
+            </p>
+            <button type="button" className="try-again-button" onClick={start}>
+              {LOADING_WORDS.tryAgain}
+            </button>
+          </>
         ) : (
           <LoadingScreen
             view={view}
@@ -331,16 +335,8 @@ export function AssetGate({
             onReport={report}
           />
         )}
-        {error ? (
-          <p className="form-error" role="alert">
-            {error}
-          </p>
-        ) : null}
       </div>
-      <nav className="gate-legal" aria-label="Terms and privacy">
-        <a href="/terms">Terms</a>
-        <a href="/privacy">Privacy</a>
-      </nav>
+      <LegalLinks />
     </div>
   );
 }

@@ -54,9 +54,9 @@ test('a start screen that misses a file takes the version that waits; a run in a
 
   const other = await context.newPage();
   await other.goto('/');
-  await expect(play(other)).toBeVisible({ timeout: 120000 });
+  // (Its button is Continue: the run of the first window is saved.)
+  await expect(other.locator('.main-menu')).toBeVisible({ timeout: 120000 });
   // It is the new version: nothing is left to offer on the menu.
-  await play(other).click();
   await waitForMainMenu(other);
   expect(
     await other.evaluate(async () => !!(await navigator.serviceWorker.getRegistration())?.waiting),

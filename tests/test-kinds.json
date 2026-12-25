@@ -118,7 +118,6 @@
     "feedback-client.test.ts": "engine",
     "feedback-files.test.ts": "engine",
     "feedback-errors.test.ts": "engine",
-    "focus-return.test.ts": "presentation",
     "field-birth-order.test.ts": "engine",
     "field-display.test.ts": "presentation",
     "field-population.test.ts": "presentation",

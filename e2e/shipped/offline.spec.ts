@@ -66,11 +66,7 @@ test('after a first visit the game loads and plays offline', async ({ page, cont
     .poll(() => page.evaluate(() => window.__soaptankPhotoreal), { timeout: 30000 })
     .toBe(true);
   await page.goto('/editor');
-  // Play shows when all of the loading is done (device check, every file from the cache, the
-  // artwork), which software graphics make slow: not the default 5 s.
-  await expect(page.getByRole('button', { name: 'Play' })).toBeVisible({ timeout: 60000 });
   await passStartScreen(page);
-  // Play builds the artwork before the editor opens, which a busy machine does slowly.
   await expect(page.locator('.editor-screen')).toBeVisible({ timeout: 60000 });
 
   // Playwright's offline switch does not reach the worker's own requests, so check too that

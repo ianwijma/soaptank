@@ -23,7 +23,7 @@ const parts = (page: Page) => readEditorParts(page);
 const undo = (page: Page) => page.getByRole('button', { name: 'Undo', exact: true });
 /** A part on the spot `placePart` starts with, for an editor that was not freshly opened. */
 const placePartAgain = (page: Page) => placePartAt(page, 'Small Bubble', 5, -10);
-/** Reload the editor's own address: Play on the start screen comes back to the editor. */
+/** Reload the editor's own address: the page comes back to the editor. */
 const reloadIntoEditor = async (page: Page) => {
   await page.reload();
   await passStartScreen(page);

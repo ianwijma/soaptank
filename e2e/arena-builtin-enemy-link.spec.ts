@@ -32,7 +32,6 @@ async function open(page: Page, address: string, tanks: unknown[] = []) {
       localStorage.setItem('soaptank.profile.v1', JSON.stringify(seed));
   }, profile(tanks));
   await page.goto(address);
-  await expect(page.getByRole('heading', { name: 'Build a tank out of bubbles.' })).toBeVisible();
   await play(page);
 }
 const profile = (tanks: unknown[]) => ({

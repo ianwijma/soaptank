@@ -61,7 +61,7 @@ async function dropStored(page: Page, id: string) {
   );
 }
 
-/** Loads an address of the workshop and presses Play: the frame then shows that place. */
+/** Loads an address of the workshop: the frame then shows that place. */
 async function openWorkshop(page: Page, address: string) {
   await page.goto(address);
   await passStartScreen(page);

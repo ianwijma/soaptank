@@ -13,12 +13,15 @@ import {
 test.describe.configure({ mode: 'parallel' });
 test.use({ hasTouch: true });
 
-test('the first tap on Play starts audio that is built after the tap is over', async ({ page }) => {
+test('the menu is silent until the first tap, wherever it lands, starts its music', async ({
+  page,
+}) => {
   await watchAudio(page, { gesturesOnly: true });
   await page.goto('/');
-  await passStartScreen(page, { tap: true });
-  // No further input: the menu appears and its music is heard.
+  await passStartScreen(page);
   await waitForMainMenu(page, { creatorGuide: 'keep' });
+  expect(await musicPlaying(page)).toBe(false);
+  await page.touchscreen.tap(4, page.viewportSize()!.height / 2);
   await expect.poll(() => musicPlaying(page)).toBe(true);
   expect(await audioState(page)).toMatchObject({ state: 'running', contexts: 1 });
 });

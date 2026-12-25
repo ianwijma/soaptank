@@ -199,7 +199,7 @@ test('Back leaves the arena; Forward and the address open a fresh one', async ({
   await expect(readout(page, 'Total damage')).toHaveText('–');
   await expect(button(page, 'Slow motion off')).toHaveAttribute('aria-pressed', 'true');
   expect(await runSave(page)).toBeNull();
-  // A page loaded on the address shows the arena once Play was pressed.
+  // A page loaded on the address shows the arena.
   await page.goto('/arena');
   await passStartScreen(page);
   await arenaShown(page);

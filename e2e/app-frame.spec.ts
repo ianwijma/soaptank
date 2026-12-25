@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { passStartScreen } from './helpers/start-screen';
+import { expectHeld, holdStart, passStartScreen, releaseStart } from './helpers/start-screen';
 import { openGame } from './helpers/journey/app';
 import {
   leaveEditor,
@@ -28,7 +28,7 @@ const markPage = (page: Page) => page.evaluate(() => ((window as any).frameMarke
 const marker = (page: Page) => page.evaluate(() => (window as any).frameMarker);
 const path = (page: Page) => new URL(page.url()).pathname;
 
-async function pressPlay(page: Page) {
+async function gameOpens(page: Page) {
   await passStartScreen(page);
 }
 
@@ -85,9 +85,9 @@ test('the My tanks button leaves for the menu and the address follows', async ({
   expect(path(page)).toBe('/');
 });
 
-test('loading /editor shows the start screen, then a new tank in the editor', async ({ page }) => {
+test('loading /editor opens the editor with a new tank', async ({ page }) => {
   await page.goto('/editor');
-  await pressPlay(page);
+  await gameOpens(page);
   await expect(page.locator('.editor-screen')).toBeVisible();
   expect(path(page)).toBe('/editor');
   // Leaving a directly loaded editor goes to the menu.
@@ -96,9 +96,9 @@ test('loading /editor shows the start screen, then a new tank in the editor', as
   expect(path(page)).toBe('/');
 });
 
-test('loading /library shows the start screen, then My tanks', async ({ page }) => {
+test('loading /library opens My tanks', async ({ page }) => {
   await page.goto('/library');
-  await pressPlay(page);
+  await gameOpens(page);
   await expect(page.getByRole('heading', { name: 'MY TANKS' })).toBeVisible();
   expect(path(page)).toBe('/library');
   await page.getByRole('button', { name: 'Back to main menu' }).click();
@@ -251,7 +251,7 @@ test('entering the site with an older entry in the stack never takes the page aw
   await page.evaluate(() => {
     location.hash = 'a';
   });
-  await pressPlay(page);
+  await gameOpens(page);
   await waitForMainMenu(page);
   await markPage(page);
   await openEditor(page);
@@ -272,10 +272,12 @@ test('entering the site with an older entry in the stack never takes the page aw
   expect(await marker(page)).toBe('same frame');
 });
 
-test('Back and Forward before Play only move the address; Play shows the area it names then', async ({
+test('Back and Forward while loading only move the address; the game opens on what it names then', async ({
   page,
 }) => {
+  await holdStart(page);
   await page.goto('/editor');
+  await expectHeld(page);
   // An entry for `/` after the editor's, made like any address change the frame did not write.
   await page.evaluate(() => window.history.pushState(null, '', '/'));
   await expect.poll(() => path(page)).toBe('/');
@@ -283,7 +285,9 @@ test('Back and Forward before Play only move the address; Play shows the area it
   await expect.poll(() => path(page)).toBe('/editor');
   await page.goForward();
   await expect.poll(() => path(page)).toBe('/');
-  await pressPlay(page);
+  await expect(page.locator('.asset-gate')).toBeVisible();
+  await releaseStart(page);
+  await gameOpens(page);
   await waitForMainMenu(page);
   // The stale Back must not open the editor after the menu has settled.
   await expect(page.locator('.editor-screen')).toHaveCount(0);

@@ -9,7 +9,7 @@ export function watchForPageErrors(page: Page) {
   return errors;
 }
 
-/** Open the site and press Play on the landing page, as a new visitor does. */
+/** Open the site, as a new visitor does: it loads and shows the main menu. */
 export async function openGame(page: Page) {
   await page.goto('/');
   await enterMainMenu(page);

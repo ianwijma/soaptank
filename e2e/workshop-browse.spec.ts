@@ -13,7 +13,7 @@ const cards = (page: Page) => page.getByTestId('workshop-card');
 /** The first page is there (the list may already have asked for the next while it is on screen). */
 const firstPage = (page: Page) => expect.poll(() => cards(page).count()).toBeGreaterThanOrEqual(6);
 
-/** Loads an address of the workshop and presses Play: the frame then shows that place. */
+/** Loads an address of the workshop: the frame then shows that place. */
 async function openWorkshop(page: Page, address = '/workshop') {
   await page.goto(address);
   await passStartScreen(page);

@@ -53,14 +53,14 @@ Two faults in the current storage must go:
   - **An update from a build with no shared cache** (v0.6.0 kept the files it had used in its own cache, under their plain path, and wrote no list): its first install fetches the **whole** list, so the game still opens offline after the takeover. A file that the old cache holds (same size and hash) is copied, not downloaded; a file already in the shared cache is skipped; one download that gets no end in 2 minutes counts as failed. A network failure fails the install (the old build keeps working offline), but only for the first 2 tries: the third goes through without the missing files, and the page loads them. A full disk does not fail it. This ends once a build with the shared cache has been in charge, also while a v0.6.0 tab keeps its old cache.
   - **Removing old files**: only a worker does it, never the page, and there is no lock, so nothing can wait for a frozen tab. Each build's cache holds the list of its files; a file goes when no list names it, and the lists are read again before every single delete. An installing build writes its list first and looks again after its downloads, so a file that was just going is fetched once more.
   - **Full disk**: an install that cannot write its list removes unlisted files and tries again; if it still does not fit, the install fails and leaves nothing behind. A page whose files do not fit asks the worker to tidy and stores them once more. The takeover of a new worker does not wait for a tidy.
-  - Once every file is in memory, Play waits at most 10 s [value] for the files to be stored: a Cache Storage or worker that never answers does not hold the start back.
+  - Once every file is in memory, the game waits at most 10 s [value] for the files to be stored: a Cache Storage or worker that never answers does not hold the start back.
 - This is a cache of static files, not player data. No database and no schema.
 
 ### Cases
 
 | Case | What happens |
 | --- | --- |
-| First start | loading begins when the game opens, no tap needed. The bar runs from 0 to 100 %, then Play appears |
+| First start | loading begins when the game opens, no tap needed. The bar runs from 0 to 100 %, then the game opens by itself (292) |
 | Later start | files come from the cache; the bar is short or not seen |
 | Some files gone | only the missing ones load, the bar counts from what is there |
 | Connection drops | retry after 1, 2, 4, 8, 16, then every 30 s [value], and at once when the browser reports `online`. No end |
@@ -89,7 +89,8 @@ One component, `C/loading-screen.tsx`, used by `AssetGate` and over a run that i
 | Files keep failing while online (3 rounds [value]) | stands still, dimmed | Report a problem | "Some files do not load. Still trying." |
 | **Cannot start, first time** | stands still in a warm warning colour, never moves | **Try again** | "The game cannot start." |
 | **Cannot start, after a failed retry** | the same | **Try again**, under it **Report a problem** | "The game cannot start." |
-| Ready | gone | Play | |
+| Ready | full | none: the game opens by itself (292); after closing the report form if that is open | screen readers hear "Ready." |
+| The profile changed in another tab at that very moment | gone | Try again | "The profile changed in another tab." |
 
 - "Try again" is the filled light button; "Report a problem" has only an outline.
 - State changes are announced to screen readers; the bar is a real `<progress>`. In "cannot start" it is only decoration and hidden from them.
@@ -116,8 +117,8 @@ One component, `C/loading-screen.tsx`, used by `AssetGate` and over a run that i
 1. Small reef, icon and bar.
 2. Device check: one small WebGL2 context, compile the film shader (`filmShaderWorks`), read the graphics chip name, release. A context that cannot be made is tried 3 times inside one check.
 3. Check fails: "cannot start", and the 14.5 MB is **not** downloaded.
-4. All files, then the artwork (`AssetPack.build`). At the base that runs after Play; it moves before it, so Play opens the menu at once.
-5. Play appears. The profile still starts on the press, because another tab may have changed it. `startProfile` throws the artwork away when that fails; it must now keep it.
+4. All files, then the artwork (`AssetPack.build`).
+5. The game opens by itself (292), on home or on what the address names. The profile is read at that moment and not earlier, because another tab may have changed it; a page in a hidden tab therefore waits until the player gets there. When the profile cannot be started the artwork is kept for Try again. Browsers allow sound only after a press, so the menu's music starts at the first one.
 
 A device that cannot start also cannot open the menu, editor or workshop (279, 286).
 

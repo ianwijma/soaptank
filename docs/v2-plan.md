@@ -917,7 +917,7 @@ The arena drives the named tank. A second value, `enemy=<id>`, names the opponen
 
 ### Starting the game
 
-Today the page opens on a short start screen with the Soap Tank wordmark and a Play button. Pressing Play draws the stand-in artwork, with a progress display, and then shows the menu. Nothing has to be picked or uploaded first, which matters most on phones.
+The page opens on a loading screen with a progress bar, and the menu (or what the address names) follows by itself; there is no start screen to press Play on (decision 292). Nothing has to be picked or uploaded first, which matters most on phones.
 
 ### Frontend
 

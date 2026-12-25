@@ -4,7 +4,7 @@ import { backToMainMenu, openGame, watchForPageErrors } from './helpers/journey/
 import { openEditor, openMyTanks, placePart, saveTank } from './helpers/journey/editor';
 import { waitForMainMenu } from './helpers/main-menu';
 
-/** Load the editor's own address, and press Play on the start screen. */
+/** Load the editor's own address. */
 async function openNewEditor(page: Page) {
   await page.goto('/editor');
   await passStartScreen(page);

@@ -47,7 +47,7 @@ async function withLibrary(page: Page) {
     [first, second],
   );
 }
-async function pressPlay(page: Page) {
+async function gameOpens(page: Page) {
   await passStartScreen(page);
 }
 const where = (page: Page) => {
@@ -75,7 +75,7 @@ test('a link to a library tank opens it in the new editor, and a reload returns 
   const errors = watchForPageErrors(page);
   await withLibrary(page);
   await page.goto('/editor?tank=local:L10000001');
-  await pressPlay(page);
+  await gameOpens(page);
   await expect(page.locator('.editor-screen')).toBeVisible();
   await expect(editorName(page)).toHaveText(first.name);
   const count = await placed(page).textContent();
@@ -85,7 +85,7 @@ test('a link to a library tank opens it in the new editor, and a reload returns 
   await expect(notice(page)).toHaveCount(0);
 
   await page.reload();
-  await pressPlay(page);
+  await gameOpens(page);
   await expect(page.locator('.editor-screen')).toBeVisible();
   await expect(editorName(page)).toHaveText(first.name);
   await expect(placed(page)).toHaveText(count!);
@@ -100,7 +100,7 @@ test('a link to a tank the library lacks opens a new tank in the new editor and 
   await withLibrary(page);
   await page.goto('/');
   await page.goto('/editor?tank=local:L99999999');
-  await pressPlay(page);
+  await gameOpens(page);
   await expect(page.locator('.editor-screen')).toBeVisible();
   // The address names what is shown: no tank.
   await expect.poll(() => where(page)).toEqual({ path: '/editor', tank: null });
@@ -109,7 +109,7 @@ test('a link to a tank the library lacks opens a new tank in the new editor and 
   await expect(placed(page)).toHaveText('0');
 
   await page.reload();
-  await pressPlay(page);
+  await gameOpens(page);
   await expect(page.locator('.editor-screen')).toBeVisible();
   await expect(notice(page)).toHaveCount(0);
   // Rewritten, not pushed on: Back leaves the link, to the entry before it.
@@ -124,7 +124,7 @@ test('a tank opened from My tanks is in the new editor and in its address; a rel
   const errors = watchForPageErrors(page);
   await withLibrary(page);
   await page.goto('/editor');
-  await pressPlay(page);
+  await gameOpens(page);
   await expect(page.locator('.editor-screen')).toBeVisible();
   expect(where(page)).toEqual({ path: '/editor', tank: null });
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
@@ -136,7 +136,7 @@ test('a tank opened from My tanks is in the new editor and in its address; a rel
   await expect.poll(() => where(page)).toEqual({ path: '/editor', tank: 'local:L10000002' });
 
   await page.reload();
-  await pressPlay(page);
+  await gameOpens(page);
   await expect(page.locator('.editor-screen')).toBeVisible();
   await expect(editorName(page)).toHaveText(second.name);
   expect(where(page)).toEqual({ path: '/editor', tank: 'local:L10000002' });
@@ -157,7 +157,7 @@ test('after Save of an edited library tank the address names the saved tank, and
   const errors = watchForPageErrors(page);
   await withLibrary(page);
   await page.goto('/editor?tank=local:L10000001');
-  await pressPlay(page);
+  await gameOpens(page);
   await expect(editorName(page)).toHaveText(first.name);
   await renameTo(page, 'Saved edit');
   await saveTankButton(page).click();
@@ -168,7 +168,7 @@ test('after Save of an edited library tank the address names the saved tank, and
   expect(where(page).path).toBe('/editor');
   const saved = where(page).tank;
   await page.reload();
-  await pressPlay(page);
+  await gameOpens(page);
   await expect(page.locator('.editor-screen')).toBeVisible();
   await expect(editorName(page)).toHaveText('Saved edit');
   expect(where(page)).toEqual({ path: '/editor', tank: saved });
@@ -179,7 +179,7 @@ test('an edit made after a Save is the saved tank’s draft: a reload keeps it',
   const errors = watchForPageErrors(page);
   await withLibrary(page);
   await page.goto('/editor?tank=local:L10000001');
-  await pressPlay(page);
+  await gameOpens(page);
   await expect(editorName(page)).toHaveText(first.name);
   await waitForEditorView(page);
   await renameTo(page, 'Saved then edited');
@@ -192,7 +192,7 @@ test('an edit made after a Save is the saved tank’s draft: a reload keeps it',
   const after = (await readEditorParts(page)).length;
   expect(after).toBeGreaterThan(before);
   await page.reload();
-  await pressPlay(page);
+  await gameOpens(page);
   await expect(page.locator('.editor-screen')).toBeVisible();
   expect(where(page)).toEqual({ path: '/editor', tank: saved });
   await expect(editorName(page)).toHaveText('Saved then edited');
@@ -207,7 +207,7 @@ test('Back after a Save leaves the editor at once, not on the tank the save star
   const errors = watchForPageErrors(page);
   await withLibrary(page);
   await page.goto('/editor');
-  await pressPlay(page);
+  await gameOpens(page);
   await expect(page.locator('.editor-screen')).toBeVisible();
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
   await waitForMainMenu(page);
@@ -231,7 +231,7 @@ test('after Save of a new tank the address names it, and a reload opens it, not 
   const errors = watchForPageErrors(page);
   await withLibrary(page);
   await page.goto('/editor');
-  await pressPlay(page);
+  await gameOpens(page);
   await expect(page.locator('.editor-screen')).toBeVisible();
   expect(where(page)).toEqual({ path: '/editor', tank: null });
   await waitForEditorView(page);
@@ -248,7 +248,7 @@ test('after Save of a new tank the address names it, and a reload opens it, not 
   await expect.poll(() => where(page).tank).toMatch(/^local:L\d+$/);
   const saved = where(page).tank;
   await page.reload();
-  await pressPlay(page);
+  await gameOpens(page);
   await expect(page.locator('.editor-screen')).toBeVisible();
   await expect(editorName(page)).toHaveText('Brand new');
   await expect(placed(page)).toHaveText(String(parts));
@@ -262,7 +262,7 @@ test('Back and Forward between the library and the new editor open the same tank
   const errors = watchForPageErrors(page);
   await withLibrary(page);
   await page.goto('/editor?tank=local:L10000001');
-  await pressPlay(page);
+  await gameOpens(page);
   await expect(editorName(page)).toHaveText(first.name);
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
   await waitForMainMenu(page);
@@ -296,7 +296,7 @@ test('Back with a window open keeps the new editor, its tank and its address', a
   const errors = watchForPageErrors(page);
   await withLibrary(page);
   await page.goto('/editor');
-  await pressPlay(page);
+  await gameOpens(page);
   await expect(page.locator('.editor-screen')).toBeVisible();
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
   await waitForMainMenu(page);
