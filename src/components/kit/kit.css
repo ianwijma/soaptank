@@ -15,10 +15,21 @@
   max-width: none;
   pointer-events: none;
 }
-/* Without WebGL 2 nothing paints a part (no `data-kit-skin`): a plain fill stands in. */
+/*
+ * Until a part is painted, and always without WebGL 2, it has no `data-kit-skin`: a plain fill stands
+ * in, that says the same (the main action, danger, on, chosen).
+ */
 .kit-part:not([data-kit-skin]) {
   background: rgb(12 38 47 / 0.86);
   box-shadow: inset 0 0 0 1px rgb(200 225 232 / 0.6);
+}
+.kit-part:not([data-kit-skin])[data-tone='sun'],
+[aria-checked='true'] > .kit-switch:not([data-kit-skin]),
+.kit-segments:not([data-kit-skin]) > [aria-pressed='true'] {
+  background: #ecd198;
+}
+.kit-part:not([data-kit-skin])[data-tone='danger'] {
+  background: #8f3645;
 }
 .kit-panel {
   padding: 1.1em 1.4em;
@@ -118,4 +129,7 @@
   .kit-segments button {
     transition: none;
   }
+}
+html[data-reduced-motion='on'] :is(.kit-pill, .kit-segments button) {
+  transition: none;
 }

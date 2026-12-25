@@ -165,6 +165,8 @@ export class KitPainter {
   }
   private constructor() {
     this.sheet = document.createElement('canvas');
+    // Whose context this is, for the browser tests that count them.
+    this.sheet.dataset.kitSheet = '';
     const gl = this.sheet.getContext('webgl2', { antialias: false });
     if (!gl) throw new Error('kit: no WebGL 2');
     this.gl = gl;
