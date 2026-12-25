@@ -24,7 +24,7 @@ import {
   parseGunManifest,
   type CachedGun,
 } from '../src/game/render/photoreal/gun-cache';
-import { GunLive, gunModeFromSearch } from '../src/game/render/photoreal/gun-live';
+import { GunLive } from '../src/game/render/photoreal/gun-live';
 import { GUN_FRAGMENT, GUN_VERTEX } from '../src/game/render/photoreal/gun-live-shader-source';
 import { countUniformVectors } from '../src/game/render/photoreal/film-shader-source';
 import { memoryMegabytes, readoutText } from '../src/game/render/photoreal/readout';
@@ -362,14 +362,10 @@ const table = parseGunManifest(
   JSON.parse(readFileSync(join(PHOTOREAL, 'gun-models.json'), 'utf8')),
 )!;
 
-test('every weapon of the model table has a glb that parses, a sprite frame, and a valid tint', () => {
+test('every weapon of the model table has a glb that parses and a valid tint', () => {
   expect(table).not.toBeNull();
   const ids = Object.keys(table.models);
   expect(ids.length).toBe(75);
-  const sprites = JSON.parse(readFileSync(join(PHOTOREAL, 'guns.json'), 'utf8')) as {
-    frames: Record<string, unknown>;
-    parts: Record<string, { gun: string }>;
-  };
   const models = new GunModels();
   models.set(table);
   const failed: string[] = [];
@@ -391,9 +387,6 @@ test('every weapon of the model table has a glb that parses, a sprite frame, and
       const tint = table.models[id]!.tint ?? 'side';
       expect(tint === 'side' || /^#[0-9a-f]{6}$/i.test(tint)).toBe(true);
       expect(models.scale(Number(id))).toBeGreaterThanOrEqual(1);
-      const gun = sprites.parts[id]?.gun ?? id;
-      expect(sprites.frames[gun]).toBeDefined();
-      expect(sprites.frames[`${gun}-accent`]).toBeDefined();
     } catch (error) {
       failed.push(`${id}: ${(error as Error).message.split('\n')[0]}`);
     }
@@ -401,7 +394,7 @@ test('every weapon of the model table has a glb that parses, a sprite frame, and
   expect(failed).toEqual([]);
 });
 
-test('weapon parts without a model keep the ring', () => {
+test('behaviour parts and body parts have no model', () => {
   expect(models75().has(2001)).toBe(true);
   expect(models75().has(1003)).toBe(false);
   expect(models75().has(6001)).toBe(false);
@@ -427,30 +420,25 @@ function gunCircles(type: number) {
 }
 const flat: FilmMatrix = { a: 2, b: 0, c: 0, d: 2, tx: 100, ty: 0 };
 
-test('with the ring mode, for a weapon without a model, or after a failed load, the ring stays', async () => {
+test('a gun that is loading or has failed draws nothing in its bubble', async () => {
   const warn = spyOn(console, 'warn').mockImplementation(() => {});
-  // Ring mode: nothing is drawn by the layer and no part is covered.
-  const ring = new GunLive('ring');
-  ring.begin();
-  expect(ring.addTank(tank(), flat, gunCircles(2001), 1)).toBeNull();
-  ring.end();
-  expect(ring.bytes).toBe(0);
-  ring.destroy();
-  // Without a GL context `live` falls back to the sprites; a weapon with no model is not loaded.
-  const sprite = new GunLive('live');
-  expect(sprite.mode).toBe('sprite');
-  sprite.begin();
-  expect(sprite.addTank(tank(), flat, gunCircles(2002), 1)).toBeNull();
-  // A weapon with a model whose files cannot be fetched here: the first draw has none yet, and
-  // after the failure the ring stays (the part is not covered).
-  expect(sprite.addTank(tank(), flat, gunCircles(2001), 1)).toBeNull();
+  const guns = new GunLive();
+  (guns as unknown as { models: GunModels }).models.set(table);
+  const draw = () => {
+    guns.begin();
+    guns.addTank(tank(), flat, gunCircles(2001), 1);
+    guns.end();
+  };
+  // Loading, then failed (its files cannot be fetched here): the same.
+  draw();
+  expect(guns.instances).toBe(0);
   await flush();
   await flush();
-  sprite.begin();
-  expect(sprite.addTank(tank(), flat, gunCircles(2001), 1)).toBeNull();
-  sprite.end();
-  expect(sprite.bytes).toBe(0);
-  sprite.destroy();
+  draw();
+  expect([guns.instances, guns.bytes]).toEqual([0, 0]);
+  // The old gun art's small bubbles are left out all the same: the bubble shows alone.
+  expect(guns.hasModel(2001)).toBe(true);
+  guns.destroy();
   warn.mockRestore();
 });
 
@@ -564,24 +552,17 @@ test('the shader sources are WebGL2, use few uniforms and the attributes the geo
   expect(GUN_VERTEX).not.toContain('aTangent');
 });
 
-test('the address picks how the guns are drawn, live by default', () => {
-  expect(gunModeFromSearch('')).toBe('live');
-  expect(gunModeFromSearch('?photoreal=1&guns=sprite')).toBe('sprite');
-  expect(gunModeFromSearch('?guns=ring')).toBe('ring');
-  expect(gunModeFromSearch('?guns=banana')).toBe('live');
-});
-
-test('the readout shows the estimated graphics memory and how the guns are drawn', () => {
-  const base = { fps: 60, worstMs: 8, drawCalls: 12, bubbles: 40, route: 'B', depth: 0 } as const;
+test('the readout shows the estimated graphics memory and the guns', () => {
+  const base = { fps: 60, worstMs: 8, drawCalls: 12, bubbles: 40, depth: 0 } as const;
   expect(readoutText(base)).not.toContain('gfx');
-  const text = readoutText({ ...base, memoryMb: 63.44, guns: { mode: 'live', triangles: 9990 } });
+  const text = readoutText({ ...base, memoryMb: 63.44, guns: { triangles: 9990 } });
   expect(text).toContain('gfx ~63.4 MB');
-  expect(text).toContain('guns live 9990 tri');
+  expect(text).toContain('guns 9990 tri');
   expect(
     memoryMegabytes({ reef: 1024 * 1024, film: 1024 * 1024, atlas: 2 * 1024 * 1024, guns: 0 }),
   ).toBe(4);
   // The layer's root is a plain container the films add to their own.
-  expect(new GunLive('ring').root).toBeInstanceOf(Container);
+  expect(new GunLive().root).toBeInstanceOf(Container);
 });
 
 test('where a model is drawn only the weapon part biggest bubble goes to the film, else all circles', () => {
@@ -621,8 +602,8 @@ test('where a model is drawn only the weapon part biggest bubble goes to the fil
   // A part with only its own bubble loses nothing (the same list comes back).
   const single = new Float64Array(rows[6]!);
   expect(filter.apply(single, 1, () => true).circles).toBe(single);
-  // The layer reports a model drawn only when it is loaded and up (never for the ring route).
-  expect(new GunLive('ring').modelDrawn(2005)).toBe(false);
+  // Until the table of models is read no weapon has one.
+  expect(new GunLive().hasModel(2005)).toBe(false);
 });
 
 test('the model table: no weapon has a model until a table is read, nothing is hard-coded per gun', () => {
@@ -662,7 +643,7 @@ test('the model table: no weapon has a model until a table is read, nothing is h
 });
 
 test('a gun that fired is matched to one gun of its tank, by direction from the tank centre', () => {
-  const live = new GunLive('live'),
+  const live = new GunLive(),
     tank = { uid: 7, side: 'enemy' as const, x: 100, y: 100 },
     circles = new Float64Array(FILM_STRIDE * 2);
   // Two guns of one weapon, one left of the centre, one right of it.

@@ -32,6 +32,11 @@ export function screenHoldsFlashes(mode: WorldMode) {
 export class HeldPicture {
   private held: { resolution: number; textures: number; scene: readonly number[] } | null = null;
 
+  /** The canvas lost its picture and what it was built from: the next draw builds it in full. */
+  forget() {
+    this.held = null;
+  }
+
   /**
    * `resolution` is the canvas resolution: a new one clears the canvas, so the held picture is
    * rendered again. `scene` lists everything that can change during a hold and alters what is in

@@ -39,6 +39,7 @@ export class MinimapTankPicture {
   ) {
     if (parts.length === 0) this.painted = false;
     if (parts.length === 0 || !visible) return this.live.clear();
+    if (this.live.spent()) return;
     const started = performance.now(),
       origin = tankToMinimap(world, size, { x: 0, y: 0 }),
       unit = tankToMinimap(world, size, { x: 1, y: 0 });

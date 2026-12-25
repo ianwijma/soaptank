@@ -11,7 +11,8 @@ test(`win holds the game picture under a dim layer and the panel, and blocks inp
   await page.goto('http://127.0.0.1:3102/?look=classic');
   await page.getByLabel('Fixture').selectOption('win-screen');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
-  await expect(page.getByRole('status')).toContainText('Ready', { timeout: 60000 });
+  // The fixture's own output: while the run starts, the loading screen has a status region too.
+  await expect(page.locator('#status')).toContainText('Ready', { timeout: 60000 });
   const host = page.locator('#stage'),
     canvas = host.locator('.game-canvas canvas').first(),
     dim = page.locator('.dim-layer');

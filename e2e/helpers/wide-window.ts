@@ -5,7 +5,6 @@ import { defaultDrawSize } from '../../src/game/core/draw-size';
 import type { HudLayout, Rect } from '../../src/game/core/hud-layout';
 import { stageScale } from '../../src/game/core/view-geometry';
 import { waitForMainMenu } from './main-menu';
-import { useDropLook } from './photoreal';
 import { fixNextRunSeed } from './journey/pilot';
 
 /** The window shapes the wide view is checked at (docs/v2-plan.md, workstream A). */
@@ -32,10 +31,10 @@ export const drawSizeOf = ({ width, height, phone }: Device) =>
 /**
  * Opens the game and starts a new run from the main menu. The browser may be busy with other work
  * (a shared machine), and a run's canvas takes a moment: this waits for it for a minute.
+ *
+ * The HUD on the canvas (`paintedHud`, `waitForHud`) is only there with `useRealRenderer`.
  */
 export async function beginRun(page: Page) {
-  // The drop-style picture: the photoreal start is slow on software GL and these specs are not about it.
-  await useDropLook(page);
   await page.goto('/');
   await page.getByRole('button', { name: 'Play' }).click();
   await waitForMainMenu(page);
@@ -92,7 +91,8 @@ export const panelScaleOf = (device: Device, drawSize = drawSizeOf(device)) =>
 
 /**
  * Runs `fn(world, arg)` in the page on the World of the run on screen. The World is read from the
- * props the game screen was given (no debug global), as `wide-view.spec.ts` does.
+ * props the game screen was given (no debug global), as `wide-view.spec.ts` does. Between two runs
+ * (Restart, a page that is still opening one) it waits a little for the next one.
  */
 export function withWorld<A, R>(
   page: Page,
@@ -100,17 +100,25 @@ export function withWorld<A, R>(
   arg?: A,
 ): Promise<Awaited<R>> {
   return page.evaluate(
-    ({ source, arg }) => {
+    async ({ source, arg }) => {
       type Fiber = { memoizedProps?: { world?: unknown }; return?: Fiber };
-      const host = document.querySelector('.game-canvas');
-      const key = host && Object.keys(host).find((name) => name.startsWith('__reactFiber$'));
-      let fiber = key ? (host as unknown as Record<string, Fiber>)[key] : undefined;
-      for (; fiber; fiber = fiber.return) {
-        const world = fiber.memoizedProps?.world as Record<string, unknown> | undefined;
-        if (world && 'mode' in world)
-          return new Function('world', 'arg', `return (${source})(world, arg)`)(world, arg);
+      const find = () => {
+        const host = document.querySelector('.game-canvas');
+        const key = host && Object.keys(host).find((name) => name.startsWith('__reactFiber$'));
+        let fiber = key ? (host as unknown as Record<string, Fiber>)[key] : undefined;
+        for (; fiber; fiber = fiber.return) {
+          const world = fiber.memoizedProps?.world as Record<string, unknown> | undefined;
+          if (world && 'mode' in world) return world;
+        }
+        return undefined;
+      };
+      let world = find();
+      for (let tries = 0; !world && tries < 100; tries++) {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        world = find();
       }
-      throw new Error('no run on screen');
+      if (!world) throw new Error('no run on screen');
+      return new Function('world', 'arg', `return (${source})(world, arg)`)(world, arg);
     },
     { source: fn.toString(), arg },
   );

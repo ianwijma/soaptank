@@ -8,8 +8,10 @@ import { NO_FIELD_LIGHT } from '@/game/core/world-light';
 import type { RenderScaleSource } from '@/game/services/render-scale';
 import { photorealPicturesWantedNow } from '@/game/services/photoreal-store';
 import type { StageRuntime } from '@/game/services/stage-runtime';
+import { GuardedDraw } from './guarded-draw';
 import { useOffscreenResolution } from './offscreen-resolution';
 import { livePictures } from './photoreal-pictures-live';
+import { PictureBoundary, remakePictures } from './picture-boundary';
 
 /** A portrait that is not there after this long shows the loader, as the tank cards do. */
 const LOADER_AFTER_MS = 150;
@@ -27,7 +29,18 @@ interface PortraitProps {
 /** The current mounted tank above the blurred field; child clips keep their stage clock. */
 export function TankPortrait(props: PortraitProps) {
   const [photoreal] = useState(photorealPicturesWantedNow);
-  return photoreal ? <PhotorealPortrait {...props} /> : <DrawnPortrait {...props} />;
+  return (
+    <PictureBoundary
+      fallback={
+        <span className="tank-portrait">
+          <span className="tank-loader" aria-hidden="true" />
+        </span>
+      }
+      spent={<span className="tank-portrait" aria-label={label(props.tank)} role="img" />}
+    >
+      {photoreal ? <PhotorealPortrait {...props} /> : <DrawnPortrait {...props} />}
+    </PictureBoundary>
+  );
 }
 
 function useResolution({ renderScale, efficient = false }: PortraitProps) {
@@ -51,6 +64,8 @@ function PhotorealPortrait(props: PortraitProps) {
   const [pictured, setPictured] = useState(false);
   const [slow, setSlow] = useState(false);
   const [error, setError] = useState(false);
+  // The picture maker is given up: no loader.
+  const [gaveUp, setGaveUp] = useState(false);
   // The tank the canvas holds a picture of (null: none).
   const shownTank = useRef<number | null>(null);
   useEffect(() => {
@@ -65,8 +80,36 @@ function PhotorealPortrait(props: PortraitProps) {
       // The state of the tank the last paint was of (empty: none yet).
       let shown = '',
         seen = typeof IntersectionObserver === 'undefined';
-      const draw = () => {
+      // This runs in the game loop: what a paint throws stays in this box, which shows its loader
+      // while the maker is made again.
+      const guard = new GuardedDraw(
+        'the portrait',
+        () => paint(),
+        () => {
+          shownTank.current = null;
+          shown = '';
+          setReady(false);
+          setPictured(false);
+          setTimeout(remakePictures);
+          // Last: the canvas that failed may throw here too.
+          node.getContext('2d')?.clearRect(0, 0, node.width, node.height);
+        },
+      );
+      const paint = () => {
         if (!seen) return;
+        const spent = live.spent();
+        setGaveUp(spent);
+        if (spent) {
+          // Nothing is painted and nothing is read; only another tank's picture goes.
+          if (shownTank.current !== null && shownTank.current !== tank.uid) {
+            node.getContext('2d')?.clearRect(0, 0, node.width, node.height);
+            shownTank.current = null;
+            shown = '';
+            setReady(false);
+            setPictured(false);
+          }
+          return;
+        }
         const light = stage?.backgroundLight(stage.alpha) ?? NO_FIELD_LIGHT,
           request = view.read(tank, resolution.current, light),
           state = `${request.uid}/${request.layout}/${request.shields?.length ?? 0}`;
@@ -83,25 +126,27 @@ function PhotorealPortrait(props: PortraitProps) {
         setReady(shown === state);
         setPictured(shownTank.current !== null);
       };
-      const unsubscribe = stage?.subscribe({ draw }),
-        stopListening = live.subscribe(draw),
+      // A stage frame is no change: it does not cut a failure's pause short.
+      const unsubscribe = stage?.subscribe({ draw: guard.frame }),
+        stopListening = live.subscribe(guard.run),
         // The piece slides in and out: off screen it is not drawn.
         watch =
           typeof IntersectionObserver === 'undefined'
             ? null
             : new IntersectionObserver((entries) => {
                 seen = entries[entries.length - 1]!.isIntersecting;
-                draw();
+                guard.run();
               });
       watch?.observe(node);
       dispose = () => {
+        guard.stop();
         watch?.disconnect();
         unsubscribe?.();
         stopListening();
         live.release();
         view.destroy();
       };
-      draw();
+      guard.run();
     }
     void start().catch(() => {
       if (!cancelled) setError(true);
@@ -125,7 +170,9 @@ function PhotorealPortrait(props: PortraitProps) {
         style={{ width: VISIBLE_AREA.width, height: VISIBLE_AREA.height }}
         data-picture={ready ? 'ready' : 'loading'}
       />
-      {!pictured && slow && !error ? <span className="tank-loader" aria-hidden="true" /> : null}
+      {!pictured && slow && !error && !gaveUp ? (
+        <span className="tank-loader" aria-hidden="true" />
+      ) : null}
       {error ? failure : null}
     </span>
   );

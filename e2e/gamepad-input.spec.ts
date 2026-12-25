@@ -134,9 +134,10 @@ test("a gamepad's aim bends toward an enemy, and not with aim assist off", async
   const errors = watchForPageErrors(page);
   await stubGamepad(page);
   await openGame(page);
-  await startNewGame(page);
-  // Right, into the next field, which holds enemies.
+  // Right, into the next field, which holds enemies. Held from before the run is there, so that
+  // the frames of the start-up see the push first: it steers all the same.
   await sticks(page, 1, 0, 0, 0);
+  await startNewGame(page);
   await expect(page.locator('#map-description')).toContainText('Position (1, 0)', {
     timeout: 30000,
   });

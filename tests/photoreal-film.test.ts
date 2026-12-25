@@ -18,14 +18,14 @@ import {
   newNeighbourCache,
   packTank,
 } from '../src/game/render/photoreal/film-data';
-import { pickBackdrop, pickRoute } from '../src/game/render/photoreal/film-route';
+import { attachPhotoreal } from '../src/game/render/photoreal';
+import { pickBackdrop } from '../src/game/render/photoreal/film-shader';
+import { GUN_FRAGMENT } from '../src/game/render/photoreal/gun-live-shader-source';
 import {
   FILM_FRAGMENT,
   FILM_VERTEX,
   countUniformVectors,
 } from '../src/game/render/photoreal/film-shader-source';
-import { lightAlpha } from '../src/game/render/photoreal/tank-film-sprites';
-import { readoutText } from '../src/game/render/photoreal/readout';
 import {
   FILM_ALPHA,
   FILM_ANGLE,
@@ -42,24 +42,33 @@ import {
 import { TankView } from '../src/game/render/tank-view';
 import { createTank } from '../src/game/simulation/tank';
 
-test('the route: the shader when it works, sprites for every other case, with the reason', () => {
-  const rows: [Parameters<typeof pickRoute>[0], 'A' | 'B', string][] = [
-    [{ film: 'shader', webgl2: true, shaderOk: true }, 'B', 'film shader'],
-    [{ film: 'sprite', webgl2: true, shaderOk: true }, 'A', 'film=sprite'],
-    [{ film: 'shader', webgl2: false, shaderOk: false }, 'A', 'no webgl2'],
-    [{ film: 'shader', webgl2: true, shaderOk: false }, 'A', 'shader failed'],
-    [{ film: 'sprite', webgl2: false, shaderOk: false }, 'A', 'film=sprite'],
-  ];
-  for (const [input, route, reason] of rows)
-    expect([input, pickRoute(input)]).toEqual([input, { route, reason }]);
-});
-
-test('the readout names route A with its reason and route B without one', () => {
-  const base = { fps: 60, worstMs: 16, drawCalls: 5, bubbles: 10, depth: 0 };
-  expect(readoutText({ ...base, route: 'B', reason: 'film shader' })).toContain('route B\n');
-  expect(readoutText({ ...base, route: 'A', reason: 'no webgl2' })).toContain(
-    'route A (no webgl2)\n',
-  );
+test('a film or gun shader that does not compile is a failed attach: there is no other route', () => {
+  interface Code {
+    source: string;
+  }
+  for (const [broken, name] of [
+    [FILM_FRAGMENT, 'film'],
+    [GUN_FRAGMENT, 'gun'],
+  ] as const) {
+    const gl = {
+      createShader: () => ({ source: '' }),
+      shaderSource: (shader: Code, source: string) => void (shader.source = source),
+      compileShader() {},
+      createProgram: () => ({}),
+      attachShader() {},
+      linkProgram() {},
+      getShaderParameter: (shader: Code) => shader.source !== broken,
+      getProgramParameter: () => true,
+      getShaderInfoLog: () => 'bad',
+      getProgramInfoLog: () => '',
+      deleteProgram() {},
+      deleteShader() {},
+    };
+    const renderer = { context: { webGLVersion: 2 }, gl };
+    expect(() => attachPhotoreal(renderer as never, {} as never)).toThrow(
+      `photoreal: ${name} shader failed`,
+    );
+  }
 });
 
 test('every film shader source declares at most 224 uniform vectors (WebGL2 minimum)', () => {
@@ -281,14 +290,6 @@ test('a bubble keeps its seed and the seeds differ between parts', () => {
   expect(bubbleSeed(3, 4)).toBeLessThan(1);
 });
 
-test('route A fades its film with the world light and stays at full in light water', () => {
-  const range = { light: 1, deep: 0.5 };
-  expect(lightAlpha(range, 1)).toBe(1);
-  expect(lightAlpha(range, 0)).toBe(0.5);
-  expect(lightAlpha(range, 2)).toBe(1);
-  expect(lightAlpha(range, -1)).toBe(0.5);
-});
-
 test('a gun collar sits on its bubble and turns with the barrel', () => {
   const circles = circlesOf([
     [0, 0, 10, 0, 1],
@@ -353,7 +354,16 @@ class Spy implements TankFilmHook {
   beginFrame() {
     this.frames++;
   }
-  drawTank(tank: FilmTank, matrix: FilmMatrix, circles: Float64Array, count: number) {
+  /** What was handed over beside the four: the gun rings' textures, once. */
+  extra: unknown[] = [];
+  drawTank(
+    tank: FilmTank,
+    matrix: FilmMatrix,
+    circles: Float64Array,
+    count: number,
+    ...extra: unknown[]
+  ) {
+    this.extra.push(...extra);
     this.taken.push({
       tank,
       matrix: { ...matrix },
@@ -408,6 +418,9 @@ test('with an active film the bubbles are handed over, not drawn; the guns still
   const taken = spy.taken[0]!;
   expect(taken.tank).toBe(tank);
   expect(taken.count).toBe(sprites.length);
+  // No gold ring goes to the film: a gun that is not in yet leaves its bubble alone.
+  expect(spy.extra).toEqual([]);
+  expect(FILM_FRAGMENT).not.toContain('ringBand');
   // Each circle is where its body sprite was.
   for (const [i, sprite] of sprites.entries()) {
     expect(taken.circles[i * FILM_STRIDE + FILM_X]).toBeCloseTo(sprite.x, 5);

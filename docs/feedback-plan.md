@@ -123,7 +123,8 @@ All from what the code has today, unless marked "to add".
 - The screenshot is WebP, or JPEG when the browser cannot encode WebP (iOS Safari returns PNG for a WebP request). Check the blob type after encoding; if it is not the one asked for, encode JPEG, lowering quality and size until it fits the cap.
 - Measure profile and checkpoint sizes on real saves in phase 2; if real saves do not fit the caps, report it rather than change them (a new decision).
 - A file over its cap is left out and the issue says so.
-- **Files left out (#130).** The game details always list which files were left out of a report and why (`files.leftOut`), also when no file is sent at all: none to send, the browser cannot make it, over its cap, or refused by the backend and the report sent again without it.
+- **Files left out (#130).** The game details always list which files were left out of a report and why (`files.leftOut`), also when no file is sent at all: none to send, the browser cannot make it, not ready in time, over its cap, or refused by the backend and the report sent again without it.
+- **Nothing is sent that was not shown.** Send waits until every part (picture, save, run) is made or left out; each has 5 s, and the dialog 6 s for the whole set. A part that failed or was late keeps its row as "Not included" (one there was nothing of has no row), and a late one is neither shown nor sent.
 - **Waiting for the answer (#134).** A report with files waits up to 60 seconds for the backend's answer (the upload, then the GitHub calls before it answers); a text-only report, also one sent again without its files, waits 20 seconds.
 
 ## 7. Screenshot

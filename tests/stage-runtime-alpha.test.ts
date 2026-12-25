@@ -87,3 +87,24 @@ describe('stage blend factor', () => {
     expect(drawn).toBe(1);
   });
 });
+
+test('a held run: the background neither advances nor repaints, flashes still run out', () => {
+  const stage = new StageRuntime();
+  const counts = { advances: 0, paints: 0, draws: 0, ticks: 0 };
+  let held = false;
+  stage.held = () => held;
+  stage.background.advance = () => void counts.advances++;
+  stage.effects.tick = () => void counts.ticks++;
+  stage.subscribe({ backdrop: () => counts.paints++, draw: () => counts.draws++ });
+  const run = () => stage.advance(STEP);
+  run();
+  expect(counts).toEqual({ advances: 1, paints: 1, draws: 1, ticks: 1 });
+  held = true;
+  run();
+  run();
+  expect(counts).toEqual({ advances: 1, paints: 1, draws: 3, ticks: 3 });
+  // It goes on from where it stood.
+  held = false;
+  run();
+  expect(counts).toEqual({ advances: 2, paints: 2, draws: 4, ticks: 4 });
+});

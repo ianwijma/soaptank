@@ -8,7 +8,8 @@ test(`Main moves canvas and interface together and flashes fade after viewport u
   await page.goto('http://127.0.0.1:3102/?look=classic');
   await page.getByLabel('Fixture').selectOption('main-effects');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
-  const status = page.getByRole('status');
+  // The fixture's own output: while the run starts, the loading screen has a status region too.
+  const status = page.locator('#status');
   await expect(status).toContainText('Ready', { timeout: 60000 });
   await expect(page.locator('.game-canvas canvas')).toBeVisible();
   const background = page.locator('.main-background canvas');
@@ -113,7 +114,8 @@ test(`upgrade menu is born on the birth frame, then the world holds and only art
   await page.goto('http://127.0.0.1:3102/?look=classic');
   await page.getByLabel('Fixture').selectOption('main-effects');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
-  const status = page.getByRole('status');
+  // The fixture's own output: while the run starts, the loading screen has a status region too.
+  const status = page.locator('#status');
   await expect(status).toContainText('Ready', { timeout: 60000 });
   await expect(page.locator('.game-canvas canvas')).toBeVisible();
   await page.getByRole('button', { name: 'Capture next upgrade', exact: true }).click();

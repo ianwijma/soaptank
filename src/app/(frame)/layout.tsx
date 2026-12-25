@@ -1,4 +1,6 @@
 import type { Viewport } from 'next';
+import { CrashBoundary } from '@/components/crash-boundary';
+import { CrashHost } from '@/components/crash-host';
 import GameShell from '@/components/game-shell';
 
 // The game fills the whole screen, notch and home indicator included (`viewportFit: 'cover'`); the
@@ -19,7 +21,11 @@ export const viewport: Viewport = {
 export default function FrameLayout({ children }: { children: React.ReactNode }) {
   return (
     <>
-      <GameShell />
+      <CrashBoundary>
+        <GameShell />
+      </CrashBoundary>
+      {/* Outside the boundary: it stays when the game's page part is gone. */}
+      <CrashHost />
       {children}
     </>
   );

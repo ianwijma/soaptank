@@ -74,6 +74,8 @@ import { tankLink } from '@/game/core/workshop-tank-page';
 import { SharePanel } from '../share-panel';
 import { TankCodeDialog } from '../tank-code-dialog';
 import { EditorAvailable } from './editor-available';
+import { DrawingBoundary } from '../drawing-boundary';
+import type { EditorView } from '@/game/core/editor-view';
 import { EditorCanvas } from './editor-canvas';
 import { EditorLeftDock } from './editor-left-dock';
 import { EditorMirrorDock } from './editor-mirror-dock';
@@ -246,6 +248,8 @@ export function EditorScreen({
   /** Holds the exit request for the browser's Back; the editor has no dialog to ask first. */
   exitGuard?: { current: (() => boolean) | null };
 }) {
+  // The canvas's view, above the boundary that may have to make the canvas again.
+  const keptView = useRef<EditorView | null>(null);
   const [design, setDesign] = useState<TankDesign>(() => ({
     ...structuredClone(initial),
     ...(startsWithBothRoles(initial, resumed) ? { avatar: true } : {}),
@@ -802,6 +806,21 @@ export function EditorScreen({
     />
   );
 
+  // What lies over the canvas: it stays when the canvas itself cannot be rendered.
+  const overCanvas = (
+    <>
+      <EditorMirrorDock mode={shownMode} onChange={chooseMirror} />
+      {phone ? (
+        <EditorPhoneHistory
+          canUndo={canUndo}
+          canRedo={canRedo}
+          onUndo={() => move(undoEditorStep(timeline))}
+          onRedo={() => move(redoEditorStep(timeline))}
+        />
+      ) : null}
+    </>
+  );
+
   return (
     <>
       {photoreal ? <EditorSand /> : null}
@@ -873,29 +892,31 @@ export function EditorScreen({
         ) : (
           <EditorLeftDock placed={placedDock} available={availableDock} />
         )}
-        <EditorCanvas
-          parts={design.parts}
-          tier={stats.tierNumber}
-          lines={lines}
-          invalid={invalid}
-          selection={selection}
-          onSelect={setPicked}
-          onParts={(next) => setParts(next, false)}
-          onCommit={commit}
-          animate={animate}
-          onCancel={cancelDrag}
-          onPlace={chosen === null ? undefined : place}
+        <DrawingBoundary
+          on={[design.parts, stats.tierNumber, lines]}
+          fallback={
+            <section className="editor-canvas" aria-label="Tank">
+              {overCanvas}
+            </section>
+          }
         >
-          <EditorMirrorDock mode={shownMode} onChange={chooseMirror} />
-          {phone ? (
-            <EditorPhoneHistory
-              canUndo={canUndo}
-              canRedo={canRedo}
-              onUndo={() => move(undoEditorStep(timeline))}
-              onRedo={() => move(redoEditorStep(timeline))}
-            />
-          ) : null}
-        </EditorCanvas>
+          <EditorCanvas
+            parts={design.parts}
+            tier={stats.tierNumber}
+            lines={lines}
+            invalid={invalid}
+            selection={selection}
+            onSelect={setPicked}
+            onParts={(next) => setParts(next, false)}
+            onCommit={commit}
+            animate={animate}
+            onCancel={cancelDrag}
+            onPlace={chosen === null ? undefined : place}
+            kept={keptView}
+          >
+            {overCanvas}
+          </EditorCanvas>
+        </DrawingBoundary>
         {phone ? (
           <EditorPhoneTabs
             placedCount={design.parts.length}

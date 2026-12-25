@@ -1,8 +1,14 @@
 import { expect, test } from 'bun:test';
 import { gunzipSync } from 'node:zlib';
 import { readAttachments } from '../server/src/feedback-attachments';
-import { FEEDBACK_SCREENSHOT_MAX_BYTES, type ScreenshotTry } from '../src/game/core/feedback-form';
 import {
+  FEEDBACK_FILES_LIMIT_MS,
+  FEEDBACK_PART_LIMIT_MS,
+  FEEDBACK_SCREENSHOT_MAX_BYTES,
+  type ScreenshotTry,
+} from '../src/game/core/feedback-form';
+import {
+  settledFiles,
   collectFeedbackFiles,
   FEEDBACK_FILE_NAMES,
   filesSent,
@@ -223,4 +229,35 @@ test('the files: each made on its own, a missing one is left out with why (decis
     run: { text: '{}' },
   });
   expect(all.leftOut).toEqual([{ file: 'screenshot', reason: 'none' }]);
+});
+
+test('a part that hangs is left out at its limit, and what comes later is not taken', async () => {
+  let arrive: (save: { text: string }) => void = () => {};
+  const run = new Promise<{ text: string }>((resolve) => (arrive = resolve));
+  const set = await collectFeedbackFiles({
+    picture: NO_PICTURE,
+    profile: { text: '{}' },
+    run,
+    limit: 50,
+  });
+  arrive({ text: '{}' });
+  await Bun.sleep(20);
+  expect(Object.keys(set.files)).toEqual(['profile']);
+  expect(set.leftOut).toEqual([
+    { file: 'screenshot', reason: 'none' },
+    { file: 'run', reason: 'timed-out' },
+  ]);
+});
+
+test('a set of files that never settles, or rejects, is every part left out', async () => {
+  const every = (reason: string) => ({
+    files: {},
+    leftOut: ['screenshot', 'profile', 'run'].map((file) => ({ file, reason })),
+  });
+  expect(await settledFiles(new Promise(() => {}), 20)).toEqual(every('timed-out') as never);
+  expect(await settledFiles(Promise.reject(new Error('no')), 20)).toEqual(every('failed') as never);
+  const made = { files: {}, leftOut: [] };
+  expect(await settledFiles(Promise.resolve(made), 20)).toBe(made);
+  // Each part has its five seconds, and the whole a little longer.
+  expect([FEEDBACK_PART_LIMIT_MS, FEEDBACK_FILES_LIMIT_MS]).toEqual([5000, 6000]);
 });

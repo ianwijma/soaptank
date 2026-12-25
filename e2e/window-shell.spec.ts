@@ -3,6 +3,7 @@ import { DRAW_SIZE_STEP, defaultDrawSize } from '../src/game/core/draw-size';
 import { stageResolution } from '../src/game/render/sharpness';
 import { startNewGame } from './helpers/journey/play';
 import { waitForMainMenu } from './helpers/main-menu';
+import { useRealRenderer } from './helpers/photoreal';
 import { stageScale } from './helpers/stage-scale';
 
 // Each test is its own group, so CI's slices (cut by group) can cut inside this file.
@@ -80,6 +81,8 @@ test.describe('a chosen draw size at 1920x1080', () => {
   for (const size of [1, 1.5, 3]) {
     const scale = Math.min(size, FIT);
     test(`${size}: the stage and the game canvas follow`, async ({ page }) => {
+      // The size of the real renderer's canvas; no pixel is read.
+      await useRealRenderer(page, { unpainted: true });
       await openSettingsFromStart(page);
       await slider(page).fill(String(size));
       await expect.poll(() => stageScale(page)).toBeCloseTo(scale, 4);

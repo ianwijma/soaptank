@@ -185,7 +185,13 @@ export class TankCardRenderer {
       if (!frames) return;
       owed -= frames * CARD_FRAME_MS;
       for (let i = 0; i < frames; i++) pose.step();
-      onPicture(this.render(design, pose.shapes(), size, scale));
+      try {
+        onPicture(this.render(design, pose.shapes(), size, scale));
+      } catch (error) {
+        // A frame that cannot be drawn ends the play, not the page.
+        console.warn('a tank could not be played', error);
+        stop();
+      }
     };
     // This one is registered before the one before it ends, so an `onEnd` that starts another
     // tank ends this one in turn, and never leaves two loops running.

@@ -10,7 +10,6 @@ import {
   TankDents,
   dentAt,
   edgeRadius,
-  spriteLinear,
   wallTarget,
 } from '../src/game/render/photoreal/dent';
 import {
@@ -381,13 +380,6 @@ test('the shape follows the dent: a hit presses the edge in, the wall cuts it fl
   // The oval: stretched along x for a positive x component, shortened along y.
   expect(edgeRadius(R, 1, 0, 0.1, 0, 0, 0)).toBeCloseTo(R * 1.1, 9);
   expect(edgeRadius(R, 0, 1, 0.1, 0, 0, 0)).toBeCloseTo(R * 0.9, 9);
-  // A flat sprite map for route A keeps its shape: no oval and no dent is the identity.
-  const m = { a: 0, b: 0, c: 0, d: 0 };
-  spriteLinear(0, 0, 0, 0, m);
-  expect([m.a, m.b, m.c, m.d]).toEqual([1, 0, 0, 1]);
-  spriteLinear(0, 0, 0, 0.18, m);
-  expect(m.a).toBeCloseTo(0.82, 9);
-  expect(m.d).toBeCloseTo(1.072, 9);
 });
 
 test('ownership uses the dented edge for both bubbles: the shared wall follows the dent', () => {

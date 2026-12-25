@@ -41,12 +41,19 @@ export async function createOldPortrait(
     preserveDrawingBuffer: true,
   });
   const view = new TankView(tank.design, pack, textures, poses);
+  let failed = false;
   const unsubscribe = stage?.subscribe({
+    // This runs in the game loop: a portrait that fails keeps its last picture and stops nothing.
     draw: () => {
-      if (app.renderer.resolution !== resolution.current)
-        app.renderer.resize(VISIBLE_AREA.width, VISIBLE_AREA.height, resolution.current);
-      view.update(tank);
-      app.render();
+      try {
+        if (app.renderer.resolution !== resolution.current)
+          app.renderer.resize(VISIBLE_AREA.width, VISIBLE_AREA.height, resolution.current);
+        view.update(tank);
+        app.render();
+      } catch (error) {
+        if (!failed) console.warn('the portrait could not be drawn', error);
+        failed = true;
+      }
     },
   });
   view.container.position.set(VISIBLE_AREA.cx, VISIBLE_AREA.cy);

@@ -8,19 +8,13 @@ import { TEST_LOOK_MARKER } from '../../tools/test-look';
 test('the shipped build does not hold the test look', async ({ page }) => {
   let scripts = 0;
   const holding: string[] = [];
-  for (const folder of ['static', 'server', 'standalone/.next', 'standalone/src']) {
-    const root = join('.next', folder);
-    let entries;
-    try {
-      entries = readdirSync(root, { recursive: true, withFileTypes: true });
-    } catch {
-      // `standalone/src` holds only what the server reads itself.
-      expect(folder).toBe('standalone/src');
-      continue;
-    }
+  // `standalone` is what the image runs, the whole of it: a test build left in the checkout must not
+  // be copied into it either.
+  for (const folder of ['static', 'server', 'standalone']) {
+    const entries = readdirSync(join('.next', folder), { recursive: true, withFileTypes: true });
     for (const entry of entries) {
-      if (!entry.isFile()) continue;
       const file = join(entry.parentPath, entry.name);
+      if (!entry.isFile() || file.includes('node_modules')) continue;
       if (file.endsWith('.js')) scripts++;
       if (readFileSync(file).includes(TEST_LOOK_MARKER)) holding.push(file);
     }

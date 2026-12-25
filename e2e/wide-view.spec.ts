@@ -2,9 +2,11 @@ import { expect, test, type Page } from '@playwright/test';
 import { defaultDrawSize } from '../src/game/core/draw-size';
 import { stageScale } from '../src/game/core/view-geometry';
 import { stageResolution } from '../src/game/render/sharpness';
-import { openGame, useClassicLook, watchForPageErrors } from './helpers/journey/app';
+import { gamePicture, pictureWithoutTank } from './helpers/game-picture';
+import { openGame, watchForPageErrors } from './helpers/journey/app';
 import { startNewGame } from './helpers/journey/play';
 import { waitForMainMenu } from './helpers/main-menu';
+import { useRealRenderer } from './helpers/photoreal';
 import { distance, readAreas, screenshot, type Rgb } from './helpers/read-areas';
 
 // The game view takes the window's shape (docs/v2-plan.md, section 6, workstream A, "Wide view"):
@@ -13,8 +15,6 @@ import { distance, readAreas, screenshot, type Rgb } from './helpers/read-areas'
 // checked in the same windows on the shipped build (`shipped/start-screen.spec.ts`).
 // Each test is its own group, so CI's slices (cut by group) can cut inside this file.
 test.describe.configure({ mode: 'parallel' });
-// The gradient colours below are the classic look's.
-test.beforeEach(({ page }) => useClassicLook(page));
 
 const devices = [
   { name: '1920x1080', width: 1920, height: 1080, phone: false },
@@ -24,19 +24,12 @@ const devices = [
   { name: '390x844 phone', width: 390, height: 844, phone: true },
   { name: '844x390 phone, landscape', width: 844, height: 390, phone: true },
 ];
-const BOX = { width: 550, height: 450 };
-// The colours of the background's gradient (src/game/data/main-background.json) and of the page
-// behind the game (`body` in globals.css): the corners must be the first and not the second.
-const TOP = [7, 163, 180];
-const BOTTOM = [6, 61, 96];
+// The colours of the page behind the game (`body` in globals.css), and of the page behind the canvas
+// in `gamePicture`: neither may be in a corner.
 const PAGE = [8, 23, 30];
-
-/** The gradient's colour at CSS pixel row `y`, for a box of the stage's height centred in the window. */
-function gradientAt(y: number, height: number, scale: number): Rgb {
-  const top = (height - BOX.height * scale) / 2,
-    t = Math.min(1, Math.max(0, (y - top) / (BOX.height * scale)));
-  return TOP.map((from, channel) => from + (BOTTOM[channel] - from) * t);
-}
+const NOTHING = [0, 0, 0];
+/** The water's steepest fall in a channel, in levels per window height (`dewdropPalette`, its stops). */
+const WATER_FALL = 72;
 
 /** Per-channel median of all the pixels of one area: a drifting particle or two do not count. */
 function median(data: number[]): Rgb {
@@ -46,45 +39,56 @@ function median(data: number[]): Rgb {
   return channels.map((values) => values.sort((a, b) => a - b)[values.length >> 1]);
 }
 
-/**
- * Every corner of the window shows the background's colour there, not the page behind. In a run
- * the first field's disc (radius 424 stage pixels) can reach the corners of a window that sees
- * less than 840 by 590 stage pixels, and tints them: there a corner only has to be teal, not the
- * page's colour.
- */
-async function expectCornersAreBackground(
-  page: Page,
-  width: number,
-  height: number,
-  scale: number,
-  run = false,
-  // The start screen's translucent bubbles (a few levels of lightening) may sit in a corner.
-  tolerance = 9,
-) {
+/** The corners of the window, as areas `[x, y, width, height]`. */
+function cornersOf(width: number, height: number) {
   const size = 5,
-    inset = 1,
-    corners = [
-      [inset, inset],
-      [width - size - inset, inset],
-      [inset, height - size - inset],
-      [width - size - inset, height - size - inset],
-    ];
-  const areas = await readAreas(
-    page,
-    await screenshot(page),
-    corners.map(([x, y]) => [x, y, size, size]),
-  );
+    inset = 1;
+  return [
+    [inset, inset],
+    [width - size - inset, inset],
+    [inset, height - size - inset],
+    [width - size - inset, height - size - inset],
+  ].map(([x, y]) => [x, y, size, size]);
+}
+
+/** Every corner of the window shows what the menu's water has there, not the page behind. */
+async function expectCornersAreWater(page: Page, width: number, height: number) {
+  const corners = cornersOf(width, height),
+    areas = await readAreas(page, await screenshot(page), corners);
+  // The water's own canvas, read where each corner is.
+  const water = await page.locator('.main-background canvas').evaluate((node, corners) => {
+    const canvas = node as HTMLCanvasElement,
+      rect = canvas.getBoundingClientRect(),
+      across = canvas.width / rect.width,
+      down = canvas.height / rect.height;
+    return corners.map(([x, y, w, h]) => [
+      ...canvas
+        .getContext('2d')!
+        .getImageData(
+          Math.floor((x - rect.x) * across),
+          Math.floor((y - rect.y) * down),
+          Math.ceil(w * across),
+          Math.ceil(h * down),
+        ).data,
+    ]);
+  }, corners);
   areas.forEach((data, index) => {
     const colour = median(data),
-      expected = gradientAt(corners[index][1] + size / 2, height, scale),
-      covered = run && Math.hypot(width / 2, height / 2) / scale < 424;
-    if (covered) expect(colour[2] - colour[0], `corner ${index} is ${colour}`).toBeGreaterThan(60);
-    else
-      expect(
-        distance(colour, expected),
-        `corner ${index} is ${colour}, not ${expected}`,
-      ).toBeLessThan(tolerance);
+      expected = median(water[index]);
+    expect(
+      distance(colour, expected),
+      `corner ${index} is ${colour}, not ${expected}`,
+    ).toBeLessThan(9);
     expect(distance(colour, PAGE), `corner ${index} is the page colour`).toBeGreaterThan(30);
+  });
+}
+
+/** The game's own picture, with nothing behind it, reaches every corner of the window. */
+async function expectPictureReachesCorners(page: Page, width: number, height: number) {
+  const areas = await readAreas(page, await gamePicture(page, 'css'), cornersOf(width, height));
+  areas.forEach((data, index) => {
+    const colour = median(data);
+    expect(distance(colour, NOTHING), `corner ${index} is ${colour}`).toBeGreaterThan(20);
   });
 }
 
@@ -128,22 +132,24 @@ for (const device of devices) {
     });
 
     test('the menu and a run show the background in every corner', async ({ page }) => {
+      test.setTimeout(120000);
       const errors = watchForPageErrors(page);
-      await page.goto('/');
-      await page.getByRole('button', { name: 'Play' }).click();
-      await waitForMainMenu(page);
-      await expectCornersAreBackground(page, width, height, menuScale);
+      await useRealRenderer(page);
+      await openGame(page);
+      await expectCornersAreWater(page, width, height);
       await startNewGame(page);
       // The flash that opens a run has faded by then.
       await page.waitForTimeout(3500);
-      await expectCornersAreBackground(page, width, height, gameScale, true);
+      await expectPictureReachesCorners(page, width, height);
       expect(errors).toEqual([]);
     });
 
     test('the game canvas is the window, drawn at the shown size, and the tank is at its centre', async ({
       page,
     }) => {
+      test.setTimeout(120000);
       const errors = watchForPageErrors(page);
+      await useRealRenderer(page);
       await openGame(page);
       await startNewGame(page);
       const canvas = page.locator('.game-canvas canvas');
@@ -190,8 +196,8 @@ for (const device of devices) {
       const first = await readWorld(page);
       expect(first?.area.width).toBeCloseTo(visibleWidth, 6);
       expect(first?.area.height).toBeCloseTo(visibleHeight, 6);
-      // The player's tank is at the window's centre: its two gold bubbles (the starter's guns)
-      // are the only gold on the screen, and their centre is the window's.
+      // The player's tank is at the window's centre: it is what differs round there from the
+      // picture without it.
       const patch = [
         Math.round(width / 2 - 60 * gameScale),
         Math.round(height / 2 - 60 * gameScale),
@@ -199,13 +205,13 @@ for (const device of devices) {
         Math.round(120 * gameScale),
       ];
       await page.waitForTimeout(3500); // the flash that opens a run has faded
-      const [pixels] = await readAreas(page, await screenshot(page), [patch]);
+      const [bare] = await readAreas(page, await pictureWithoutTank(page, 'css'), [patch]),
+        [pixels] = await readAreas(page, await gamePicture(page, 'css'), [patch]);
       let count = 0,
         sumX = 0,
         sumY = 0;
       for (let i = 0; i < pixels.length; i += 4) {
-        const [r, g, b] = [pixels[i], pixels[i + 1], pixels[i + 2]];
-        if (r > 170 && g > 130 && b < 90) {
+        if (distance(pixels.slice(i, i + 3), bare.slice(i, i + 3)) > 32) {
           const at = i / 4;
           sumX += patch[0] + (at % patch[2]);
           sumY += patch[1] + Math.floor(at / patch[2]);
@@ -356,10 +362,10 @@ for (const device of devices) {
         return { left, top, width, height };
       });
       const png = await screenshot(page);
-      // The gradient runs down the window, so two neighbours differ by its slope at most: 102
-      // levels over the box's height, one device pixel apart. Particles are single pixels; the
+      // The gradient runs down the window, so two neighbours differ by its slope at most, one
+      // device pixel apart. Particles are single pixels; the
       // median of a few lines across drops them. The title and the buttons are in the middle.
-      const slope = Math.max(...TOP.map((value, i) => Math.abs(BOTTOM[i] - value))) / box.height;
+      const slope = WATER_FALL / height;
       const allowed = Math.ceil(slope) + 1;
       const lines: { name: string; area: number[]; along: 'x' | 'y' }[] = [];
       const pad = 16,

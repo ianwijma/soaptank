@@ -1,7 +1,7 @@
-// The bubble atlas of the photoreal test (`public/photoreal/bubbles.webp` + `.json`): film and rim
-// sprites per side and size class for route A, and the gun collar per size class for both routes.
-// Frames are `film-{blue|pink}-<class>`, `rim-{blue|pink}-<class>` and `collar-<class>`; each frame
-// is square and centred on its bubble, `r` being the bubble's radius in atlas pixels.
+// The bubble atlas of the photoreal look (`public/photoreal/bubbles.webp` + `.json`). The game draws
+// the gun collars from it, one per size class (`collar-<class>`); it also holds baked film, rim,
+// drop and tiny-bubble frames. Each frame is square and centred on its bubble, `r` being the
+// bubble's radius in atlas pixels.
 
 import { Rectangle, Texture } from 'pixi.js';
 import { DEWDROP_SIZE_CLASSES, sizeClassFor } from '../dewdrop-atlas';

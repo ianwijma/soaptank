@@ -1,8 +1,6 @@
 import { waitForMainMenu } from './helpers/main-menu';
 import { expect, test, type Page } from '@playwright/test';
-import { useDropLook } from './helpers/photoreal';
 
-test.beforeEach(({ page }) => useDropLook(page));
 test(`menu settings use authored frames and commit hotkeys on Back, refusing conflicts`, async ({
   page,
 }) => {
@@ -248,8 +246,6 @@ for (const device of [
     test.setTimeout(120000);
     const context = await browser.newContext(device.use);
     const page = await context.newPage();
-    // This page is not the fixture's, so the spec's beforeEach did not reach it.
-    await useDropLook(page);
     await startGame(page);
     await page.getByRole('button', { name: 'Enemy sources', exact: true }).click();
     await page
@@ -300,7 +296,7 @@ test(`paused settings retain row identities and gate hotkeys on the shared stage
   await page.goto('http://127.0.0.1:3102/?look=classic');
   await page.getByLabel('Fixture').selectOption('pause-flow');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
-  await expect(page.getByRole('status')).toContainText('Ready', { timeout: 60000 });
+  await expect(page.locator('#status')).toContainText('Ready', { timeout: 60000 });
   const advance = (n: number) =>
     page.getByRole('button', { name: `Advance${n} frames`, exact: true }).dispatchEvent('click');
   const y = (selector: string) =>

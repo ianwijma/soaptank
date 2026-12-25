@@ -9,7 +9,8 @@ test(`win shows the live view at birth, shares stopped World frames and releases
   await page.goto('http://127.0.0.1:3102/?look=classic');
   await page.getByLabel('Fixture').selectOption('win-screen');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
-  await expect(page.getByRole('status')).toContainText('Ready', { timeout: 60000 });
+  // The fixture's own output: while the run starts, the loading screen has a status region too.
+  await expect(page.locator('#status')).toContainText('Ready', { timeout: 60000 });
   const host = page.locator('#stage');
   const next = (count: number) =>
     page.getByRole('button', { name: `Win advance ${count}`, exact: true }).click();

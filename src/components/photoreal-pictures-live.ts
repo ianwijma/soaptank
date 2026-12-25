@@ -10,7 +10,7 @@ import { PhotorealPictures } from './photoreal-pictures';
  * (`game-viewport.tsx` alone does that).
  */
 
-export const livePictures = new PhotorealPictures(() => importPictureMaker(), {
+export const livePictures = new PhotorealPictures((signal) => importPictureMaker(signal), {
   // With a run drawing behind, one gun texture a turn; with none, several.
   uploads: () => (gameBusy() ? 1 : 4),
   busy: () => gameBusy(),

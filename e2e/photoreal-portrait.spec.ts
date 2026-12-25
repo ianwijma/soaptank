@@ -1,6 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
-import { enterRunFromLanding, useRealPictures } from './helpers/photoreal';
+import { enterRunFromLanding, useRealPictures, useRealRenderer } from './helpers/photoreal';
 import { withWorld } from './helpers/wide-window';
+
+test.beforeEach(({ page }) => useRealRenderer(page));
 
 // The tank information portrait in the photoreal film (step 8): a live picture of the tank in the
 // shared picture maker, over a paused photoreal run.
@@ -259,11 +261,60 @@ test('a lost picture context keeps the last picture until the new one, the game 
   expect(await seen(page, 'loaderSeen')).toBe(before);
   expect(await seen(page, 'mostAlive')).toBe(2);
   expect(await page.evaluate(() => window.__soaptankPhotoreal)).toBe(true);
-  expect(await page.evaluate(() => sessionStorage.getItem('soaptank.photoreal.failed'))).toBeNull();
   expect(
     await page
       .locator('.game-canvas canvas')
       .evaluate((node) => (node as HTMLCanvasElement).getContext('webgl2')!.isContextLost()),
   ).toBe(false);
+  expect(errors).toEqual([]);
+});
+
+test('a portrait canvas that cannot be drawn for ever stays in its box, and heals', async ({
+  page,
+}) => {
+  test.setTimeout(240000);
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  const portrait = await openPortrait(page);
+  await withWorld(page, (world) => {
+    const seen = window as typeof window & { __broken?: boolean };
+    const fail = (canvas: unknown) => {
+      if (seen.__broken && (canvas as HTMLCanvasElement).closest?.('.tank-portrait'))
+        throw new Error('forced portrait');
+    };
+    const player = world.player as { uid: number };
+    const uid = player.uid;
+    let reads = 0;
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (
+      this: HTMLCanvasElement,
+      ...args: unknown[]
+    ) {
+      fail(this);
+      return (getContext as (...a: unknown[]) => unknown).apply(this, args);
+    } as typeof getContext;
+    for (const name of ['drawImage', 'clearRect'] as const) {
+      const draw = CanvasRenderingContext2D.prototype[name] as (...a: unknown[]) => void;
+      CanvasRenderingContext2D.prototype[name] = function (
+        this: CanvasRenderingContext2D,
+        ...args: unknown[]
+      ) {
+        // (The first clear is the one that throws into the portrait's own catch.)
+        if (name === 'clearRect' && seen.__broken && this.canvas.closest?.('.tank-portrait'))
+          Object.defineProperty(player, 'uid', { configurable: true, writable: true, value: uid });
+        fail(this.canvas);
+        draw.apply(this, args);
+      };
+    }
+    // Another tank at each read, so that the next paint clears the canvas first.
+    Object.defineProperty(player, 'uid', { configurable: true, get: () => uid + ++reads });
+    seen.__broken = true;
+  });
+  await expect(portrait).toHaveAttribute('data-picture', 'loading', { timeout: 30000 });
+  await page.waitForTimeout(3000);
+  await expect(page.locator('.crash-host')).toHaveCount(0);
+  await page.evaluate(() => ((window as typeof window & { __broken?: boolean }).__broken = false));
+  await expect(portrait).toHaveAttribute('data-picture', 'ready', { timeout: 90000 });
+  await expect.poll(() => painted(page), { timeout: 30000 }).toBeGreaterThan(100);
   expect(errors).toEqual([]);
 });

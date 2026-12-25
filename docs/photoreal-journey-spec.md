@@ -108,6 +108,18 @@ Changes:
 - **Settings.** Reduced motion (dent rules off): no body press, as before. Efficiency Mode keeps the dent rule, so it keeps the press. A closed wave arena draws the same edge; the press is a rendering effect of the field's wall in both.
 - **Tests.** `tests/photoreal-edge-bulge.test.ts`.
 
+## Round 5: the journey in every run
+
+- **Cause.** The journey was drawn only for a crossing the rules had planned (rule option `journey`). Since photoreal became the New look (`43be0a5b`, #456) players' runs no longer have that option, but the old flat bubble under the tank stayed hidden (`journeyBubble`). So the tank crossed with no bubble.
+- **Now.** `JourneyTrack` draws every crossing. An ordinary one has no planned length or start: both are worked out from the rules' own pace (91 % of the way is left after each step, `crossingProgress`). Render only; rules, timing and positions are unchanged.
+- **Shorter neck.** An ordinary crossing is fastest at the start, so its neck breaks after 3 steps, not 12, and the own bubble has its full size 2 steps later. Merge and ring keep their lengths.
+- **Reduced motion** sees it too (decision 247). Efficiency Mode as before: no lens, at most 12 tiny bubbles.
+- **Light.** The journey's shader takes the arenas' veil, dark-water light and rim from the same code and the same numbers as the arena film (`arena-rim-glsl.ts`, `writeRim`), so a crossing changes no colour at any depth.
+- **Flat start.** Where the wall was drawn flat (reduced motion, no press), the film starts flat and the neck and bubble grow out from under the tank.
+- **Thrown on halfway.** A crossing that replaces another one after its neck broke has no neck: the bubble stays in full size, and nothing snaps (no flash, droplets or rebound).
+- **Cost.** Measured with software GL at 780x1688: a frame of a crossing takes 175 to 190 ms, 135 to 155 ms before round 5; the journey's one draw is 60 to 70 ms of it, the arena film's 12 to 15 ms. Not measured on a phone since round 1. The shader leaves out open reef, and the bubble's work away from the bubble; software GL gains nothing from that.
+- **Tests.** `tests/journey-track.test.ts`, and a player's crossing and the arenas' light in `e2e/photoreal-switch.spec.ts`.
+
 ## Done when
 
 Tests above green, images and video delivered, own paths committed by name, report (<= 150 words) with: commits, test results, per-pixel cost figure, anything that deviates from this brief. Open product choices: stop and report `QUESTION:`; technical blockers: `BLOCKED:` with one question.
