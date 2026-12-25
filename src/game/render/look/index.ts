@@ -1,5 +1,6 @@
 import type { DeviceCheckResult } from '../photoreal/device-check';
 import { photorealFiles } from '../photoreal/file-loader';
+import type { MenuReef } from '../photoreal/menu-reef-view';
 import type { PictureMaker } from '../photoreal/picture-request';
 import type { StageRendererClass } from '../picture-renderer';
 
@@ -29,6 +30,17 @@ export const importPictureMaker = async (signal?: AbortSignal): Promise<PictureM
     /* webpackChunkName: "photoreal" */ '../photoreal/thumbnail'
   );
   return createPictureMaker(signal);
+};
+
+/**
+ * The live reef behind the menus, in the same chunk as the picture maker. The test build has none
+ * (null), as it has no reef on the loading screen.
+ */
+export const importMenuReef = async (signal: AbortSignal): Promise<MenuReef | null> => {
+  const { createMenuReef } = await import(
+    /* webpackChunkName: "photoreal" */ '../photoreal/menu-reef-view'
+  );
+  return createMenuReef(signal);
 };
 
 /**

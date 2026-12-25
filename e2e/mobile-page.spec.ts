@@ -409,7 +409,7 @@ async function expectLaidOut(page: Page, phone: Phone, selector: string) {
 const SETTINGS_PIECES =
   '.authored-settings .settings-title, .authored-settings .settings-copy, .draw-size, ' +
   '.authored-settings .authored-option input, .settings-volume input, ' +
-  '.authored-settings .authored-action .settings-action';
+  '.authored-settings .authored-action .settings-action, .settings-account';
 const BINDING_PIECES =
   '.authored-settings .settings-title, .binding-hint, .binding-row, .binding-refusal, ' +
   '.binding-cancel, .restore-hotkeys, .authored-settings .authored-action .settings-action';
