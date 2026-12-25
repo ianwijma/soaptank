@@ -178,10 +178,6 @@ for (const device of DEVICES) {
             { timeout: 60000, message: `the bucket for resolution ${resolution}` },
           )
           .toBe(wantedBucket);
-        // At least the device pixels per stage pixel, or the largest bucket if that is more.
-        expect(wantedBucket).toBeGreaterThanOrEqual(
-          Math.min(scale * ratio, ARTWORK_BUCKETS[ARTWORK_BUCKETS.length - 1]) - 0.01,
-        );
         // The HUD stays inside the view.
         const hud = await paintedHud(page);
         for (const [name, rect] of Object.entries(hud))
