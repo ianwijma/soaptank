@@ -67,16 +67,34 @@ function letGo() {
   painter.release();
   painter = undefined;
 }
+let blocks = 0;
 /**
- * Paints what is due. Nothing when the context is lost, or none can be had (it worked before, so that is
- * a shortage that passes): a moment later a new painter tries again, not sooner.
+ * Lets the context go and makes none until the returned call: the parts wait, and go on then. For the
+ * game's repair, which needs the context to itself (`GamePicture`'s `block`).
+ */
+export function blockKit(): () => void {
+  blocks++;
+  letGo();
+  let over = false;
+  return () => {
+    if (over) return;
+    over = true;
+    if (--blocks === 0) wake();
+  };
+}
+/**
+ * Paints what is due. Nothing when the context is lost, or none can be had. If it worked before, that is
+ * a shortage that passes: a moment later a new painter tries again, not sooner.
  */
 let short = false;
+let worked = false;
 function paint(shapes: readonly KitShape[]) {
-  if (short) return null;
+  if (short || blocks) return null;
   clearTimeout(resting);
-  painter ??= KitPainter.make() ?? undefined;
+  painter ??= KitPainter.make() ?? (worked ? undefined : null);
+  if (painter === null) return null;
   const spots = painter?.paint(shapes, kitResolution(ratio.current)) ?? null;
+  worked ||= !!spots;
   short = !spots;
   if (short) letGo();
   resting = setTimeout(() => {
@@ -166,7 +184,7 @@ function step(now: number) {
   // The parts are still due.
   if (!spots) return;
   for (const [i, spot] of spots.entries()) {
-    const { canvas } = due[i]!,
+    const { canvas, node } = due[i]!,
       { width, height, scale } = shapes[i]!,
       margin = KIT_MARGIN / scale;
     if (canvas.width !== spot.width || canvas.height !== spot.height) {
@@ -192,31 +210,27 @@ function step(now: number) {
       spot.width,
       spot.height,
     );
+    // Until now it had its plain look (`kit.css`).
+    node.dataset.kitSkin = '';
     // The film may still be moving; a part that lies still is done.
     due[i]!.stale = false;
   }
   if (moving) frame = requestAnimationFrame(step);
 }
 function add(skin: Skin) {
-  if (!sizes) {
-    // Asked once, before the first part gives up its plain look.
-    painter = KitPainter.make();
-    resting = setTimeout(letGo, REST);
-    sizes = new ResizeObserver((entries) => {
-      const nodes = new Set(entries.map(({ target }) => target));
-      for (const one of skins) if (nodes.has(one.node)) one.stale = true;
-      wake();
-    });
-  }
   if (painter === null) return;
-  skin.node.dataset.kitSkin = '';
+  sizes ??= new ResizeObserver((entries) => {
+    const nodes = new Set(entries.map(({ target }) => target));
+    for (const one of skins) if (nodes.has(one.node)) one.stale = true;
+    wake();
+  });
   // The stage's scale changes with the window, which no size observer reports.
   if (!skins.size) {
     window.addEventListener('resize', refreshAll);
     ratio.start();
   }
   skins.add(skin);
-  sizes!.observe(skin.node);
+  sizes.observe(skin.node);
   wake();
 }
 function remove(skin: Skin) {

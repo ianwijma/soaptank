@@ -194,7 +194,7 @@ The picture freezes, the run stands still, then both go on. No message in the fi
 - One try at a time. A try not ready after 30 s of visible time [value] is cleaned up and the next one is planned. This limits one try, not the repair.
 - Before a new renderer is made, the old one is gone completely: photoreal layer, textures, listeners, context released with `WEBGL_lose_context`, canvas removed and set to size 0. A failed try cleans up the same way.
 - Never call Pixi's `destroy(true)` on a renderer or app: it also empties pools that all renderers on the page share. Use `{ removeView: true }`.
-- The shared picture maker is released before step B; boxes show their loader. So a repair holds at most 1 context, and never adds to the limit of section 5.
+- The shared picture maker and the UI kit's painter are released before step B; boxes show their loader, the kit's parts keep their picture or a plain look. So a repair holds at most 1 context, and never adds to the limit of section 5.
 - Files and decoded pictures are reused. A unit test runs 100 failed tries with a fake renderer and finds nothing left behind.
 
 ### Saving and leaving
