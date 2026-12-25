@@ -5,6 +5,7 @@ import { waitForMainMenu } from './helpers/main-menu';
 import { visitAdjacentFieldAndReturn } from './helpers/field-travel';
 import { dimmedAndUndimmed, meanColor } from './helpers/brightness';
 import { gamePicture } from './helpers/game-picture';
+import { useRealRenderer } from './helpers/photoreal';
 import { setStageScale } from './helpers/stage-scale';
 import { DEFAULT_SETTINGS } from '../src/game/core/constants';
 import { PROFILE_VERSION } from '../src/game/core/profile-version';
@@ -19,12 +20,15 @@ const editBounds: { x: number } = JSON.parse(
 test(`upgrade menu keeps the live game canvas visible under a dim layer and blocks input`, async ({
   page,
 }) => {
-  test.setTimeout(120000);
+  test.setTimeout(240000);
+  // The picture is held by the real renderer. The window is as low as the menu's sides can be read
+  // in: software GL draws the photoreal picture slowly.
+  await page.setViewportSize({ width: 1100, height: 500 });
+  await useRealRenderer(page);
   const starter = avatars[0];
   await page.addInitScript(
     (profile) => localStorage.setItem('soaptank.profile.v1', JSON.stringify(profile)),
     {
-      // The current version: an older one would move the classic look to the new one (decision 171).
       version: PROFILE_VERSION,
       creatorHelpSeen: true,
       tankViewerHelpSeen: true,
@@ -32,7 +36,7 @@ test(`upgrade menu keeps the live game canvas visible under a dim layer and bloc
       tanks: [],
       achievements: [],
       nextTankId: 10000001,
-      settings: { ...DEFAULT_SETTINGS, look: 'classic' },
+      settings: DEFAULT_SETTINGS,
       progression: [starter, avatars.find((t) => t.name === 'Sturdy')!, starter],
     },
   );

@@ -1,6 +1,5 @@
 import { expect, test } from '@playwright/test';
 import { waitForMainMenu } from './helpers/main-menu';
-import { useDropLook } from './helpers/photoreal';
 
 // Workstream G, "Workshop client": the game is unaffected when the workshop cannot be reached.
 // Every request to the workshop's API host is held back and refused as a dead network would, and
@@ -18,7 +17,6 @@ test('the game plays with the workshop unreachable and never calls it on its own
     tried.push(route.request().url());
     return route.abort('connectionrefused');
   });
-  await useDropLook(page);
   await page.goto('/');
   await page.getByRole('button', { name: 'Play' }).click();
   await waitForMainMenu(page);

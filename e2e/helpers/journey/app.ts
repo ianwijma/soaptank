@@ -1,32 +1,5 @@
 import { expect, type Page } from '@playwright/test';
 import { waitForMainMenu } from '../main-menu';
-import { useDropLook } from '../photoreal';
-import { DEFAULT_SETTINGS } from '../../../src/game/core/constants';
-import { PROFILE_VERSION } from '../../../src/game/core/profile-version';
-
-/**
- * Show the classic look to a new visitor: a profile that holds only the look setting, stored before
- * the page loads (never over one that is there). For specs that read pixels of the classic picture.
- */
-export async function useClassicLook(page: Page) {
-  await page.addInitScript(
-    ({ settings, version }) => {
-      if (!localStorage.getItem('soaptank.profile.v1'))
-        localStorage.setItem(
-          'soaptank.profile.v1',
-          JSON.stringify({
-            version,
-            tanks: [],
-            achievements: [],
-            nextTankId: 10000001,
-            settings,
-          }),
-        );
-    },
-    // The current version: an older one would move the classic look to the new one (decision 171).
-    { settings: { ...DEFAULT_SETTINGS, look: 'classic' }, version: PROFILE_VERSION },
-  );
-}
 
 /** Collect uncaught page errors; a journey ends by expecting none. */
 export function watchForPageErrors(page: Page) {
@@ -35,13 +8,8 @@ export function watchForPageErrors(page: Page) {
   return errors;
 }
 
-/**
- * Open the site and press Play on the landing page, as a new visitor does. The run is the quiet
- * drop-style picture (`useDropLook`): the photoreal start is slow on software GL and these journeys
- * are not about it. A spec about the photoreal look passes `{ photoreal: true }`.
- */
-export async function openGame(page: Page, options: { photoreal?: boolean } = {}) {
-  if (!options.photoreal) await useDropLook(page);
+/** Open the site and press Play on the landing page, as a new visitor does. */
+export async function openGame(page: Page) {
   await page.goto('/');
   await enterMainMenu(page);
 }

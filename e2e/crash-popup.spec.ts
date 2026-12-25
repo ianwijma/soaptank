@@ -1,8 +1,10 @@
 import { expect, test, type Page, type Request } from '@playwright/test';
 import { readAttachments } from '../server/src/feedback-attachments';
 import { waitForMainMenu } from './helpers/main-menu';
-import { enterRunFromLanding } from './helpers/photoreal';
+import { enterRunFromLanding, useRealRenderer } from './helpers/photoreal';
 import { withWorld } from './helpers/wide-window';
+
+test.beforeEach(({ page }) => useRealRenderer(page));
 
 // The crash pop-up and its report (decisions 282 and 283). Every fault is forced from here: a method
 // patched in the page, or the graphics context taken away.

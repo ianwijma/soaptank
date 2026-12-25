@@ -1,8 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
 import { gamePicture } from './helpers/game-picture';
 import { watchForPageErrors } from './helpers/journey/app';
-import { enterRunFromLanding } from './helpers/photoreal';
+import { enterRunFromLanding, useRealRenderer } from './helpers/photoreal';
 import { withWorld } from './helpers/wide-window';
+
+test.beforeEach(({ page }) => useRealRenderer(page));
 
 // The photoreal look after a lost and restored graphics context: the whole picture comes back (no
 // black reef pieces), at once and not gun by gun, and the run stands still until it is there. The

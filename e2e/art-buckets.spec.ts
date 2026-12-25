@@ -1,8 +1,9 @@
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
 import { builtInTanks } from './helpers/built-in-tanks';
 import { visitAdjacentFieldAndReturn } from './helpers/field-travel';
-import { openGame, reloadGame, useClassicLook, watchForPageErrors } from './helpers/journey/app';
+import { openGame, reloadGame, watchForPageErrors } from './helpers/journey/app';
 import { continueWithSavedAvatars, pauseGame, startNewGame } from './helpers/journey/play';
+import { useRealRenderer } from './helpers/photoreal';
 import { DEFAULT_SETTINGS } from '../src/game/core/constants';
 import { PROFILE_VERSION } from '../src/game/core/profile-version';
 import type { TankDesign } from '../src/game/core/types';
@@ -10,23 +11,18 @@ import { ARTWORK_BUCKETS, ARTWORK_SCALE, ARTWORK_SETTLE_MS } from '../src/game/r
 
 // The main game draws its artwork at a scale bucket (2, 4 or 8 pixels per stage pixel): the smallest
 // one at least the canvas resolution. The renderer writes what it holds on the canvas as `data-art-*`:
-// the bucket, the pictures kept beyond the base, and the fewest texels any of the player's pictures
-// has per stage pixel it covers. The window sizes below give the resolutions the tests name; each
+// the bucket and the pictures kept beyond the base. The window sizes below give the resolutions the tests name; each
 // test reads the resolution back and checks it before it relies on the bucket.
 // The canvas covers the window, so its width in stage pixels is the window's over the draw size
 // (the stage's CSS scale in a run), which the tests set through the stylesheet.
 interface Art {
   bucket: number;
   extra: number;
-  density: number;
   resolution: number;
   shown: number;
 }
 // Each test is its own group, so CI's slices (cut by group) can cut inside this file.
 test.describe.configure({ mode: 'parallel' });
-// The textures counted here are the classic pictures'; the new look draws the tank as shapes. A
-// test that stores its own profile (startWithSavedAvatars) is not touched: this never writes over one.
-test.beforeEach(({ page }) => useClassicLook(page));
 
 const read = (page: Page): Promise<Art> =>
   page.locator('.game-canvas canvas').evaluate((node) => {
@@ -39,7 +35,6 @@ const read = (page: Page): Promise<Art> =>
     return {
       bucket: Number(el.dataset.artBucket),
       extra: Number(el.dataset.artExtra),
-      density: Number(el.dataset.artDensity),
       resolution: el.width / stageWidth,
       // Device pixels per stage pixel as shown on the screen.
       shown: (rect.width * window.devicePixelRatio) / stageWidth,
@@ -95,19 +90,18 @@ for (const { name, width, scale, draw, resolution } of [
   test(`at ${name} the game draws the base copy and nothing extra`, async ({ page }) => {
     test.slow();
     const errors = watchForPageErrors(page);
+    await useRealRenderer(page, { unpainted: true });
     await start(page, width, 700, scale, startNewGame, draw);
     await expect
       .poll(async () => resolution((await read(page)).resolution), { timeout: 20000 })
       .toBe(true);
     // Long enough for a change to have been decided, drawn and switched to.
     await page.waitForTimeout(ARTWORK_SETTLE_MS + 2000);
-    await expect
-      .poll(async () => (await read(page)).density, { timeout: 20000 })
-      .toBeGreaterThan(0);
     const art = await read(page);
     expect(art.bucket).toBe(ARTWORK_SCALE);
     expect(art.extra).toBe(0);
-    expect(art.density).toBeGreaterThanOrEqual(art.shown - 0.01);
+    // Artwork is drawn at least as large as it is shown.
+    expect(art.bucket).toBeGreaterThanOrEqual(art.shown - 0.01);
     expect(errors).toEqual([]);
   });
 
@@ -116,6 +110,7 @@ test('the artwork gets a bigger bucket after the background work, and the old on
 }) => {
   test.slow();
   const errors = watchForPageErrors(page);
+  await useRealRenderer(page, { unpainted: true });
   const set = await start(page, 1500, 1000, 2, startNewGame, 2);
   await expect
     .poll(async () => (await read(page)).resolution, { timeout: 20000 })
@@ -127,9 +122,9 @@ test('the artwork gets a bigger bucket after the background work, and the old on
   await expect.poll(async () => (await read(page)).bucket, { timeout: 60000 }).toBe(wanted);
   const big = await read(page);
   expect(big.extra).toBeGreaterThan(0);
-  // Artwork is drawn at least as large as it is shown: texels per stage pixel against device pixels
-  // per stage pixel.
-  expect(big.density).toBeGreaterThanOrEqual(big.shown - 0.01);
+  // Artwork is drawn at least as large as it is shown: its pixels per stage pixel against device
+  // pixels per stage pixel.
+  expect(big.bucket).toBeGreaterThanOrEqual(big.shown - 0.01);
   // Back to a small window on a 1x screen at draw size 1: the bucket of 4 goes, its pictures are
   // released.
   await setDrawSize(page, 1);
@@ -138,8 +133,7 @@ test('the artwork gets a bigger bucket after the background work, and the old on
   await expect.poll(async () => (await read(page)).bucket, { timeout: 60000 }).toBe(ARTWORK_SCALE);
   await expect.poll(async () => (await read(page)).extra, { timeout: 20000 }).toBe(0);
   const back = await read(page);
-  expect(back.density).toBeGreaterThanOrEqual(back.shown - 0.01);
-  expect(back.density).toBeLessThan(big.density);
+  expect(back.bucket).toBeGreaterThanOrEqual(back.shown - 0.01);
   expect(errors).toEqual([]);
 });
 
@@ -230,7 +224,6 @@ async function startWithSavedAvatars(page: Page) {
   await page.evaluate(
     (profile) => localStorage.setItem('soaptank.profile.v1', JSON.stringify(profile)),
     {
-      // The current version: an older one would move the classic look to the new one (decision 171).
       version: PROFILE_VERSION,
       creatorHelpSeen: true,
       tankViewerHelpSeen: true,
@@ -238,7 +231,7 @@ async function startWithSavedAvatars(page: Page) {
       tanks: [],
       achievements: [],
       nextTankId: 10000001,
-      settings: { ...DEFAULT_SETTINGS, look: 'classic' },
+      settings: DEFAULT_SETTINGS,
       progression: [starter, avatars.find((t) => t.name === 'Sturdy')!, starter],
     },
   );
@@ -270,6 +263,7 @@ for (const { screen, dialog, run, open } of [
   }) => {
     test.slow();
     const errors = watchForPageErrors(page);
+    await useRealRenderer(page);
     page.on('console', (message) => {
       // A destroyed texture shows as a thrown error or as a WebGL or Pixi message.
       if (message.type() === 'error' || /texture|WebGL: INVALID/i.test(message.text()))
@@ -313,7 +307,7 @@ for (const { screen, dialog, run, open } of [
     await expect(panel).toBeVisible();
     const art = await read(page);
     expect(art.extra).toBeGreaterThan(0);
-    expect(art.density).toBeGreaterThanOrEqual(art.shown - 0.01);
+    expect(art.bucket).toBeGreaterThanOrEqual(art.shown - 0.01);
     // Across the switch the picture was rendered again, at another size and with sharper textures:
     // only that it still shows the same scene can be said.
     await page.waitForTimeout(500);

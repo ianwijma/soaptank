@@ -1,10 +1,7 @@
 import { waitForMainMenu } from './helpers/main-menu';
 import { test, expect, type Page } from '@playwright/test';
 import { watchAudio, musicPlaying, musicState, suspendAudio, soundPlayed } from './helpers/audio';
-import { useDropLook } from './helpers/photoreal';
 
-// The drop-style New look: these checks time the first picture (spec 12.4).
-test.beforeEach(({ page }) => useDropLook(page));
 async function play(page: Page) {
   await waitForMainMenu(page);
   await page.getByRole('button', { name: 'Enemy sources', exact: true }).click();

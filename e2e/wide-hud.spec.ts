@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { ARTWORK_BUCKETS } from '../src/game/render/sharpness';
-import { useClassicLook, watchForPageErrors } from './helpers/journey/app';
+import { watchForPageErrors } from './helpers/journey/app';
+import { useRealRenderer } from './helpers/photoreal';
 import {
   beginRun,
   boxOf,
@@ -19,14 +20,11 @@ import {
 
 // The HUD follows the window's view (docs/v2-plan.md, section 6, workstream A): every group sits in
 // its corner of the window whatever the window's shape, and its DOM hit area is on the drawn piece.
-// The minimap's outline is 5 wide, so its paint reaches this far past its rectangle.
-const MAP_STROKE = 2.5;
 
 // Each test is its own group, so CI's slices (cut by group) can cut inside this file.
 test.describe.configure({ mode: 'parallel' });
-// The sharpness check reads the textures of the player's classic pictures (`data-art-density`); the
-// new look draws the tank as shapes, with none.
-test.beforeEach(({ page }) => useClassicLook(page));
+// The places and sizes the renderer publishes; no pixel is read.
+test.beforeEach(({ page }) => useRealRenderer(page, { unpainted: true }));
 
 for (const device of DEVICES) {
   const { width, height } = device,
@@ -50,7 +48,7 @@ for (const device of DEVICES) {
           view = { x: 0, y: 0, width: width / scale, height: height / scale };
 
         // Drawn where the layout puts them (the data places them in the 550x450 layout).
-        expectNear(hud.minimap, grown(rects.minimap, MAP_STROKE), 'minimap');
+        expectNear(hud.minimap, rects.minimap, 'minimap');
         expectNear(hud.bars, rects.bars, 'bars');
         expect(Math.abs(hud.weapons!.x - rects.weapons.x), 'weapon panel left').toBeLessThan(1.5);
         expect(Math.abs(hud.weapons!.y - rects.weapons.y), 'weapon panel top').toBeLessThan(1.5);
@@ -145,7 +143,6 @@ for (const device of DEVICES) {
             height: rect.height,
             backingWidth: el.width,
             backingHeight: el.height,
-            density: Number(el.dataset.artDensity),
             ratio: window.devicePixelRatio,
           };
         });
@@ -167,11 +164,10 @@ for (const device of DEVICES) {
         const area = await withWorld(page, (world) => world.viewArea);
         expect(Math.abs(area.width - visibleWidth)).toBeLessThan(0.01);
         expect(Math.abs(area.height - visibleHeight)).toBeLessThan(0.01);
-        // Artwork is drawn at least as large as it is shown: picture texels per stage pixel
-        // against device pixels per stage pixel (the part's own scale is in the density). The game
-        // starts on the base copy and changes to the bucket the screen needs after a short
-        // settling and the background work, so wait for that bucket as `art-buckets.spec.ts` does:
-        // the smallest one at least the canvas resolution (the backing store per stage pixel).
+        // Artwork is drawn at least as large as it is shown. The game starts on the base copy and
+        // changes to the bucket the screen needs after a short settling and the background work, so
+        // wait for that bucket as `art-buckets.spec.ts` does: the smallest one at least the canvas
+        // resolution (the backing store per stage pixel).
         const resolution = shown.backingWidth / visibleWidth,
           wantedBucket =
             ARTWORK_BUCKETS.find((bucket) => bucket >= resolution - 1e-6) ??
@@ -182,22 +178,9 @@ for (const device of DEVICES) {
             { timeout: 60000, message: `the bucket for resolution ${resolution}` },
           )
           .toBe(wantedBucket);
-        await expect
-          .poll(
-            () => canvas.evaluate((node) => Number((node as HTMLCanvasElement).dataset.artDensity)),
-            { timeout: 30000 },
-          )
-          .toBeGreaterThan(0);
-        const density = await canvas.evaluate((node) =>
-          Number((node as HTMLCanvasElement).dataset.artDensity),
-        );
         // At least the device pixels per stage pixel, or the largest bucket if that is more.
-        const shownPixels = scale * ratio;
-        expect(
-          density,
-          `texels per stage pixel against ${shownPixels} device pixels per stage pixel (bucket ${wantedBucket}, resolution ${resolution})`,
-        ).toBeGreaterThanOrEqual(
-          Math.min(shownPixels, ARTWORK_BUCKETS[ARTWORK_BUCKETS.length - 1]) - 0.01,
+        expect(wantedBucket).toBeGreaterThanOrEqual(
+          Math.min(scale * ratio, ARTWORK_BUCKETS[ARTWORK_BUCKETS.length - 1]) - 0.01,
         );
         // The HUD stays inside the view.
         const hud = await paintedHud(page);
@@ -253,7 +236,7 @@ test.describe('1921x1081 at pixel ratio 1: the rounded origin', () => {
     expect(pause.x).toBe(Math.round(pause.x));
     expect(pause.y).toBe(Math.round(pause.y));
     expect(Math.abs(pause.x - layout.rects.pause.x * 2)).toBeLessThan(0.51);
-    for (const value of [hud.minimap!.x + MAP_STROKE, hud.minimap!.y + MAP_STROKE])
+    for (const value of [hud.minimap!.x, hud.minimap!.y])
       expect(Math.abs(value * 2 - Math.round(value * 2)), `minimap edge ${value}`).toBeLessThan(
         0.02,
       );

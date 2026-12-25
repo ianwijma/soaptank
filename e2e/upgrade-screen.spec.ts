@@ -34,13 +34,12 @@ async function startRun(page: import('@playwright/test').Page, profile: object) 
   await page.locator('.game-canvas').focus();
 }
 
-// The current version: an older one would move the classic look to the new one (decision 171).
 const baseProfile = {
   version: PROFILE_VERSION,
   creatorHelpSeen: true,
   tankViewerHelpSeen: true,
   secondaryHelpSeen: true,
-  settings: { ...DEFAULT_SETTINGS, look: 'classic' },
+  settings: DEFAULT_SETTINGS,
   achievements: [],
 };
 

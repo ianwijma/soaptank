@@ -5,7 +5,6 @@ import { defaultDrawSize } from '../../src/game/core/draw-size';
 import type { HudLayout, Rect } from '../../src/game/core/hud-layout';
 import { stageScale } from '../../src/game/core/view-geometry';
 import { waitForMainMenu } from './main-menu';
-import { useDropLook } from './photoreal';
 import { fixNextRunSeed } from './journey/pilot';
 
 /** The window shapes the wide view is checked at (docs/v2-plan.md, workstream A). */
@@ -32,10 +31,10 @@ export const drawSizeOf = ({ width, height, phone }: Device) =>
 /**
  * Opens the game and starts a new run from the main menu. The browser may be busy with other work
  * (a shared machine), and a run's canvas takes a moment: this waits for it for a minute.
+ *
+ * The HUD on the canvas (`paintedHud`, `waitForHud`) is only there with `useRealRenderer`.
  */
 export async function beginRun(page: Page) {
-  // The drop-style picture: the photoreal start is slow on software GL and these specs are not about it.
-  await useDropLook(page);
   await page.goto('/');
   await page.getByRole('button', { name: 'Play' }).click();
   await waitForMainMenu(page);

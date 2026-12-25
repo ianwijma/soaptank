@@ -1,9 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
 import { gamePicture } from './helpers/game-picture';
-import { enterRunFromLanding, useRealPictures } from './helpers/photoreal';
-import { useClassicLook } from './helpers/journey/app';
+import { enterRunFromLanding, useRealPictures, useRealRenderer } from './helpers/photoreal';
+import { openGame } from './helpers/journey/app';
 import { waitForMainMenu } from './helpers/main-menu';
 import { withWorld } from './helpers/wide-window';
+
+test.beforeEach(({ page }) => useRealRenderer(page));
 
 const readout = (page: Page) => page.locator('[data-photoreal-readout]');
 const position = (page: Page) => page.locator('#map-description');
@@ -58,10 +60,21 @@ const savedRun = (page: Page) =>
     return text ?? null;
   });
 
+/** Picks Classic in the settings, as a player does while the row is still there (step 13). */
+async function chooseClassic(page: Page) {
+  await openGame(page);
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page
+    .getByRole('dialog', { name: 'Settings', exact: true })
+    .getByRole('radio', { name: 'Classic', exact: true })
+    .check();
+  await expect(page.locator('html')).toHaveAttribute('data-look', 'classic');
+}
+
 test('Look Classic: no photoreal module, request, readout or storage', async ({ page }) => {
+  await chooseClassic(page);
   const requests: string[] = [];
   page.on('request', (request) => requests.push(request.url()));
-  await useClassicLook(page);
   await enterRunFromLanding(page, '/');
   await page.waitForTimeout(1500);
   expect(await page.evaluate(() => window.__soaptankPhotoreal)).toBeUndefined();
@@ -74,9 +87,9 @@ test('Look Classic: no photoreal module, request, readout or storage', async ({ 
 test('Look Classic with ?photoreal=1: still no photoreal module, request or readout', async ({
   page,
 }) => {
+  await chooseClassic(page);
   const requests: string[] = [];
   page.on('request', (request) => requests.push(request.url()));
-  await useClassicLook(page);
   await enterRunFromLanding(page, '/?photoreal=1');
   await page.waitForTimeout(1500);
   expect(await page.evaluate(() => window.__soaptankPhotoreal)).toBeUndefined();
@@ -235,11 +248,13 @@ test('with the switch the reef and arena pictures load, within the 20 MB budget'
   expect(bytes).toBeLessThanOrEqual(20 * 1024 * 1024);
 });
 
-// Skipped: times out on CI's slow software GL (52 s, run 50936306264) and passes locally. Issue #457.
-test.skip('?depth=40 starts the run at field (40, 0)', async ({ page }) => {
+// (This one and "a test run saves nothing" were too slow for CI at 1200x1000, issue #457.)
+test('?depth=40 starts the run at field (40, 0)', async ({ page }) => {
+  test.setTimeout(120000);
+  await smallWindow(page);
   await enterRunFromLanding(page, '/?photoreal=1&depth=40');
-  await expect(readout(page)).toContainText('depth 40', { timeout: 30000 });
-  await expect(position(page)).toContainText('Position (40, 0)');
+  await expect(readout(page)).toContainText('depth 40', { timeout: 60000 });
+  await expect(position(page)).toContainText('Position (40, 0)', { timeout: 30000 });
 });
 
 test('a reload without the parameter keeps the switch and ?photoreal=0 turns photoreal off', async ({
@@ -298,11 +313,11 @@ test('the readout collapses to the fps on a tap and opens again', async ({ page 
   await expect(readout(page).locator('pre')).toBeVisible();
 });
 
-// Skipped: the readout never shows within 30 s on CI's slow software GL (runs 50931417446, 50941973769)
-// and it passes locally. Issue #457.
-test.skip('a test run saves nothing', async ({ page }) => {
+test('a test run saves nothing', async ({ page }) => {
+  test.setTimeout(120000);
+  await smallWindow(page);
   await enterRunFromLanding(page, '/?photoreal=1&depth=20');
-  await expect(readout(page)).toContainText('depth 20', { timeout: 30000 });
+  await expect(readout(page)).toContainText('depth 20', { timeout: 60000 });
   await page.waitForTimeout(1500);
   const databases = await page.evaluate(async () => {
     const all = (await indexedDB.databases?.()) ?? [];

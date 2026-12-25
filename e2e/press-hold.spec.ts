@@ -3,9 +3,6 @@ import { HOLD_MS, HOLD_SLOP } from '../src/game/core/press-hold';
 import { watchForPageErrors } from './helpers/journey/app';
 import { waitForMainMenu } from './helpers/main-menu';
 import { beginRun } from './helpers/wide-window';
-import { useDropLook } from './helpers/photoreal';
-
-test.beforeEach(({ page }) => useDropLook(page));
 
 // Press and hold (decided by the maintainer): on a control that acts on a tap, a held finger
 // shows what a mouse shows by hovering; lifting hides it and does not act. The gesture's own

@@ -1,11 +1,13 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { watchForPageErrors } from './helpers/journey/app';
 import { waitForMainMenu } from './helpers/main-menu';
+import { useRealRenderer } from './helpers/photoreal';
 
 // The start of a run (docs/photoreal-only-spec.md, section 2): slow is waited for under "Preparing",
 // a start that fails says "cannot start" with Try again, and no failure leads to another look.
 
 test.use({ serviceWorkers: 'block' });
+test.beforeEach(({ page }) => useRealRenderer(page));
 
 type Faults = typeof window & { __noGraphics?: boolean };
 

@@ -95,17 +95,16 @@ export const importPictureMaker: RealLook['importPictureMaker'] = async (signal)
 };
 
 /**
- * The game's renderer: the real one, unless a spec asks for the light one (`renderer.ts`) with
- * `window.__soaptankTestRenderer = true` in an init script. Turn this default round in step 11,
- * when the specs have moved.
+ * The game's renderer: the light one (`renderer.ts`). A spec about what the real picture shows (its
+ * canvas HUD, shots, effects, repair) sets `window.__soaptankRealRenderer = true` in an init script.
  */
 export const importGameRenderer: RealLook['importGameRenderer'] = async () => {
   if (
     typeof window !== 'undefined' &&
-    (window as unknown as { __soaptankTestRenderer?: boolean }).__soaptankTestRenderer === true
+    (window as unknown as { __soaptankRealRenderer?: boolean }).__soaptankRealRenderer === true
   )
-    return (await import('./renderer')).TestRenderer;
-  return (await import('@/game/render/pixi-renderer')).GameRenderer;
+    return (await import('@/game/render/pixi-renderer')).GameRenderer;
+  return (await import('./renderer')).TestRenderer;
 };
 
 export const startLook: StartLook = {

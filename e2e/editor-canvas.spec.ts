@@ -4,7 +4,6 @@ import type { TankDesign, TankPart } from '../src/game/core/types';
 import { watchForPageErrors } from './helpers/journey/app';
 import { openMyTanks } from './helpers/journey/editor';
 import { waitForMainMenu } from './helpers/main-menu';
-import { useDropLook } from './helpers/photoreal';
 
 const data = builtInTanks;
 const starter: TankDesign = data.avatar_defaults[0];
@@ -189,14 +188,6 @@ test('the mini-map shows the picture of the tank, not dots', async ({ page }) =>
   await expect.poll(() => mapPixels(page, MAKER_BLUE)).toBeGreaterThan(20);
   expect(await mapPixels(page, DOT_BLUE)).toBe(0);
   expect(errors).toEqual([]);
-});
-
-test('an old look keeps the dots in the mini-map', async ({ page }) => {
-  await useDropLook(page);
-  await openBigTank(page, bigTank());
-  await expect(page.locator('.editor-minimap canvas')).toBeVisible();
-  await expect.poll(() => mapPixels(page, DOT_BLUE)).toBeGreaterThan(20);
-  expect(await mapPixels(page, MAKER_BLUE)).toBe(0);
 });
 
 /** The drawing as a picture, to tell whether it moves on. */

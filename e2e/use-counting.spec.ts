@@ -74,7 +74,6 @@ async function seed(page: Page, profile: object) {
         localStorage.setItem('soaptank.profile.v1', JSON.stringify(record));
     },
     {
-      // The current version: an older one would move the classic look to the new one (decision 171).
       version: PROFILE_VERSION,
       creatorHelpSeen: true,
       tankViewerHelpSeen: true,
@@ -83,7 +82,7 @@ async function seed(page: Page, profile: object) {
       achievements: [],
       progression: [],
       nextTankId: 10000100,
-      settings: { ...DEFAULT_SETTINGS, look: 'classic' },
+      settings: DEFAULT_SETTINGS,
       ...profile,
     },
   );

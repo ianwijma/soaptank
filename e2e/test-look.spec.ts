@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { TEST_LOOK_MARKER } from '../tools/test-look';
 import { TEST_BUBBLE_COLOR, TEST_GROUND_COLOR } from '../tools/test-look/marker';
 import { watchForPageErrors } from './helpers/journey/app';
-import { enterRunFromLanding, useDropLook, useTestRenderer } from './helpers/photoreal';
+import { enterRunFromLanding, useRealRenderer } from './helpers/photoreal';
 
 // The control of `shipped/test-look-absent.spec.ts`: this group does run on the test build, so the
 // marker that must be missing from a shipped build is a real one.
@@ -33,7 +33,6 @@ test('the light renderer draws the run as blue circles, with no WebGL and no fil
     if (pathname.startsWith('/photoreal/')) files.push(pathname);
   });
   const errors = watchForPageErrors(page);
-  await useTestRenderer(page);
   // The default look, so the photoreal picture is wanted.
   await enterRunFromLanding(page, '/');
   const canvas = page.locator('.game-canvas canvas');
@@ -72,8 +71,10 @@ test('the light renderer draws the run as blue circles, with no WebGL and no fil
   expect(errors).toEqual([]);
 });
 
-test('without asking for it a run has the real renderer', async ({ page }) => {
-  await useDropLook(page);
+test('a run has the real, photoreal renderer when a spec asks for it', async ({ page }) => {
+  await page.setViewportSize({ width: 600, height: 400 });
+  await useRealRenderer(page);
   await enterRunFromLanding(page, '/');
   await expect(page.locator('.game-canvas canvas')).not.toHaveAttribute('data-test-look');
+  await expect.poll(() => page.evaluate(() => window.__soaptankPhotoreal)).toBe(true);
 });

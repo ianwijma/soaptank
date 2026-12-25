@@ -2,10 +2,6 @@ import { waitForMainMenu } from './helpers/main-menu';
 import { setStageScale } from './helpers/stage-scale';
 import { expectTankInfoSettled } from './helpers/tank-info';
 import { expect, test } from './helpers/frame-paced-test';
-import { useDropLook } from './helpers/photoreal';
-
-// The drop-style New look: these checks time the first picture (spec 12.4).
-test.beforeEach(({ page }) => useDropLook(page));
 
 test('Info exit keeps the immediate pause key on the returned dialog', async ({ page }) => {
   await page.goto('/');
