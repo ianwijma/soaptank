@@ -8,12 +8,13 @@ const fixture = JSON.parse(
 };
 const masked = fixture.samples.flatMap((sample, i) => (sample.mode === 'masked' ? [i] : []));
 
+// Old look only: goes with step 14, the flat bubble's paint (field-under-avatar-view.ts).
 test('under-avatar paint follows retained poses and releases obsolete projections', async ({
   page,
 }, testInfo) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto('http://127.0.0.1:3102/?look=classic');
+  await page.goto('http://127.0.0.1:3102');
   await page.getByLabel('Fixture').selectOption('under-avatar-paint');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   await expect(page.locator('#status')).toContainText('Ready', { timeout: 60000 });
@@ -44,6 +45,14 @@ test('under-avatar paint follows retained poses and releases obsolete projection
     'obsoleteReleased',
   ])
     expect(proof.game[key], key).toBe(true);
+  // The poses and pure reads once more on photoreal, which keeps the views and paints its own.
+  expect(proof.photoreal).toEqual({
+    samples: masked.length,
+    stable: true,
+    pure: true,
+    posed: true,
+    obsoleteReleased: true,
+  });
   expect(errors).toEqual([]);
   writeFileSync(
     testInfo.outputPath('exterior-paint.png'),

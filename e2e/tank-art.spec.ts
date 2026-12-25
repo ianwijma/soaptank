@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 test(`tank art uses independent paused clocks and protection geometry`, async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto('http://127.0.0.1:3102/?look=classic');
+  await page.goto('http://127.0.0.1:3102/?reducedMotion=1&renderTime=1000');
   await page.getByLabel('Fixture').selectOption('tank-art');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   const status = page.locator('#status');
@@ -17,6 +17,7 @@ test(`tank art uses independent paused clocks and protection geometry`, async ({
   });
   expect(proof.forcefield.radius).toBe(proof.forcefield.cachedRadius);
   expect(proof.panels).toHaveLength(6);
+  expect(proof.empty).toBe(0);
   expect(
     proof.panels
       .filter((_: unknown, i: number) => i !== 3)

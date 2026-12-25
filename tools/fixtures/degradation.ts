@@ -2,10 +2,10 @@ import { Application } from 'pixi.js';
 import type { AssetPack } from '../../src/game/assets/asset-pack';
 import { hitPart } from '../../src/game/core/art/tank-shapes';
 import { STARTER } from '../../src/game/data/catalog';
-import { TankView } from '../../src/game/render/tank-view';
 import { ArtTextures } from '../../src/game/render/art-textures';
 import { createTank, healTank } from '../../src/game/simulation/tank';
 import { World } from '../../src/game/simulation/world';
+import { photorealTanks } from './photoreal-tanks';
 
 /** Same mounted body/gun geometry at full health, after damage, after healing, and as avatar. */
 export async function showDegradationProof(pack: AssetPack, host: HTMLElement) {
@@ -45,8 +45,7 @@ export async function showDegradationProof(pack: AssetPack, host: HTMLElement) {
         key: `gun${i}`,
         type: 4001,
         x: -110 + i * 110,
-        // Keep the weapon outside the body sample: enemy mounts now have a
-        // deliberate warm tint, while this proof compares body loss and healing.
+        // Keep the weapon outside the body sample, since this proof compares body loss and healing.
         y: -40,
       })),
     ],
@@ -54,9 +53,10 @@ export async function showDegradationProof(pack: AssetPack, host: HTMLElement) {
   // Enemy and player health come from the build, so the fixture gives both its own 100.
   const enemy = createTank(500, design, 'enemy', 0, 0, design.life),
     player = createTank(501, { ...design, avatar: true }, 'player', 0, 0, design.life);
-  const view = new TankView(design, pack, textures, world.poses);
+  const rig = await photorealTanks(app, pack, textures),
+    view = rig.view(design, world.poses);
   view.container.position.set(275, 225);
-  app.stage.addChild(view.container);
+  await rig.ready(design);
   const hashSmall = () => {
     const bytes = ctx.getImageData(369, 209, 32, 32).data;
     let hash = 2166136261;
@@ -66,12 +66,17 @@ export async function showDegradationProof(pack: AssetPack, host: HTMLElement) {
   const hashes: number[] = [],
     hits: boolean[] = [],
     hidden: string[][] = [];
-  const snapshot = (tank: typeof enemy, y: number) => {
-    view.update(tank);
-    app.render();
+  const paint = (tank?: typeof enemy) => {
+    if (tank) {
+      rig.forget(tank);
+      rig.draw([view, tank]);
+    } else rig.drawBare();
     ctx.clearRect(0, 0, 550, 450);
     ctx.drawImage(app.canvas, 0, 0, 550, 450);
-    hashes.push(hashSmall());
+    return hashSmall();
+  };
+  const snapshot = (tank: typeof enemy, y: number) => {
+    hashes.push(paint(tank));
     const p = tank.design.parts[2];
     hits.push(hitPart(world.poses, tank, p, p.x, p.y));
     hidden.push([...tank.hiddenParts]);
@@ -83,6 +88,10 @@ export async function showDegradationProof(pack: AssetPack, host: HTMLElement) {
   sheet.height = 450;
   const sheetContext = sheet.getContext('2d')!;
   try {
+    // The sample with nothing in it, then the player before any damage (its bubbles have the
+    // player's colour, not the enemy's, so it is compared with itself).
+    const empty = paint(),
+      playerFull = paint(player);
     snapshot(enemy, 35);
     world.damage(enemy, 60);
     snapshot(enemy, 135);
@@ -101,9 +110,18 @@ export async function showDegradationProof(pack: AssetPack, host: HTMLElement) {
       'Player · 40 life',
     ].entries())
       ctx.fillText(label, 100, 30 + i * 100);
-    return { hashes, hits, hidden, playerLife: player.life, enemyLife: enemy.life };
+    return {
+      hashes,
+      empty,
+      playerFull,
+      hits,
+      hidden,
+      playerLife: player.life,
+      enemyLife: enemy.life,
+    };
   } finally {
     view.destroy();
+    rig.destroy();
     app.destroy({ removeView: true }, { children: true });
     textures.destroy();
   }

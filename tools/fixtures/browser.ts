@@ -30,7 +30,8 @@ import { STARTER } from '../../src/game/data/catalog';
 import type { TankDesign } from '../../src/game/core/types';
 import { World, emptyInput } from '../../src/game/simulation/world';
 import { createTank } from '../../src/game/simulation/tank';
-import { GameRenderer } from '../../src/game/render/pixi-renderer';
+import type { GameRenderer } from '../../src/game/render/pixi-renderer';
+import { fixtureRenderer } from './fixture-renderer';
 import { showTacticalHudProof } from './tactical-hud';
 import { runPlaythrough } from '../playthrough/browser';
 import { replayStoredRun } from './recorded-run';
@@ -489,8 +490,9 @@ async function reset() {
   ];
   importActorFixtures(world);
   setFieldFixtureLayout(world);
-  renderer = new GameRenderer(pack);
-  await renderer.init(stage, DEFAULT_SETTINGS);
+  const shown = await fixtureRenderer(pack, stage);
+  await shown.settle(world);
+  renderer = shown;
   simulate(30);
 }
 document.querySelector('#start')!.addEventListener('click', async () => {
