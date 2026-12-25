@@ -81,7 +81,21 @@ export async function showSeekerMineProof(pack: AssetPack, host: HTMLElement) {
     controls.push(picture.control);
   };
   await renderer.settle(world);
+  /** What one mine paints by itself, around its own place. */
+  const alone = (shot: Projectile) => {
+    const bullets = world.bullets;
+    world.bullets = [shot];
+    const picture = shotPicture(
+      renderer,
+      world,
+      DEFAULT_SETTINGS,
+      onStage(renderer, new Rectangle(shot.x - 20, shot.y - 20, 40, 40)),
+    );
+    world.bullets = bullets;
+    return picture.ink;
+  };
   try {
+    const mineInk = alone(mine);
     capture(0);
     world.step(emptyInput());
     capture(1);
@@ -123,20 +137,11 @@ export async function showSeekerMineProof(pack: AssetPack, host: HTMLElement) {
     };
     // The ally mine deliberately disappears on frames 7–15, then loops to frame 2.
     advanceAllyTo(7);
-    // The ally mine alone, around its own place: what it paints while its art is empty.
-    const bullets = world.bullets;
-    world.bullets = [ally];
-    const unseen = shotPicture(
-      renderer,
-      world,
-      DEFAULT_SETTINGS,
-      onStage(renderer, new Rectangle(ally.x - 20, ally.y - 20, 40, 40)),
-    );
-    world.bullets = bullets;
     const blink = {
       frame: ally.artFrame,
       emptyBounds: !!world.projectileBounds(ally).empty,
-      ink: unseen.ink,
+      // While its art is empty.
+      ink: alone(ally),
     };
     advanceAllyTo(2);
     capture(2);
@@ -144,6 +149,7 @@ export async function showSeekerMineProof(pack: AssetPack, host: HTMLElement) {
       contact,
       animation,
       galleryInk,
+      mineInk,
       controls,
       blink,
       mineBounds: mb,
