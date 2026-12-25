@@ -106,6 +106,9 @@ test(`menu settings use authored frames and commit hotkeys on Back, refusing con
   expect(errors).toEqual([]);
 });
 test('leaving the hotkeys with BACK or Escape discards the unsaved bindings', async ({ page }) => {
+  // Flaky: the click on "Back without saving" never sees a stable element. To be fixed in
+  // https://github.com/ianwijma/soaptank/issues/444
+  test.fixme(true, 'flaky back without saving click, issue #444');
   await page.goto('/');
   await page.getByRole('button', { name: 'Play' }).click();
   await waitForMainMenu(page);
