@@ -5,6 +5,8 @@ import { openGame } from './helpers/journey/app';
 import { waitForMainMenu } from './helpers/main-menu';
 import { withWorld } from './helpers/wide-window';
 
+// Each test is its own group, so CI's slices (cut by group) can cut inside this file.
+test.describe.configure({ mode: 'parallel' });
 test.beforeEach(({ page }) => useRealRenderer(page));
 
 const readout = (page: Page) => page.locator('[data-photoreal-readout]');
