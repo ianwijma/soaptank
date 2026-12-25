@@ -1,5 +1,6 @@
 import { Container, Graphics, Sprite, Texture } from 'pixi.js';
-import type { FxRecord, Look } from '../../core/types';
+import type { FxRecord } from '../../core/types';
+import type { Look } from '../dewdrop-tank';
 import { BeamSplash, type BeamSplashSpec } from './beam-splash';
 import { HitBurst, type HitFxEnv } from './hit-burst';
 

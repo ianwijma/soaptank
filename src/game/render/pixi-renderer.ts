@@ -29,7 +29,7 @@ import { FieldDisc, type FieldDiscMesh } from './field-disc';
 import { renderTimeMs } from './render-clock';
 import { fieldLight } from './world-light-source';
 import { MainBackgroundView } from './main-background-view';
-import type { Field, FxRecord, Look, Pickup, Settings, Tank } from '../core/types';
+import type { Field, FxRecord, Pickup, Settings, Tank } from '../core/types';
 import type { World } from '../simulation/world';
 import { whipSamples } from '../simulation/whip';
 import { drawProjectile } from './projectile-view';
@@ -42,7 +42,7 @@ import { DropAtlas, type DropFrames } from './dewdrop-drops';
 import { DewdropSpriteLayer } from './dewdrop-sprites';
 import { ShotDropView } from './dewdrop-shot-view';
 import { drawsAsDrops, drawsAsHeavyDrop, pickupRadius } from './dewdrop-shots';
-import { bubbleColor, bubbleSide, type TankLook } from './dewdrop-tank';
+import { bubbleColor, bubbleSide, type Look, type TankLook } from './dewdrop-tank';
 import type { HitFxEnv } from './fx/fx-system';
 import { EditSliderView } from './edit-slider-view';
 import { FieldCaptions } from './field-captions';
@@ -123,8 +123,8 @@ export class GameRenderer implements StageRenderer {
   private appliedResolution = 0;
   private appliedSize = { width: 0, height: 0 };
   private appliedEfficient: boolean | null = null;
-  /** The initial state before the first `init` or `draw`; the look in play always comes from the settings. */
-  private appliedLook: Look = 'classic';
+  /** The one look of the tank views, shots and effects. */
+  private readonly appliedLook: Look = 'new' as Look;
   /** The device's `prefers-reduced-motion`, kept fresh by a listener (decision 150). */
   private deviceReduced = deviceReducedMotion();
   private readonly stopDeviceWatch = onDeviceReducedMotionChange((reduced) => {
@@ -150,7 +150,6 @@ export class GameRenderer implements StageRenderer {
     this.shotBubbles?.setWobble(this.appliedWobble);
   }
   private motionEfficient: boolean | null = null;
-  /** The look the last `init` or `draw` was given. Later steps branch on it; nothing does yet. */
   get look(): Look {
     return this.appliedLook;
   }
@@ -280,13 +279,12 @@ export class GameRenderer implements StageRenderer {
     this.appliedResolution = resolution;
     this.keepViewSize();
     this.appliedEfficient = settings.efficient;
-    this.appliedLook = settings.look;
     this.applyMotion(settings);
     this.app.canvas.style.imageRendering = settings.efficient ? 'pixelated' : 'auto';
     if (!this.externalMainEffects) {
       // The fixtures' own background (the game draws it as a separate canvas).
       const backgroundView = new MainBackgroundView(this.view);
-      backgroundView.setLook(settings.look, fieldLight(null));
+      backgroundView.setLight(fieldLight(null));
       backgroundView.draw();
       const texture = Texture.from(backgroundView.canvas);
       this.backgroundView = backgroundView;
@@ -464,12 +462,6 @@ export class GameRenderer implements StageRenderer {
     this.photorealHandle?.reveal();
   }
   private photorealHandle?: import('./photoreal/index').PhotorealHandle;
-  /** The player chose the Classic look: the photoreal layers leave the stage for good. */
-  private disablePhotoreal() {
-    if (!this.photorealHandle) return;
-    this.photoreal = false;
-    this.detachLayer();
-  }
   private drawnWorld?: World;
   /**
    * Renders the picture as last drawn once more, so the canvas can be read in this same task:
@@ -767,13 +759,6 @@ export class GameRenderer implements StageRenderer {
    */
   draw(world: World, settings: Settings, alpha = 1): DrawOutcome {
     this.rendered = null;
-    // The Classic look never draws photoreal, not even in the test mode: a look changed mid-run
-    // detaches it at once. Not a failure. Classic -> New attaches at the next `init`.
-    if (settings.look === 'classic') {
-      this.disablePhotoreal();
-      // Also without a layer, when a restore could not attach one: nothing to wait for now.
-      if (this.renderedRestores !== this.contextRestores) this.photoreal = false;
-    }
     // Without an owner to repair, a draw that throws is the caller's.
     if (!this.onContext) return this.drawWhole(world, settings, alpha);
     try {
@@ -838,15 +823,14 @@ export class GameRenderer implements StageRenderer {
     }
     this.followArt(settings);
     this.player = world.player;
-    this.appliedLook = settings.look;
     this.applyMotion(settings);
     if (this.appliedLook === 'new') this.tankLight = fieldLight(world);
-    if (this.backgroundView?.setLook(settings.look, fieldLight(world))) {
-      // A new look or light: the picture is painted again and the texture reads it again.
+    if (this.backgroundView?.setLight(fieldLight(world))) {
+      // A new light: the picture is painted again and the texture reads it again.
       this.backgroundView.draw();
       this.backgroundTexture?.source.update();
     }
-    // The one drain of the sim's FX records, every frame in both looks.
+    // The one drain of the sim's FX records, every frame.
     const now = renderTimeMs();
     const records = world.drainFx();
     const hitEnv = this.hitEnv();
@@ -1282,8 +1266,8 @@ export class GameRenderer implements StageRenderer {
       this.appliedLook,
       this.tankLight,
     );
-    // The new look's glass capsules, in the light of the field; classic draws the flat panels.
-    const skin = hudSkinFor(this.appliedLook, world);
+    // The HUD's glass capsules, in the light of the field.
+    const skin = hudSkinFor(world);
     this.tacticalHud?.update(world.tacticalHud, motion.hudShifts(1), this.view, skin);
     this.minimap?.update(world, this.hudLayout.offsets.minimap, this.hudLayout.largeMapWidth, skin);
     this.hud?.update(world, this.hudLayout, skin);

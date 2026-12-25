@@ -13,7 +13,6 @@ import {
 } from '@/game/core/editor-view';
 import type { TankPart } from '@/game/core/types';
 import { drawMinimap } from '@/game/render/editor-canvas-view';
-import { photorealPicturesWantedNow } from '@/game/services/photoreal-store';
 import { GuardedDraw } from '../guarded-draw';
 import { MinimapTankPicture } from './minimap-tank-picture';
 import { usePixelRatio } from './use-pixel-ratio';
@@ -66,9 +65,8 @@ export function EditorMinimap({
     };
   }, [parts, reach, ring]);
 
-  // The New look's map shows the photoreal tank; an old look keeps its dots.
-  const [photoreal] = useState(photorealPicturesWantedNow),
-    tank = useRef<MinimapTankPicture | null>(null),
+  // The map shows the photoreal tank.
+  const tank = useRef<MinimapTankPicture | null>(null),
     paintedAt = useRef(-Infinity),
     draw = useRef<(paintTank?: boolean) => void>(() => {}),
     // A try after a failure paints the tank too.
@@ -87,7 +85,6 @@ export function EditorMinimap({
       element.width = width;
       element.height = height;
     }
-    if (!photoreal) return drawMinimap(ctx, world, SIZE, dpr, ring, parts, reach);
     // (An empty tank costs no paint: its old picture goes at once.)
     if (paintTank || parts.length === 0)
       tank.current?.paint(parts, world, SIZE, dpr, element.clientWidth > 0);
@@ -96,7 +93,6 @@ export function EditorMinimap({
 
   // Held while the map is there. Declared before the drawing effect, so that the first draw has it.
   useEffect(() => {
-    if (!photoreal) return;
     const made = new MinimapTankPicture(),
       again = guard.run,
       stop = made.subscribe(again),
@@ -111,17 +107,13 @@ export function EditorMinimap({
       made.release();
       tank.current = null;
     };
-  }, [photoreal]);
+  }, []);
   useEffect(() => {
     // Two sizes in one maker resize its canvas at each switch: during a drag the map's photoreal
     // tank is painted a few times a second, and once more when the parts settle. Where such a paint
     // is slow, only once they settle, so that the drag is not held up.
-    const settle = photoreal && !!tank.current?.slow;
-    const wait = settle
-      ? PAINT_MS
-      : photoreal
-        ? paintedAt.current + PAINT_MS - performance.now()
-        : 0;
+    const settle = !!tank.current?.slow;
+    const wait = settle ? PAINT_MS : paintedAt.current + PAINT_MS - performance.now();
     const paint = () => {
       paintedAt.current = performance.now();
       guard.run();
@@ -136,7 +128,7 @@ export function EditorMinimap({
       }
     const timer = setTimeout(paint, wait);
     return () => clearTimeout(timer);
-  }, [world, parts, reach, ring, dpr, photoreal]);
+  }, [world, parts, reach, ring, dpr]);
 
   const frame = minimapFrame(view, viewport, world, SIZE);
   const jump = (event: PointerEvent<HTMLDivElement>) => {

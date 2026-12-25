@@ -2,7 +2,7 @@ import { ColorMatrixFilter, Container, Graphics, Matrix, Sprite, Texture } from 
 import type { AssetPack } from '../assets/asset-pack';
 import type { PoseReader } from '../core/art/pose-store';
 import { tankProtectionRadius } from '../core/art/tank-shapes';
-import type { Look, Tank, TankChild, TankDesign } from '../core/types';
+import type { Tank, TankChild, TankDesign } from '../core/types';
 import { partById } from '../data/catalog';
 import {
   bubbleColor,
@@ -11,6 +11,7 @@ import {
   bubbleSide,
   isWeaponPart,
   type Affine,
+  type Look,
   type TankLook,
 } from './dewdrop-tank';
 import { DEWDROP_SIZE_CLASSES, sizeClassFor, type DewdropFrames } from './dewdrop-atlas';

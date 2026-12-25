@@ -1,6 +1,6 @@
-// The live tank of the tank information portrait as the photoreal film takes it: a `TankView` in
-// the new look, never put on a Pixi stage, whose film and shield hooks only keep the circles and
-// the matrix. So the pose, damage, hidden and dying parts and the shields are turned into circles
+// The live tank of the tank information portrait as the photoreal film takes it: a `TankView` with
+// bubbles, never put on a Pixi stage, whose film and shield hooks only keep the circles and the
+// matrix. So the pose, damage, hidden and dying parts and the shields are turned into circles
 // by the game's own code.
 
 import type { AssetPack } from '../assets/asset-pack';

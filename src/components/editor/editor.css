@@ -27,7 +27,7 @@
 }
 
 /*
- * The New look: the editor lies on the game's sand (decision 290), a still picture behind the whole
+ * The editor lies on the game's sand (decision 290), a still picture behind the whole
  * screen (`editor-sand.tsx`); until it is painted the canvas is the sand's plain colour. What had a
  * see-through fill gets the panels' own, so that its words are read on the light sand.
  */

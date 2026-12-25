@@ -11,6 +11,7 @@ import { particleParallax } from '../src/game/render/main-background-view';
 import { CAMERA_SNAP_DISTANCE, MotionHistory } from '../src/game/render/motion-history';
 import { drawnAngle, MotionView, recordWorld, tetherTarget } from '../src/game/render/motion-view';
 import { TacticalHudView } from '../src/game/render/tactical-hud-view';
+import { hudSkin } from '../src/game/render/hud-skin';
 import { createProjectile } from '../src/game/simulation/create-projectile';
 import { spawnPickups } from '../src/game/simulation/pickups';
 import { createTank } from '../src/game/simulation/tank';
@@ -276,12 +277,18 @@ test('ally rings and health bars move with their drawn tanks', () => {
   // The drawn readouts take the shift.
   const hud = new TacticalHudView();
   const left = () => hud.root.getLocalBounds().minX;
-  hud.update(world.tacticalHud);
+  const skin = hudSkin(1);
+  hud.update(world.tacticalHud, undefined, undefined, skin);
   const plain = left();
-  hud.update(world.tacticalHud, {
-    allies: new Map(world.tacticalHud.allies.map(({ uid }) => [uid, { x: -7, y: 0 }])),
-    passives: new Map(world.tacticalHud.passives.map(({ uid }) => [uid, { x: -7, y: 0 }])),
-  });
+  hud.update(
+    world.tacticalHud,
+    {
+      allies: new Map(world.tacticalHud.allies.map(({ uid }) => [uid, { x: -7, y: 0 }])),
+      passives: new Map(world.tacticalHud.passives.map(({ uid }) => [uid, { x: -7, y: 0 }])),
+    },
+    undefined,
+    skin,
+  );
   expect(left()).toBeCloseTo(plain - 7);
   hud.destroy();
 });

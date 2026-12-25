@@ -169,7 +169,7 @@ function fixture({ layer = true, copyCost = 0 } = {}) {
       },
       host: host as unknown as HTMLElement,
       world: new World([], [], 4),
-      settings: () => ({ look: 'new' }) as Settings,
+      settings: () => ({}) as Settings,
       menuOpen: () => true,
       attached: (renderer) =>
         events.push(`attached ${(renderer as never as { name: number }).name}`),

@@ -4,7 +4,6 @@
  * bubble go. No Pixi, no DOM: a test can run all of it. Render only; nothing in core may import it.
  * Decisions 147, 153, 157, 159, 160.
  */
-import type { Look } from '../core/types';
 import {
   DEWDROP_SIZE_CLASSES,
   bucketLight,
@@ -16,6 +15,12 @@ import { dewdropPalette, type BubbleSide } from './dewdrop-palette';
 
 /** A 2D affine matrix in Pixi's layout: x' = a x + c y + tx, y' = b x + d y + ty. */
 export type Affine = { a: number; b: number; c: number; d: number; tx: number; ty: number };
+
+/**
+ * Which branch of the drawing code a view, shot or effect takes (decision 275: only `new` is left
+ * in the game).
+ */
+export type Look = 'classic' | 'new';
 
 /** What a TankView needs to draw bubbles in the new look. */
 export interface TankLook {

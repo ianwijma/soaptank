@@ -18,7 +18,7 @@ function backgroundPaintProof() {
   const view = new MainBackgroundView(),
     state = new BackgroundModel(() => 0.5);
   // The water, as the menu behind it: the particles are proven over the picture in play.
-  view.setLook(DEFAULT_SETTINGS.look, NO_FIELD_LIGHT);
+  view.setLight(NO_FIELD_LIGHT);
   view.draw();
   const context = view.canvas.getContext('2d')!;
   const pixel = (x: number, y: number) => [...context.getImageData(x, y, 1, 1).data];

@@ -1,9 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { passStartScreen } from './helpers/start-screen';
 import { contextsAtRest, expectFewContexts } from './helpers/contexts';
-import { gamePicture } from './helpers/game-picture';
 import { enterRunFromLanding, useRealPictures, useRealRenderer } from './helpers/photoreal';
-import { openGame } from './helpers/journey/app';
 import { waitForMainMenu } from './helpers/main-menu';
 import { withWorld } from './helpers/wide-window';
 
@@ -22,27 +20,6 @@ const position = (page: Page) => page.locator('#map-description');
  * window shapes the game supports) the same 4 cores give 13 to 31 frames a second. Issue 454.
  */
 const smallWindow = (page: Page) => page.setViewportSize({ width: 600, height: 400 });
-
-/** The `/photoreal/` files a page asked for (the chunk's own name is not one). */
-const pictureRequests = (urls: string[]) =>
-  urls.filter((url) => new URL(url).pathname.startsWith('/photoreal/'));
-
-/**
- * A new run in a tab that already has a saved run (a New-look run saves): the menu then offers
- * Continue, and a new run goes through New game, its confirmation and PLAY.
- */
-async function enterNewRunAgain(page: Page, url: string) {
-  await page.goto(url);
-  await passStartScreen(page);
-  await waitForMainMenu(page);
-  await page.getByRole('button', { name: 'New game', exact: true }).click();
-  await page
-    .getByRole('dialog', { name: 'Start a new game?', exact: true })
-    .getByRole('button', { name: 'NEW GAME', exact: true })
-    .click();
-  await page.getByRole('button', { name: 'PLAY', exact: true }).click();
-  await expect(page.locator('.game-canvas canvas')).toBeVisible({ timeout: 30000 });
-}
 
 /** The run save of slot 1 as the browser stores it, or null while there is none. */
 const savedRun = (page: Page) =>
@@ -64,45 +41,7 @@ const savedRun = (page: Page) =>
     return text ?? null;
   });
 
-/** Picks Classic in the settings, as a player does while the row is still there (step 13). */
-async function chooseClassic(page: Page) {
-  await openGame(page);
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await page
-    .getByRole('dialog', { name: 'Settings', exact: true })
-    .getByRole('radio', { name: 'Classic', exact: true })
-    .check();
-  await expect(page.locator('html')).toHaveAttribute('data-look', 'classic');
-}
-
-test('Look Classic: no photoreal module, request, readout or storage', async ({ page }) => {
-  await chooseClassic(page);
-  const requests: string[] = [];
-  page.on('request', (request) => requests.push(request.url()));
-  await enterRunFromLanding(page, '/');
-  await page.waitForTimeout(1500);
-  expect(await page.evaluate(() => window.__soaptankPhotoreal)).toBeUndefined();
-  await expect(readout(page)).toHaveCount(0);
-  // The files of `/photoreal/` come with every start now (decision 277); the code does not.
-  expect(requests.filter((url) => /\/photoreal[.-][^/]*\.js/i.test(url))).toEqual([]);
-  expect(await page.evaluate(() => sessionStorage.getItem('soaptank.photoreal'))).toBeNull();
-});
-
-test('Look Classic with ?photoreal=1: still no photoreal module, request or readout', async ({
-  page,
-}) => {
-  await chooseClassic(page);
-  const requests: string[] = [];
-  page.on('request', (request) => requests.push(request.url()));
-  await enterRunFromLanding(page, '/?photoreal=1');
-  await page.waitForTimeout(1500);
-  expect(await page.evaluate(() => window.__soaptankPhotoreal)).toBeUndefined();
-  await expect(readout(page)).toHaveCount(0);
-  // (The files of `/photoreal/` come with every start, decision 277; the code does not.)
-  expect(requests.filter((url) => /\/photoreal[.-][^/]*\.js/i.test(url))).toEqual([]);
-});
-
-test('Look New, no parameter: photoreal is attached, there is no readout and the run saves', async ({
+test('with no parameter photoreal is attached, there is no readout and the run saves', async ({
   page,
 }) => {
   await enterRunFromLanding(page, '/');
@@ -117,42 +56,6 @@ test('Look New, no parameter: photoreal is attached, there is no readout and the
   expect(await page.evaluate(() => sessionStorage.getItem('soaptank.photoreal'))).toBeNull();
   // The start of the run is a save moment of its own.
   await expect.poll(() => savedRun(page), { timeout: 15000 }).not.toBeNull();
-});
-
-// Two tests that a failing photoreal file drops to the New look are gone: decisions 275 and 277 end
-// that way out. A file that does not load is tried again without end and the start screen waits
-// (`loading-states.spec.ts`). `enterNewRunAgain` below is still used by other tests.
-
-test('Look Classic chosen while paused replaces the held photoreal picture at once', async ({
-  page,
-}) => {
-  test.setTimeout(120000);
-  await smallWindow(page);
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
-  await enterRunFromLanding(page, '/');
-  await expect
-    .poll(() => page.evaluate(() => window.__soaptankPhotoreal), { timeout: 30000 })
-    .toBe(true);
-  await page.waitForTimeout(3000);
-  await page.keyboard.press('Escape');
-  const paused = page.getByRole('dialog', { name: 'Paused', exact: true });
-  await expect(paused).toBeVisible();
-  // The picture held behind the pause screen is the photoreal one.
-  await expect.poll(() => withWorld(page, (world) => world.mode)).toBe('paused');
-  const held = await gamePicture(page);
-  await paused.getByRole('button', { name: 'Settings', exact: true }).click();
-  const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
-  await settings.getByRole('radio', { name: 'Classic', exact: true }).check();
-  // Still paused: photoreal is gone, and the canvas shows a new picture, not the held film.
-  expect(await withWorld(page, (world) => world.mode)).toBe('paused');
-  await expect
-    .poll(() => page.evaluate(() => window.__soaptankPhotoreal), { timeout: 10000 })
-    .toBeUndefined();
-  await expect
-    .poll(async () => (await gamePicture(page)).equals(held), { timeout: 10000 })
-    .toBe(false);
-  expect(errors).toEqual([]);
 });
 
 test('with the switch the readout shows and its numbers change', async ({ page }) => {
@@ -261,27 +164,32 @@ test('?depth=40 starts the run at field (40, 0)', async ({ page }) => {
   await expect(position(page)).toContainText('Position (40, 0)', { timeout: 30000 });
 });
 
-test('a reload without the parameter keeps the switch and ?photoreal=0 turns photoreal off', async ({
-  page,
-}) => {
+test('a reload without the parameter keeps the switch', async ({ page }) => {
   await enterRunFromLanding(page, '/?photoreal=1');
   await expect(readout(page)).toBeVisible({ timeout: 30000 });
   expect(await page.evaluate(() => sessionStorage.getItem('soaptank.photoreal'))).toBe('1');
   await enterRunFromLanding(page, '/');
   await expect(readout(page)).toBeVisible({ timeout: 30000 });
-  const requests: string[] = [];
-  page.on('request', (request) => requests.push(request.url()));
+});
+
+test("a tab with a stored '0' and ?photoreal=0 gets the photoreal game, and both keys are gone", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    sessionStorage.setItem('soaptank.photoreal', '0');
+    sessionStorage.setItem('soaptank.photoreal.failed', '1');
+  });
   await enterRunFromLanding(page, '/?photoreal=0');
-  await page.waitForTimeout(1500);
+  await expect
+    .poll(() => page.evaluate(() => window.__soaptankPhotoreal), { timeout: 30000 })
+    .toBe(true);
   await expect(readout(page)).toHaveCount(0);
-  expect(await page.evaluate(() => window.__soaptankPhotoreal)).toBeUndefined();
-  expect(pictureRequests(requests)).toEqual([]);
-  // The override is kept for the tab, whatever the look.
-  expect(await page.evaluate(() => sessionStorage.getItem('soaptank.photoreal'))).toBe('0');
-  await enterNewRunAgain(page, '/');
-  await page.waitForTimeout(1500);
-  expect(await page.evaluate(() => window.__soaptankPhotoreal)).toBeUndefined();
-  expect(pictureRequests(requests)).toEqual([]);
+  expect(
+    await page.evaluate(() => [
+      sessionStorage.getItem('soaptank.photoreal'),
+      sessionStorage.getItem('soaptank.photoreal.failed'),
+    ]),
+  ).toEqual([null, null]);
 });
 
 test('a test run writes no storage and sends no request but reads', async ({ page }) => {
@@ -447,33 +355,6 @@ test('a player’s own run, with no switch, draws the pinch-off journey on a cro
   for (const phase of ['travel', 'join', 'ring']) expect(seen).toContain(phase);
   await expect.poll(() => journeyProbe(page), { timeout: 60000, intervals: [100] }).toBeNull();
   expect(errors).toEqual([]);
-});
-
-test('without photoreal a crossing is today’s slide and no journey code runs', async ({ page }) => {
-  const requests: string[] = [];
-  page.on('request', (request) => requests.push(request.url()));
-  await page.addInitScript(() => {
-    window.__soaptankJourneyProbe = true;
-  });
-  await enterRunFromLanding(page, '/?photoreal=0');
-  await page.waitForTimeout(1500);
-  await page.keyboard.down('KeyD');
-  try {
-    await expect(position(page)).toContainText('Position (1, 0)', { timeout: 90000 });
-    await page.waitForTimeout(1500);
-  } finally {
-    await page.keyboard.up('KeyD');
-  }
-  expect(await page.evaluate(() => window.__soaptankPhotoreal)).toBeUndefined();
-  expect(await page.evaluate(() => window.__soaptankJourney)).toBeUndefined();
-  // The address itself names `photoreal`, so only the paths count. (The files of `/photoreal/` come
-  // with every start, decision 277; the code of the photoreal layer and the journey does not.)
-  expect(
-    requests.filter((url) => {
-      const path = new URL(url).pathname;
-      return !path.startsWith('/photoreal/') && /photoreal|journey/i.test(path);
-    }),
-  ).toEqual([]);
 });
 
 test('the journey layer with nothing bent draws the arena edge as the arena film does', async ({
@@ -912,7 +793,7 @@ async function watchPictures(page: Page) {
         seen.contexts.push(context as WebGL2RenderingContext);
       return context;
     } as typeof getContext;
-    // The old look turns its pictures into addresses; a photoreal card never does.
+    // A card never turns its picture into an address.
     const toDataURL = HTMLCanvasElement.prototype.toDataURL;
     HTMLCanvasElement.prototype.toDataURL = function (...args) {
       if (document.querySelector('.upgrade-screen')) seen.pictureUrls++;

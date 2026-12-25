@@ -40,11 +40,10 @@ import {
   hitRingRadius,
   type MirrorLine,
 } from '@/game/render/editor-canvas-view';
-import { TankPose, type TankBubble, type TankShape } from '@/game/render/tank-shapes';
-import { photorealPicturesWantedNow } from '@/game/services/photoreal-store';
+import { TankPose, type TankBubble } from '@/game/render/tank-shapes';
 import { dragPress, pressAt, releasePress, type Press } from '@/game/simulation/editor-gesture';
 import { type PartSelection, emptySelection } from '@/game/simulation/editor-selection';
-import { CARD_FRAME_MS, CARD_MAX_STALL_MS, paintShapes } from '../tank-card-renderer';
+import { CARD_FRAME_MS, CARD_MAX_STALL_MS } from '../tank-card-renderer';
 import { DrawingBoundary } from '../drawing-boundary';
 import { GuardedDraw } from '../guarded-draw';
 import { EditorMinimap } from './editor-minimap';
@@ -161,14 +160,12 @@ export function EditorCanvas({
   // the still tank until its own first frame.
   const [played, setPlayed] = useState<{
     pose: TankPose;
-    shapes: TankShape[];
     bubbles: TankBubble[];
     time: number;
   } | null>(null);
-  // The New look's photoreal tank on the sand; an old look keeps the drawn one.
-  const [photoreal] = useState(photorealPicturesWantedNow),
-    picture = useRef<EditorTankPicture | null>(null),
-    [picturePending, setPicturePending] = useState(photoreal),
+  // The photoreal tank on the sand.
+  const picture = useRef<EditorTankPicture | null>(null),
+    [picturePending, setPicturePending] = useState(true),
     [slowLoad, setSlowLoad] = useState(false),
     // The wheel turned a moment ago: the picture counts as moving, like under a finger.
     wheeled = useRef<ReturnType<typeof setTimeout> | null>(null),
@@ -200,17 +197,12 @@ export function EditorCanvas({
       if (!frames) return;
       owed -= frames * CARD_FRAME_MS;
       for (let i = 0; i < frames; i++) pose.step();
-      setPlayed(
-        photoreal
-          ? { pose, shapes, bubbles: pose.bubbles(), time: now / 1000 }
-          : { pose, shapes: pose.shapes(), bubbles, time: 0 },
-      );
+      setPlayed({ pose, bubbles: pose.bubbles(), time: now / 1000 });
     };
     request = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(request);
   }, [animate, pose]);
-  const playing = animate && played?.pose === pose ? played : null,
-    drawn = playing ? playing.shapes : shapes;
+  const playing = animate && played?.pose === pose ? played : null;
   const fit = (size: Viewport): EditorView => {
     const reachOf = new Map(parts.map((p) => [p, reach.get(p.key)] as const));
     return fitTank(parts, size, ring, (part) =>
@@ -260,7 +252,8 @@ export function EditorCanvas({
     }
     const ctx = element.getContext('2d');
     if (!ctx) throw new Error('no 2D context');
-    drawBackdrop(ctx, view, viewport, dpr, { rings: CLASS_RINGS, tier, lines }, photoreal);
+    // Everything round the tank is drawn with the dark edges that show on the sand.
+    drawBackdrop(ctx, view, viewport, dpr, { rings: CLASS_RINGS, tier, lines }, true);
     if (picture.current) {
       const screen = element.closest('.editor-screen')!.getBoundingClientRect(),
         at = element.getBoundingClientRect(),
@@ -282,17 +275,8 @@ export function EditorCanvas({
       element.dataset.picture = made.current ? 'ready' : 'loading';
       // The loader is for a canvas with no picture at all, while one may still come.
       setPicturePending(!made.drawn && !picture.current.spent());
-    } else if (!photoreal)
-      paintShapes(
-        ctx,
-        drawn,
-        {
-          x: (viewport.width / 2 - view.centerX * view.zoom) * dpr,
-          y: (viewport.height / 2 - view.centerY * view.zoom) * dpr,
-        },
-        view.zoom * dpr,
-      );
-    drawHitRings(ctx, view, viewport, dpr, parts, photoreal);
+    }
+    drawHitRings(ctx, view, viewport, dpr, parts, true);
     drawInvalidOutlines(
       ctx,
       view,
@@ -300,7 +284,7 @@ export function EditorCanvas({
       dpr,
       parts.filter((p) => invalid.has(p.key)),
       reach,
-      photoreal,
+      true,
     );
     drawSelection(
       ctx,
@@ -310,14 +294,13 @@ export function EditorCanvas({
       parts.filter((p) => selected.has(p.key)),
       ghosts,
       reach,
-      photoreal,
+      true,
     );
-    if (marquee) drawMarquee(ctx, dpr, marquee.from, marquee.to, photoreal);
+    if (marquee) drawMarquee(ctx, dpr, marquee.from, marquee.to, true);
   };
   // The maker's picture of this editor, held while it is open. Declared before the drawing effect,
   // so that the first draw has it.
   useEffect(() => {
-    if (!photoreal) return;
     const again = guard.run,
       made = new EditorTankPicture(again),
       stop = made.subscribe(again),
@@ -334,7 +317,7 @@ export function EditorCanvas({
       made.release();
       picture.current = null;
     };
-  }, [photoreal]);
+  }, []);
   useEffect(() => {
     guard.run();
   }, [view, viewport, reach, parts, tier, lines, invalid, selected, ghosts, marquee, dpr]);
@@ -540,7 +523,7 @@ export function EditorCanvas({
     pointers.current.delete(event.pointerId);
     endPress(event.pointerId, local(event));
     // Let go: a picture that was drawn small while it moved is drawn sharp.
-    if (photoreal) guard.run();
+    guard.run();
   }
   /**
    * A press is cancelled (Escape, a pointer cancel, a finger that left): a part drag jumps back to
@@ -561,7 +544,7 @@ export function EditorCanvas({
   function cancel(event: PointerEvent<HTMLCanvasElement>) {
     pointers.current.delete(event.pointerId);
     cancelPress(event.pointerId);
-    if (photoreal) guard.run();
+    guard.run();
   }
   // The capture is gone without an up (the finger left the screen, the page lost the pointer): the
   // press is still open, so it is cancelled. After a normal up the press is already closed.
@@ -635,9 +618,7 @@ export function EditorCanvas({
         onPointerCancel={cancel}
         onLostPointerCapture={lostCapture}
       />
-      {photoreal && picturePending && slowLoad ? (
-        <span className="tank-loader" aria-hidden="true" />
-      ) : null}
+      {picturePending && slowLoad ? <span className="tank-loader" aria-hidden="true" /> : null}
       <Panel className="editor-zoom" role="group" aria-label="Zoom">
         <Pill
           data-round

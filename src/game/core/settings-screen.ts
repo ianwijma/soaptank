@@ -29,14 +29,14 @@ const BUTTON_STEP = 74.4;
 const labelWidth = (text: string, letter = 5.5) => round2(text.length * letter + 2);
 
 /**
- * The menu's settings page with the two rows of decision 169 under Efficiency Mode: Look (two
- * buttons) and Reduced motion (three). They are derived from the authored Efficiency row, so the
- * artwork's geometry file stays as it came. The four authored rows are lifted by two row pitches
- * (47 px each, the authored pitch) to make room, which puts the stack's last row where Efficiency
- * stood: nothing moves below it (HotKey Options, Back) and the first label stays under the title.
+ * The menu's settings page with the row of decision 169 under Efficiency Mode: Reduced motion
+ * (three buttons). It is derived from the authored Efficiency row, so the artwork's geometry file
+ * stays as it came. The four authored rows are lifted by one row pitch (47 px, the authored pitch)
+ * to make room, which puts the stack's last row where Efficiency stood: nothing moves below it
+ * (HotKey Options, Back) and the first label stays under the title.
  */
 function menuSettings(base: SettingsLayout): SettingsLayout {
-  const lift = 94;
+  const lift = 47;
   const lifted = new Set([
     ...['m1', 'm2', 's1', 's2', 'v1', 'v2', 'e1', 'e2'],
     ...['depth29', 'depth30', 'depth31', 'depth36'],
@@ -64,24 +64,22 @@ function menuSettings(base: SettingsLayout): SettingsLayout {
   pieces.splice(
     after,
     0,
-    ...row(['l1', 'l2'], 'LookLabel', 'Look:', round2(button.y + 47)),
-    ...row(['r1', 'r2', 'r3'], 'ReducedMotionLabel', 'Reduced motion:', round2(button.y + 94)),
+    ...row(['r1', 'r2', 'r3'], 'ReducedMotionLabel', 'Reduced motion:', round2(button.y + 47)),
   );
   return { ...base, pieces };
 }
 
 /**
- * The pause screen's settings page, the same two rows under Efficiency Mode. The four authored rows
- * move up to a 50 px pitch (the authored 52 to 55, a little closer) so that six rows end where the
- * authored four ended, above HotKey Options. Music stands where its raise (26 px, for the tank to
- * show between the sliders) took it: the tank now shows through all of the glass.
+ * The pause screen's settings page, the same row under Efficiency Mode. The rows are at a 50 px
+ * pitch (the authored 52 to 55, a little closer) and the last one ends at 146, where the authored
+ * last row ended, above HotKey Options: five rows therefore start at -54. The tank shows through
+ * all of the glass.
  */
 const PAUSE_ROW_Y = {
-  Music_mc: -104,
-  Sounds_mc: -54,
-  ScreenShake_mc: -4,
-  EfficientMode_mc: 46,
-  Look_mc: 96,
+  Music_mc: -54,
+  Sounds_mc: -4,
+  ScreenShake_mc: 46,
+  EfficientMode_mc: 96,
   ReducedMotion_mc: 146,
 } as const;
 function pauseSettings(base: SettingsLayout): SettingsLayout {
@@ -124,7 +122,6 @@ function pauseSettings(base: SettingsLayout): SettingsLayout {
     pieces.findIndex((p) => p.name === 'EfficientMode_mc') + 1,
     0,
     // The pause screen's headings have no colon (the authored ones: "Screen Shake").
-    row('Look_mc', ['l1', 'l2'], 'Look'),
     row('ReducedMotion_mc', ['r1', 'r2', 'r3'], 'Reduced motion'),
   );
   return { ...base, pieces };
@@ -229,7 +226,7 @@ export const VOLUME_ROWS = [
 /**
  * The rows of choices, in the order of the screen. `names` are a row's buttons in the pause screen's
  * group, `menuNames` in the menu's flat page, each with the `labels` and `values` of the same index
- * (decisions 169 to 172: Look is Classic / New, Reduced motion is Device / Off / On, Device being null).
+ * (decisions 169 to 172: Reduced motion is Device / Off / On, Device being null).
  */
 export const SETTING_ROWS = [
   {
@@ -249,15 +246,6 @@ export const SETTING_ROWS = [
     menuNames: ['e1', 'e2'],
     values: [false, true],
     labels: ['Off', 'On'],
-  },
-  {
-    name: 'Look_mc',
-    key: 'look',
-    label: 'Look',
-    names: ['l1', 'l2'],
-    menuNames: ['l1', 'l2'],
-    values: ['classic', 'new'],
-    labels: ['Classic', 'New'],
   },
   {
     name: 'ReducedMotion_mc',
@@ -349,7 +337,6 @@ export class SettingsMotion {
           'Sounds_mc',
           'ScreenShake_mc',
           'EfficientMode_mc',
-          'Look_mc',
           'ReducedMotion_mc',
           'btnHotkeys_mc',
           'btnBack_mc',

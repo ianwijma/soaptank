@@ -1,8 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
-/** `query`: nothing for the page's own look. */
-async function openMenu(page: Page, query = '') {
-  await page.goto(`http://127.0.0.1:3102/?fixture=main-menu${query}`);
+async function openMenu(page: Page) {
+  await page.goto('http://127.0.0.1:3102/?fixture=main-menu');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   await expect(page.locator('.main-menu')).toHaveAttribute('data-menu-age', '0', {
     timeout: 60000,
@@ -33,19 +32,16 @@ async function focusedOrb(page: Page) {
   });
 }
 
-test(`the new look paints the menu orbs as bubbles, with a visible focus ring`, async ({
-  page,
-}) => {
+test(`the menu orbs are painted as bubbles, with a visible focus ring`, async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await openMenu(page);
-  expect(await page.evaluate(() => document.documentElement.dataset.look)).toBe('new');
   const play = page.locator('.menu-play');
   expect(await play.evaluate((node) => getComputedStyle(node).backgroundImage)).toContain(
     'data:image/svg+xml',
   );
   expect(await focusedOrb(page)).toMatchObject({
-    // Only the new look: a white ring 2px off the bubble, over the baked highlight and its rim line.
+    // A white ring 2px off the bubble, over the baked highlight and its rim line.
     outlineStyle: 'solid',
     outlineWidth: '2px',
     outlineColor: 'rgb(255, 255, 255)',
@@ -59,27 +55,5 @@ test(`the new look paints the menu orbs as bubbles, with a visible focus ring`, 
       page.locator('.menu-orb:focus-visible').evaluate((node) => getComputedStyle(node).boxShadow),
     )
     .toContain('rgba(0, 30, 45, 0.18) 0px 2px 8px');
-  expect(errors).toEqual([]);
-});
-
-// Old look only: goes with step 13; covers the `data-look` orb rules of `globals.css`.
-test(`the classic look keeps the flat menu orbs`, async ({ page }) => {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
-  await openMenu(page, '&look=classic');
-  expect(await page.evaluate(() => document.documentElement.dataset.look)).toBe('classic');
-  expect(
-    await page.locator('.menu-play').evaluate((node) => getComputedStyle(node).backgroundImage),
-  ).not.toContain('svg');
-  // The classic ring (the page's own focus rule) and the classic flat orb, no glass.
-  const orb = await focusedOrb(page);
-  expect(orb).toMatchObject({
-    outlineStyle: 'solid',
-    outlineWidth: '2px',
-    outlineColor: 'rgb(210, 251, 255)',
-    outlineOffset: '3px',
-  });
-  expect(orb.backgroundImage).not.toContain('svg');
-  expect(orb.boxShadow).not.toContain('rgba(0, 30, 45, 0.18)');
   expect(errors).toEqual([]);
 });

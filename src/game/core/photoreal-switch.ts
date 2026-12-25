@@ -1,13 +1,13 @@
 // The photoreal switch (docs/photoreal-test-spec.md, sections 2 and 12): `auto` is the player's
-// case (photoreal exactly when the look is New), `?photoreal=0` is
-// the developer's `off` (drop-style New look) and `?photoreal=1` the developer's `test` mode
-// (photoreal whatever the look, with readout, depth buttons and the test run). Pure parsing, no
-// browser; the tab's storage is `services/photoreal-store.ts`. It is not a setting and never part
-// of a profile, save or tank code.
-import type { Look } from './types';
+// case, and `?photoreal=1` the developer's `test` mode (readout, depth buttons and the test run).
+// Pure parsing, no browser; the tab's storage is `services/photoreal-store.ts`. It is not a setting
+// and never part of a profile, save or tank code.
 
 /** The tab's `sessionStorage` key. */
 export const PHOTOREAL_STORAGE_KEY = 'soaptank.photoreal';
+
+/** A key a tab may still hold, removed once (decision 276). */
+export const PHOTOREAL_FAILED_KEY = 'soaptank.photoreal.failed';
 
 /** The start depths the readout offers (fields from the centre). */
 export const PHOTOREAL_DEPTHS = [0, 20, 40, 60] as const;
@@ -16,13 +16,13 @@ export type PhotorealDepth = (typeof PHOTOREAL_DEPTHS)[number];
 /** The window event the readout sends to ask for a run at a depth (`detail`: the depth). */
 export const PHOTOREAL_DEPTH_EVENT = 'soaptank:photoreal-depth';
 
-export type PhotorealMode = 'auto' | 'off' | 'test';
+export type PhotorealMode = 'auto' | 'test';
 
 export interface PhotorealSwitch {
   mode: PhotorealMode;
   /** The start depth the address names, in test mode. */
   depth: PhotorealDepth | null;
-  /** What the tab's storage holds afterwards: `'1'`, `'0'` or null (nothing). */
+  /** What the tab's storage holds afterwards: `'1'` or null (nothing). */
   store: string | null;
 }
 
@@ -32,34 +32,16 @@ export const PHOTOREAL_AUTO: PhotorealSwitch = {
   store: null,
 };
 
-/** Kept for the server and tests: the switch with nothing asked is `auto`. */
-export const PHOTOREAL_OFF: PhotorealSwitch = PHOTOREAL_AUTO;
-
 /**
- * Reads the switch: `photoreal=1` is `test`, `photoreal=0` is `off`, anything else lets `stored`
- * (`'1'` or `'0'`) decide, and nothing stored is `auto`. `depth` counts only in `test`; an invalid
- * value is ignored.
+ * Reads the switch: `photoreal=1` in the address, or `'1'` stored, is `test`; anything else counts
+ * as not there and is `auto`. `depth` counts only in `test`; an invalid value is ignored.
  */
 export function parsePhotoreal(search: string, stored: string | null): PhotorealSwitch {
   const params = new URLSearchParams(search);
-  const asked = params.get('photoreal');
-  const value =
-    asked === '1' || asked === '0' ? asked : stored === '1' || stored === '0' ? stored : null;
-  if (value === null) return PHOTOREAL_AUTO;
-  if (value === '0') return { mode: 'off', depth: null, store: '0' };
+  if (params.get('photoreal') !== '1' && stored !== '1') return PHOTOREAL_AUTO;
   const depthText = params.get('depth');
   const depth = PHOTOREAL_DEPTHS.find((d) => String(d) === depthText) ?? null;
   return { mode: 'test', depth, store: '1' };
-}
-
-/**
- * Whether photoreal is the picture, of the game and of the tank pictures (cards, portrait, editor):
- * with the New look. Never in the Classic look, whatever the mode or address (Classic players never
- * get photoreal), and never with the developer's drop switch (`off`). No failure changes it: what
- * cannot be drawn is tried again.
- */
-export function photorealWanted(mode: PhotorealMode, look: Look): boolean {
-  return look === 'new' && mode !== 'off';
 }
 
 /** Whether a value is one of the depths the readout offers. */

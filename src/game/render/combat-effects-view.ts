@@ -1,5 +1,6 @@
 import { Container, Graphics } from 'pixi.js';
-import type { Effect, Field, Look } from '../core/types';
+import type { Effect, Field } from '../core/types';
+import type { Look } from './dewdrop-tank';
 import { PALE_AQUA, collapseRingStroke, hintColor, newRingStroke } from './fx/hit-sequence';
 import { FieldLowerEffectsView, type LowerEffectMaskPaint } from './field-lower-effects-view';
 import { readEffectPlayback } from '../simulation/effect-playback';

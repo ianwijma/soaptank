@@ -25,7 +25,6 @@ const GUNS_MS = 30000;
 export async function photorealTanks(app: Application, pack: AssetPack, textures: ArtTextures) {
   const renderer = app.renderer as WebGLRenderer,
     tankLook = fixtureTankLook(renderer.resolution);
-  if (!tankLook.look) throw new Error('A photoreal fixture cannot run with look=classic');
   const atlas = await loadFilmAtlas(),
     motion = new FilmMotion();
   motion.setRules(motionRules(true, true));

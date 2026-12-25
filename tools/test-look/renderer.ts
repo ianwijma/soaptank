@@ -133,7 +133,6 @@ export class TestRenderer implements StageRenderer {
     this.rendered = null;
     // First, so that the records never pile up, whatever this draw comes to.
     world.drainFx();
-    if (settings.look === 'classic') this.photoreal = false;
     if (!this.context || this.destroyed) return 'waiting';
     if (!this.onContext) return this.drawFrame(world, settings, alpha);
     try {

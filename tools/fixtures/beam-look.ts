@@ -2,7 +2,7 @@ import { importAvatarFixture } from './avatar-attachments';
 import { importActorFixtures } from './actor-attachments';
 import { setFieldFixtureLayout } from './field-layout';
 import { fixtureEnemy } from './fixture-enemy';
-import { parseFixtureQuery } from './look';
+import { parseFixtureQuery } from './query';
 import type { AssetPack } from '../../src/game/assets/asset-pack';
 import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
 import type { FxRecord, Tank } from '../../src/game/core/types';
@@ -100,8 +100,8 @@ type BeamStats = () => { beams: number; ropes: number; splash: boolean } | null;
 /**
  * One field with three beams at a readable size: a damage beam in contact with an enemy about 240
  * px away (the splash), a second damage beam that reaches the wall and hits nothing, and a heal
- * beam from a healer to a wounded ally. Photoreal, unless the address names a `?look=` (the old
- * looks' own tests). Honours `?light=`. The world is stepped to a state where both the damage and
+ * beam from a healer to a wounded ally. Photoreal, unless the address has `drop` (the drop beam's
+ * own tests). Honours `?light=`. The world is stepped to a state where both the damage and
  * the heal beam touched on the last step, the render clock is pinned and the picture is drawn a
  * few times on it, then everything stops: the capture is the same every run. `unmount` releases
  * the clock and the renderer.
@@ -144,8 +144,8 @@ export async function showBeamLook(pack: AssetPack, host: HTMLElement) {
   importActorFixtures(world);
   setFieldFixtureLayout(world);
   let renderer: GameRenderer;
-  // Old look only: goes with step 14. A `?look=` asks for Classic's line or the drop beam.
-  const oldLook = new URLSearchParams(location.search).has('look');
+  // Old look only: goes with step 14. `?drop` asks for the drop beam.
+  const oldLook = new URLSearchParams(location.search).has('drop');
   if (oldLook) renderer = await oldLookRenderer(pack, host);
   else {
     const photoreal = await fixtureRenderer(pack, host);
@@ -206,7 +206,6 @@ export async function showBeamLook(pack: AssetPack, host: HTMLElement) {
   };
   const proof = {
     photoreal: !oldLook,
-    look: query.look,
     light: query.light ?? fieldLight(world),
     beams: world.bullets.filter((b) => isBeam(b.kind)).length,
     contact,

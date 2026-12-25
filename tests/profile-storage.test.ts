@@ -2,6 +2,8 @@ import { expect, test } from 'bun:test';
 import { DEFAULT_SETTINGS } from '../src/game/core/constants';
 import type { Profile } from '../src/game/core/types';
 import { STARTER } from './fixtures/starter-new-code';
+import { profileFromFile, profileToFile } from '../src/game/core/profile-file';
+import { PROFILE_VERSION } from '../src/game/core/profile-upgrade';
 import { normalizeDesign } from '../src/game/simulation/design-stats';
 import {
   defaultProfile,
@@ -141,7 +143,6 @@ test('saving writes one JSON record under soaptank.profile.v1 with these fields'
       musicVolume: 1,
       shake: true,
       efficient: false,
-      look: 'new',
       reducedMotion: null,
       swapSticks: false,
       aimAssist: true,
@@ -181,27 +182,45 @@ test('a saved profile loads back with its tanks, progression, achievements and b
   });
 });
 
-test('the look is new by default, survives a save and reload, and an invalid one is the default', () => {
-  expect(DEFAULT_SETTINGS.look).toBe('new');
-  expect(defaultProfile().settings.look).toBe('new');
-  withStorage((storage) => {
-    loadProfile();
-    // A chosen classic look is kept: the one move to the new look is the 12 -> 13 step (decision 171).
-    const chosen = {
-      ...filledProfile(),
-      settings: { ...filledProfile().settings, look: 'classic' },
-    };
-    expect(saveProfile(chosen as Profile)).toBe(true);
-    expect(JSON.parse(storage.items.get(KEY)!).settings.look).toBe('classic');
-    expect(loadProfile().settings.look).toBe('classic');
-    const stored = JSON.parse(storage.items.get(KEY)!);
-    storage.items.set(
-      KEY,
-      JSON.stringify({ ...stored, settings: { ...stored.settings, look: 'neon' } }),
-    );
-    expect(loadProfile().settings.look).toBe('new');
-  });
-});
+// Decision 276: a stored look, whatever it holds, is ignored and gone at the next save.
+const STORED_LOOKS: [string, Record<string, unknown>][] = [
+  ['classic', { look: 'classic' }],
+  ['new', { look: 'new' }],
+  ['a number', { look: 1 }],
+  ['an object', { look: {} }],
+  ['other text', { look: 'neon' }],
+  ['no field', {}],
+];
+const EXPECTED_SETTINGS = () => ({ ...filledProfile().settings, efficient: false });
+
+test.each(STORED_LOOKS)(
+  'a stored look (%s) leaves every other setting as it is and is not saved again',
+  (_name, extra) => {
+    for (const version of [PROFILE_VERSION, 12, 11]) {
+      const stored = {
+        ...withId(filledProfile()),
+        id: 'one',
+        version,
+        settings: { ...filledProfile().settings, ...extra },
+      };
+      // A stored record.
+      withStorage((storage) => {
+        storage.items.set(KEY, JSON.stringify(stored));
+        const profile = loadProfile();
+        expect(profile.settings).toEqual(EXPECTED_SETTINGS());
+        expect(profile.settings).not.toHaveProperty('look');
+        expect(saveProfile(profile)).toBe(true);
+        expect(JSON.parse(storage.items.get(KEY)!).settings).not.toHaveProperty('look');
+      });
+      // An imported profile file.
+      const read = profileFromFile(JSON.stringify(stored));
+      expect(read.ok).toBe(true);
+      if (!read.ok) return;
+      expect(read.profile.settings).toEqual(EXPECTED_SETTINGS());
+      expect(JSON.parse(profileToFile(read.profile)).settings).not.toHaveProperty('look');
+    }
+  },
+);
 
 test('reduced motion is null (the device) by default, and a chosen true or false survives a reload', () => {
   expect(DEFAULT_SETTINGS.reducedMotion).toBeNull();
@@ -216,18 +235,6 @@ test('reduced motion is null (the device) by default, and a chosen true or false
       expect(JSON.parse(storage.items.get(KEY)!).settings.reducedMotion).toBe(chosen);
       expect(loadProfile().settings.reducedMotion).toBe(chosen);
     }
-  });
-});
-
-test('a record from before the look setting loads with the default look and every other setting intact', () => {
-  withStorage((storage) => {
-    const { look: _look, ...rest } = filledProfile().settings;
-    storage.items.set(KEY, JSON.stringify({ ...withId(filledProfile()), settings: rest }));
-    expect(loadProfile().settings).toEqual({
-      ...filledProfile().settings,
-      efficient: false,
-      look: 'new',
-    });
   });
 });
 

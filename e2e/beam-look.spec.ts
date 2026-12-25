@@ -4,7 +4,6 @@ import sharp from 'sharp';
 type Point = { x: number; y: number };
 type Shot = { kind: 'beam' | 'healBeam'; start: Point; end: Point; touching: boolean };
 type Shown = {
-  look: string;
   light: number;
   beams: number;
   contact: boolean;
@@ -158,31 +157,28 @@ for (const light of [1, 0])
     expect(damage.rgb[2], note).toBeGreaterThan(damage.rgb[0] + 50);
   });
 
-// Old look only: goes with step 14. Classic's beam line and the drop beam (`R/beam-view.ts`).
-for (const [name, query, look, light] of [
-  ['classic', 'look=classic', 'classic', undefined],
-  ['new look in light water', 'look=new&light=1', 'new', 1],
-  ['new look in dark water', 'look=new&light=0', 'new', 0],
+// Old look only: goes with step 14. The drop beam (`R/beam-view.ts`).
+for (const [name, light] of [
+  ['light water', 1],
+  ['dark water', 0],
 ] as const)
   test(`beam look scene has three beams and a damage beam in contact: ${name}`, async ({
     page,
   }) => {
-    const proof = await shown(page, query);
-    expect(proof.look).toBe(look);
-    if (light !== undefined) expect(proof.light).toBe(light);
+    const proof = await shown(page, `drop&light=${light}`);
+    expect(proof.photoreal).toBe(false);
+    expect(proof.light).toBe(light);
     expect(proof.beams).toBe(3);
     expect(proof.contact).toBe(true);
-    if (look === 'new') {
-      expect(proof.beamView?.beams).toBe(3);
-      expect(proof.beamView?.ropes).toBeGreaterThanOrEqual(12);
-      expect(proof.beamView?.splash).toBe(true);
-    } else expect(proof.beamView?.beams ?? 0).toBe(0);
+    expect(proof.beamView?.beams).toBe(3);
+    expect(proof.beamView?.ropes).toBeGreaterThanOrEqual(12);
+    expect(proof.beamView?.splash).toBe(true);
   });
 
 // Old look only: goes with step 14. The drop beam's core, sheath and splash (`R/beam-view.ts`).
 for (const [name, query] of [
-  ['light water', 'look=new&light=1'],
-  ['dark water', 'look=new&light=0'],
+  ['light water', 'drop&light=1'],
+  ['dark water', 'drop&light=0'],
 ] as const)
   test(`the damage beam reads pink, the heal beam green, the sheath is wide: ${name}`, async ({
     page,

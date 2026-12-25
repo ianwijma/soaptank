@@ -430,8 +430,6 @@ export interface Progression {
   level: number;
   history: TankDesign[];
 }
-/** The two looks of the game, both kept (decision 147). The new look is the default (decision 153). */
-export type Look = 'classic' | 'new';
 export interface Settings {
   /** The chosen draw size (`core/draw-size.ts`), or null: not chosen, the device's default. */
   drawSize: number | null;
@@ -440,11 +438,9 @@ export interface Settings {
   musicVolume: number;
   shake: boolean;
   efficient: boolean;
-  /** Render-only: the renderer reads it, the simulation never does. The default is the new look. */
-  look: Look;
   /**
    * Reduced motion (decision 150): null follows the device (`prefers-reduced-motion`), true or false is
-   * the player's own choice. Render-only, persisted like the look.
+   * the player's own choice. Render-only.
    */
   reducedMotion: boolean | null;
   /** The touch sticks swapped: the right half of the screen moves, the left one aims. */

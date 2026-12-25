@@ -1,7 +1,6 @@
 import { Application, Container, Graphics, Text } from 'pixi.js';
 import type { AssetPack } from '../../src/game/assets/asset-pack';
-import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
-import type { Look, Tank, TankDesign } from '../../src/game/core/types';
+import type { Tank, TankDesign } from '../../src/game/core/types';
 import { AVATARS, BOSSES, ENEMIES } from '../../src/game/data/catalog';
 import { DewdropAtlas, lensTone } from '../../src/game/render/dewdrop-atlas';
 import { dewdropPalette } from '../../src/game/render/dewdrop-palette';
@@ -26,11 +25,9 @@ const ROWS: { id: string; side: Tank['side']; pinata?: boolean }[] = [
 /**
  * Three built-in tanks at three world lights (columns: 1, 0.5, 0), each column on the water tone of
  * its light, plus Maelstrom as an enemy and as a piñata. Time is frozen at the tank's first frame,
- * so the picture is the same every run. In the classic look the same tanks are drawn the classic
- * way. Fixture bundle only.
+ * so the picture is the same every run. Fixture bundle only.
  */
 export async function showDewdropTanks(pack: AssetPack, host: HTMLElement) {
-  const look = (DEFAULT_SETTINGS as { look: Look }).look === 'new';
   const app = new Application(),
     textures = new ArtTextures(),
     world = new World([], [], 31),
@@ -70,13 +67,7 @@ export async function showDewdropTanks(pack: AssetPack, host: HTMLElement) {
         const design: TankDesign = all.find((d) => d.id === row.id)!;
         const tank = createTank(world.nextId(), design, row.side);
         if (row.pinata) tank.pinata = true;
-        const view = new TankView(
-          tank.design,
-          pack,
-          textures,
-          world.poses,
-          look ? tankLook : undefined,
-        );
+        const view = new TankView(tank.design, pack, textures, world.poses, tankLook);
         const holder = new Container();
         holder.position.set(col * colW + colW / 2, r * rowH + rowH / 2 + 6);
         const scale = previewScale(design, rowH - 24);
@@ -108,7 +99,7 @@ export async function showDewdropTanks(pack: AssetPack, host: HTMLElement) {
       cells[i]!.bubbles = view.bodyLayer.children.filter((c) => c.visible).length;
     }
     app.render();
-    return { look: look ? 'new' : 'classic', cells };
+    return { cells };
   } finally {
     // The page keeps what the canvas shows; copy it out before the live app goes.
     const copy = document.createElement('canvas');

@@ -1,4 +1,4 @@
-import { beforeEach, expect, test } from 'bun:test';
+import { expect, test } from 'bun:test';
 import {
   PhotorealPictures,
   PICTURE_PAUSE_MAX_MS,
@@ -8,8 +8,7 @@ import {
   type PictureTarget,
 } from '../src/components/photoreal-pictures';
 import { CARD_FRAME_MS, type CardClock } from '../src/components/tank-card-renderer';
-import { photorealWanted, type PhotorealMode } from '../src/game/core/photoreal-switch';
-import type { Look, TankDesign } from '../src/game/core/types';
+import type { TankDesign } from '../src/game/core/types';
 import { AVATARS } from '../src/game/data/catalog';
 import {
   DeviceFailureError,
@@ -22,7 +21,6 @@ import {
 import { solidPixel } from '../src/game/render/photoreal/solid-pass';
 import { TankPose, tankBubbles, tankShapes } from '../src/game/render/tank-shapes';
 import { gameBusy, GAME_BUSY_MS, markGameDraw } from '../src/game/render/game-busy';
-import { resetPhotorealSwitch } from '../src/game/services/photoreal-store';
 
 // Decision 237: the photoreal tank pictures. The queue and the cache are tested here with a
 // stand-in maker (no WebGL), its own clock, timers and frames.
@@ -32,12 +30,6 @@ const [one, two, three] = AVATARS.filter((t) => t.parts.some((p) => p.type >= 20
   TankDesign,
   TankDesign,
 ];
-
-// Another test file may have marked the game as failed in the same process.
-beforeEach(() => {
-  resetPhotorealSwitch();
-  delete (globalThis as { sessionStorage?: unknown }).sessionStorage;
-});
 
 const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 /** Lets the queue's promises and frames run. */
@@ -888,18 +880,6 @@ test('the browser maker, without WebGL2, keeps trying', async () => {
   ask.cancel();
   expect(await ask.done).toBeNull();
   expect(livePictures.holding).toBe(false);
-});
-
-test('the pictures are photoreal with the New look', () => {
-  const rows: [PhotorealMode, Look, boolean][] = [
-    ['auto', 'classic', false],
-    ['auto', 'new', true],
-    ['off', 'new', false],
-    ['test', 'classic', false],
-    ['test', 'new', true],
-  ];
-  for (const [mode, look, wanted] of rows)
-    expect([mode, look, photorealWanted(mode, look)]).toEqual([mode, look, wanted]);
 });
 
 test('the game counts as busy for a short while after it built a picture', () => {

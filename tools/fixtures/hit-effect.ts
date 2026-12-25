@@ -2,7 +2,7 @@ import { importAvatarFixture } from './avatar-attachments';
 import { importActorFixtures } from './actor-attachments';
 import { setFieldFixtureLayout } from './field-layout';
 import { fixtureEnemy } from './fixture-enemy';
-import { parseFixtureQuery } from './look';
+import { parseFixtureQuery } from './query';
 import type { AssetPack } from '../../src/game/assets/asset-pack';
 import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
 import type { FxRecord } from '../../src/game/core/types';
@@ -130,7 +130,6 @@ export async function showHitEffect(pack: AssetPack, host: HTMLElement) {
   pinRenderTime(2000 + age * HIT_MS);
   renderer.draw(world, DEFAULT_SETTINGS);
   const proof = {
-    look: query.look,
     light: query.light ?? fieldLight(world),
     age,
     frames,

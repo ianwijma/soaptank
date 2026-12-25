@@ -706,12 +706,3 @@ test('a part icon that cannot be copied ends with its name alone, and is tried a
   await expect(icon).toHaveAttribute('data-picture', 'ready', { timeout: 60000 });
   expect(errors).toEqual([]);
 });
-
-test('an old look keeps the drawn editor, with no sand', async ({ page }) => {
-  await page.addInitScript(() => sessionStorage.setItem('soaptank.photoreal', '0'));
-  await page.goto('/editor');
-  await passStartScreen(page);
-  await expect(page.locator('.editor-screen')).toBeVisible();
-  await expect(page.locator('.editor-sand')).toHaveCount(0);
-  await expect(page.locator('.editor-screen')).not.toHaveAttribute('data-sand', '');
-});

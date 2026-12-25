@@ -24,7 +24,7 @@ afterEach(() => {
   scope.window = saved.window;
 });
 
-const settings = { look: 'new', efficient: false } as Settings;
+const settings = { efficient: false } as Settings;
 
 /** A page with one element to hold canvases, and every canvas made on it. */
 function page() {

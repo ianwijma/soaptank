@@ -1,7 +1,7 @@
 // What the new editor's canvas draws around and over the tank: the tier rings, the mirror lines,
 // the red outline of parts that are not valid, the selection and its marquee, and the mini-map. Plain 2D canvas calls in CSS
-// pixels (`dpr` turns them into device pixels); the tank itself is drawn by `paintShapes` from
-// `tank-shapes.ts`. The view transform is `core/editor-view.ts`; nothing here owns state.
+// pixels (`dpr` turns them into device pixels); the tank itself is the photoreal picture
+// (`components/editor/editor-tank-picture.ts`). The view transform is `core/editor-view.ts`; nothing here owns state.
 
 import {
   tankToMinimap,

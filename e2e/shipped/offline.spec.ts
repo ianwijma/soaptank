@@ -49,8 +49,8 @@ test('after a first visit the game loads and plays offline', async ({ page, cont
   const errors = watchForPageErrors(page);
   await page.goto('/');
   await workerReady(page);
-  // The photoreal look's files are not stored at install (a Classic player never asks for them):
-  // the worker stores them when a New-look run first asks for them online (decision 267).
+  // The photoreal files are not stored at install: the worker stores them when the game first asks
+  // for them online (decision 267).
   await reloadGame(page);
   await startNewGame(page);
   await expect

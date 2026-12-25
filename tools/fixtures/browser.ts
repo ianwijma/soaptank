@@ -1,4 +1,4 @@
-import './apply-look';
+import './apply-light-motion-time';
 import { showLowerEffectPaint } from './lower-effect-paint';
 import { showUnderAvatarPaint } from './under-avatar-paint';
 import { showEffectOwnershipProof } from './effect-ownership';
@@ -71,7 +71,7 @@ import { showForcefieldOrder } from './forcefield-order';
 import { showShapeContact } from './shape-contact';
 import { showForcefieldLifecycle } from './forcefield-lifecycle';
 import { showPartMotion } from './part-motion';
-import { parseFixtureQuery } from './look';
+import { parseFixtureQuery } from './query';
 
 const fixture = document.querySelector<HTMLSelectElement>('#fixture')!;
 const stage = document.querySelector<HTMLDivElement>('#stage')!;

@@ -27,7 +27,6 @@ import type { StageRenderer } from '@/game/render/picture-renderer';
 import { blockKit } from './kit/skins';
 import { livePictures } from './photoreal-pictures-live';
 import { GamepadDevice } from '@/game/services/gamepad-device';
-import { photorealWanted } from '@/game/core/photoreal-switch';
 import { photorealSwitch } from '@/game/services/photoreal-store';
 import { coveredByCrash, coveredByDialog } from '@/game/services/keyboard-mouse-device';
 import { SlowMotion, type Pace } from '@/game/services/slow-motion';
@@ -265,11 +264,9 @@ export function GameViewport({
       if (cancelled || !host.current) return;
       const create = () => {
         const renderer = new GameRenderer(pack, true);
-        // Photoreal is the New look (decision 267); `?photoreal=1` is the test mode (New look only,
-        // readout). Else the renderer is as before.
-        const photorealMode = photorealSwitch().mode;
-        renderer.photoreal = photorealWanted(photorealMode, settingsRef.current.look);
-        renderer.photorealTest = photorealMode === 'test';
+        // The game is photoreal (decision 275); `?photoreal=1` is the test mode (readout).
+        renderer.photoreal = true;
+        renderer.photorealTest = photorealSwitch().mode === 'test';
         return renderer;
       };
       // What the first picture turns on; set below, run by `onStarted`.
