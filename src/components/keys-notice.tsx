@@ -1,3 +1,5 @@
+import { Pill } from './kit/kit';
+
 /**
  * The pointer to actions that have no key, in the update notice's look. It stays on the main menu
  * until the player dismisses it or every action has a key.
@@ -9,9 +11,7 @@ export function KeysNotice({ text, onDismiss }: { text: string; onDismiss: () =>
       {text ? (
         <>
           <span>{text}</span>
-          <button className="game-button primary" onClick={onDismiss}>
-            DISMISS
-          </button>
+          <Pill onClick={onDismiss}>DISMISS</Pill>
         </>
       ) : null}
     </div>

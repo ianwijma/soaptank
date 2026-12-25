@@ -10,7 +10,7 @@
 export type KitColour = readonly [red: number, green: number, blue: number];
 type Cover = readonly [...KitColour, alpha: number];
 export type KitWater = 'smoked' | 'clear';
-export type KitTone = 'water' | 'panel' | 'sun' | 'danger' | 'tube';
+export type KitTone = 'water' | 'panel' | 'window' | 'sun' | 'danger' | 'tube' | 'well';
 
 export interface KitLook {
   /** Colour and cover in the middle and at the edge. */
@@ -34,15 +34,27 @@ const water: KitLook = {
   bow: 1.5,
   jelly: 3,
 };
+/** The empty part of a switch, a choice or a field. */
+const tube: KitLook = {
+  ...water,
+  inner: [0.01, 0.07, 0.09, 0.42],
+  outer: [0.01, 0.05, 0.07, 0.6],
+  bow: 0,
+  jelly: 1.5,
+};
+/** A window over a screen: the roundest there is. */
+const window: KitLook = {
+  ...water,
+  inner: [0.06, 0.17, 0.21, 0.72],
+  outer: [0.05, 0.14, 0.18, 0.82],
+  bow: 7,
+  corner: 44,
+};
 const smoked: Record<KitTone, KitLook> = {
   water,
-  panel: {
-    ...water,
-    inner: [0.06, 0.17, 0.21, 0.72],
-    outer: [0.05, 0.14, 0.18, 0.82],
-    bow: 7,
-    corner: 44,
-  },
+  window,
+  /** A part of a screen, full to its corners: they are smaller, so that they leave its text alone. */
+  panel: { ...window, bow: 4, corner: 26 },
   /** Selected, or the main action. */
   sun: {
     ...water,
@@ -51,14 +63,9 @@ const smoked: Record<KitTone, KitLook> = {
     warm: 0.2,
   },
   danger: { ...water, inner: [0.66, 0.27, 0.33, 0.92], outer: [0.5, 0.17, 0.24, 0.94] },
-  /** The empty part of a switch, a choice or a field. */
-  tube: {
-    ...water,
-    inner: [0.01, 0.07, 0.09, 0.42],
-    outer: [0.01, 0.05, 0.07, 0.6],
-    bow: 0,
-    jelly: 1.5,
-  },
+  tube,
+  /** A tube with room for more than a line: a text box, a list, a picture. */
+  well: { ...tube, corner: 22 },
 };
 const clear = (look: KitLook, inner: Cover, outer: Cover): KitLook => ({
   ...look,
@@ -74,7 +81,9 @@ export const KIT_LOOKS: Record<KitWater, Record<KitTone, KitLook>> = {
     water: clear(water, [0.05, 0.16, 0.2, 0.42], [0.05, 0.16, 0.2, 0.5]),
     // `kit.css` dims and blurs what lies behind a clear panel, so its text stays readable.
     // It hardly bows: the blur ends at the panel's box, and past it the sand would show undimmed.
+    window: { ...clear(window, [0.05, 0.16, 0.2, 0.16], [0.05, 0.16, 0.2, 0.3]), bow: 1.5 },
     panel: { ...clear(smoked.panel, [0.05, 0.16, 0.2, 0.16], [0.05, 0.16, 0.2, 0.3]), bow: 1.5 },
     tube: clear(smoked.tube, [0.01, 0.07, 0.09, 0.3], [0.01, 0.06, 0.08, 0.42]),
+    well: clear(smoked.well, [0.01, 0.07, 0.09, 0.3], [0.01, 0.06, 0.08, 0.42]),
   },
 };

@@ -12,6 +12,9 @@
 .kit-canvas {
   position: absolute;
   z-index: -1;
+  /* No size of its own until it is painted: an empty canvas is 300 x 150 and would make room. */
+  width: 0;
+  height: 0;
   max-width: none;
   pointer-events: none;
 }
@@ -33,9 +36,12 @@
 }
 .kit-panel {
   padding: 1.1em 1.4em;
-  border-radius: 2.2em;
+  border-radius: 1.7em;
   color: var(--kit-ink);
   backdrop-filter: blur(12px);
+}
+.kit-panel[data-floating] {
+  border-radius: 2.2em;
 }
 .kit-panel[data-water='clear'] {
   backdrop-filter: blur(12px) brightness(0.68);
@@ -52,14 +58,37 @@
   scrollbar-width: thin;
   scrollbar-color: rgb(200 225 232 / 0.4) transparent;
 }
+/* `--kit-tap`: the least height of what is pressed; a screen in window pixels sets a thumb's size. */
 .kit-pill {
-  min-height: 2.4em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55em;
+  min-height: var(--kit-tap, 2.4em);
   padding: 0 1.1em;
-  border-radius: 1.2em;
+  border-radius: 999px;
   color: var(--kit-ink);
   font-weight: 700;
+  text-decoration: none;
   white-space: nowrap;
+  cursor: pointer;
   transition: scale 0.25s cubic-bezier(0.2, 1.8, 0.4, 1);
+}
+/* Only an icon in it: a round drop. */
+.kit-pill[data-round] {
+  width: var(--kit-tap, 2.4em);
+  padding: 0;
+}
+.kit-chip {
+  padding: 0 0.9em;
+}
+.kit-pill[aria-disabled='true'] {
+  opacity: 0.55;
+}
+.kit-well {
+  padding: 0.9em 1.1em;
+  border-radius: 1.4em;
+  color: var(--kit-ink);
 }
 .kit-pill[data-tone='sun'],
 .kit-pill[data-tone='sun']:hover:not(:disabled) {
@@ -111,13 +140,58 @@
   display: inline-block;
   border-radius: 1.2em;
 }
-.kit-field > :is(input, select) {
+.kit-field[data-tall] {
+  display: block;
+  border-radius: 1.4em;
+}
+.kit-field > :is(input, select, textarea) {
   min-height: 2.2em;
   padding: 0 0.8em;
   border: 0;
   border-radius: 1.1em;
   background: none;
   color: var(--kit-ink);
+}
+.kit-field > textarea {
+  display: block;
+  width: 100%;
+  padding: 1.2em 1.4em;
+  border-radius: 1.4em;
+  resize: none;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(200 225 232 / 0.4) transparent;
+}
+.kit-field > ::placeholder {
+  color: var(--kit-soft);
+  opacity: 0.8;
+}
+.kit-tick {
+  appearance: none;
+  flex: none;
+  width: 1.35em;
+  height: 1.35em;
+  margin: 0;
+  border-radius: 50%;
+  cursor: pointer;
+  background:
+    radial-gradient(circle at 32% 26%, rgb(255 255 255 / 0.55) 0 7%, transparent 16%),
+    radial-gradient(circle, rgb(2 18 23 / 0.5) 55%, rgb(189 219 230 / 0.35) 100%);
+  box-shadow: inset 0 0 0 1px rgb(189 219 230 / 0.8);
+}
+.kit-tick:checked {
+  background:
+    radial-gradient(circle at 32% 26%, rgb(255 255 255 / 0.9) 0 7%, transparent 18%),
+    center / 66% no-repeat
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23402b00' stroke-width='4.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 13 5 5 9-11'/%3E%3C/svg%3E"),
+    radial-gradient(circle, #f5dea3 40%, #deb870 100%);
+}
+.kit-tick:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+/* On and not to be switched off: still plainly on. */
+.kit-tick:checked:disabled {
+  opacity: 0.7;
 }
 /* The browser's own list opens in its own colours. */
 .kit-field option {

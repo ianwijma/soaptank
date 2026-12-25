@@ -55,7 +55,7 @@ export function DevMenu({
     );
   };
   return (
-    <Panel className="dev-menu" role="dialog" aria-label="Developer menu">
+    <Panel floating className="dev-menu" role="dialog" aria-label="Developer menu">
       <div className="kit-scroll">
         <h3 className="dev-title">Developer</h3>
         <section>

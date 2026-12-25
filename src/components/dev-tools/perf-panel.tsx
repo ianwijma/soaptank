@@ -102,7 +102,12 @@ export function PerfPanel({
   };
 
   return (
-    <Panel className={`dev-panel dev-panel-${size}`} role="region" aria-label="Performance">
+    <Panel
+      floating
+      className={`dev-panel dev-panel-${size}`}
+      role="region"
+      aria-label="Performance"
+    >
       <button type="button" className="dev-panel-header" onClick={onCycle}>
         Performance · {snapshot.fps} FPS
       </button>

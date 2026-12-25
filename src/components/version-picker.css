@@ -44,14 +44,6 @@
   line-height: 1.1;
   text-align: left;
 }
-.dialog.version-picker .dialog-heading > .icon-button {
-  right: -4px;
-  top: -2px;
-  width: 40px;
-  height: 40px;
-  color: #fff;
-  background: #c9faff33;
-}
 .vp-sub {
   margin: -6px 0 0;
   font-size: 11px !important;

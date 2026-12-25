@@ -12,6 +12,7 @@ import { OWN_TANKS_MAX } from '@/game/core/profile-validation';
 import type { WorkshopReference } from '@/game/core/workshop-reference';
 import { versionButtonLabel } from '@/game/core/version-picker';
 import { subscriptionDesign, type CopyResult } from '@/game/services/workshop-library';
+import { Pill } from './kit/kit';
 import { SharePanel, ShareLinkPanel } from './share-panel';
 import { RemixPicker } from './remix-picker';
 import { TankCodeDialog } from './tank-code-dialog';
@@ -363,9 +364,9 @@ export function TankLibrary({
             <br />
             or save your own avatar as you grow.
           </p>
-          <button className="game-button" onClick={onBack}>
+          <Pill tone="sun" onClick={onBack}>
             BACK TO MENU
-          </button>
+          </Pill>
         </div>
       )}
       {remixing && onRemix ? (

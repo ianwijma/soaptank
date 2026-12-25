@@ -57,7 +57,7 @@ export function RemixPicker({
   const visible = cards[group].filter(({ shown }) => inTier(shown, tier));
   const locked = group === 'boss' ? BOSS_LOCKED_TEXT : full ? LIBRARY_FULL_TEXT : '';
   return (
-    <Dialog title="Remix a built-in" className="remix-picker" onClose={onClose}>
+    <Dialog title="Remix a built-in" className="remix-picker" onClose={onClose} split>
       <div data-testid="remix-picker" className="remix-picker-body">
         <header className="remix-picker-head">
           <h2>REMIX A BUILT-IN</h2>

@@ -6,7 +6,7 @@ import { KIT_MARGIN, layOut, pictureSize } from '../src/game/render/kit/painter'
 describe('the colours of the kit', () => {
   test('clear parts cover less of the game than smoked ones; coloured parts are the same', () => {
     const { smoked, clear } = KIT_LOOKS;
-    for (const tone of ['water', 'panel', 'tube'] as KitTone[])
+    for (const tone of ['water', 'panel', 'window', 'tube', 'well'] as KitTone[])
       for (const place of ['inner', 'outer'] as const)
         expect(clear[tone][place][3], `${tone} ${place}`).toBeLessThan(smoked[tone][place][3]);
     expect(clear.sun).toEqual(smoked.sun);

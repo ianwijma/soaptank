@@ -1,3 +1,5 @@
+import { Pill } from './kit/kit';
+
 /**
  * What a link to a tank said when it could not open it (`?tank=local:<id>`, or a workshop tank
  * that is gone), in the keys notice's look. It stays until the player dismisses it. A tank that is
@@ -19,14 +21,8 @@ export function AddressNotice({
       {text ? (
         <>
           <span>{text}</span>
-          {onWorkshop ? (
-            <button className="game-button" onClick={onWorkshop}>
-              WORKSHOP
-            </button>
-          ) : null}
-          <button className="game-button primary" onClick={onDismiss}>
-            DISMISS
-          </button>
+          {onWorkshop ? <Pill onClick={onWorkshop}>WORKSHOP</Pill> : null}
+          <Pill onClick={onDismiss}>DISMISS</Pill>
         </>
       ) : null}
     </div>

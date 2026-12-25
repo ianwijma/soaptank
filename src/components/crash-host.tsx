@@ -10,6 +10,7 @@ import {
 import { CRASH_REPORT_MESSAGE, markRepaired } from '@/game/core/crash-report';
 import { crashStore, type CrashState } from '@/game/services/crash';
 import { FeedbackDialog } from './feedback-dialog';
+import { Pill } from './kit/kit';
 import { Dialog } from './ui';
 import './crash.css';
 
@@ -64,37 +65,26 @@ function CrashPopup({ crash, onReport }: { crash: CrashState; onReport: () => vo
         </p>
         <div className="crash-actions">
           {recovered ? (
-            <button
+            <Pill
               key="continue"
-              type="button"
-              className="game-button primary"
+              tone="sun"
               onClick={() => {
                 crashStore.continue();
                 focusGame();
               }}
             >
               Continue
-            </button>
+            </Pill>
           ) : null}
           {sent ? null : (
-            <button
-              key="report"
-              type="button"
-              className={`game-button${recovered ? '' : ' primary'}`}
-              onClick={onReport}
-            >
+            <Pill key="report" tone={recovered ? 'water' : 'sun'} onClick={onReport}>
               Report
-            </button>
+            </Pill>
           )}
           {recovered ? null : (
-            <button
-              key="reload"
-              type="button"
-              className={`game-button${sent ? ' primary' : ''}`}
-              onClick={() => location.reload()}
-            >
+            <Pill key="reload" tone={sent ? 'sun' : 'water'} onClick={() => location.reload()}>
               Reload the game
-            </button>
+            </Pill>
           )}
         </div>
       </Dialog>

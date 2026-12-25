@@ -13,6 +13,7 @@ import {
   type TierGroup,
 } from '@/game/core/upgrade-list';
 import type { UsableTank } from '@/game/simulation/usable-tanks';
+import { Pill } from './kit/kit';
 import { Dialog, Icon } from './ui';
 import { TankPreview } from './tank-preview';
 
@@ -267,14 +268,9 @@ export function UpgradePanel({
           ) : null}
           {onBack && menu.motion.cardInputEnabled ? (
             <footer className="upgrade-foot">
-              <button
-                type="button"
-                className="game-button upgrade-back"
-                aria-label="Back"
-                onClick={onBack}
-              >
+              <Pill className="upgrade-back" aria-label="Back" onClick={onBack}>
                 BACK
-              </button>
+              </Pill>
             </footer>
           ) : null}
         </div>

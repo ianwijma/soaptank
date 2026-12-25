@@ -9,7 +9,8 @@ import {
 import { decodeTankCode } from '@/game/services/tank-code';
 import { tankStats } from '@/game/simulation/tank-stats';
 import { TankPreview, usePictureHold } from './tank-preview';
-import { Dialog } from './ui';
+import { Field, Pill } from './kit/kit';
+import { Dialog, DialogBody } from './ui';
 
 /** What a pasted tank is, as the window shows it beside its picture. */
 function tankFacts(design: TankDesign): [string, string][] {
@@ -110,61 +111,63 @@ export function TankCodeDialog({
     }
   }
   return (
-    <Dialog title="Enter tank code" onClose={onClose} busy={busy}>
-      <p>
-        {onLoad
-          ? 'Paste a tank code to see the tank, then load it into the editor. You can undo it.'
-          : onTry
-            ? 'Paste a tank code to see the tank, then copy it to your library or try it in the arena.'
-            : 'Paste a tank code to see the tank, then copy it to your library.'}{' '}
-        A link to a tank in the workshop, or the tank&apos;s id, opens its page.
-      </p>
-      <textarea
-        // Shorter once the tank is shown, so the tank and the buttons stay in the window.
-        className={shown ? 'tank-code tank-code-short' : 'tank-code'}
-        aria-label="Tank code"
-        spellCheck={false}
-        value={code}
-        placeholder="Paste tank code…"
-        onChange={(e) => setCode(e.target.value)}
-      />
-      {error ? (
-        <p className="form-error" role="alert">
-          {error}
+    <Dialog title="Enter tank code" onClose={onClose} busy={busy} split>
+      <DialogBody>
+        <p>
+          {onLoad
+            ? 'Paste a tank code to see the tank, then load it into the editor. You can undo it.'
+            : onTry
+              ? 'Paste a tank code to see the tank, then copy it to your library or try it in the arena.'
+              : 'Paste a tank code to see the tank, then copy it to your library.'}{' '}
+          A link to a tank in the workshop, or the tank&apos;s id, opens its page.
         </p>
-      ) : null}
-      {reference ? (
-        <p role="status">
-          {bareId
-            ? 'This looks like the id of a tank in the workshop.'
-            : 'This is a link to a tank in the workshop.'}{' '}
-          Opening it shows the tank's page; nothing is added to your library.
-        </p>
-      ) : null}
-      {shown ? (
-        <div className="code-tank" aria-label="Tank in the code">
-          <TankPreview tank={shown} size={110} />
-          <div>
-            <strong>{shown.name}</strong>
-            <span>by {shown.author}</span>
-            <dl>
-              {tankFacts(shown).map(([label, value]) => (
-                <div key={label}>
-                  <dt>{label}</dt>
-                  <dd>{value}</dd>
-                </div>
-              ))}
-            </dl>
-          </div>
-        </div>
-      ) : null}
-      <div className="dialog-actions code-actions">
-        <button className="text-button" onClick={onClose}>
-          Back
-        </button>
+        <Field tall>
+          <textarea
+            // Shorter once the tank is shown, so the tank and the buttons stay in the window.
+            className={shown ? 'tank-code tank-code-short' : 'tank-code'}
+            aria-label="Tank code"
+            spellCheck={false}
+            value={code}
+            placeholder="Paste tank code…"
+            onChange={(e) => setCode(e.target.value)}
+          />
+        </Field>
+        {error ? (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
+        ) : null}
         {reference ? (
-          <button
-            className="game-button"
+          <p role="status">
+            {bareId
+              ? 'This looks like the id of a tank in the workshop.'
+              : 'This is a link to a tank in the workshop.'}{' '}
+            Opening it shows the tank's page; nothing is added to your library.
+          </p>
+        ) : null}
+        {shown ? (
+          <div className="code-tank" aria-label="Tank in the code">
+            <TankPreview tank={shown} size={110} />
+            <div>
+              <strong>{shown.name}</strong>
+              <span>by {shown.author}</span>
+              <dl>
+                {tankFacts(shown).map(([label, value]) => (
+                  <div key={label}>
+                    <dt>{label}</dt>
+                    <dd>{value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          </div>
+        ) : null}
+      </DialogBody>
+      <div className="dialog-actions code-actions">
+        <Pill onClick={onClose}>Back</Pill>
+        {reference ? (
+          <Pill
+            tone="sun"
             disabled={busy}
             onClick={() => {
               onReference(reference);
@@ -172,36 +175,20 @@ export function TankCodeDialog({
             }}
           >
             OPEN IN WORKSHOP
-          </button>
+          </Pill>
         ) : null}
         {onTry && !reference ? (
-          <button
-            className="game-button"
+          <Pill
             disabled={busy || !code}
             // (A player tank is driven and an enemy tank stands in the field as the opponent: the
             // caller decides, by the role rule.)
             onClick={() => void read((design) => onTry(design))}
           >
             TRY IT
-          </button>
-        ) : null}
-        {onImport && !reference ? (
-          <button
-            className="game-button"
-            disabled={busy || !code}
-            onClick={() =>
-              void read((design) => {
-                onImport(design);
-                onClose();
-              })
-            }
-          >
-            {busy ? 'READING…' : 'COPY TO LIBRARY'}
-          </button>
+          </Pill>
         ) : null}
         {onEdit && !reference ? (
-          <button
-            className="game-button"
+          <Pill
             disabled={busy || !code}
             onClick={() =>
               void read((design) => {
@@ -211,11 +198,25 @@ export function TankCodeDialog({
             }
           >
             {busy ? 'READING…' : 'OPEN IN EDITOR'}
-          </button>
+          </Pill>
+        ) : null}
+        {onImport && !reference ? (
+          <Pill
+            tone="sun"
+            disabled={busy || !code}
+            onClick={() =>
+              void read((design) => {
+                onImport(design);
+                onClose();
+              })
+            }
+          >
+            {busy ? 'READING…' : 'COPY TO LIBRARY'}
+          </Pill>
         ) : null}
         {onLoad && !reference ? (
-          <button
-            className="game-button"
+          <Pill
+            tone="sun"
             disabled={busy || !code}
             onClick={() =>
               void read((design) => {
@@ -225,7 +226,7 @@ export function TankCodeDialog({
             }
           >
             {busy ? 'READING…' : 'LOAD IN EDITOR'}
-          </button>
+          </Pill>
         ) : null}
       </div>
     </Dialog>

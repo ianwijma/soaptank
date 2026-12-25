@@ -1,3 +1,5 @@
+import { Pill } from './kit/kit';
+
 /** A small notice over the bottom of the window; it takes no room from the stage. */
 export function UpdateNotice({ shown, onReload }: { shown: boolean; onReload: () => void }) {
   // The live region is always there, so that its text is announced when it appears. Like the save
@@ -7,9 +9,9 @@ export function UpdateNotice({ shown, onReload }: { shown: boolean; onReload: ()
       {shown ? (
         <>
           <span>UPDATE READY</span>
-          <button className="game-button primary" onClick={onReload}>
+          <Pill tone="sun" onClick={onReload}>
             RELOAD
-          </button>
+          </Pill>
         </>
       ) : null}
     </div>

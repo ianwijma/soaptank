@@ -1,4 +1,4 @@
-/* The crash pop-up (photoreal-only spec, section 4b): the game's dark dialog in real pixels, over
+/* The crash pop-up (photoreal-only spec, section 4b): the game's dialog in real pixels, over
    the darkened, frozen game. It stands beside the game's shell, so it uses none of its sizes. */
 .crash-host {
   position: fixed;
@@ -42,8 +42,7 @@
   gap: 12px;
   margin-top: 20px;
 }
-.crash-actions .game-button {
-  width: 100%;
+.crash-actions .kit-pill {
   min-height: 48px;
   font-size: 16px;
 }

@@ -22,7 +22,8 @@ import {
   type FeedbackFiles,
   type FeedbackFileSet,
 } from '@/game/services/feedback-files';
-import { Dialog, Icon } from './ui';
+import { Chip, Field, Pill, Well } from './kit/kit';
+import { Dialog, DialogBody, Icon } from './ui';
 import './feedback.css';
 
 /** Decision 89: used as is, with a link to the privacy page. */
@@ -225,17 +226,19 @@ export function FeedbackDialog({
   const onForm = phase.kind === 'form' || busy;
   const messageField = (rows: number) => (
     <>
-      <textarea
-        ref={field}
-        id="feedback-message"
-        className="tank-code feedback-message"
-        rows={rows}
-        value={message}
-        placeholder="Tell us what happened, what you would like, or anything else."
-        aria-describedby="feedback-count"
-        readOnly={busy}
-        onChange={(event) => setMessage(clipFeedback(event.target.value))}
-      />
+      <Field tall>
+        <textarea
+          ref={field}
+          id="feedback-message"
+          className="feedback-message"
+          rows={rows}
+          value={message}
+          placeholder="Tell us what happened, what you would like, or anything else."
+          aria-describedby="feedback-count"
+          readOnly={busy}
+          onChange={(event) => setMessage(clipFeedback(event.target.value))}
+        />
+      </Field>
       <div id="feedback-count" className="feedback-count">
         {feedbackCounter(message)}
       </div>
@@ -252,9 +255,10 @@ export function FeedbackDialog({
         // The end states close with their own buttons, as decision 108 lists them.
         closeButton={phase.kind === 'form' || busy}
         className={`feedback-dialog${phase.kind === 'form' || busy ? ' feedback-wide' : ''}`}
+        split
       >
         {phase.kind === 'form' || phase.kind === 'sending' ? (
-          <>
+          <DialogBody>
             <div className="feedback-panes">
               <div>
                 <label className="feedback-pane-title" htmlFor="feedback-message">
@@ -263,18 +267,16 @@ export function FeedbackDialog({
                 {messageField(6)}
                 <div className="feedback-chips" role="group" aria-label="Category (optional)">
                   {FEEDBACK_CATEGORIES.map((option) => (
-                    <button
+                    <Chip
                       key={option.value}
-                      type="button"
-                      className="feedback-chip"
-                      aria-pressed={category === option.value}
+                      on={category === option.value}
                       disabled={busy}
                       onClick={() =>
                         setCategory((now) => (now === option.value ? null : option.value))
                       }
                     >
                       {option.label}
-                    </button>
+                    </Chip>
                   ))}
                 </div>
               </div>
@@ -282,7 +284,7 @@ export function FeedbackDialog({
                 <h3 className="feedback-pane-title" id="feedback-sent-with">
                   Sent with your message
                 </h3>
-                <ul className="feedback-preview" aria-labelledby="feedback-sent-with">
+                <Well as="ul" className="feedback-preview" aria-labelledby="feedback-sent-with">
                   {preparing ? (
                     <li className="feedback-item" data-feedback-item="preparing">
                       <span className="feedback-tick off" aria-hidden="true">
@@ -318,21 +320,19 @@ export function FeedbackDialog({
                       </span>
                     </li>
                   ))}
-                </ul>
+                </Well>
                 <p className="sr-only" id="feedback-files-status" role="status">
                   {announce}
                 </p>
                 {showEverything ? (
                   <div className="feedback-everything">
-                    <button
-                      type="button"
-                      className="text-button feedback-everything-toggle"
+                    <Pill
                       aria-expanded={everything}
                       aria-controls="feedback-everything-text"
                       onClick={() => setEverything((now) => !now)}
                     >
                       {everything ? 'Hide everything' : 'Show everything'}
-                    </button>
+                    </Pill>
                     {everything ? (
                       <pre
                         id="feedback-everything-text"
@@ -355,9 +355,9 @@ export function FeedbackDialog({
                 Privacy
               </a>
             </p>
-          </>
+          </DialogBody>
         ) : phase.kind === 'sent' ? (
-          <div className="feedback-end" role="status">
+          <DialogBody className="feedback-end" role="status">
             <div className="feedback-status ok" aria-hidden="true">
               ✓
             </div>
@@ -366,9 +366,9 @@ export function FeedbackDialog({
               Report #{phase.issue}
             </p>
             <p>Quote this number to ask us to delete your report.</p>
-          </div>
+          </DialogBody>
         ) : (
-          <div className="feedback-end">
+          <DialogBody className="feedback-end">
             <div className="feedback-status err" aria-hidden="true">
               !
             </div>
@@ -392,14 +392,13 @@ export function FeedbackDialog({
               Your message
             </label>
             {messageField(3)}
-          </div>
+          </DialogBody>
         )}
         {/* Cloudflare Turnstile's check, started when the dialog opened. It stays in this one place
             for every state, above the buttons: invisible for most players, a check box (with a line
             of help) when it asks for a click. */}
-        {/* The footer: the check and the buttons. On the form it sticks to the bottom of the dialog's
-            scroll area, so it shows without scrolling. */}
-        <div className="feedback-foot" data-sticky={onForm || undefined}>
+        {/* The footer: the check and the buttons, under the part that scrolls. */}
+        <div className="feedback-foot">
           <div className="feedback-check" data-needed={needsClick || undefined}>
             {/* The region stays mounted, only its text comes and goes, so it is announced. */}
             <p className="feedback-check-note" role="status">
@@ -411,17 +410,12 @@ export function FeedbackDialog({
           <div className={`dialog-actions${phase.kind === 'sent' ? ' feedback-center' : ''}`}>
             {onForm ? (
               <>
-                <button
-                  type="button"
-                  className="text-button"
-                  disabled={busy && !needsClick}
-                  onClick={onClose}
-                >
+                <Pill disabled={busy && !needsClick} onClick={onClose}>
                   Cancel
-                </button>
-                <button
-                  type="button"
-                  className="game-button primary feedback-send"
+                </Pill>
+                <Pill
+                  tone="sun"
+                  className="feedback-send"
                   disabled={busy || preparing || !canSendFeedback(message)}
                   aria-describedby={preparing ? 'feedback-files-status' : undefined}
                   aria-busy={busy || undefined}
@@ -431,40 +425,30 @@ export function FeedbackDialog({
                 >
                   <span className="feedback-send-label">SEND</span>
                   {busy ? <span className="feedback-spinner" aria-hidden="true" /> : null}
-                </button>
+                </Pill>
               </>
             ) : phase.kind === 'sent' ? (
-              <button ref={primary} type="button" className="game-button primary" onClick={onClose}>
+              <Pill ref={primary} tone="sun" onClick={onClose}>
                 CLOSE
-              </button>
+              </Pill>
             ) : phase.kind === 'error' ? (
               <>
-                <button type="button" className="text-button" onClick={onClose}>
-                  Cancel
-                </button>
-                <button
+                <Pill onClick={onClose}>Cancel</Pill>
+                <Pill
                   ref={primary}
-                  type="button"
-                  className="game-button primary"
+                  tone="sun"
                   disabled={!canSendFeedback(message)}
                   onClick={() => void send()}
                 >
                   TRY AGAIN
-                </button>
+                </Pill>
               </>
             ) : (
               <>
-                <button type="button" className="text-button" onClick={onClose}>
-                  Close
-                </button>
-                <button
-                  ref={primary}
-                  type="button"
-                  className="game-button primary"
-                  onClick={() => void client.copy(message)}
-                >
+                <Pill onClick={onClose}>Close</Pill>
+                <Pill ref={primary} tone="sun" onClick={() => void client.copy(message)}>
                   COPY TEXT
-                </button>
+                </Pill>
               </>
             )}
           </div>
@@ -483,9 +467,8 @@ export function FeedbackPill({
   covered?: boolean;
 }) {
   return (
-    <button
-      type="button"
-      className="editor-pill feedback-pill"
+    <Pill
+      className="feedback-pill"
       data-covered={covered || undefined}
       aria-hidden={covered || undefined}
       tabIndex={covered ? -1 : undefined}
@@ -493,6 +476,6 @@ export function FeedbackPill({
     >
       <Icon name="feedback" size={16} />
       Feedback
-    </button>
+    </Pill>
   );
 }

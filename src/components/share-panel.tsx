@@ -2,7 +2,8 @@
 import { useEffect, useState } from 'react';
 import type { TankDesign } from '@/game/core/types';
 import { encodeTankCode } from '@/game/services/tank-code';
-import { Dialog } from './ui';
+import { Field, Pill } from './kit/kit';
+import { Dialog, DialogBody } from './ui';
 
 /**
  * A phone or tablet has a share window of its own; a desktop browser that has one too gets the
@@ -113,24 +114,25 @@ function ShareText({
   const [status, setStatus] = useState(''),
     [shareWindow] = useState(hasShareWindow);
   return (
-    <Dialog title={dialogTitle} onClose={onClose}>
-      <p className="share-explanation">{explanation}</p>
-      <textarea
-        className="tank-code"
-        aria-label={label}
-        spellCheck={false}
-        readOnly
-        value={text}
-        onFocus={(event) => event.currentTarget.select()}
-      />
-      <p role="status">{status}</p>
+    <Dialog title={dialogTitle} onClose={onClose} split>
+      <DialogBody>
+        <p className="share-explanation">{explanation}</p>
+        <Field tall>
+          <textarea
+            className="tank-code"
+            aria-label={label}
+            spellCheck={false}
+            readOnly
+            value={text}
+            onFocus={(event) => event.currentTarget.select()}
+          />
+        </Field>
+        <p role="status">{status}</p>
+      </DialogBody>
       <div className="dialog-actions">
-        <button className="text-button" onClick={onClose}>
-          Back
-        </button>
+        <Pill onClick={onClose}>Back</Pill>
         {shareWindow ? (
-          <button
-            className="game-button"
+          <Pill
             disabled={!text}
             onClick={async () => {
               try {
@@ -143,10 +145,10 @@ function ShareText({
             }}
           >
             SHARE…
-          </button>
+          </Pill>
         ) : null}
-        <button
-          className="game-button"
+        <Pill
+          tone="sun"
           disabled={!text}
           onClick={async () => {
             try {
@@ -158,7 +160,7 @@ function ShareText({
           }}
         >
           {copyName}
-        </button>
+        </Pill>
       </div>
     </Dialog>
   );
