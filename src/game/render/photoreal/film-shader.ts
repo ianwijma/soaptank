@@ -227,7 +227,7 @@ export class ShaderFilm implements TankFilmHook {
     ]);
     (uniforms.uniforms.uLook as Float32Array).set([
       scene.light,
-      scene.time ?? performance.now() / 1000,
+      scene.time ?? renderTimeMs() / 1000,
       scene.lens ? 1 : 0,
       0,
     ]);
