@@ -94,8 +94,11 @@
 .kit-pill[data-tone='sun']:hover:not(:disabled) {
   color: #402b00;
 }
-.kit-pill:hover:not(:disabled) {
-  scale: 1.04;
+/* Only under a real pointer: after a tap a touch screen keeps `:hover` until the next touch. */
+@media (hover: hover) {
+  .kit-pill:hover:not(:disabled) {
+    scale: 1.04;
+  }
 }
 .kit-pill:active:not(:disabled) {
   scale: 0.95;
