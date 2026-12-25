@@ -4,7 +4,7 @@ test(`failed Healer target read aborts one Run while stage frames and beam recov
 }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('http://127.0.0.1:3102/?look=classic');
+  await page.goto('http://127.0.0.1:3102/');
   await page.getByLabel('Fixture').selectOption('healer-targets');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   const status = page.locator('#status');

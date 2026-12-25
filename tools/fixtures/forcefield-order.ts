@@ -3,7 +3,7 @@ import { setFieldFixtureLayout } from './field-layout';
 import { Application } from 'pixi.js';
 import type { AssetPack } from '../../src/game/assets/asset-pack';
 import { STARTER } from '../../src/game/data/catalog';
-import { TankView } from '../../src/game/render/tank-view';
+import { photorealTanks } from './photoreal-tanks';
 import { ArtTextures } from '../../src/game/render/art-textures';
 import { createTank } from '../../src/game/simulation/tank';
 import { applyProjectileStatus } from '../../src/game/simulation/status';
@@ -47,10 +47,11 @@ export async function showForcefieldOrder(pack: AssetPack, host: HTMLElement) {
   importAvatarFixture(world);
   world.field.enemies = [];
   world.hitTest = () => false;
+  const rig = await photorealTanks(app, pack, textures);
   const tank = world.player,
-    view = new TankView(tank.design, pack, textures, world.poses);
+    view = rig.view(tank.design, world.poses);
   view.container.position.set(125, 60);
-  app.stage.addChild(view.container);
+  await rig.ready(tank.design);
   const sheet = document.createElement('canvas');
   sheet.width = 550;
   sheet.height = 600;
@@ -66,11 +67,9 @@ export async function showForcefieldOrder(pack: AssetPack, host: HTMLElement) {
     debt: number;
     shield: number;
     filmAge: number;
-    ink: number;
   }[] = [];
   const capture = (label: string) => {
-    view.update(tank);
-    app.render();
+    rig.draw([view, tank]);
     const i = panels.length,
       x = (i % 2) * 275,
       y = Math.floor(i / 2) * 150;
@@ -78,9 +77,6 @@ export async function showForcefieldOrder(pack: AssetPack, host: HTMLElement) {
     ctx.fillStyle = '#e7f7ff';
     ctx.font = '12px Arial';
     ctx.fillText(label, x + 6, y + 145);
-    const pixels = app.renderer.extract.pixels({ target: view.container }).pixels;
-    let ink = 0;
-    for (let n = 3; n < pixels.length; n += 4) if (pixels[n]) ink++;
     const painted = view.container.children.map((child) => child.label).filter(Boolean);
     panels.push({
       label,
@@ -90,7 +86,6 @@ export async function showForcefieldOrder(pack: AssetPack, host: HTMLElement) {
       debt: tank.forcefield,
       shield: tank.shield,
       filmAge: tank.shieldAge,
-      ink,
     });
   };
   const tick = (n: number) => {
@@ -129,6 +124,7 @@ export async function showForcefieldOrder(pack: AssetPack, host: HTMLElement) {
     return { panels, retained, generation: tank.forcefieldGeneration };
   } finally {
     view.destroy();
+    rig.destroy();
     app.destroy({ removeView: true }, { children: true });
     textures.destroy();
     host.replaceChildren(sheet);

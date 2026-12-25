@@ -8,7 +8,7 @@ import { hitPart, hitTest } from '../../src/game/core/art/tank-shapes';
 import { STARTER } from '../../src/game/data/catalog';
 import type { Tank, TankChild } from '../../src/game/core/types';
 import { rotate } from '../../src/game/core/math';
-import { TankView } from '../../src/game/render/tank-view';
+import { photorealTanks } from './photoreal-tanks';
 import { ArtTextures } from '../../src/game/render/art-textures';
 import { createTank } from '../../src/game/simulation/tank';
 import { World, emptyInput } from '../../src/game/simulation/world';
@@ -33,6 +33,7 @@ export async function showShapeContact(pack: AssetPack, host: HTMLElement) {
   });
   host.appendChild(app.canvas);
   host.style.height = '600px';
+  const rig = await photorealTanks(app, pack, textures);
   const sheet = document.createElement('canvas');
   sheet.width = 550;
   sheet.height = 600;
@@ -56,7 +57,7 @@ export async function showShapeContact(pack: AssetPack, host: HTMLElement) {
     logicalStateRetained: boolean;
   }[] = [];
   const checkMembership = (tank: Tank, kind: TankChild, point: { x: number; y: number }) => {
-    const view = new TankView(tank.design, pack, textures, poses),
+    const view = rig.view(tank.design, poses),
       logical = () =>
         JSON.stringify({
           status: tank.status,
@@ -109,14 +110,14 @@ export async function showShapeContact(pack: AssetPack, host: HTMLElement) {
     p: ReturnType<typeof pointOutsideParts>,
     extra = {},
   ) => {
-    const view = new TankView(tank.design, pack, textures, poses),
+    const view = rig.view(tank.design, poses),
       marker = new Graphics().circle(p.local.x, p.local.y, 2).fill(0xff7040);
-    app.stage.addChild(view.container, marker);
+    // Above the film layer.
+    app.stage.addChild(marker);
     view.container.position.set(125, 60);
     marker.position.set(125, 60);
     marker.angle = tank.rotation;
-    view.update(tank);
-    app.render();
+    rig.draw([view, tank]);
     const index = panels.length,
       x = (index % 2) * 275,
       y = Math.floor(index / 2) * 150;
@@ -150,6 +151,7 @@ export async function showShapeContact(pack: AssetPack, host: HTMLElement) {
     );
     importAvatarFixture(world);
     const t = world.player;
+    await rig.ready(t.design);
     world.fireGun(t, t.guns[0], emptyInput());
     const hit = (p: { x: number; y: number }) => {
       world.field.enemies = [createTank(world.nextId(), design, 'enemy', 2000, 2000)];
@@ -195,6 +197,7 @@ export async function showShapeContact(pack: AssetPack, host: HTMLElement) {
       'player',
     );
     field.guns.find((g) => g.part.type === 2001)!.angle = 90;
+    await rig.ready(field.design);
     const fieldPoint = pointOutsideParts(field);
     capture('Forcefield · fresh clone mask contact', field, fieldPoint);
     checkMembership(field, 'forcefield', fieldPoint.global);
@@ -202,6 +205,7 @@ export async function showShapeContact(pack: AssetPack, host: HTMLElement) {
     panels.at(-1)!.detached = hitTest(poses, field, fieldPoint.global.x, fieldPoint.global.y);
     return { panels, membership };
   } finally {
+    rig.destroy();
     app.destroy({ removeView: true }, { children: true });
     textures.destroy();
     host.replaceChildren(sheet);

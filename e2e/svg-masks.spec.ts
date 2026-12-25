@@ -4,7 +4,7 @@ import { writeFileSync } from 'node:fs';
 test(`SVG masks retain grouped fill geometry and nested transforms`, async ({ page }, testInfo) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('http://127.0.0.1:3102/?look=classic');
+  await page.goto('http://127.0.0.1:3102/');
   await page.getByLabel('Fixture').selectOption('svg-masks');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   const status = page.locator('#status');

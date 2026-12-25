@@ -6,14 +6,13 @@ import type { AssetPack } from '../../src/game/assets/asset-pack';
 import { hitTest } from '../../src/game/core/art/tank-shapes';
 import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
 import { STARTER } from '../../src/game/data/catalog';
-import { GameRenderer } from '../../src/game/render/pixi-renderer';
+import { fixtureRenderer } from './fixture-renderer';
 import { createTank } from '../../src/game/simulation/tank';
 import { World, emptyInput } from '../../src/game/simulation/world';
 
 /** Alpha contact and the rendered bubble disappear in the same collection phase. */
 export async function showPickupProof(pack: AssetPack, host: HTMLElement) {
-  const world = new World([], [], 1),
-    renderer = new GameRenderer(pack);
+  const world = new World([], [], 1);
   world.player = createTank(
     world.player.uid,
     { ...STARTER, parts: [{ ...STARTER.parts[0], type: 1003, radius: 22.5, scale: 1 }] },
@@ -47,7 +46,8 @@ export async function showPickupProof(pack: AssetPack, host: HTMLElement) {
   canvas.width = 550;
   canvas.height = 450;
   const ctx = canvas.getContext('2d')!;
-  await renderer.init(host, DEFAULT_SETTINGS);
+  const renderer = await fixtureRenderer(pack, host);
+  await renderer.settle(world);
   const snapshots = [],
     start = pickup.x;
   try {

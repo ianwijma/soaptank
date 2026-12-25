@@ -2,7 +2,7 @@ import { importActorFixtures } from './actor-attachments';
 import type { AssetPack } from '../../src/game/assets/asset-pack';
 import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
 import { STARTER } from '../../src/game/data/catalog';
-import { GameRenderer } from '../../src/game/render/pixi-renderer';
+import { fixtureRenderer } from './fixture-renderer';
 import { createTank } from '../../src/game/simulation/tank';
 import { World, emptyInput } from '../../src/game/simulation/world';
 import { StageRuntime } from '../../src/game/services/stage-runtime';
@@ -50,9 +50,9 @@ export async function showHealerTargets(pack: AssetPack, host: HTMLElement) {
   normal.field.enemies = [healer, patient];
   importActorFixtures(normal);
   const draw = async (world: World, cell: number, title: string, frames: number) => {
-    const renderer = new GameRenderer(pack);
-    await renderer.init(host, DEFAULT_SETTINGS);
+    const renderer = await fixtureRenderer(pack, host);
     try {
+      await renderer.settle(world);
       for (let i = 0; i < frames; i++) world.step(emptyInput());
       renderer.draw(world, { ...DEFAULT_SETTINGS, shake: false });
       const x = (cell % 2) * 275,

@@ -8,6 +8,7 @@ import { EditSliderView } from '../../src/game/render/edit-slider-view';
 import { STARTER } from '../../src/game/data/catalog';
 import { World, emptyInput } from '../../src/game/simulation/world';
 import { createTank } from '../../src/game/simulation/tank';
+import { hudSkinFor } from '../../src/game/render/hud-skin';
 
 /** Overlay artwork in isolation, with authored frames, fixed HUD sizes and fill overrides. */
 export async function showTacticalHudProof(host: HTMLElement) {
@@ -36,8 +37,10 @@ export async function showTacticalHudProof(host: HTMLElement) {
     ctx.clearRect(0, 0, 550, 450);
     ctx.drawImage(app.canvas, 0, 0, 550, 450);
   };
+  // The skin of the look in play, in the light of a run's start.
+  const skin = hudSkinFor('new', new World([], [], 50));
   const draw = () => {
-    view.update(state);
+    view.update(state, undefined, undefined, skin);
     app.render();
     copy();
   };
@@ -138,8 +141,8 @@ export async function showTacticalHudProof(host: HTMLElement) {
     world.beginCollapse(0);
     app.stage.addChild(hud.root, edit.root);
     const drawWorldHud = () => {
-      view.update(world.tacticalHud);
-      hud.update(world);
+      view.update(world.tacticalHud, undefined, undefined, skin);
+      hud.update(world, undefined, skin);
       edit.update(world.editSlider);
       app.render();
       copy();

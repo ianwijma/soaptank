@@ -6,12 +6,11 @@ import { STARTER } from '../../src/game/data/catalog';
 import { World, emptyInput } from '../../src/game/simulation/world';
 import { createTank } from '../../src/game/simulation/tank';
 import { fixtureEnemy } from './fixture-enemy';
-import { GameRenderer } from '../../src/game/render/pixi-renderer';
+import { fixtureRenderer } from './fixture-renderer';
 import { WEAPONS } from '../../src/game/data/weapons';
 
 export async function showWeaponTargets(pack: AssetPack, host: HTMLElement) {
-  const world = new World([], [], 3),
-    renderer = new GameRenderer(pack);
+  const world = new World([], [], 3);
   world.rng.next = () => 0.99;
   world.field.tutorial = 0;
   world.fieldDisplays.selectTutorial(world.field, 0);
@@ -45,7 +44,8 @@ export async function showWeaponTargets(pack: AssetPack, host: HTMLElement) {
   importActorFixtures(world);
   owner.guns[0].targeting = { master: 'enemy', target: ally, allies: 1 };
   owner.guns[1].targeting = { master: 'enemy', target: world.player, allies: 1 };
-  await renderer.init(host, DEFAULT_SETTINGS);
+  const renderer = await fixtureRenderer(pack, host);
+  await renderer.settle(world);
   const canvas = document.createElement('canvas');
   canvas.width = 550;
   canvas.height = 450;

@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 test(`orbital launch uses live Script width and shared retained status poses`, async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('http://127.0.0.1:3102/?look=classic');
+  await page.goto('http://127.0.0.1:3102/');
   await page.getByLabel('Fixture').selectOption('orbital-width');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   const status = page.locator('#status');

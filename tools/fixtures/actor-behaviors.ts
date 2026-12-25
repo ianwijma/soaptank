@@ -2,14 +2,13 @@ import { importActorFixtures } from './actor-attachments';
 import type { AssetPack } from '../../src/game/assets/asset-pack';
 import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
 import { STARTER } from '../../src/game/data/catalog';
-import { GameRenderer } from '../../src/game/render/pixi-renderer';
+import { fixtureRenderer } from './fixture-renderer';
 import { createTank } from '../../src/game/simulation/tank';
 import { World, emptyInput } from '../../src/game/simulation/world';
 
 /** Real World movement, registered behavior updates and production drawing. */
 export async function showActorBehaviors(pack: AssetPack, host: HTMLElement) {
-  const world = new World([], [], 81),
-    renderer = new GameRenderer(pack);
+  const world = new World([], [], 81);
   world.rng.next = () => 0.5;
   world.hitTest = () => false;
   world.player.life = 40;
@@ -68,7 +67,8 @@ export async function showActorBehaviors(pack: AssetPack, host: HTMLElement) {
   canvas.style.width = '550px';
   canvas.style.height = '675px';
   const context = canvas.getContext('2d')!;
-  await renderer.init(host, DEFAULT_SETTINGS);
+  const renderer = await fixtureRenderer(pack, host);
+  await renderer.settle(world);
   const samples = [];
   let frame = 0;
   try {
