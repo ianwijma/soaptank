@@ -169,7 +169,9 @@ test('a tier row, "All" first and pressed, filters the cards by tier (decision 1
   const empty = [1, 2, 3, 4, 5, 6, 7, 8].find((n) => !held.has(n))!;
   await row.getByRole('button', { name: `Tier ${empty}`, exact: true }).click();
   await expect(cards(page)).toHaveCount(0);
-  await expect(page.getByRole('status')).toHaveText(`No tank of tier ${empty} in your library.`);
+  await expect(page.getByRole('status').and(page.locator('.library-none'))).toHaveText(
+    `No tank of tier ${empty} in your library.`,
+  );
   await row.getByRole('button', { name: 'All tiers' }).click();
   await expect(cards(page)).toHaveCount(4);
 });

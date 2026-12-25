@@ -15,7 +15,7 @@ export type LoadingPhase =
   | 'files'
   /** The artwork is being made (the files are all in). */
   | 'artwork'
-  /** Everything is in: Play shows. */
+  /** Everything is in: the game opens. */
   | 'ready'
   /** The device check failed (or the artwork could not be made). */
   | 'cannot-start';

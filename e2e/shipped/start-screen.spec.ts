@@ -152,5 +152,14 @@ for (const { width, height, insets } of phones)
       expect(icon.width).toBeCloseTo(icon.height, 0);
       const bar = await boxOf(page, '.loading-screen progress');
       expect(icon.y + icon.height, 'icon above the bar').toBeLessThanOrEqual(bar.y);
+      // The links under the bar: whole, a thumb's size, and a press reaches them.
+      for (const name of ['Terms', 'Privacy']) {
+        const link = page.locator('.asset-gate').getByRole('link', { name });
+        const box = (await link.boundingBox())!;
+        expect(insideOf(box, safe, 1), `${name} ${JSON.stringify(box)}`).toBe(true);
+        expect(box.height).toBeGreaterThanOrEqual(43.9);
+        expect(box.y, `${name} under the bar`).toBeGreaterThanOrEqual(bar.y + bar.height);
+        await link.click({ trial: true });
+      }
     });
   });

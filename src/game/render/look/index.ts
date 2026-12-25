@@ -4,7 +4,7 @@ import type { PictureMaker } from '../photoreal/picture-request';
 import type { StageRendererClass } from '../picture-renderer';
 
 /*
- * What the start screen does before Play shows, and what draws the tank pictures and the game: the
+ * What the loading screen does before the game opens, and what draws the tank pictures and the game: the
  * one place the test build swaps (`docs/photoreal-only-spec.md`, section 7). A build made with
  * `SOAPTANK_TEST_LOOK=1` has `tools/test-look/index.ts` in the place of this module
  * (`next.config.ts`); that code is in no other build, and no address, storage key or setting leads

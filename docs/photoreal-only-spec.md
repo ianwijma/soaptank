@@ -202,7 +202,7 @@ The picture freezes, the run stands still, then both go on. No message in the fi
 
 - When the hold starts, the run is saved at once with the "player leaves" path (`RunKeeper`: `saveDue = true`, then `leave()`). The normal path is not enough: it waits for flying bubbles, and a held world never lands them.
 - Some moments cannot be saved [read, `captureRefusal`]: during a crossing, on the upgrade screen, at zero health, inside a wave arena. Then the last earlier save counts. The save stays due and is taken when the run goes on.
-- Reloading always works: nothing asks "are you sure", and leaving saves again. After it: start screen, Play, menu, **Continue** with the saved run. If the graphics still fail, the state is "cannot start" and the save stays.
+- Reloading always works: nothing asks "are you sure", and leaving saves again. After it: loading screen, menu, **Continue** with the saved run. If the graphics still fail, the state is "cannot start" and the save stays.
 - The pause button and menu stay usable during a hold, as they are today while the context is lost.
 
 ### Holding the run
@@ -269,7 +269,7 @@ The pop-up and its report form live in a new `C/crash-host.tsx`, **beside** `Gam
 - After sending or cancelling the report, the player is back at the pop-up. Once sent, only Reload the game is left.
 - **Repair succeeds while the pop-up is open:** the run stays held, so nobody is shot while reading. The pop-up changes to "The game works again." with Continue and Report.
 - **Repair succeeds while the form is open:** the form, its text and its bot check do not change. The run stays held until the form is closed; then "The game works again." shows. The report says that the repair succeeded in the end.
-- Reload the game goes to the start screen, then Play, the menu and Continue.
+- Reload the game goes to the loading screen, then the menu and Continue.
 
 **Saving**
 - Repair, or an error while drawing: the world itself is whole. Save at once, as in section 4.
