@@ -4,7 +4,7 @@ import { Application } from 'pixi.js';
 import type { AssetPack } from '../../src/game/assets/asset-pack';
 import { STARTER } from '../../src/game/data/catalog';
 import { shieldClipFrame } from '../../src/game/core/shield-art';
-import { TankView } from '../../src/game/render/tank-view';
+import { photorealTanks } from './photoreal-tanks';
 import { ArtTextures } from '../../src/game/render/art-textures';
 import { createTank } from '../../src/game/simulation/tank';
 import { createProjectile } from '../../src/game/simulation/create-projectile';
@@ -53,15 +53,23 @@ export async function showTurretProtection(pack: AssetPack, host: HTMLElement) {
   importActorFixtures(world);
   importActorFixtures(world);
   world.hitTest = () => false;
+  const rig = await photorealTanks(app, pack, textures);
   const gun = tank.guns[0],
-    view = new TankView(tank.design, pack, textures, world.poses);
+    view = rig.view(tank.design, world.poses);
   gun.counter = -1000;
   view.container.position.set(125, 75);
-  app.stage.addChild(view.container);
-  const panels: { label: string; clips: unknown[]; painted: string[]; shield: number }[] = [];
+  await rig.ready(tank.design);
+  const panels: {
+    label: string;
+    clips: unknown[];
+    painted: string[];
+    domes: number[];
+    bubbles: number;
+    sprites: number;
+    shield: number;
+  }[] = [];
   const capture = (label: string) => {
-    view.update(tank);
-    app.render();
+    const frame = rig.draw([view, tank]);
     const i = panels.length,
       x = (i % 2) * 275,
       y = Math.floor(i / 2) * 180;
@@ -73,9 +81,13 @@ export async function showTurretProtection(pack: AssetPack, host: HTMLElement) {
       label,
       shield: tank.shield,
       clips: tank.shieldClips.map((clip) => ({ ...clip, frame: shieldClipFrame(clip) })),
+      // The children themselves are hidden: the dome draws what the view hands it.
       painted: view.container.children
-        .filter((child) => child.visible && child.label?.startsWith('shield-'))
+        .filter((child) => child.label?.startsWith('shield-'))
         .map((child) => child.label),
+      domes: frame.domes.map((dome) => dome.radius),
+      bubbles: frame.bubbles,
+      sprites: frame.sprites,
     });
   };
   const tick = (n: number) => {
@@ -176,6 +188,7 @@ export async function showTurretProtection(pack: AssetPack, host: HTMLElement) {
     };
   } finally {
     view.destroy();
+    rig.destroy();
     app.destroy({ removeView: true }, { children: true });
     textures.destroy();
     host.replaceChildren(sheet);

@@ -1,6 +1,6 @@
 import type { AssetPack } from '../../src/game/assets/asset-pack';
 import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
-import { GameRenderer } from '../../src/game/render/pixi-renderer';
+import { fixtureRenderer } from '../fixtures/fixture-renderer';
 import { World } from '../../src/game/simulation/world';
 import { PlaythroughPilot } from './pilot';
 import { showWinScreen } from '../fixtures/screens';
@@ -22,9 +22,10 @@ export async function runPlaythrough(
       yields.port1.onmessage = () => resolve();
       yields.port2.postMessage(null);
     });
-  const renderer = new GameRenderer(pack),
-    settings = { ...DEFAULT_SETTINGS };
-  await renderer.init(host, settings);
+  const settings = { ...DEFAULT_SETTINGS },
+    renderer = await fixtureRenderer(pack, host, settings);
+  // Only the milestones are drawn; the run's proof is state.
+  await renderer.settle(world, settings);
   const sheet = document.createElement('canvas');
   sheet.id = 'run-history';
   sheet.width = 550;

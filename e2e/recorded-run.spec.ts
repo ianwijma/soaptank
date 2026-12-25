@@ -29,7 +29,7 @@ const replayTimeout = process.env.SOAPTANK_PLAYTHROUGH_LONG_RUN === '1' ? 600000
 async function replayInPage(page: Page, fixture: string, timeout: number) {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto('http://127.0.0.1:3102/?look=classic');
+  await page.goto('http://127.0.0.1:3102/');
   await page.getByLabel('Fixture').selectOption(fixture);
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   const status = page.locator('#status');
@@ -87,7 +87,7 @@ test(`${name} with one changed fingerprint is reported at that frame`, async ({ 
 test.skip(`a replay that was left for another fixture does not write its result`, async ({
   page,
 }) => {
-  await page.goto('http://127.0.0.1:3102/?look=classic');
+  await page.goto('http://127.0.0.1:3102/');
   await page.getByLabel('Fixture').selectOption('recorded-run');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   const status = page.locator('#status');

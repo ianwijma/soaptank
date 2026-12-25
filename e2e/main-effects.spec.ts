@@ -1,16 +1,20 @@
 import { expect, test } from './helpers/frame-paced-test';
+import { photorealFiles } from './helpers/photoreal-files';
 
 test(`Main moves canvas and interface together and flashes fade after viewport unmount`, async ({
   page,
 }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto('http://127.0.0.1:3102/?look=classic');
+  const fetched = photorealFiles(page);
+  await page.goto('http://127.0.0.1:3102/');
   await page.getByLabel('Fixture').selectOption('main-effects');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   // The fixture's own output: while the run starts, the loading screen has a status region too.
   const status = page.locator('#status');
   await expect(status).toContainText('Ready', { timeout: 60000 });
+  await expect(page.locator('#stage')).toHaveAttribute('data-picture', 'ready', { timeout: 30000 });
+  expect(fetched()).toBeGreaterThan(0);
   await expect(page.locator('.game-canvas canvas')).toBeVisible();
   const background = page.locator('.main-background canvas');
   const bitmap = () => background.evaluate((node) => (node as HTMLCanvasElement).toDataURL());
@@ -111,12 +115,15 @@ test(`upgrade menu is born on the birth frame, then the world holds and only art
 }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto('http://127.0.0.1:3102/?look=classic');
+  const fetched = photorealFiles(page);
+  await page.goto('http://127.0.0.1:3102/');
   await page.getByLabel('Fixture').selectOption('main-effects');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   // The fixture's own output: while the run starts, the loading screen has a status region too.
   const status = page.locator('#status');
   await expect(status).toContainText('Ready', { timeout: 60000 });
+  await expect(page.locator('#stage')).toHaveAttribute('data-picture', 'ready', { timeout: 30000 });
+  expect(fetched()).toBeGreaterThan(0);
   await expect(page.locator('.game-canvas canvas')).toBeVisible();
   await page.getByRole('button', { name: 'Capture next upgrade', exact: true }).click();
   const read = async () => JSON.parse((await status.getAttribute('data-main-effects'))!);

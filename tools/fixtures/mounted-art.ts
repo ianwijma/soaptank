@@ -3,10 +3,11 @@ import { Application, Rectangle } from 'pixi.js';
 import type { AssetPack } from '../../src/game/assets/asset-pack';
 import { hitPart } from '../../src/game/core/art/tank-shapes';
 import { STARTER } from '../../src/game/data/catalog';
-import { TankView } from '../../src/game/render/tank-view';
 import { ArtTextures } from '../../src/game/render/art-textures';
 import { createTank } from '../../src/game/simulation/tank';
 import { World, emptyInput } from '../../src/game/simulation/world';
+import { photorealTanks } from './photoreal-tanks';
+import { bytesOf, hashBytes } from './picture-pixels';
 import { captureCanvas } from './pixi-capture';
 
 /** Two real mounted guns, independently fired through a paused production World. */
@@ -43,8 +44,10 @@ export async function showMountedArt(pack: AssetPack, host: HTMLElement) {
   );
   importAvatarFixture(world);
   const tank = world.player,
-    view = new TankView(tank.design, pack, textures, world.poses);
-  app.stage.addChild(view.container);
+    rig = await photorealTanks(app, pack, textures),
+    view = rig.view(tank.design, world.poses);
+  view.container.position.set(125, 60);
+  await rig.ready(tank.design);
   world.pause();
   const canvas = document.createElement('canvas');
   canvas.width = 550;
@@ -55,36 +58,43 @@ export async function showMountedArt(pack: AssetPack, host: HTMLElement) {
   const panels: {
     label: string;
     frames: number[];
-    pink: number;
     hash: number;
+    again: number;
+    guns: number[][];
     extraContact: number;
   }[] = [];
+  /** Where the steel of each mount is: the box of the solid pixels of its half, in half pixels. */
+  const steel = (bytes: Uint8ClampedArray, width: number) => {
+    const boxes = [0, 1].map(() => [Infinity, Infinity, -Infinity, -Infinity]);
+    for (let i = 0; i < bytes.length / 4; i++) {
+      if (bytes[i * 4 + 3]! < 240) continue;
+      const x = i % width,
+        y = Math.floor(i / width),
+        box = boxes[x < width / 2 ? 0 : 1]!;
+      box[0] = Math.min(box[0]!, x);
+      box[1] = Math.min(box[1]!, y);
+      box[2] = Math.max(box[2]!, x);
+      box[3] = Math.max(box[3]!, y);
+    }
+    return boxes;
+  };
   const samples = Array.from({ length: 70 * 60 }, (_, i) => ({
     x: (i % 70) * 2 - 125,
     y: Math.floor(i / 70) * 2 - 60,
   }));
   const idle = samples.map((p) => hitPart(world.poses, tank, tank.guns[0].part, p.x, p.y));
-  const capture = (label: string) => {
-    view.update(tank);
-    const frame = captureCanvas(app.renderer, {
-      target: view.container,
-      frame: new Rectangle(-125, -60, 250, 120),
+  const picture = () => {
+    rig.forget(tank);
+    rig.draw([view, tank]);
+    return captureCanvas(app.renderer, {
+      target: app.stage,
+      frame: new Rectangle(0, 0, 250, 120),
       resolution: 2,
     }) as HTMLCanvasElement;
-    const bytes = frame.getContext('2d')!.getImageData(0, 0, frame.width, frame.height).data;
-    let pink = 0,
-      hash = 2166136261;
-    for (let i = 0; i < bytes.length; i++) {
-      hash = Math.imul(hash ^ bytes[i], 16777619);
-      if (
-        i % 4 === 0 &&
-        bytes[i + 3] > 100 &&
-        bytes[i] > 100 &&
-        bytes[i] > bytes[i + 1] * 1.3 &&
-        bytes[i + 2] > bytes[i + 1] * 1.15
-      )
-        pink++;
-    }
+  };
+  const capture = (label: string) => {
+    const frame = picture();
+    const bytes = bytesOf(frame);
     const frames = tank.guns.map(
       (g) =>
         [...world.poses.partClip(tank, g.part).children.values()].find(
@@ -101,7 +111,15 @@ export async function showMountedArt(pack: AssetPack, host: HTMLElement) {
     ctx.fillStyle = '#e7f7ff';
     ctx.font = '12px Arial';
     ctx.fillText(label, x + 6, y + 145);
-    panels.push({ label, frames, pink, hash: hash >>> 0, extraContact });
+    const hash = hashBytes(bytes);
+    panels.push({
+      label,
+      frames,
+      hash,
+      again: hashBytes(bytesOf(picture())),
+      guns: steel(bytes, frame.width),
+      extraContact,
+    });
   };
   const tick = (count: number) => {
     for (let i = 0; i < count; i++) world.step(emptyInput());
@@ -140,6 +158,7 @@ export async function showMountedArt(pack: AssetPack, host: HTMLElement) {
     };
   } finally {
     view.destroy();
+    rig.destroy();
     app.destroy({ removeView: true }, { children: true });
     textures.destroy();
     host.replaceChildren(canvas);

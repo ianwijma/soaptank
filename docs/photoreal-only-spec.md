@@ -1,6 +1,6 @@
 # Spec: photoreal is the only look
 
-Ian's answers are decisions **275 to 291** in `docs/decisions.md`. Where this spec differs, the decisions win.
+Ian's answers are decisions **275 to 291**, and **298 to 301** (step 12), in `docs/decisions.md`. Where this spec differs, the decisions win.
 
 Line numbers and counts were read at `cb0b6cc1` (PR #455). Later commits moved some lines a little.
 Already done, not part of this work: releasing the chooser renderer no longer breaks the game (`a68227da`, PR #455), and a chooser failure never marks the game as failed (`a7664d6c`).
@@ -404,7 +404,7 @@ All users of `TankPreview` follow this change: upgrade panel, tank code dialog, 
 | --- | --- | --- |
 | Pictures | blue circles | `useRealPictures` (`window.__soaptankRealPictures`) |
 | Game | blue circles | `useRealRenderer` (`window.__soaptankRealRenderer`): the photoreal game. With `{ unpainted: true }` the whole renderer runs but WebGL fills no triangle, so it is fast in any window: only for specs that read what it publishes (`data-hud-*`, `data-art-*`, the canvas size), never a pixel |
-| Fixture page | the real renderer | step 12 |
+| Fixture page | photoreal (step 12) | the old looks, only for the tests listed under "As built in step 12" |
 
 **What it draws**: a flat background and one plain blue circle per bubble (tanks and XP bubbles), on a 2D canvas. No WebGL, no files, no animation of its own. Chooser, portrait and editor pictures are blue circles too. The HTML HUD is real. Not drawn: shots, effects, walls, the fields' lettering, and the HUD parts that live on the canvas (minimap, bars, health rings). So `data-hud-*` and `data-art-*` are not on its canvas; `data-test-look` is. `data-captions` and `data-avatar` on `.game-canvas` work as with the real one.
 
@@ -414,7 +414,7 @@ All users of `TankPreview` follow this change: upgrade panel, tank code dialog, 
 - There is **no** address parameter, storage key or setting for it. In the normal build the code does not exist.
 - `next.config.ts` stops with an error when the flag comes together with `BUILD_RELEASE`, `BUILD_PREVIEW_PR`, `BUILD_COMMIT` (any image) or `VERCEL`. The Dockerfile copies `.next`, never `.next-test`, and `.dockerignore` leaves `.next-test` out.
 - `e2e/shipped/test-look-absent.spec.ts` searches the shipped build, all of `.next/standalone` included, for the marker text and fails when it finds it. Until step 10 it did not look at `.next/standalone/.next-test`, where Next copied a test build left in the checkout (`sw.js/route.ts` names that folder); `next.config.ts` now leaves it out.
-- The fixture page is its own bundle (`tools/visual-fixtures.ts`, `Bun.build`), so webpack's swap does not reach it. Its fixtures import `GameRenderer` directly, and many read its Pixi parts (`root`, `app.stage`). Step 12 must swap it there, or let a fixture read the world.
+- The fixture page is its own bundle (`tools/visual-fixtures.ts`, `Bun.build`), so webpack's swap does not reach it. Its fixtures draw with the real photoreal renderer (see "As built in step 12").
 
 **Same surface as `GameRenderer`**: the interface `StageRenderer` (`R/picture-renderer.ts`), which both classes implement, so the two cannot drift apart. `draw` still empties `world.drainFx()`, as the real one does.
 
@@ -454,8 +454,42 @@ Budget: this group under 8 minutes on a runner [value]. If it does not fit, trim
 **As built in step 11**
 - Real-game specs that still use an old look on purpose, because the choice is still there: `settings-look`, three "Look Classic" and two `?photoreal=0` tests in `photoreal-switch`, one Classic test in `tank-cards` (go with step 13); the "an old look keeps" tests in `editor-canvas` and `editor-picture` (go with step 14).
 - `data-art-density` is always empty in photoreal: the player's tank has no artwork pictures there. The bucket (`data-art-bucket`) and `data-art-extra` still work and are what the specs check.
-- The minimap's glass paints exactly its rectangle. Classic had an outline 2.5 wide round it (`MAP_STROKE`), which `hud-layout.spec.ts` (step 12) still expects.
+- The minimap's glass paints exactly its rectangle. Classic had an outline 2.5 wide round it (`MAP_STROKE`).
 - The photoreal layer wraps the draw calls of its context (`P/draw-counter.ts`) and puts back what it found when it is attached again: a spec that counts draws must patch `WebGL2RenderingContext.prototype` before the game starts.
+
+**As built in step 12**
+- The fixtures page is photoreal, and its server gives out `public/photoreal/`. Without `look=` a bare `GameRenderer` on that page draws the **drop** look, so a fixture never makes one itself:
+  - `tools/fixtures/fixture-renderer.ts` gives the game renderer. `settle(world)` waits for the first whole picture as the game does; a draw before it, or one that is not whole, throws.
+  - `tools/fixtures/photoreal-tanks.ts` gives lone `TankView`s with the film, guns and domes. The one place that passes them a look.
+  - `tools/fixtures/picture-pixels.ts` counts what something paints: the photoreal ground is opaque, so it is the difference from the same scene without it. `?reducedMotion=1&renderTime=1000` holds the scene still.
+- **Tests that stay on an old look** (each marked `Old look only`):
+
+  | Test | Covers | Goes with step |
+  | --- | --- | --- |
+  | `menu-look`: "the classic look keeps the flat menu orbs" | Classic's orb styles | 13 |
+  | `hud-glass`: "the glass capsules differ from classic …" | the HUD without a skin | 13 |
+  | `beam-look`: "beam look scene has three beams …" (3) and "the damage beam reads pink …" (2) | `R/beam-view.ts`, Classic's beam line | 14 |
+  | `field-disc` (whole file and fixture) | `R/field-disc.ts` | 14 |
+  | `under-avatar-paint`: its `gameControls` part; `photorealPoses` checks the poses and stays while the views do | the flat bubble of `R/field-under-avatar-view.ts` | 14 |
+
+- **Deleted specs**: none. **Reduced checks**:
+
+  | Spec | What went | Why |
+  | --- | --- | --- |
+  | `mounted-art` | the count of pink charge pixels | photoreal draws no charge yet (decision 298: it gets one, in its own pull request, with its own check here); until then the check is that both guns stay put through every charge |
+  | `part-motion` | part 4020 must change its picture | it stands still in photoreal (decision 299); its bubbles' circles are checked instead |
+  | `part-motion`, `body-motion` | a weapon at half alpha keeps 0.5 of its paint, now 0.75 | gun and bubble are two layers; accepted (decision 300) |
+  | `artwork` | the live guns' gold against orange | photoreal's guns carry the side's colour, which is checked instead |
+  | `pickup-ownership` | the picture object of a removed pickup is destroyed and made again | photoreal pools its sprites; order, presence and history are checked |
+  | `pause-backdrop` | the held-picture check no longer covers the panel's own pixels | the browser's blur differs between screenshots |
+  | `damage` | the damaged player equals the full enemy | the sides have different colours; each is compared with itself |
+
+- **For step 13**: `parseFixtureQuery`, `apply-look.ts` and `oldLookRenderer` read or set the look. The two tests above go; `menu-look`'s other test checks `html[data-look]`. The menu overhaul (decisions 292 to 297) replaces the glass menu and HUD: `menu-look`, `hud-glass` and the `html[data-look='new']` rules change again when its screens arrive, so check what is left of them first.
+- **For step 14**: every projectile kind is drawn by the photoreal shot layer; none falls through to the drop code. `visibleBubbleSprites` (`bubble-sprites.ts`), `tank-look.ts` and `beamStats` go with the sprites. Fixtures no spec opens are still on the drop look: `heavy-shot`, `projectiles`, `hit-effect`, `dewdrop-tanks`, `perf-tanks`; their users are `tools/look-compare.ts` and `tools/bench-tanks.ts`.
+  The walk over a part's bubbles (`TankView`, `SymbolView.walkBubbles`) and the part art stay: the film gets the gun's bubble from them (`gunBubble` in `R/tank-shapes.ts`, `FILM_OWN`).
+- **Still to build**, in its own pull request: the Massive Cannon's charge in photoreal (decision 298). It does not block steps 13 and 14, but between them and it no look shows the charge.
+- **Faults found in photoreal and fixed**: the Massive Cannon (3008) jumped 26 or 46 px forward in about half of its charges, and the Sapper Drone (4012) could jump as well, because their art adds or takes away bubbles and the gun sat on the biggest one; now it stays on the part's own bubble. A flak was still painted after its fuse; a gun's collar stayed when its tank had phased out; the film's time did not follow the render clock.
+- **Not a fault**: the ally mine is always visible, where the old looks let it blink (decision 301). It goes off in either half of the blink.
 
 **Old pixel checks**: a spec that checks a rule through Classic pixels reads the world state instead, or becomes a unit test. A spec that only checks Classic or drop art is deleted together with that art. List every deleted spec in the PR.
 
@@ -620,7 +654,7 @@ Side by side: 2b and 3 after 2a, one after the other where they share `loading-s
 
 ### `docs/decisions.md`
 
-Decisions 275 to 291 are in. In step 15, mark the older rows:
+Decisions 275 to 291 and 298 to 301 are in. In step 15, mark the older rows:
 
 | Decision | Change |
 | --- | --- |

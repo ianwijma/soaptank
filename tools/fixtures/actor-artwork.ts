@@ -1,23 +1,34 @@
-import { Rectangle } from 'pixi.js';
+import { Application, Rectangle } from 'pixi.js';
 import type { AssetPack } from '../../src/game/assets/asset-pack';
 import type { ArtClip } from '../../src/game/core/art/art-clip';
 import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
 import { STARTER } from '../../src/game/data/catalog';
-import { GameRenderer } from '../../src/game/render/pixi-renderer';
 import { hitPart } from '../../src/game/core/art/tank-shapes';
-import { TankView } from '../../src/game/render/tank-view';
+import type { TankView } from '../../src/game/render/tank-view';
 import { ArtTextures } from '../../src/game/render/art-textures';
 import { addTankChild, removeTankChild } from '../../src/game/simulation/tank-display';
 import { World, emptyInput } from '../../src/game/simulation/world';
 import { setFieldFixtureLayout } from './field-layout';
+import { fixtureRenderer } from './fixture-renderer';
+import { photorealTanks } from './photoreal-tanks';
 import { captureFrame } from './pixi-capture';
 
 /** Controlled display operations; clock windows, not an ordinary encounter oracle. */
 export async function showActorArtwork(pack: AssetPack, host: HTMLElement) {
   const world = new World([], [], 47),
-    renderer = new GameRenderer(pack),
-    textures = new ArtTextures();
-  await renderer.init(host, DEFAULT_SETTINGS);
+    renderer = await fixtureRenderer(pack, host),
+    textures = new ArtTextures(),
+    // The lone view's own stage, for its paint apart from the field.
+    app = new Application();
+  await app.init({
+    width: 180,
+    height: 120,
+    resolution: 2,
+    backgroundAlpha: 0,
+    autoStart: false,
+    preference: 'webgl',
+    preserveDrawingBuffer: true,
+  });
   const tank = world.spawnEnemy(
     {
       ...STARTER,
@@ -39,8 +50,12 @@ export async function showActorArtwork(pack: AssetPack, host: HTMLElement) {
   home.cleared = false;
   world.cache.store({ ...home, col: 1, enemies: [] });
   world.hitTest = () => false;
-  const view = new TankView(tank.design, pack, textures, world.poses),
+  await renderer.settle(world);
+  const rig = await photorealTanks(app, pack, textures),
+    view = rig.view(tank.design, world.poses),
     sheet = document.createElement('canvas');
+  view.container.position.set(90, 60);
+  await rig.ready(tank.design);
   sheet.width = 550;
   sheet.height = 450;
   const ctx = sheet.getContext('2d')!;
@@ -73,17 +88,16 @@ export async function showActorArtwork(pack: AssetPack, host: HTMLElement) {
     childFrame: number;
     ink: number;
     hash: number;
+    again: number;
     changedContact: number;
   }[] = [];
   let stableReads = true;
-  const capture = (label: string) => {
-    const before = JSON.stringify(roots.map(state));
-    view.update(tank);
-    draw();
-    const hits = contact();
-    const frame = captureFrame(renderer.app.renderer, {
-      target: view.container,
-      frame: new Rectangle(-90, -60, 180, 120),
+  const picture = () => {
+    rig.forget(tank);
+    rig.draw([view, tank]);
+    const frame = captureFrame(app.renderer, {
+      target: app.stage,
+      frame: new Rectangle(0, 0, 180, 120),
       resolution: 2,
     });
     let ink = 0,
@@ -92,6 +106,20 @@ export async function showActorArtwork(pack: AssetPack, host: HTMLElement) {
       if (i % 4 === 3 && byte) ink++;
       hash = Math.imul(hash ^ byte, 16777619);
     }
+    return { frame, ink, hash: hash >>> 0 };
+  };
+  // Nothing drawn counts no ink.
+  rig.drawBare();
+  const empty = captureFrame(app.renderer, {
+    target: app.stage,
+    frame: new Rectangle(0, 0, 180, 120),
+  }).pixels.filter((byte, i) => i % 4 === 3 && byte).length;
+  const capture = (label: string) => {
+    const before = JSON.stringify(roots.map(state));
+    const { frame, ink, hash } = picture();
+    draw();
+    const hits = contact();
+    const again = picture().hash;
     stableReads &&= before === JSON.stringify(roots.map(state));
     const i = panels.length,
       x = (i % 2) * 275,
@@ -107,7 +135,8 @@ export async function showActorArtwork(pack: AssetPack, host: HTMLElement) {
       childAge: child.clip.age,
       childFrame: child.clip.frame,
       ink,
-      hash: hash >>> 0,
+      hash,
+      again,
       changedContact: hits.filter((hit, j) => hit !== initialContact[j]).length,
     });
   };
@@ -159,6 +188,7 @@ export async function showActorArtwork(pack: AssetPack, host: HTMLElement) {
       child.clip.age === childAge + 1;
     return {
       panels,
+      empty,
       cached,
       restored,
       removedMount,
@@ -172,6 +202,8 @@ export async function showActorArtwork(pack: AssetPack, host: HTMLElement) {
     };
   } finally {
     view.destroy();
+    rig.destroy();
+    app.destroy(true, { children: true });
     textures.destroy();
     renderer.destroy();
     host.replaceChildren(sheet);

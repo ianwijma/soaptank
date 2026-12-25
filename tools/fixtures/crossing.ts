@@ -10,7 +10,9 @@ import type { AssetPack } from '../../src/game/assets/asset-pack';
 import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
 import type { Projectile } from '../../src/game/core/types';
 import { STARTER } from '../../src/game/data/catalog';
-import { GameRenderer } from '../../src/game/render/pixi-renderer';
+import type { GameRenderer } from '../../src/game/render/pixi-renderer';
+import { fixtureRenderer } from './fixture-renderer';
+import { changedPixels } from './picture-pixels';
 import { createTank } from '../../src/game/simulation/tank';
 import { World, emptyInput } from '../../src/game/simulation/world';
 
@@ -23,7 +25,7 @@ const renderedTanks = (renderer: GameRenderer) => [
 /** Four real renderer frames with two field-owned populations, without game debug APIs. */
 export async function showCrossingProof(pack: AssetPack, host: HTMLElement) {
   const world = new World([], [], 8),
-    renderer = new GameRenderer(pack);
+    renderer = await fixtureRenderer(pack, host);
   const canvas = document.createElement('canvas');
   canvas.width = 550;
   canvas.height = 450;
@@ -105,7 +107,7 @@ export async function showCrossingProof(pack: AssetPack, host: HTMLElement) {
     next,
   );
   importActorFixtures(world);
-  await renderer.init(host, DEFAULT_SETTINGS);
+  await renderer.settle(world, { ...DEFAULT_SETTINGS, shake: false });
   const snapshots = [];
   try {
     for (const [index, frames] of [0, 10, 10, 100].entries()) {
@@ -157,7 +159,7 @@ export async function showCrossingProof(pack: AssetPack, host: HTMLElement) {
 /** Retained-wrapper proof; artificial setup is not an ordinary playthrough. */
 export async function showNestedCrossingProof(pack: AssetPack, host: HTMLElement) {
   const world = new World([], [], 1);
-  const renderer = new GameRenderer(pack);
+  const renderer = await fixtureRenderer(pack, host);
   const gallery = document.createElement('canvas');
   gallery.width = 1100;
   gallery.height = 450;
@@ -202,7 +204,7 @@ export async function showNestedCrossingProof(pack: AssetPack, host: HTMLElement
   latest.tutorial = 0;
   world.fieldDisplays.selectTutorial(latest, 0);
   importActorFixtures(world);
-  await renderer.init(host, DEFAULT_SETTINGS);
+  await renderer.settle(world, { ...DEFAULT_SETTINGS, shake: false });
   const read = () => {
     renderer.draw(world, { ...DEFAULT_SETTINGS, shake: false });
     pixels.clearRect(0, 0, 550, 450);
@@ -222,16 +224,12 @@ export async function showNestedCrossingProof(pack: AssetPack, host: HTMLElement
         y: 225 + fieldPoint(actor, fieldTransform(world, retained.field, 'actors')).y,
       };
       const rendered = renderedTanks(renderer).map((child) => child.getGlobalPosition());
-      actor.alpha = 0;
-      const without = read();
-      let bodyPixels = 0;
-      for (let i = 0; i < before.length; i += 4)
-        if (
-          before[i] !== without[i] ||
-          before[i + 1] !== without[i + 1] ||
-          before[i + 2] !== without[i + 2]
-        )
-          bodyPixels++;
+      // Faded to the smallest step, not to 0: a film bubble that goes at once pops, and with the
+      // render time pinned that pop holds still, looking like the bubble.
+      actor.alpha = 1 / 256;
+      const without = read(),
+        bodyPixels = changedPixels(before, without),
+        control = changedPixels(without, read());
       actor.alpha = 1;
       read();
       snapshots.push({
@@ -240,6 +238,7 @@ export async function showNestedCrossingProof(pack: AssetPack, host: HTMLElement
         age: actor.age,
         artAge: actor.artAge,
         bodyPixels,
+        control,
         onStage: world.actorParents.onStage(actor),
         attached: states.length,
         active: world.activeFields().length,

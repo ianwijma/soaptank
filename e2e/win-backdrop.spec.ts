@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { dimmedAndUndimmed, meanColor } from './helpers/brightness';
 import { gamePicture } from './helpers/game-picture';
+import { photorealFiles } from './helpers/photoreal-files';
 
 test(`win holds the game picture under a dim layer and the panel, and blocks input`, async ({
   page,
@@ -8,7 +9,9 @@ test(`win holds the game picture under a dim layer and the panel, and blocks inp
   test.setTimeout(90000);
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto('http://127.0.0.1:3102/?look=classic');
+  const fetched = photorealFiles(page);
+  // A pinned clock and no motion: only the world's own frames may change the picture.
+  await page.goto('http://127.0.0.1:3102/?reducedMotion=1&renderTime=1000');
   await page.getByLabel('Fixture').selectOption('win-screen');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   // The fixture's own output: while the run starts, the loading screen has a status region too.
@@ -16,13 +19,17 @@ test(`win holds the game picture under a dim layer and the panel, and blocks inp
   const host = page.locator('#stage'),
     canvas = host.locator('.game-canvas canvas').first(),
     dim = page.locator('.dim-layer');
-  await expect(host).toHaveAttribute('data-ready', 'true');
+  await expect(host).toHaveAttribute('data-ready', 'true', { timeout: 30000 });
+  expect(fetched()).toBeGreaterThan(0);
   const canvasHandle = await canvas.elementHandle();
   const sameCanvas = () =>
     canvas.evaluate((node, original) => node === original, canvasHandle) as Promise<boolean>;
   const advance = (count: number) =>
     page.getByRole('button', { name: `Win advance ${count}`, exact: true }).click();
   const opacity = async () => Number(await dim.evaluate((node) => getComputedStyle(node).opacity));
+  // A game area with no panel text, and its colour before anything flashes.
+  const area = [12, 395, 120, 45];
+  const unflashed = await meanColor(page, await gamePicture(page), area);
   // Count what reaches the game canvas's own element.
   await page.locator('.game-canvas').evaluate((node) => {
     const seen: string[] = ((window as unknown as { leaked: string[] }).leaked = []);
@@ -69,8 +76,7 @@ test(`win holds the game picture under a dim layer and the panel, and blocks inp
   expect(await sameCanvas()).toBe(true);
   await expect(page.locator('.win-bitmap')).toHaveCount(0);
 
-  // A game area with no panel text is half as bright under the dim as without it, and not black.
-  const area = [12, 395, 120, 45];
+  // The area is half as bright under the dim as without it, and not black.
   const { dimmed, undimmed } = await dimmedAndUndimmed(page, dim, () => host.screenshot(), area);
   expect(undimmed).toBeGreaterThan(20);
   expect(dimmed).toBeLessThan(undimmed * 0.6);
@@ -90,14 +96,17 @@ test(`win holds the game picture under a dim layer and the panel, and blocks inp
   await expect(host).toHaveAttribute('data-world-mode', 'won');
   await expect(dialog).toBeVisible();
 
-  // The completion flash has faded: the settled view is water, not the flash's red, and nothing
-  // red is left in the held picture itself.
+  // The completion flash has faded: the settled view is the same ground under the 50% dim, and
+  // nothing red is left in the held picture itself. (The reef's sand is warm by itself, so the
+  // colour is compared with the one before the flash.)
   await page.mouse.move(0, 0);
-  const shot = await host.screenshot();
-  for (const png of [shot, await gamePicture(page)]) {
-    const [red, , blue] = await meanColor(page, png, area);
-    expect(red).toBeLessThan(blue);
-  }
+  for (const [png, share] of [
+    [await host.screenshot(), 0.5],
+    [await gamePicture(page), 1],
+  ] as const)
+    (await meanColor(page, png, area)).forEach((channel, i) =>
+      expect(Math.abs(channel - unflashed[i]! * share), `channel ${i}`).toBeLessThanOrEqual(3),
+    );
 
   // The panel is settled and the picture under it holds, while the world's artwork advances.
   for (let i = 0; i < 4; i++) await advance(20);
@@ -119,6 +128,9 @@ test(`win holds the game picture under a dim layer and the panel, and blocks inp
   await advance(1);
   const running = await gamePicture(page);
   expect(running.equals(held)).toBe(false);
+  // Control: the running world drawn again without a step is the same picture.
+  await page.getByRole('button', { name: 'Win redraw', exact: true }).click();
+  expect((await gamePicture(page)).equals(running)).toBe(true);
   await advance(20);
   expect((await gamePicture(page)).equals(running)).toBe(false);
   expect(errors).toEqual([]);

@@ -4,7 +4,7 @@ test(`ink loops independently, centers on stage and clears through the effects e
 }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto('http://127.0.0.1:3102/?look=classic');
+  await page.goto('http://127.0.0.1:3102/?reducedMotion=1&renderTime=1000');
   await page.getByLabel('Fixture').selectOption('screen-effects');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   const status = page.locator('#status');

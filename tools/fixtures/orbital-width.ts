@@ -3,7 +3,7 @@ import type { AssetPack } from '../../src/game/assets/asset-pack';
 import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
 import { STARTER } from '../../src/game/data/catalog';
 import { WEAPONS } from '../../src/game/data/weapons';
-import { GameRenderer } from '../../src/game/render/pixi-renderer';
+import { fixtureRenderer } from './fixture-renderer';
 import { createTank } from '../../src/game/simulation/tank';
 import { addTankChild } from '../../src/game/simulation/tank-display';
 import { World } from '../../src/game/simulation/world';
@@ -36,12 +36,12 @@ export async function showOrbitalWidth(pack: AssetPack, host: HTMLElement) {
   );
   world.field.enemies = [tank];
   importActorFixtures(world);
-  const renderer = new GameRenderer(pack),
+  const renderer = await fixtureRenderer(pack, host),
     gallery = document.createElement('canvas');
   gallery.width = 550;
   gallery.height = 450;
   const ctx = gallery.getContext('2d')!;
-  await renderer.init(host, DEFAULT_SETTINGS);
+  await renderer.settle(world);
   const draw = (cell: number, label: string) => {
     renderer.draw(world, { ...DEFAULT_SETTINGS, shake: false });
     const x = (cell % 2) * 275,

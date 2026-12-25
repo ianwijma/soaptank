@@ -3,7 +3,7 @@ import type { AssetPack } from '../../src/game/assets/asset-pack';
 import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
 import { FieldLowerEffectsView } from '../../src/game/render/field-lower-effects-view';
 import { fieldTransform } from '../../src/game/render/field-transform';
-import { GameRenderer } from '../../src/game/render/pixi-renderer';
+import { fixtureRenderer } from './fixture-renderer';
 import type { CombatEffectsView } from '../../src/game/render/combat-effects-view';
 import { ArtTextures } from '../../src/game/render/art-textures';
 import { combatEffect } from '../../src/game/simulation/effects';
@@ -77,9 +77,9 @@ export async function showLowerEffectPaint(pack: AssetPack, host: HTMLElement) {
 /** Real engine effect creation and reparenting through GameRenderer, with a deliberately absent-mask control. */
 async function gameControl(pack: AssetPack, host: HTMLElement) {
   const world = new World([], [], 114),
-    renderer = new GameRenderer(pack, true);
-  const settings = { ...DEFAULT_SETTINGS };
-  await renderer.init(host, settings);
+    settings = { ...DEFAULT_SETTINGS },
+    renderer = await fixtureRenderer(pack, host, settings, true);
+  await renderer.settle(world, settings);
   world.fieldDisplays.moveCurrent(world.field, { x: 400, y: 0 });
   const effect = combatEffect(
     7001,

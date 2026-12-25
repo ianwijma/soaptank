@@ -565,16 +565,17 @@ test('the readout shows the estimated graphics memory and the guns', () => {
   expect(new GunLive().root).toBeInstanceOf(Container);
 });
 
-test('where a model is drawn only the weapon part biggest bubble goes to the film, else all circles', () => {
-  // body (2 circles), weapon 2005 (a small, the big, two small ones), weapon 2001 (one circle).
+test('where a model is drawn only the bubble that holds the gun goes to the film, else all circles', () => {
+  // body (2 circles), weapon 2005 (a small one, the marked one, a small one, and one that is bigger
+  // for now, as in a charge), weapon 2001 (one circle).
   const rows = [
-    [0, 0, 20, 0, 1001, 0, 1],
-    [5, 5, 8, 0, 1001, 0, 1],
-    [30, 0, 3, 1, 2005, 0, 1],
-    [32, 4, 12, 1, 2005, 0, 1],
-    [36, 9, 3, 1, 2005, 0, 1],
-    [40, 9, 4, 1, 2005, 0, 1],
-    [-30, 0, 9, 2, 2001, 0, 1],
+    [0, 0, 20, 0, 1001, 0, 1, 0],
+    [5, 5, 8, 0, 1001, 0, 1, 0],
+    [30, 0, 3, 1, 2005, 0, 1, 0],
+    [32, 4, 12, 1, 2005, 0, 1, 1],
+    [36, 9, 3, 1, 2005, 0, 1, 0],
+    [40, 9, 36, 1, 2005, 0, 1, 0],
+    [-30, 0, 9, 2, 2001, 0, 1, 1],
   ];
   const circles = new Float64Array(rows.flat());
   const filter = new GunArtFilter();
@@ -582,7 +583,7 @@ test('where a model is drawn only the weapon part biggest bubble goes to the fil
   const none = filter.apply(circles, rows.length, () => false);
   expect(none.circles).toBe(circles);
   expect(none.count).toBe(7);
-  // A model for 2005 only: its three small circles go, the big one, the body and 2001 stay.
+  // A model for 2005 only: its three other circles go, the marked one, the body and 2001 stay.
   const some = filter.apply(circles, rows.length, (type) => type === 2005);
   expect(some.count).toBe(4);
   const kept = Array.from({ length: some.count }, (_, i) => [

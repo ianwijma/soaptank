@@ -4,7 +4,8 @@ import type { Projectile } from '../../src/game/core/types';
 import { hitTest } from '../../src/game/core/art/tank-shapes';
 import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
 import { STARTER } from '../../src/game/data/catalog';
-import { GameRenderer } from '../../src/game/render/pixi-renderer';
+import { fixtureRenderer } from './fixture-renderer';
+import { changedPixels } from './picture-pixels';
 import { createTank } from '../../src/game/simulation/tank';
 import { tickHealer } from '../../src/game/simulation/healing';
 import { World, emptyInput } from '../../src/game/simulation/world';
@@ -64,8 +65,8 @@ export async function showHealerLifecycle(pack: AssetPack, host: HTMLElement) {
     };
   }
   const draw = async (world: World, cell: number, label: string) => {
-    const renderer = new GameRenderer(pack);
-    await renderer.init(host, DEFAULT_SETTINGS);
+    const renderer = await fixtureRenderer(pack, host);
+    await renderer.settle(world, { ...DEFAULT_SETTINGS, shake: false });
     const sample = document.createElement('canvas');
     sample.width = 550;
     sample.height = 450;
@@ -79,18 +80,14 @@ export async function showHealerLifecycle(pack: AssetPack, host: HTMLElement) {
     const bullets = world.bullets;
     try {
       const before = read();
-      let beamPixels = 0;
+      let beamPixels = 0,
+        control = 0;
       if (bullets.some((bullet) => bullet.kind === 'healBeam' && !bullet.dead)) {
         // A same-pose paint control isolates the beam from tank/HUD/background pixels.
         world.bullets = bullets.filter((bullet) => bullet.kind !== 'healBeam');
         const without = read();
-        for (let i = 0; i < before.length; i += 4)
-          if (
-            before[i] !== without[i] ||
-            before[i + 1] !== without[i + 1] ||
-            before[i + 2] !== without[i + 2]
-          )
-            beamPixels++;
+        beamPixels = changedPixels(before, without);
+        control = changedPixels(without, read());
         world.bullets = bullets;
         read();
       }
@@ -100,7 +97,7 @@ export async function showHealerLifecycle(pack: AssetPack, host: HTMLElement) {
       context.fillStyle = '#fff';
       context.font = '11px Arial';
       context.fillText(label, x + 6, y + 17);
-      return beamPixels;
+      return { beamPixels, control };
     } finally {
       world.bullets = bullets;
       renderer.destroy();
@@ -141,7 +138,7 @@ export async function showHealerLifecycle(pack: AssetPack, host: HTMLElement) {
       beamRetained: world.bullets.includes(beam),
       directHome: beam.healingHome === owner,
       beamCounter: beam.contactFrames,
-      beamPixels: await draw(world, cell, `${mode}: existing beam contact`),
+      ...(await draw(world, cell, `${mode}: existing beam contact`)),
     };
     if (mode === 'killed') {
       world.step(emptyInput());
@@ -188,7 +185,7 @@ export async function showHealerLifecycle(pack: AssetPack, host: HTMLElement) {
     laterBulletAge: sentinel.age,
     avatarAge: world.player.age,
     callbacks,
-    beamPixels: await draw(world, 3, 'Patient killed: empty display, no AddLife'),
+    ...(await draw(world, 3, 'Patient killed: empty display, no AddLife')),
   };
   stage.advance(20);
   const removal = {

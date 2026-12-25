@@ -8,7 +8,7 @@ import type { SpriteInfo } from '../../src/game/core/art/art-types';
 import { buildDisplayList } from '../../src/game/core/art/display-list';
 import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
 import { STARTER } from '../../src/game/data/catalog';
-import { GameRenderer } from '../../src/game/render/pixi-renderer';
+import { fixtureRenderer } from './fixture-renderer';
 import { SymbolView } from '../../src/game/render/symbol-view';
 import { ArtTextures } from '../../src/game/render/art-textures';
 import { createTank } from '../../src/game/simulation/tank';
@@ -18,8 +18,8 @@ import { World, emptyInput } from '../../src/game/simulation/world';
 /** Real collapse frames plus an independent geometric erase-composition control. */
 export async function showCollapseProof(pack: AssetPack, host: HTMLElement) {
   const world = new World([], [], 41),
-    renderer = new GameRenderer(pack, true);
-  const settings = { ...DEFAULT_SETTINGS };
+    settings = { ...DEFAULT_SETTINGS },
+    renderer = await fixtureRenderer(pack, host, settings, true);
   world.jump({ x: 1, y: 0 });
   for (let i = 0; world.transit && i < 300; i++) world.step(emptyInput());
   world.field.enemies = [];
@@ -84,7 +84,7 @@ export async function showCollapseProof(pack: AssetPack, host: HTMLElement) {
   setFieldFixtureLayout(world);
   world.beginCollapse(30);
   const effect = world.collapse!.effect;
-  await renderer.init(host, settings);
+  await renderer.settle(world, settings);
   const gallery = document.createElement('canvas');
   gallery.width = 550;
   gallery.height = 450;

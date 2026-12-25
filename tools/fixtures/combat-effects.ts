@@ -5,6 +5,7 @@ import { combatEffect, type CombatEffect } from '../../src/game/simulation/effec
 import { CombatEffectsView } from '../../src/game/render/combat-effects-view';
 import { ArtTextures } from '../../src/game/render/art-textures';
 import { World, emptyInput } from '../../src/game/simulation/world';
+import { fieldLight } from '../../src/game/render/world-light-source';
 
 /** Isolated pixels exercise the production effect view and simulation lifetime. */
 export async function showCombatEffectsProof(host: HTMLElement) {
@@ -44,6 +45,9 @@ export async function showCombatEffectsProof(host: HTMLElement) {
   };
   try {
     const world = new World([], [], 1);
+    // The view as the game drives it: the look in play, in the field's light.
+    const show = (effects: Parameters<CombatEffectsView['update']>[0]) =>
+      view.update(effects, [], 'new', fieldLight(world));
     const trail = world.addCombatEffect(
       { x: 180, y: 60 },
       'rocketTrail',
@@ -54,7 +58,7 @@ export async function showCombatEffectsProof(host: HTMLElement) {
     const trailSamples = [];
     for (let frame = 1; frame <= 25; frame++) {
       world.step(emptyInput());
-      view.update(world.effects);
+      show(world.effects);
       draw();
       if ([1, 13, 25].includes(frame))
         trailSamples.push({
@@ -69,7 +73,7 @@ export async function showCombatEffectsProof(host: HTMLElement) {
     world.mode = 'playing';
     // Explicit Run poll at the presented final frame; a new stage entry would wrap first.
     world.effectEngine.poll();
-    view.update(world.effects);
+    show(world.effects);
     draw();
     const removed = { count: world.effects.length, ink: ink().count };
     // Late first paint must use the independently running retained tree, including
@@ -82,18 +86,18 @@ export async function showCombatEffectsProof(host: HTMLElement) {
     const stopped = [...pose.children.values()].find((child) => child.clip.id === 2069)!.clip;
     const nested = [...stopped.children.values()].find((child) => child.clip.id === 2068)!.clip;
     const before = [pose.age, pose.frame, stopped.frame, nested.frame];
-    view.update([late]);
+    show([late]);
     const retainedProof = {
       frame: late.frame,
       stopped: stopped.frame,
       nested: nested.frame,
       pureRead: false,
     };
-    view.update([late]);
+    show([late]);
     retainedProof.pureRead = before.every(
       (value, i) => value === [pose.age, pose.frame, stopped.frame, nested.frame][i],
     );
-    view.update([]);
+    show([]);
     const gallery = [];
     const entries = Object.entries(art) as [CombatEffect, typeof art.impact][];
     for (let index = 0; index < entries.length; index++) {
@@ -107,22 +111,22 @@ export async function showCombatEffectsProof(host: HTMLElement) {
         world.effectEngine.artwork,
       );
       setEffectFixturePose(effect, Math.min(3, clip.frames - 2), { x: 275, y: 225 });
-      view.update([effect]);
+      show([effect]);
       draw();
       gallery.push({ key, symbol: clip.symbol, ...ink() });
     }
     const bottom = combatEffect(1000, 'areaBurst', {}, world.effectEngine.artwork);
     setEffectFixturePose(bottom, 10, { x: 275, y: 225 });
     occluder.rect(0, 0, 550, 450).fill(0x123456);
-    view.update([bottom]);
+    show([bottom]);
     draw();
     const hiddenBottom = ink().hash;
-    view.update([]);
+    show([]);
     draw();
     const coveredHash = ink().hash;
     const impact = combatEffect(1001, 'impact', {}, world.effectEngine.artwork);
     setEffectFixturePose(impact, 2, { x: 275, y: 225 });
-    view.update([impact]);
+    show([impact]);
     draw();
     const topHash = ink().hash;
     occluder.clear();
@@ -139,7 +143,7 @@ export async function showCombatEffectsProof(host: HTMLElement) {
       });
       return effect;
     });
-    view.update(effects);
+    show(effects);
     draw();
     return { trailSamples, removed, retainedProof, gallery, hiddenBottom, coveredHash, topHash };
   } finally {

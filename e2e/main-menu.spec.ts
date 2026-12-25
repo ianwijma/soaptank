@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 test(`menu retains intro countdown, parent fades and 31-frame action guard`, async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto('http://127.0.0.1:3102/?look=classic');
+  await page.goto('http://127.0.0.1:3102/');
   await page.getByLabel('Fixture').selectOption('main-menu');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   const menu = page.locator('.main-menu'),
@@ -29,11 +29,13 @@ test(`menu retains intro countdown, parent fades and 31-frame action guard`, asy
     const ctx = (canvas as HTMLCanvasElement).getContext('2d')!;
     return [0, 449].map((y) => [...ctx.getImageData(0, y, 1, 1).data]);
   });
+  // The ends of the water's gradient at light 1 (`water-background.ts`), with its bloom and
+  // vignette over them, as painted at the left edge's top and bottom.
   const endpoints = [
-    [7, 163, 180, 255],
-    [6, 61, 96, 255],
+    [160, 210, 222, 255],
+    [100, 178, 205, 255],
   ];
-  // Pixel centers lie inside the authored endpoints; browser interpolation rounds channels.
+  // Browser interpolation rounds channels.
   for (const [i, sample] of samples.entries())
     for (const [c, channel] of sample.entries())
       expect(Math.abs(channel - endpoints[i][c])).toBeLessThanOrEqual(1);

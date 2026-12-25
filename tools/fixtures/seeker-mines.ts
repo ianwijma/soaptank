@@ -1,19 +1,19 @@
 import { importActorFixtures } from './actor-attachments';
-import { captureCanvas } from './pixi-capture';
+import { fixtureRenderer } from './fixture-renderer';
+import { bytesOf, onStage, paintPanel, shotPicture, stageCrop } from './picture-pixels';
 import type { AssetPack } from '../../src/game/assets/asset-pack';
 import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
 import { STARTER } from '../../src/game/data/catalog';
 import type { Projectile } from '../../src/game/core/types';
 import { World, emptyInput } from '../../src/game/simulation/world';
 import { createTank } from '../../src/game/simulation/tank';
-import { GameRenderer } from '../../src/game/render/pixi-renderer';
 import { overlaps } from '../../src/game/simulation/mines';
 import { Rectangle } from 'pixi.js';
 
 /** Production geometry distinguishes AABB contact from painted pixels; mine clocks run while paused. */
 export async function showSeekerMineProof(pack: AssetPack, host: HTMLElement) {
   const world = new World([], [], 12),
-    renderer = new GameRenderer(pack);
+    renderer = await fixtureRenderer(pack, host);
   world.field.tutorial = 0;
   world.fieldDisplays.selectTutorial(world.field, 0);
   const owner = createTank(
@@ -67,33 +67,52 @@ export async function showSeekerMineProof(pack: AssetPack, host: HTMLElement) {
     pack.hitProjectile(incoming, mine.x + offset, mine.y),
   );
   const rectangleContact = overlaps(mb, world.projectileBounds(incoming));
-  await renderer.init(host, DEFAULT_SETTINGS);
   const canvas = document.createElement('canvas');
   canvas.width = 550;
   canvas.height = 450;
-  const ctx = canvas.getContext('2d')!;
-  const galleryInk: number[] = [];
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+  const galleryInk: number[] = [],
+    controls: number[] = [];
+  const zoom = new Rectangle(330, 190, 180, 100);
   const capture = (row: number) => {
-    renderer.draw(world, DEFAULT_SETTINGS);
-    const frame = captureCanvas(renderer.app.renderer, {
-      target: renderer.app.stage,
-      frame: new Rectangle(0, 0, 550, 450),
-      resolution: 2,
-    }) as HTMLCanvasElement;
-    ctx.drawImage(frame, 0, row * 150, 550 / 3, 150);
-    ctx.drawImage(frame, 330 * 2, 190 * 2, 180 * 2, 100 * 2, 200, row * 150, 350, 150);
-    const pixels = ctx.getImageData(200, row * 150, 350, 150).data;
-    let ink = 0;
-    for (let index = 0; index < pixels.length; index += 4)
-      if (
-        pixels[index] > 50 &&
-        pixels[index] >= pixels[index + 1] * 0.8 &&
-        pixels[index] >= pixels[index + 2] * 0.8
-      )
-        ink++;
-    galleryInk.push(ink);
+    const picture = shotPicture(renderer, world, DEFAULT_SETTINGS, zoom);
+    ctx.drawImage(stageCrop(renderer, new Rectangle(0, 0, 550, 450)), 0, row * 150, 550 / 3, 150);
+    galleryInk.push(paintPanel(ctx, picture, 200, row * 150, 350, 150));
+    controls.push(picture.control);
+  };
+  await renderer.settle(world);
+  /** One mine by itself, within `reach` px of its own place. */
+  const alone = (shot: Projectile, reach = 20) => {
+    const bullets = world.bullets;
+    world.bullets = [shot];
+    const picture = shotPicture(
+      renderer,
+      world,
+      DEFAULT_SETTINGS,
+      onStage(renderer, new Rectangle(shot.x - reach, shot.y - reach, 2 * reach, 2 * reach)),
+    );
+    world.bullets = bullets;
+    return picture;
+  };
+  /** The box of what a mine clearly changes in the picture, in half px; empty when it is not drawn. */
+  const paintedBox = (shot: Projectile) => {
+    const { shown, bare } = alone(shot, 40),
+      a = bytesOf(shown),
+      b = bytesOf(bare),
+      box = [Infinity, Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < a.length; i += 4) {
+      if ([0, 1, 2].every((c) => Math.abs(a[i + c]! - b[i + c]!) <= 40)) continue;
+      const x = (i / 4) % shown.width,
+        y = Math.floor(i / 4 / shown.width);
+      box[0] = Math.min(box[0]!, x);
+      box[1] = Math.min(box[1]!, y);
+      box[2] = Math.max(box[2]!, x);
+      box[3] = Math.max(box[3]!, y);
+    }
+    return box[2]! < 0 ? [] : box;
   };
   try {
+    const mineInk = alone(mine).ink;
     capture(0);
     world.step(emptyInput());
     capture(1);
@@ -133,20 +152,26 @@ export async function showSeekerMineProof(pack: AssetPack, host: HTMLElement) {
       for (let i = 0; i < 32 && ally.artFrame !== frame; i++) world.step(emptyInput());
       if (ally.artFrame !== frame) throw new Error(`Ally mine never reached frame ${frame}`);
     };
-    // The ally mine deliberately disappears on frames 7–15, then loops to frame 2.
-    advanceAllyTo(7);
-    renderer.draw(world, DEFAULT_SETTINGS);
-    const blink = {
-      frame: ally.artFrame,
-      emptyBounds: !!world.projectileBounds(ally).empty,
-    };
+    // The ally mine's art is empty on frames 7–15, then loops to frame 2; photoreal draws the mine
+    // on all of them (decision 301). `box` is what it paints: left, top, right, bottom.
     advanceAllyTo(2);
+    const allyLoop: { frame: number; emptyBounds: boolean; box: number[] }[] = [];
+    for (let i = 0; i < 14; i++) {
+      allyLoop.push({
+        frame: ally.artFrame!,
+        emptyBounds: !!world.projectileBounds(ally).empty,
+        box: paintedBox(ally),
+      });
+      world.step(emptyInput());
+    }
     capture(2);
     return {
       contact,
       animation,
       galleryInk,
-      blink,
+      mineInk,
+      controls,
+      allyLoop,
       mineBounds: mb,
     };
   } finally {

@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 test(`turret shields follow owner polling and retain old hit instances`, async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto('http://127.0.0.1:3102/?look=classic');
+  await page.goto('http://127.0.0.1:3102/');
   await page.getByLabel('Fixture').selectOption('turret-protection');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   const status = page.locator('#status');
@@ -30,11 +30,14 @@ test(`turret shields follow owner polling and retain old hit instances`, async (
     shield: 1,
   });
   for (const panel of proof.panels) {
-    expect(panel.painted).toEqual(
-      panel.clips
-        .filter((clip: { kind: string }) => clip.kind === 'film')
-        .map((clip: { key: string }) => clip.key),
+    const films = panel.clips.filter((clip: { kind: string }) => clip.kind === 'film');
+    expect(panel.painted).toEqual(films.map((clip: { key: string }) => clip.key));
+    // Photoreal: one dome per film, at its size (65 while unmeasured); no bubble sprite.
+    expect(panel.domes).toEqual(
+      films.map((clip: { diameter: number | null }) => (clip.diameter ?? 65) / 2),
     );
+    expect(panel.bubbles).toBeGreaterThan(0);
+    expect(panel.sprites).toBe(0);
   }
   expect(errors).toEqual([]);
 });

@@ -5,7 +5,7 @@
 // hook and the tank views draw exactly as before.
 
 /** The numbers per bubble in the circle list a tank view hands over. */
-export const FILM_STRIDE = 7;
+export const FILM_STRIDE = 8;
 /** Offsets inside one bubble's numbers. */
 export const FILM_X = 0;
 export const FILM_Y = 1;
@@ -19,6 +19,8 @@ export const FILM_TYPE = 4;
 export const FILM_ANGLE = 5;
 /** The alpha the part is drawn with (0..1). */
 export const FILM_ALPHA = 6;
+/** 1 for the bubble of a weapon part that holds its gun (`gunBubble` in `tank-shapes.ts`), else 0. */
+export const FILM_OWN = 7;
 
 /** First part type of the weapons: the bubble of such a part holds a gun. */
 export const FILM_FIRST_GUN_TYPE = 2000;

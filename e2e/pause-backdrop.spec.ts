@@ -31,7 +31,7 @@ test(`pause keeps the live game canvas visible under a dim layer and the panel`,
   test.setTimeout(90000);
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto('http://127.0.0.1:3102/?look=classic');
+  await page.goto('http://127.0.0.1:3102/');
   await page.getByLabel('Fixture').selectOption('pause-flow');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   await expect(page.locator('#status')).toContainText('Ready', { timeout: 60000 });
@@ -53,13 +53,21 @@ test(`pause keeps the live game canvas visible under a dim layer and the panel`,
   const canvasHandle = await canvas.elementHandle();
   const sameCanvas = () =>
     canvas.evaluate((node, original) => node === original, canvasHandle) as Promise<boolean>;
-  const sample = [140, 132, 300, 26];
+  // Across the minimap's lower edge, clear of the panel's pieces: the light water alone has too
+  // little contrast for a spread.
+  const sample = [20, 80, 200, 40];
+  // The new look's pause screen is glass (a blur and a fill) over the dim: taken away for both
+  // pictures, so that only the dim tells them apart.
+  const bare = () =>
+    stage.screenshot({
+      style: '.stage-dialog { background: none !important; backdrop-filter: none !important; }',
+    });
 
   // Frame 0: the panel has not begun, so the live view is undimmed.
   await noBitmap();
   await expect(canvas).toBeVisible();
   expect(await opacity()).toBe(0);
-  const undimmed = await brightness(page, await stage.screenshot(), sample);
+  const undimmed = await brightness(page, await bare(), sample);
   expect(undimmed.spread).toBeGreaterThan(5);
 
   // The dim layer and the panel cover and centre on the whole view.
@@ -84,7 +92,7 @@ test(`pause keeps the live game canvas visible under a dim layer and the panel`,
   await expect(stage).toHaveAttribute('data-world-mode', 'paused');
 
   // Under the dim the game is darker than before, and still shows the game, not a flat colour.
-  const dimmed = await brightness(page, await stage.screenshot(), sample);
+  const dimmed = await brightness(page, await bare(), sample);
   // Black at 50% halves the brightness; the band allows for the panel's own paint in the sample.
   expect(dimmed.mean).toBeLessThan(undimmed.mean * 0.6);
   expect(dimmed.mean).toBeGreaterThan(undimmed.mean * 0.4);
@@ -135,11 +143,16 @@ test(`the picture behind the pause panel holds still and moves again on resume`,
   test.setTimeout(90000);
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto('http://127.0.0.1:3102/?look=classic');
+  // A pinned clock and no motion: only the world's own frames may change the picture.
+  await page.goto('http://127.0.0.1:3102/?reducedMotion=1&renderTime=1000');
   await page.getByLabel('Fixture').selectOption('pause-flow');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   await expect(page.locator('#status')).toContainText('Ready', { timeout: 60000 });
   const stage = page.locator('#stage');
+  // The renderer's canvas alone: the pause screen is glass that blurs what is behind it, and the
+  // browser's blur is not the same to the last level in every screenshot.
+  const picture = () =>
+    stage.screenshot({ style: '#stage > div, #stage > div * { visibility: hidden !important; }' });
   const press = (name: string) =>
     page.getByRole('button', { name, exact: true }).dispatchEvent('click');
   const advance = (count: number) => press(`Advance${count} frames`);
@@ -172,16 +185,20 @@ test(`the picture behind the pause panel holds still and moves again on resume`,
   await page.mouse.move(0, 0);
   await press('Pause again');
   await advance(100);
-  const held = await stage.screenshot();
+  const held = await picture();
   // A second of stage frames: the world's artwork advances underneath.
   await advance(20);
   await advance(5);
   await advance(5);
-  expect((await stage.screenshot()).equals(held)).toBe(true);
+  expect((await picture()).equals(held)).toBe(true);
 
   await resume();
-  const running = await stage.screenshot();
+  const running = await picture();
+  // Control: the running world drawn again without a step is the same picture, so only the frames
+  // below can change it.
+  await press('Redraw');
+  expect((await picture()).equals(running)).toBe(true);
   await advance(20);
-  expect((await stage.screenshot()).equals(running)).toBe(false);
+  expect((await picture()).equals(running)).toBe(false);
   expect(errors).toEqual([]);
 });

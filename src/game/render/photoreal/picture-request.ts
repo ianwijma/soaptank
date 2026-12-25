@@ -11,6 +11,7 @@ import { fixedGunRadius } from './gun-rest';
 import {
   FILM_ALPHA,
   FILM_ANGLE,
+  FILM_OWN,
   FILM_PART,
   FILM_R,
   FILM_STRIDE,
@@ -45,6 +46,7 @@ export function filmCircles(
     circles[o + FILM_TYPE] = b.type;
     circles[o + FILM_ANGLE] = b.angle;
     circles[o + FILM_ALPHA] = b.alpha;
+    circles[o + FILM_OWN] = b.own ? 1 : 0;
     if (b.type >= 2000) weapons.add(b.type);
   });
   return { circles, count: bubbles.length, weapons: [...weapons] };
@@ -158,7 +160,7 @@ const FIT_MARGIN = 3;
 
 /**
  * A picture with nothing across its edge. What the film draws is measured: every bubble, and for a
- * weapon only its biggest bubble (the gun's own) with the gun model round it, which reaches further
+ * weapon only the bubble that holds its gun, with the gun model round it, which reaches further
  * than the old art the size rule was measured on. What fits where it is stays as asked; else it is
  * centred, and made smaller only as far as it must be.
  */
@@ -179,7 +181,7 @@ export function fitRequest(
         minY: circle.y - circle.r,
         maxY: circle.y + circle.r,
       });
-    else if (circle.r > (guns.get(at(FILM_PART))?.r ?? 0)) guns.set(at(FILM_PART), circle);
+    else if (at(FILM_OWN)) guns.set(at(FILM_PART), circle);
   }
   for (const [index, { x, y, r, type }] of guns) {
     const reach = gunBox(type),

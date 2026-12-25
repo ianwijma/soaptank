@@ -7,6 +7,7 @@ import { visitAdjacentFieldAndReturn } from './helpers/field-travel';
 import { dimmedAndUndimmed, meanColor } from './helpers/brightness';
 import { gamePicture } from './helpers/game-picture';
 import { useRealRenderer } from './helpers/photoreal';
+import { photorealFiles } from './helpers/photoreal-files';
 import { setStageScale } from './helpers/stage-scale';
 import { DEFAULT_SETTINGS } from '../src/game/core/constants';
 import { PROFILE_VERSION } from '../src/game/core/profile-version';
@@ -211,17 +212,24 @@ test(`the automatic upgrade menu holds the picture, shows the chosen tank and le
   test.setTimeout(90000);
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto('http://127.0.0.1:3102/?look=classic');
+  const fetched = photorealFiles(page);
+  // A pinned clock and no motion: only the world's own frames may change the picture.
+  await page.goto('http://127.0.0.1:3102/?reducedMotion=1&renderTime=1000');
   await page.getByLabel('Fixture').selectOption('main-effects');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   // The fixture's own output: while the run starts, the loading screen has a status region too.
   const status = page.locator('#status');
   await expect(status).toContainText('Ready', { timeout: 60000 });
+  await expect(page.locator('#stage')).toHaveAttribute('data-picture', 'ready', { timeout: 30000 });
+  expect(fetched()).toBeGreaterThan(0);
   await expect(page.locator('.game-canvas canvas')).toBeVisible();
   const read = async () => JSON.parse((await status.getAttribute('data-main-effects'))!);
   const press = (name: string) =>
     page.getByRole('button', { name, exact: true }).dispatchEvent('click');
   await press('Manual clock');
+  // A ground area clear of the tank, the burst and the HUD, and its colour before any flash.
+  const area = [400, 250, 130, 100];
+  const unflashed = await meanColor(page, await gamePicture(page), area);
   await press('Add burst');
   // The menu is born on the first frame, with a full red flash on screen.
   await press('Capture next upgrade');
@@ -230,8 +238,10 @@ test(`the automatic upgrade menu holds the picture, shows the chosen tank and le
 
   // The flash is not part of the held picture: it fades on its own canvas, above it.
   const born = await gamePicture(page);
-  const [red, , blue] = await meanColor(page, born, [0, 0, 550, 450]);
-  expect(red).toBeLessThanOrEqual(blue);
+  // (The reef's sand is warm by itself, so the colour is compared with the one before.)
+  (await meanColor(page, born, area)).forEach((channel, i) =>
+    expect(Math.abs(channel - unflashed[i]!), `channel ${i}`).toBeLessThanOrEqual(3),
+  );
   const artAge = (await read()).avatarArtAge;
   await press('Advance 30 frames');
   await expect.poll(async () => (await read()).avatarArtAge).toBe(artAge + 30);
@@ -252,6 +262,9 @@ test(`the automatic upgrade menu holds the picture, shows the chosen tank and le
   await press('Advance 30 frames');
   await expect.poll(async () => (await read()).mode).toBe('playing');
   const running = await gamePicture(page);
+  // Control: the running world drawn again without a step is the same picture.
+  await press('Redraw');
+  expect((await gamePicture(page)).equals(running)).toBe(true);
   await press('Advance 30 frames');
   expect((await gamePicture(page)).equals(running)).toBe(false);
   expect(errors).toEqual([]);

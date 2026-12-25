@@ -1097,6 +1097,10 @@ export class GameRenderer implements StageRenderer {
         // "Steel and glass" the special kinds (decision 206): a turret needs its tether target, a
         // whip its samples.
         if (this.photorealHandle) {
+          // A flak whose art is empty has burst: nothing is left to paint. The ally mine's art is
+          // empty for part of its loop too, but it is always painted (decision 301): it still goes
+          // off then when a tank touches it.
+          if (b.kind === 'flak' && b.artPose && !b.artPose.placements.length) continue;
           // The tether ends at the owner's smoothed place, in field pixels like the shot.
           const home = owner && (motion.tank(owner.tank, owner.field) ?? owner.tank),
             extras =

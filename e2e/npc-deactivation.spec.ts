@@ -6,7 +6,7 @@ test(`NPC death contact and boundary exits retain ordered final callbacks and so
 }, testInfo) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto('http://127.0.0.1:3102/?look=classic');
+  await page.goto('http://127.0.0.1:3102/?reducedMotion=1&renderTime=1000');
   await page.getByLabel('Fixture').selectOption('npc-deactivation');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   const status = page.locator('#status');
@@ -46,8 +46,10 @@ test(`NPC death contact and boundary exits retain ordered final callbacks and so
         enemy: birth.kind === 'seekerMine',
       });
     }
+    expect(entry.control).toBe(0);
     if (index < 2) {
-      expect(entry.minePixels).toBeGreaterThan(10);
+      // Six photoreal mines, each about 20 px across.
+      expect(entry.minePixels).toBeGreaterThan(200);
       expect(entry.expiredMines).toBe(0);
     } else {
       // Boundary-born mines enter the same live bullet loop and immediately hit the wall.

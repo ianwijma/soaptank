@@ -35,15 +35,13 @@ const VIEWS = [
   phone(844, 390),
   phone(1000, 560),
 ];
-/** The minimap's outline is 5 wide, so its paint reaches this far past its rectangle. */
-const MAP_STROKE = 2.5;
 /** The edit slider at rest in the compact map's mode: x 24 and bounds from hud-geometry.json. */
 const SLIDER = { x: 12, y: 112, width: 122, height: 24 };
 
 async function open(page: Page) {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto('http://127.0.0.1:3102/?look=classic');
+  await page.goto('http://127.0.0.1:3102/');
   await page.getByLabel('Fixture').selectOption('hud-layout');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   await page.waitForFunction(() => 'hudLayoutFixture' in window, undefined, { timeout: 60000 });
@@ -67,12 +65,6 @@ function near(actual: Rect | null, expected: Rect, label: string) {
     expect(Math.abs(edge - wanted[i]!), `${label}, edge ${i}`).toBeLessThanOrEqual(1),
   );
 }
-const grown = (r: Rect, by: number): Rect => ({
-  x: r.x - by,
-  y: r.y - by,
-  width: r.width + 2 * by,
-  height: r.height + 2 * by,
-});
 const inside = (r: Rect, outer: Rect) =>
   r.x >= outer.x &&
   r.y >= outer.y &&
@@ -89,7 +81,8 @@ test('every HUD piece and its hit area is where the layout puts it', async ({ pa
     const name = `${view.kind} ${view.width}x${view.height}`;
     const { layout, drawn, text } = await show(page, view);
     const { rects, offsets, barsWidth } = layout;
-    near(drawn.minimap, grown(rects.minimap, MAP_STROKE), `${name} minimap`);
+    // The map's glass paints exactly its rectangle: it has no outline around it.
+    near(drawn.minimap, rects.minimap, `${name} minimap`);
     near(drawn.bars, rects.bars, `${name} bars`);
     near(drawn.weapons, rects.weapons, `${name} weapons`);
     const slider = {

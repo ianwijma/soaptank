@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 test(`shield mounts retain independent artwork and callback ownership`, async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('http://127.0.0.1:3102/?look=classic');
+  await page.goto('http://127.0.0.1:3102/');
   await page.getByLabel('Fixture').selectOption('shield-ownership');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   const status = page.locator('#status');
@@ -43,6 +43,14 @@ test(`shield mounts retain independent artwork and callback ownership`, async ({
       .filter((clip: { kind: string }) => clip.kind === 'film')
       .map((clip: { key: string }) => clip.key);
     expect(panel.painted).toEqual(expected);
+    // Photoreal: one dome per film, at its size; the film draws the bubbles, no sprite does.
+    expect(panel.domes).toEqual(
+      panel.clips
+        .filter((clip: { kind: string }) => clip.kind === 'film')
+        .map((clip: { diameter: number }) => clip.diameter / 2),
+    );
+    expect(panel.bubbles).toBeGreaterThan(0);
+    expect(panel.sprites).toBe(0);
   }
   expect(errors).toEqual([]);
 });

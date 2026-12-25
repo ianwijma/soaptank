@@ -114,6 +114,8 @@ export function showWinScreen(
   button('Win save stopped return', () => {
     if (world) world['flow'].saved = 'stopped';
   });
+  // A draw of the same state: what a comparison of two pictures is checked against.
+  button('Win redraw', () => advance(0));
   button('Win new game', fresh);
   host.before(controls);
   function Fixture() {

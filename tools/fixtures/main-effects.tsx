@@ -13,11 +13,13 @@ function MainEffectsFixture({
   world,
   runtime,
   reportCapture,
+  onReady,
 }: {
   pack: AssetPack;
   world: World;
   runtime: StageRuntime;
   reportCapture: (proof: object) => void;
+  onReady: () => void;
 }) {
   const upgrade = useRef<UpgradeMenu | null>(null);
   useEffect(() => () => upgrade.current?.dispose(), []);
@@ -66,6 +68,7 @@ function MainEffectsFixture({
             audio={null}
             isUpgradeOpen={() => upgrade.current !== null}
             onChange={() => {}}
+            onReady={onReady}
           />
         )}
         <div
@@ -86,6 +89,8 @@ function MainEffectsFixture({
         <button onClick={holdClock}>Manual clock</button>
         <button onClick={() => advance(1)}>Advance 1 frame</button>
         <button onClick={() => advance(30)}>Advance 30 frames</button>
+        {/* A draw of the same state: what a comparison of two pictures is checked against. */}
+        <button onClick={() => clock.current?.(0)}>Redraw</button>
         {/* A slow, large burst: its artwork keeps advancing in artwork-only frames too. */}
         <button onClick={() => world.addEffect({ x: -150, y: -110 }, 'burst', 90, 0xffffff, 600)}>
           Add burst
@@ -165,6 +170,8 @@ export function showMainEffects(
       reportCapture={(proof) => {
         upgradeCapture = proof;
       }}
+      // The game holds the world until its first picture is whole.
+      onReady={() => (host.dataset.picture = 'ready')}
     />,
   );
   const samples: object[] = [],

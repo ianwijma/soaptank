@@ -25,15 +25,17 @@ const DESIGN = {
  * The Pixi HUD (life and weapon panels, compact minimap, tactical HUD) over a flat water colour of
  * the light in the address (`&light=0..1`, 1 when missing), in the look of the address. The water
  * is the Dewdrop background's first stop; the real background arrives with its own step.
+ * `&water=rrggbb` paints another water behind the same HUD, to show what the panels let through.
  */
 export async function showHudGlass(host: HTMLElement) {
   const light = parseFixtureQuery(location.search).light ?? 1;
   const { look } = parseFixtureQuery(location.search);
+  const water = new URLSearchParams(location.search).get('water');
   const app = new Application();
   await app.init({
     ...SIZE,
     resolution: 2,
-    background: dewdropPalette(light).bg.stops[0]!.color,
+    background: water ? parseInt(water, 16) : dewdropPalette(light).bg.stops[0]!.color,
     autoStart: false,
     preference: 'webgl',
     preserveDrawingBuffer: true,
@@ -98,6 +100,8 @@ export async function showHudGlass(host: HTMLElement) {
       light,
       look,
       skin: skin && { uiLight: skin.uiLight, waterInk: skin.waterInk, hairWidth: skin.hairWidth },
+      // Where the life panel is painted, in stage pixels.
+      panel: hud.paintedPanels().bars,
     };
   } finally {
     // The page copy above is what the fixture shows; the live app is not needed any more.

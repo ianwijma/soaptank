@@ -5,7 +5,7 @@ test(`Healer beams retain homes while dead patients lose their paint`, async ({
 }, testInfo) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto('http://127.0.0.1:3102/?look=classic');
+  await page.goto('http://127.0.0.1:3102/?reducedMotion=1&renderTime=1000');
   await page.getByLabel('Fixture').selectOption('healer-lifecycle');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   const status = page.locator('#status');
@@ -24,7 +24,9 @@ test(`Healer beams retain homes while dead patients lose their paint`, async ({
     expect(owner.beamRetained).toBe(true);
     expect(owner.directHome).toBe(true);
     expect(owner.beamCounter).toBe(0);
-    expect(owner.beamPixels).toBeGreaterThan(50);
+    expect(owner.control).toBe(0);
+    // Photoreal's beam is an emitter, a light and a burst of bubbles: hundreds of pixels.
+    expect(owner.beamPixels).toBeGreaterThan(200);
     if (owner.mode === 'killed') {
       expect(owner.detachedNext).toBe(true);
       expect(owner.beamRemovedNext).toBe(true);

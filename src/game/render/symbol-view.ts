@@ -139,6 +139,12 @@ export class SymbolView {
       ordered = this.ordered;
     for (let i = 0; i < ordered.length; i++) ordered[i].walkBubbles(m, next, visit);
   }
+  /** The view at these depths below this one, as last painted (see `gunBubble`). */
+  at(path: readonly number[]): SymbolView | undefined {
+    let view: SymbolView | undefined = this;
+    for (const depth of path) view = view?.children.get(depth)?.view;
+    return view;
+  }
   /** The pack's pictures changed scale: take the new ones, here and in every child. */
   retexture() {
     const r = this.assets.leaves.get(this.id);

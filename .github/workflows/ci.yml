@@ -51,6 +51,8 @@ jobs:
       # The old creator's specs are retired (step 9, row E22): one Playwright project runs
       # every spec in file order. The weights were cut again on 2026-12-25, for the 1083
       # tests that run on the test build, from each test's time in run 51752717077.
+      # The fixture specs then added three tests: only the counts of slices 2 and 8
+      # were set right (1086 tests), not measured again yet.
       # GitHub's free plan runs at most 20 jobs at once: 18 slices + playthrough
       # + rules + recorded runs + backend tests = 22 jobs, so a few jobs wait
       # until the short ones (recorded runs, backend tests) are done. Waiting
@@ -58,7 +60,7 @@ jobs:
       - name: Choose the browser slices
         id: slices
         env:
-          SHARD_WEIGHTS: '69:55:23:77:46:49:60:89:124:21:23:50:72:50:31:19:85:140'
+          SHARD_WEIGHTS: '69:57:23:77:46:49:60:90:124:21:23:50:72:50:31:19:85:140'
         run: |
           count=$(echo "$SHARD_WEIGHTS" | tr ':' '\n' | wc -l)
           echo "count=$count" >> "$GITHUB_OUTPUT"

@@ -8,11 +8,10 @@ import { STARTER } from '../../src/game/data/catalog';
 import { World, emptyInput } from '../../src/game/simulation/world';
 import { createTank } from '../../src/game/simulation/tank';
 import { tickGuns } from '../../src/game/simulation/weapons';
-import { GameRenderer } from '../../src/game/render/pixi-renderer';
+import { fixtureRenderer } from './fixture-renderer';
 
 export async function showAimContracts(pack: AssetPack, host: HTMLElement) {
-  const world = new World([], [], 3),
-    renderer = new GameRenderer(pack);
+  const world = new World([], [], 3);
   world.field.tutorial = 0;
   world.fieldDisplays.selectTutorial(world.field, 0);
   world.player = createTank(
@@ -37,7 +36,8 @@ export async function showAimContracts(pack: AssetPack, host: HTMLElement) {
   );
   importAvatarFixture(world);
   world.step({ ...emptyInput(), aim: { x: 275, y: 100 } });
-  await renderer.init(host, DEFAULT_SETTINGS);
+  const renderer = await fixtureRenderer(pack, host);
+  await renderer.settle(world);
   const canvas = document.createElement('canvas');
   canvas.width = 550;
   canvas.height = 450;

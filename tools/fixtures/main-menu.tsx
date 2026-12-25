@@ -5,6 +5,7 @@ import { SettingsPanel } from '../../src/components/settings-panel';
 import { MainMenuMotion } from '../../src/game/core/main-menu';
 import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
 import type { Settings } from '../../src/game/core/types';
+import { NO_FIELD_LIGHT } from '../../src/game/core/world-light';
 import { StageRuntime } from '../../src/game/services/stage-runtime';
 import { MainBackground } from '../../src/components/main-background';
 import {
@@ -16,6 +17,9 @@ import { MainBackgroundView } from '../../src/game/render/main-background-view';
 function backgroundPaintProof() {
   const view = new MainBackgroundView(),
     state = new BackgroundModel(() => 0.5);
+  // The water, as the menu behind it: the particles are proven over the picture in play.
+  view.setLook(DEFAULT_SETTINGS.look, NO_FIELD_LIGHT);
+  view.draw();
   const context = view.canvas.getContext('2d')!;
   const pixel = (x: number, y: number) => [...context.getImageData(x, y, 1, 1).data];
   const baseline = pixel(20, 20),

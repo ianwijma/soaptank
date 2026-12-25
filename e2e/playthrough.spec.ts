@@ -9,7 +9,7 @@ test(`fresh game reaches the boss and win through ordinary controls`, async ({
   test.setTimeout(playthroughTimeout);
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto('http://127.0.0.1:3102/?look=classic');
+  await page.goto('http://127.0.0.1:3102/');
   await page.getByLabel('Fixture').selectOption('playthrough');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   // The fixture's own output: while the run starts, the loading screen has a status region too.
@@ -49,7 +49,10 @@ test(`fresh game reaches the boss and win through ordinary controls`, async ({
     name: "You've Proven Yourself The Greatest!",
     exact: true,
   });
-  await expect(dialog.locator('[data-win-age]')).toHaveAttribute('data-win-age', '63');
+  // The win screen's viewport waits for its own first picture.
+  await expect(dialog.locator('[data-win-age]')).toHaveAttribute('data-win-age', '63', {
+    timeout: 30000,
+  });
   await page.locator('#stage').screenshot();
   await page.locator('#run-history').screenshot();
   await dialog.getByRole('button', { name: 'Continue Your Game', exact: true }).click();

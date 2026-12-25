@@ -1,11 +1,11 @@
 import { importActorFixtures } from './actor-attachments';
-import { captureCanvas } from './pixi-capture';
+import { fixtureRenderer } from './fixture-renderer';
+import { onStage, paintPanel, shotPicture } from './picture-pixels';
 import { Rectangle } from 'pixi.js';
 import type { AssetPack } from '../../src/game/assets/asset-pack';
 import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
 import type { Projectile } from '../../src/game/core/types';
 import { STARTER } from '../../src/game/data/catalog';
-import { GameRenderer } from '../../src/game/render/pixi-renderer';
 import { createProjectile } from '../../src/game/simulation/create-projectile';
 import { projectileFlags } from '../../src/game/simulation/projectile-flags';
 import { tickBullet } from '../../src/game/simulation/projectiles';
@@ -15,7 +15,7 @@ import { World, emptyInput } from '../../src/game/simulation/world';
 /** The actual renderer paints each state, without a fixture route in the game. */
 export async function showSpecialProjectilesProof(pack: AssetPack, host: HTMLElement) {
   const world = new World([], [], 23),
-    renderer = new GameRenderer(pack);
+    renderer = await fixtureRenderer(pack, host);
   world.field.tutorial = 0;
   world.fieldDisplays.selectTutorial(world.field, 0);
   world.player.life = 40;
@@ -54,47 +54,30 @@ export async function showSpecialProjectilesProof(pack: AssetPack, host: HTMLEle
     for (const effect of world.effects) world.effectEngine.discard(effect);
     world.runtimeFor(world.field).clearEffectQueue();
   };
-  await renderer.init(host, DEFAULT_SETTINGS);
+  await renderer.settle(world);
   const canvas = document.createElement('canvas');
   canvas.width = 550;
   canvas.height = 450;
   const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
   ctx.fillStyle = '#0b3c5a';
   ctx.fillRect(0, 0, 550, 450);
-  const panels: { label: string; ink: number; painted: number }[] = [];
+  const panels: { label: string; ink: number; painted: number; control: number }[] = [];
   const capture = (label: string, center: { x: number; y: number }) => {
-    renderer.draw(world, DEFAULT_SETTINGS);
-    const frame = captureCanvas(renderer.app.renderer, {
-      target: renderer.projectiles,
-      frame: new Rectangle(center.x - 60, center.y - 32.7, 120, 65.4),
-      resolution: 2,
-    }) as HTMLCanvasElement;
-    const pixels = frame.getContext('2d')!.getImageData(0, 0, frame.width, frame.height).data;
-    let ink = 0,
-      maxAlpha = 0;
-    for (let index = 3; index < pixels.length; index += 4) {
-      if (pixels[index]) ink++;
-      maxAlpha = Math.max(maxAlpha, pixels[index]);
-    }
+    const picture = shotPicture(
+      renderer,
+      world,
+      DEFAULT_SETTINGS,
+      onStage(renderer, new Rectangle(center.x - 60, center.y - 32.7, 120, 65.4)),
+    );
     const index = panels.length,
       x = (index % 2) * 275,
       y = Math.floor(index / 2) * 150;
-    ctx.drawImage(frame, x, y, 275, 150);
-    // Check the destination as well as the isolated source before GPU cleanup.
-    const paintedPixels = ctx.getImageData(x, y, 275, 150).data;
-    let painted = 0;
-    for (let index = 0; index < paintedPixels.length; index += 4)
-      if (
-        paintedPixels[index] !== 11 ||
-        paintedPixels[index + 1] !== 60 ||
-        paintedPixels[index + 2] !== 90
-      )
-        painted++;
+    // Check the destination as well as the source before GPU cleanup.
+    const painted = paintPanel(ctx, picture, x, y, 275, 150);
     ctx.fillStyle = '#e7f7ff';
     ctx.font = '12px Arial';
     ctx.fillText(label, x + 8, y + 17);
-    panels.push({ label, ink, painted });
-    return maxAlpha / 255;
+    panels.push({ label, ink: picture.ink, painted, control: picture.control });
   };
   try {
     const star = make({ kind: 'star', symbol: 1811, artScale: 1.7, x: -300, speed: 8, damage: 35 });
@@ -134,11 +117,10 @@ export async function showSpecialProjectilesProof(pack: AssetPack, host: HTMLEle
     const repulsor = make({ kind: 'push', symbol: 2221, damage: 0 });
     world.addBullet(repulsor);
     for (let i = 0; i < 10; i++) tick(repulsor);
-    const paintedAlpha = capture('Repulsor · ten fade updates', repulsor);
+    capture('Repulsor · ten fade updates', repulsor);
     const fade = {
       alpha: repulsor.artAlpha,
       alive: !repulsor.dead,
-      paintedAlpha,
     };
     clear();
     const sapper = make({

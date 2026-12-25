@@ -1,13 +1,14 @@
 import { importAvatarFixture } from './avatar-attachments';
 import { setFieldFixtureLayout } from './field-layout';
-import { Application, Container, Rectangle } from 'pixi.js';
+import { Application, Rectangle } from 'pixi.js';
 import type { AssetPack } from '../../src/game/assets/asset-pack';
 import { STARTER } from '../../src/game/data/catalog';
-import { TankView } from '../../src/game/render/tank-view';
 import { ArtTextures } from '../../src/game/render/art-textures';
 import { createTank } from '../../src/game/simulation/tank';
 import { createProjectile } from '../../src/game/simulation/create-projectile';
 import { World, emptyInput } from '../../src/game/simulation/world';
+import { photorealTanks } from './photoreal-tanks';
+import { bytesOf, changedPixels } from './picture-pixels';
 import { captureCanvas } from './pixi-capture';
 
 /** Production protection view across real cleanup, pause, arrival and passive Setup. */
@@ -49,30 +50,48 @@ export async function showForcefieldLifecycle(pack: AssetPack, host: HTMLElement
   const tank = world.player;
   world.field.enemies = [];
   world.hitTest = () => false;
-  const tankView = new TankView(tank.design, pack, textures, world.poses);
-  app.stage.addChild(tankView.container);
-  // A detached forcefield has no tank child; extract an empty target for that zero-paint control.
-  const empty = new Container();
-  const protection = () =>
-    tankView.container.children.find((child) => child.label === 'forcefield') ?? empty;
-  const update = () => tankView.update(tank);
+  const rig = await photorealTanks(app, pack, textures),
+    tankView = rig.view(tank.design, world.poses);
+  tankView.container.position.set(125, 60);
+  await rig.ready(tank.design);
   const canvas = document.createElement('canvas');
   canvas.width = 550;
   canvas.height = 450;
   const ctx = canvas.getContext('2d')!;
   ctx.fillStyle = '#0b3c5a';
   ctx.fillRect(0, 0, 550, 450);
-  const panels: { label: string; ink: number; generation: number; attached: boolean }[] = [];
-  const capture = (label: string) => {
-    update();
-    const frame = captureCanvas(app.renderer, {
-      target: protection(),
-      frame: new Rectangle(-125, -60, 250, 120),
+  const panels: {
+    label: string;
+    ink: number;
+    control: number;
+    domes: number;
+    generation: number;
+    attached: boolean;
+  }[] = [];
+  const stage = () =>
+    captureCanvas(app.renderer, {
+      target: app.stage,
+      frame: new Rectangle(0, 0, 250, 120),
       resolution: 2,
     }) as HTMLCanvasElement;
-    const pixels = frame.getContext('2d')!.getImageData(0, 0, frame.width, frame.height).data;
-    let ink = 0;
-    for (let i = 3; i < pixels.length; i += 4) if (pixels[i]) ink++;
+  const capture = (label: string) => {
+    const draw = () => {
+      rig.forget(tank);
+      return rig.draw([tankView, tank]).domes.length;
+    };
+    const domes = draw(),
+      frame = stage(),
+      shown = bytesOf(frame);
+    draw();
+    const again = bytesOf(stage());
+    // What protection paints: the picture against the same one with the dome layer and the view's
+    // own forcefield child (which a detached forcefield does not have) left out.
+    const flat = tankView.container.children.find((child) => child.label === 'forcefield');
+    rig.shields.visible = false;
+    if (flat) flat.visible = false;
+    const without = bytesOf(stage());
+    rig.shields.visible = true;
+    if (flat) flat.visible = true;
     const index = panels.length,
       x = (index % 2) * 275,
       y = Math.floor(index / 2) * 150;
@@ -82,7 +101,9 @@ export async function showForcefieldLifecycle(pack: AssetPack, host: HTMLElement
     ctx.fillText(label, x + 6, y + 145);
     panels.push({
       label,
-      ink,
+      ink: changedPixels(shown, without),
+      control: changedPixels(shown, again),
+      domes,
       generation: tank.forcefieldGeneration,
       attached: tank.forcefieldAttached,
     });
@@ -91,7 +112,7 @@ export async function showForcefieldLifecycle(pack: AssetPack, host: HTMLElement
     for (let i = 0; i < n; i++) world.step(emptyInput());
   };
   try {
-    update();
+    rig.draw([tankView, tank]);
     world.pause();
     tank.forcefieldFrame = 2;
     tick(12);
@@ -141,8 +162,8 @@ export async function showForcefieldLifecycle(pack: AssetPack, host: HTMLElement
       ready: tank.forcefieldReady,
     };
   } finally {
-    empty.destroy();
     tankView.destroy();
+    rig.destroy();
     app.destroy({ removeView: true }, { children: true });
     textures.destroy();
     host.replaceChildren(canvas);

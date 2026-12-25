@@ -4,7 +4,7 @@ test(`effects follow actual parents and retain same-ID objects across reparent`,
 }, testInfo) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('http://127.0.0.1:3102/?look=classic');
+  await page.goto('http://127.0.0.1:3102/?reducedMotion=1&renderTime=1000');
   await page.getByLabel('Fixture').selectOption('effect-ownership');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   const status = page.locator('#status');
@@ -16,6 +16,7 @@ test(`effects follow actual parents and retain same-ID objects across reparent`,
   });
   expect(proof.actualParent.count).toBe(1);
   expect(proof.actualParent.position).toEqual({ x: 195, y: 225 });
+  expect(proof.actualParent.control).toBe(0);
   expect(proof.actualParent.changedPixels).toBeGreaterThan(5);
   expect(proof.duplicateIds).toEqual({ bottom: 1, top: 1, distinct: true });
   expect(proof.reparent).toEqual({

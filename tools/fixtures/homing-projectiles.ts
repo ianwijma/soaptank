@@ -6,17 +6,17 @@ import type { AssetPack } from '../../src/game/assets/asset-pack';
 import { hitTest } from '../../src/game/core/art/tank-shapes';
 import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
 import { STARTER } from '../../src/game/data/catalog';
-import { GameRenderer } from '../../src/game/render/pixi-renderer';
+import { fixtureRenderer } from './fixture-renderer';
+import { onStage, shotPicture } from './picture-pixels';
 import { createProjectile } from '../../src/game/simulation/create-projectile';
 import { tickBullet } from '../../src/game/simulation/projectiles';
 import { createTank } from '../../src/game/simulation/tank';
 import { World, emptyInput } from '../../src/game/simulation/world';
-import { captureCanvas } from './pixi-capture';
 
 /** Real collision providers and production painting around the homing clock. */
 export async function showHomingProjectiles(pack: AssetPack, host: HTMLElement) {
   const world = new World([], [], 31),
-    renderer = new GameRenderer(pack);
+    renderer = await fixtureRenderer(pack, host);
   world.field.tutorial = 0;
   world.fieldDisplays.selectTutorial(world.field, 0);
   const b = createProjectile(world.nextId(), {
@@ -33,14 +33,14 @@ export async function showHomingProjectiles(pack: AssetPack, host: HTMLElement) 
   world.addBullet(b);
   const initialMotion = { ...b.motion! },
     frames = [],
-    panels: { ink: number; hash: number }[] = [],
+    panels: { ink: number; control: number; hash: number; again: number }[] = [],
     canvas = document.createElement('canvas');
   canvas.width = 550;
   canvas.height = 450;
   const ctx = canvas.getContext('2d')!;
   ctx.fillStyle = '#0b3c5a';
   ctx.fillRect(0, 0, 550, 450);
-  await renderer.init(host, DEFAULT_SETTINGS);
+  await renderer.settle(world);
   const tick = () => {
     importActorFixtures(world);
     tickBullet(world, b, emptyInput());
@@ -50,22 +50,16 @@ export async function showHomingProjectiles(pack: AssetPack, host: HTMLElement) 
       if (step) tick();
       if (![0, 1, 10].includes(step)) continue;
       frames.push({ step, angle: b.angle, x: b.x, y: b.y, motion: { ...b.motion! } });
-      renderer.draw(world, DEFAULT_SETTINGS);
-      const painted = captureCanvas(renderer.app.renderer, {
-        target: renderer.projectiles,
-        frame: new Rectangle(-60, -60, 120, 120),
-        resolution: 2,
-      });
-      const data = painted.getContext('2d')!.getImageData(0, 0, painted.width, painted.height).data;
-      let ink = 0,
-        hash = 2166136261;
-      for (let i = 0; i < data.length; i++) {
-        hash = Math.imul(hash ^ data[i], 16777619);
-        if (i % 4 === 3 && data[i]) ink++;
-      }
-      const column = panels.length;
-      panels.push({ ink, hash: hash >>> 0 });
-      ctx.drawImage(painted, 10 + column * 180, 50, 170, 170);
+      const picture = shotPicture(
+        renderer,
+        world,
+        DEFAULT_SETTINGS,
+        onStage(renderer, new Rectangle(-60, -60, 120, 120)),
+      );
+      const column = panels.length,
+        { ink, control, hash, again } = picture;
+      panels.push({ ink, control, hash, again });
+      ctx.drawImage(picture.shown, 10 + column * 180, 50, 170, 170);
       ctx.fillStyle = '#ffffff';
       ctx.font = '14px sans-serif';
       ctx.fillText(`Orbital frame ${step}`, 10 + column * 180, 35);

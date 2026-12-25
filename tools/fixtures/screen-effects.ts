@@ -6,7 +6,7 @@ import type { AssetPack } from '../../src/game/assets/asset-pack';
 import type { Effect } from '../../src/game/core/types';
 import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
 import { STARTER } from '../../src/game/data/catalog';
-import { GameRenderer } from '../../src/game/render/pixi-renderer';
+import { fixtureRenderer } from './fixture-renderer';
 import { applyProjectileStatus } from '../../src/game/simulation/status';
 import { createTank } from '../../src/game/simulation/tank';
 import { World, emptyInput } from '../../src/game/simulation/world';
@@ -14,14 +14,14 @@ import { World, emptyInput } from '../../src/game/simulation/world';
 /** Real queued screen effects and production centered screen layer, independent of camera. */
 export async function showScreenEffectsProof(pack: AssetPack, host: HTMLElement) {
   const world = new World([], [], 32),
-    renderer = new GameRenderer(pack);
+    renderer = await fixtureRenderer(pack, host);
   world.field.enemies = [];
   world.field.tutorial = 0;
   world.fieldDisplays.selectTutorial(world.field, 0);
   world.hitTest = () => false;
   world.rng.next = () => 0;
   world.visualRng.next = () => 0; // Effect rotation.
-  await renderer.init(host, DEFAULT_SETTINGS);
+  await renderer.settle(world);
   const canvas = document.createElement('canvas');
   canvas.width = 550;
   canvas.height = 450;

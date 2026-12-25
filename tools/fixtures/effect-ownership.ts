@@ -3,14 +3,15 @@ import { setEffectFixturePose } from './effect-pose';
 import { Container } from 'pixi.js';
 import type { AssetPack } from '../../src/game/assets/asset-pack';
 import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
-import { GameRenderer } from '../../src/game/render/pixi-renderer';
+import { fixtureRenderer } from './fixture-renderer';
+import { changedPixels } from './picture-pixels';
 import { combatEffect } from '../../src/game/simulation/effects';
 import { World } from '../../src/game/simulation/world';
 
 /** Controlled effect-creation contexts and same-ID objects, through the production renderer. */
 export async function showEffectOwnershipProof(pack: AssetPack, host: HTMLElement) {
   const world = new World([], [], 12),
-    renderer = new GameRenderer(pack);
+    renderer = await fixtureRenderer(pack, host);
   world.fieldDisplays.selectTutorial(world.field, 0);
   world.cache.store({
     col: 1,
@@ -23,7 +24,7 @@ export async function showEffectOwnershipProof(pack: AssetPack, host: HTMLElemen
   });
   world.jump({ x: 1, y: 0 });
   const next = world.transit!.next;
-  await renderer.init(host, DEFAULT_SETTINGS);
+  await renderer.settle(world, { ...DEFAULT_SETTINGS, shake: false });
   const canvas = document.createElement('canvas');
   canvas.width = 550;
   canvas.height = 450;
@@ -40,7 +41,8 @@ export async function showEffectOwnershipProof(pack: AssetPack, host: HTMLElemen
   const nodes = (layer: Container) =>
     (layer === bottom ? effects.lower(world.field)!.content : layer).children;
   try {
-    const before = draw();
+    const before = draw(),
+      control = changedPixels(before, draw());
     const first = combatEffect(
       7000,
       'impact',
@@ -54,13 +56,11 @@ export async function showEffectOwnershipProof(pack: AssetPack, host: HTMLElemen
     world.effectEngine.create(first, 'bottom', next);
     const painted = draw(),
       originalNode = nodes(bottom)[0];
-    let changedPixels = 0;
-    for (let i = 0; i < before.length; i += 4)
-      if (before.slice(i, i + 4).some((v, j) => v !== painted[i + j])) changedPixels++;
     const actualParent = {
       count: nodes(bottom).length,
       position: originalNode?.getGlobalPosition(),
-      changedPixels,
+      changedPixels: changedPixels(before, painted),
+      control,
     };
     const second = combatEffect(
       7000,

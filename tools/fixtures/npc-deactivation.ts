@@ -6,7 +6,8 @@ import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
 import type { Projectile, TankDesign } from '../../src/game/core/types';
 import { STARTER } from '../../src/game/data/catalog';
 import allies from '../../src/game/data/allies.json';
-import { GameRenderer } from '../../src/game/render/pixi-renderer';
+import { fixtureRenderer } from './fixture-renderer';
+import { changedPixels } from './picture-pixels';
 import { createProjectile } from '../../src/game/simulation/create-projectile';
 import { applyProjectileStatus } from '../../src/game/simulation/status';
 import { createTank } from '../../src/game/simulation/tank';
@@ -99,8 +100,8 @@ export async function showNpcDeactivation(pack: AssetPack, host: HTMLElement) {
       );
     }
     world.step(emptyInput());
-    const renderer = new GameRenderer(pack);
-    await renderer.init(host, DEFAULT_SETTINGS);
+    const renderer = await fixtureRenderer(pack, host);
+    await renderer.settle(world, { ...DEFAULT_SETTINGS, shake: false });
     const sample = document.createElement('canvas');
     sample.width = 550;
     sample.height = 450;
@@ -112,18 +113,12 @@ export async function showNpcDeactivation(pack: AssetPack, host: HTMLElement) {
       return pixels.getImageData(0, 0, 550, 450).data;
     };
     const bullets = world.bullets;
-    let minePixels = 0;
     try {
       const shown = read();
       world.bullets = bullets.filter((bullet) => bullet.kind !== 'seekerMine');
-      const hidden = read();
-      for (let i = 0; i < shown.length; i += 4)
-        if (
-          shown[i] !== hidden[i] ||
-          shown[i + 1] !== hidden[i + 1] ||
-          shown[i + 2] !== hidden[i + 2]
-        )
-          minePixels++;
+      const hidden = read(),
+        minePixels = changedPixels(shown, hidden),
+        control = changedPixels(hidden, read());
       world.bullets = bullets;
       read();
       const x = (index % 2) * 275,
@@ -141,6 +136,7 @@ export async function showNpcDeactivation(pack: AssetPack, host: HTMLElement) {
         life: victim.life,
         births,
         minePixels,
+        control,
         expiredMines: born.filter((bullet) => bullet.kind === 'seekerMine' && bullet.dead).length,
         events: world.events.map((event) => event.type),
         kills: world.stats.kills,
