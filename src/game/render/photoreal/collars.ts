@@ -255,6 +255,8 @@ export class CollarLayer {
         );
         sprite.rotation = place.heading;
         sprite.scale.set((place.radius / frame.r) * COLLAR_SCALE);
+        // The part's alpha (below 0 when a tank has phased out): the collar fades with its gun.
+        sprite.alpha = Math.max(0, place.alpha);
         sprite.visible = true;
       },
       circles,
