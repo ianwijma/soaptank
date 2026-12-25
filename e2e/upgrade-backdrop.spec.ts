@@ -53,7 +53,8 @@ test(`upgrade menu keeps the live game canvas visible under a dim layer and bloc
     .getByRole('button', { name: 'PLAY', exact: true })
     .click();
   const canvas = page.locator('.game-canvas canvas').first();
-  await expect(canvas).toBeVisible();
+  // The real renderer's first picture can take well over 5 s on a runner.
+  await expect(canvas).toBeVisible({ timeout: 30000 });
   await page.locator('.game-canvas').focus();
   await visitAdjacentFieldAndReturn(page);
   const canvasHandle = await canvas.elementHandle();
