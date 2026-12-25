@@ -1,12 +1,16 @@
 import { afterEach, expect, spyOn, test } from 'bun:test';
 import { join } from 'node:path';
 import type { AssetPack } from '../src/game/assets/asset-pack';
+import { STARTER } from '../src/game/data/catalog';
 import { DEFAULT_HUD_LAYOUT } from '../src/game/core/hud-layout';
 import { movementFrom } from '../src/game/core/movement';
 import type { Settings } from '../src/game/core/types';
 import { GameRenderer } from '../src/game/render/pixi-renderer';
 import { tankBubbles } from '../src/game/render/tank-shapes';
 import { GamePicture } from '../src/game/services/game-picture';
+import { IncompleteFieldGeometryError } from '../src/game/simulation/field-display';
+import { spawnPickups } from '../src/game/simulation/pickups';
+import { createTank } from '../src/game/simulation/tank';
 import { emptyInput, World } from '../src/game/simulation/world';
 import { importGameRenderer, TEST_LOOK_MARKER } from '../tools/test-look';
 import { TEST_BUBBLE_COLOR, TEST_GROUND_COLOR, TestRenderer } from '../tools/test-look/renderer';
@@ -83,9 +87,9 @@ async function started(world = new World([], [], 4)) {
     renderer = new TestRenderer();
   await renderer.init(stage.host, settings);
   /** Draws and tells how many circles that took. */
-  const draw = () => {
+  const draw = (alpha = 1) => {
     stage.calls.length = 0;
-    renderer.draw(world, settings);
+    renderer.draw(world, settings, alpha);
     return stage.arcs();
   };
   return { ...stage, world, renderer, draw };
@@ -118,6 +122,92 @@ test('the bubbles of a hidden or removed part are not drawn', async () => {
     set.delete(key);
     expect(draw()).toBe(bubbles.length);
   }
+});
+
+/** The circles after the first `skip`, from the middle of the 550x450 view, on a 1/20 px grid. */
+const circles = (calls: unknown[][], skip = 0) =>
+  calls
+    .filter(([name]) => name === 'arc')
+    .slice(skip)
+    .map(([, x, y, r]) => [(x as number) - 275, (y as number) - 225, r as number]);
+/** The same circles, within the 1/20 px grid that places are rounded to. */
+function expectCircles(actual: number[][], expected: number[][]) {
+  expect(actual).toHaveLength(expected.length);
+  actual.forEach((circle, i) =>
+    circle.forEach((value, k) =>
+      expect(Math.abs(value - expected[i]![k]!), `circle ${i}, value ${k}`).toBeLessThan(0.06),
+    ),
+  );
+}
+
+test('an enemy is drawn at its place and heading, blended between two steps', async () => {
+  const { world, renderer, calls, draw } = await started();
+  const enemy = createTank(world.nextId(), STARTER, 'enemy', 0, 0);
+  world.attachActor(enemy, world.field);
+  const pose = tankBubbles(enemy.design);
+  // A turn can only be seen on a bubble that is not at the centre.
+  expect(pose.some((b) => Math.hypot(b.x, b.y) > 1)).toBe(true);
+  const at = (x: number, y: number, degrees: number) => {
+    const turn = (degrees * Math.PI) / 180;
+    return pose.map((b) => [
+      x + b.x * Math.cos(turn) - b.y * Math.sin(turn),
+      y + b.x * Math.sin(turn) + b.y * Math.cos(turn),
+      b.r,
+    ]);
+  };
+  const place = (x: number, y: number, degrees: number) => {
+    Object.assign(enemy, { x, y, rotation: degrees });
+    renderer.frame(world);
+  };
+  place(100, -60, 0);
+  place(140, -40, 90);
+  for (const [alpha, expected] of [
+    [0, at(100, -60, 0)],
+    [0.5, at(120, -50, 45)],
+    [1, at(140, -40, 90)],
+  ] as const) {
+    expect(draw(alpha)).toBe(playerBubbles(world).length + pose.length);
+    // The player is painted last.
+    expectCircles(circles(calls).slice(0, pose.length), expected);
+  }
+});
+
+test('XP bubbles are drawn at their size and place, blended between two steps', async () => {
+  const { world, renderer, calls, draw } = await started();
+  spawnPickups(world, { x: 0, y: 0 }, 56);
+  expect(world.pickups).toHaveLength(3);
+  const place = (x: number, y: number) => {
+    world.pickups.forEach((pickup, i) => Object.assign(pickup, { x: x + 30 * i, y }));
+    renderer.frame(world);
+  };
+  place(-100, 50);
+  place(-60, 90);
+  const at = (x: number, y: number) => [8, 4, 2].map((r, i) => [x + 30 * i, y, r]);
+  for (const [alpha, expected] of [
+    [0, at(-100, 50)],
+    [0.5, at(-80, 70)],
+    [1, at(-60, 90)],
+  ] as const) {
+    draw(alpha);
+    expectCircles(circles(calls, playerBubbles(world).length), expected);
+  }
+});
+
+test('a field of unknown size fails the draw, as in the real renderer', async () => {
+  const world = new World([], [], 5, undefined, undefined, undefined, () => undefined);
+  world.editPlayer({ ...STARTER, parts: [{ ...STARTER.parts[0]!, x: 0, y: 0 }] });
+  const { renderer, calls } = await started(world);
+  expect(() => renderer.draw(world, settings)).toThrow(IncompleteFieldGeometryError);
+  const warn = spyOn(console, 'warn').mockImplementation(() => {});
+  renderer.onContext = () => {};
+  renderer.unsee();
+  expect(renderer.draw(world, settings)).toBe('failed');
+  warn.mockRestore();
+  expect(renderer.failure).toBeInstanceOf(IncompleteFieldGeometryError);
+  expect(renderer.pictureLost).toBe(true);
+  expect(renderer.rendered).toBeNull();
+  // The picture that was there stays.
+  expect(calls).toEqual([]);
 });
 
 test('every draw empties the effect records, also one that keeps a held picture', async () => {

@@ -201,7 +201,10 @@ export class TestRenderer implements StageRenderer {
       origin = boxOrigin(this.view),
       centerX = origin.x + this.view.box.cx,
       centerY = origin.y + this.view.box.cy,
-      motion = this.motion(world, alpha);
+      motion = this.motion(world, alpha),
+      fields = world.attachedFields();
+    // A field of unknown size fails the draw, as in `GameRenderer`, before anything is painted.
+    for (const { field } of fields) world.fieldDisplays.requireResolvedGeometry(field);
     context.fillStyle = TEST_GROUND_COLOR;
     context.fillRect(0, 0, width, height);
     context.fillStyle = TEST_BUBBLE_COLOR;
@@ -235,7 +238,6 @@ export class TestRenderer implements StageRenderer {
             b.r * transform.scale,
           );
     };
-    const fields = world.attachedFields();
     for (const { field } of fields) {
       // A `MotionView` answer is reused: each is read before the next is asked for.
       const transform = motion.field(field, 'actors');
