@@ -5,7 +5,7 @@ import type { AssetPack } from '../../src/game/assets/asset-pack';
 import type { Tank } from '../../src/game/core/types';
 import { hitPart, hitTest } from '../../src/game/core/art/tank-shapes';
 import { STARTER } from '../../src/game/data/catalog';
-import { TankView } from '../../src/game/render/tank-view';
+import { photorealTanks } from './photoreal-tanks';
 import { ArtTextures } from '../../src/game/render/art-textures';
 import { createTank } from '../../src/game/simulation/tank';
 import { World, emptyInput } from '../../src/game/simulation/world';
@@ -52,20 +52,23 @@ export async function showShieldOwnership(pack: AssetPack, host: HTMLElement) {
   world.hitTest = () => false;
   let measurements = 0;
   world.protectionRadius = () => (++measurements === 1 ? 45 : 75);
+  const rig = await photorealTanks(app, pack, textures);
   const [a, b] = tank.guns,
-    view = new TankView(design, pack, textures, world.poses);
+    view = rig.view(design, world.poses);
   view.container.position.set(125, 75);
-  app.stage.addChild(view.container);
+  await rig.ready(design);
   const panels: {
     label: string;
     clips: unknown[];
     painted: string[];
+    domes: number[];
+    bubbles: number;
+    sprites: number;
     shield: number;
     life: number;
   }[] = [];
   const capture = (label: string) => {
-    view.update(tank);
-    app.render();
+    const frame = rig.draw([view, tank]);
     const i = panels.length,
       x = (i % 2) * 275,
       y = Math.floor(i / 2) * 180;
@@ -78,9 +81,13 @@ export async function showShieldOwnership(pack: AssetPack, host: HTMLElement) {
       shield: tank.shield,
       life: tank.life,
       clips: tank.shieldClips.map((clip) => ({ ...clip })),
+      // The children themselves are hidden: the dome draws what the view hands it.
       painted: view.container.children
-        .filter((child) => child.visible && child.label?.startsWith('shield-'))
+        .filter((child) => child.label?.startsWith('shield-'))
         .map((child) => child.label),
+      domes: frame.domes.map((dome) => dome.radius),
+      bubbles: frame.bubbles,
+      sprites: frame.sprites,
     });
   };
   const tick = (n: number) => {
@@ -156,6 +163,7 @@ export async function showShieldOwnership(pack: AssetPack, host: HTMLElement) {
     };
   } finally {
     view.destroy();
+    rig.destroy();
     app.destroy({ removeView: true }, { children: true });
     textures.destroy();
     host.replaceChildren(sheet);

@@ -4,15 +4,14 @@ import { STARTER } from '../../src/game/data/catalog';
 import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
 import { World, emptyInput } from '../../src/game/simulation/world';
 import { fixtureEnemy } from './fixture-enemy';
-import { GameRenderer } from '../../src/game/render/pixi-renderer';
+import { fixtureRenderer } from './fixture-renderer';
 import { tickBullet } from '../../src/game/simulation/projectiles';
 import { createProjectile } from '../../src/game/simulation/create-projectile';
 import { tankHitDetail } from '../../src/game/simulation/hit-location';
 
 /** Real alpha contact, simulation phases, callbacks and rendering in one fixture. */
 export async function showProjectileOrderProof(pack: AssetPack, host: HTMLElement) {
-  const world = new World([], [], 4),
-    renderer = new GameRenderer(pack);
+  const world = new World([], [], 4);
   world.field.tutorial = 0;
   world.fieldDisplays.selectTutorial(world.field, 0);
   // The key is the seed of the part's art clip, so it decides where the alpha contact falls: the
@@ -45,7 +44,8 @@ export async function showProjectileOrderProof(pack: AssetPack, host: HTMLElemen
   shot.x = edge - 10;
   shot.y = 0;
   shot.angle = shot.heading = 0;
-  await renderer.init(host, DEFAULT_SETTINGS);
+  const renderer = await fixtureRenderer(pack, host);
+  await renderer.settle(world);
   const canvas = document.createElement('canvas');
   canvas.width = 550;
   canvas.height = 450;
@@ -117,6 +117,7 @@ export async function showProjectileOrderProof(pack: AssetPack, host: HTMLElemen
     tickBullet(world, deflected, emptyInput());
     const massiveWidth = world.projectileWidth({ ...shot, symbol: 1794, angle: 0, artScale: 1 });
     return {
+      photoreal: renderer.photorealState(),
       edge,
       snapshots,
       massiveWidth,
