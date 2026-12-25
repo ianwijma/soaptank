@@ -1335,13 +1335,25 @@ p {
   width: var(--view-width) !important;
   height: var(--view-height) !important;
 }
-.graphics-error {
+/* The copy of the last picture, over the game canvas while that one is repaired. */
+.game-canvas canvas.frozen-picture {
+  z-index: 0;
+  pointer-events: none;
+}
+/* The loading screen over a run that is starting: the window, with the menu's background behind. */
+.run-start {
+  --u: calc(1px / var(--stage-fit, 1));
   position: absolute;
-  inset: 0;
-  padding: 160px 60px;
-  text-align: center;
-  font-size: 12px;
-  line-height: 2;
+  left: calc(var(--view-left) * -1);
+  top: calc(var(--view-top) * -1);
+  width: var(--view-width);
+  height: var(--view-height);
+  z-index: 2;
+  color: #fff;
+  pointer-events: none;
+}
+.run-start .loading-foot {
+  pointer-events: auto;
 }
 /*
  * The HUD's overlays are placed by the HUD layout, in view coordinates: the layer covers the view

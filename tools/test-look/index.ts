@@ -1,6 +1,12 @@
 import type { StartLook } from '@/game/render/look';
 import type { PictureMaker } from '@/game/render/photoreal/picture-request';
 import { FILM_R, FILM_STRIDE, FILM_X, FILM_Y } from '@/game/render/tank-film-hook';
+import { TEST_BUBBLE_COLOR, TEST_GROUND_COLOR, TEST_LOOK_MARKER } from './marker';
+
+export { TEST_LOOK_MARKER };
+
+/** The module this one stands in for: what is typed against it cannot drift from it. */
+type RealLook = typeof import('@/game/render/look');
 
 /*
  * The start of the test build (`docs/photoreal-only-spec.md`, section 7, decision 288). CI has no
@@ -12,9 +18,6 @@ import { FILM_R, FILM_STRIDE, FILM_X, FILM_Y } from '@/game/render/tank-film-hoo
  * `SOAPTANK_TEST_LOOK=1`, and refuses to do so for a release or a preview. The real start is tested
  * on the shipped build (`e2e/shipped/`), where `test-look-absent.spec.ts` looks for the marker.
  */
-
-/** Only in the test build: `e2e/test-look.spec.ts` finds it there, no shipped build may hold it. */
-export const TEST_LOOK_MARKER = 'soaptank-test-look';
 
 if (typeof window !== 'undefined')
   (window as unknown as { __soaptankTestLook: string }).__soaptankTestLook = TEST_LOOK_MARKER;
@@ -32,7 +35,7 @@ const lightMaker = (): PictureMaker => ({
     if (target.height !== h) target.height = h;
     const ctx = target.getContext('2d') as CanvasRenderingContext2D;
     ctx.clearRect(0, 0, w, h);
-    ctx.fillStyle = '#2a7bd8';
+    ctx.fillStyle = TEST_BUBBLE_COLOR;
     const { circles, count } = request.circles;
     const turn = request.rotation ?? 0,
       cos = Math.cos(turn) * request.scale,
@@ -52,7 +55,7 @@ const lightMaker = (): PictureMaker => ({
       ctx.fill();
     }
     for (const shield of request.shields ?? []) {
-      ctx.strokeStyle = '#2a7bd8';
+      ctx.strokeStyle = TEST_BUBBLE_COLOR;
       ctx.lineWidth = request.pixelRatio;
       ctx.beginPath();
       ctx.arc(
@@ -73,22 +76,35 @@ const lightMaker = (): PictureMaker => ({
     if (target.width !== w) target.width = w;
     if (target.height !== h) target.height = h;
     const ctx = target.getContext('2d') as CanvasRenderingContext2D;
-    ctx.fillStyle = '#8f9c89';
+    ctx.fillStyle = TEST_GROUND_COLOR;
     ctx.fillRect(0, 0, w, h);
     return 'ready';
   },
   release() {},
 });
 
-export const importPictureMaker = async (): Promise<PictureMaker> => {
+export const importPictureMaker: RealLook['importPictureMaker'] = async (signal) => {
   if (
     typeof window !== 'undefined' &&
     (window as unknown as { __soaptankRealPictures?: boolean }).__soaptankRealPictures === true
   ) {
     const { createPictureMaker } = await import('@/game/render/photoreal/thumbnail');
-    return createPictureMaker();
+    return createPictureMaker(signal);
   }
   return lightMaker();
+};
+
+/**
+ * The game's renderer: the light one (`renderer.ts`). A spec about what the real picture shows (its
+ * canvas HUD, shots, effects, repair) sets `window.__soaptankRealRenderer = true` in an init script.
+ */
+export const importGameRenderer: RealLook['importGameRenderer'] = async () => {
+  if (
+    typeof window !== 'undefined' &&
+    (window as unknown as { __soaptankRealRenderer?: boolean }).__soaptankRealRenderer === true
+  )
+    return (await import('@/game/render/pixi-renderer')).GameRenderer;
+  return (await import('./renderer')).TestRenderer;
 };
 
 export const startLook: StartLook = {

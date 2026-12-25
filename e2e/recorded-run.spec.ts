@@ -32,7 +32,7 @@ async function replayInPage(page: Page, fixture: string, timeout: number) {
   await page.goto('http://127.0.0.1:3102/?look=classic');
   await page.getByLabel('Fixture').selectOption(fixture);
   await page.getByRole('button', { name: 'Start', exact: true }).click();
-  const status = page.getByRole('status');
+  const status = page.locator('#status');
   await expect(status).toContainText('Ready', { timeout });
   const report: RecordedRunReport = JSON.parse((await status.getAttribute('data-recorded-run'))!);
   return { report, errors };
@@ -90,7 +90,7 @@ test.skip(`a replay that was left for another fixture does not write its result`
   await page.goto('http://127.0.0.1:3102/?look=classic');
   await page.getByLabel('Fixture').selectOption('recorded-run');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
-  const status = page.getByRole('status');
+  const status = page.locator('#status');
   await expect(status).toContainText('Replay · frame', { timeout: 60000 });
   await page.getByLabel('Fixture').selectOption('recorded-run-tampered');
   await expect(status).toContainText('differs at frame 50', { timeout: 60000 });

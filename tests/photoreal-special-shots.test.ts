@@ -177,7 +177,7 @@ test('the batch refuses shots that are not special, and one that does not fit wh
   expect(batch.count).toBe(0);
   for (let i = 0; i < MAX_SPECIAL - 1; i++)
     expect(batch.add(PLACE, shot('mine'), undefined)).toBe(true);
-  // One place is left: a turret with a tether needs two, so it keeps today's look entirely.
+  // One place is left: a turret with a tether needs two, so none of it goes in.
   expect(batch.add(PLACE, shot('turret'), undefined, { tether: { x: 0, y: 0 } })).toBe(false);
   expect(batch.count).toBe(MAX_SPECIAL - 1);
   expect(batch.add(PLACE, shot('turret'), undefined)).toBe(true);

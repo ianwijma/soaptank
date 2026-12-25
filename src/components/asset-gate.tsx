@@ -16,6 +16,7 @@ import { photorealFiles, photorealRetryDelay } from '@/game/services/photoreal-f
 import { expirePreviewStorage } from '@/game/services/preview-expiry';
 import { PROFILE_CHANGED, startOneProfile, type PlayChoice } from '@/game/services/profile-slots';
 import {
+  deviceRead,
   deviceStartError,
   startFailureMark,
   thrownStartError,
@@ -154,7 +155,7 @@ export function AssetGate({
         }
         device = result;
         // Kept whenever the check has run, so a slow load reports what it read too.
-        deviceFacts.current = result;
+        deviceFacts.current = deviceRead.facts = result;
         if (!result.ok) {
           // The files are not downloaded for a device that cannot start. Its shader log and chip name
           // are kept for the report.

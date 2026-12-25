@@ -5,6 +5,7 @@ import { PROFILE_VERSION } from '../src/game/core/profile-version';
 import type { TankDesign } from '../src/game/core/types';
 import { stageResolution } from '../src/game/render/sharpness';
 import { watchForPageErrors } from './helpers/journey/app';
+import { useRealRenderer } from './helpers/photoreal';
 import { expectTankInfoSettled } from './helpers/tank-info';
 import {
   beginRun,
@@ -24,6 +25,8 @@ import {
 
 // Each test is its own group, so CI's slices (cut by group) can cut inside this file.
 test.describe.configure({ mode: 'parallel' });
+// Where the renderer puts the canvas HUD and how big its canvas is; no pixel is read.
+test.beforeEach(({ page }) => useRealRenderer(page, { unpainted: true }));
 
 // The panels over a run (docs/v2-plan.md, section 6, workstream A): the stage is at exactly the
 // draw size while a game is the screen, and the pause panel, the upgrade menu, the win panel and
@@ -207,7 +210,6 @@ test.describe('1920x1080: the chosen draw size', () => {
             localStorage.setItem('soaptank.profile.v1', JSON.stringify(profile));
         },
         {
-          // The current version: an older one would move the classic look to the new one (decision 171).
           version: PROFILE_VERSION,
           creatorHelpSeen: true,
           tankViewerHelpSeen: true,
@@ -215,7 +217,7 @@ test.describe('1920x1080: the chosen draw size', () => {
           tanks: [],
           achievements: [],
           nextTankId: 10000001,
-          settings: { ...DEFAULT_SETTINGS, look: 'classic', drawSize },
+          settings: { ...DEFAULT_SETTINGS, drawSize },
           progression: [starter],
         },
       );
@@ -355,6 +357,7 @@ test.describe('the window changes during a run', () => {
       baseURL: 'http://localhost:3101',
     });
     const page = await context.newPage();
+    await useRealRenderer(page, { unpainted: true });
     const errors = watchForPageErrors(page);
     const phone = (width: number, height: number): Device => ({
       name: `phone ${width}x${height}`,

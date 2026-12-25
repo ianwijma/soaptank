@@ -86,6 +86,7 @@ async function leaveSavedRun(page: Page, { myEnemies = false, subscribed = false
 test('Continue goes back to the saved field, level and place after a reload', async ({ page }) => {
   test.slow();
   const errors = watchForPageErrors(page);
+  // It also proves the light renderer through a drive, a crossing, pause, save, reload, Continue.
   await openGame(page);
   // Without a save, once it has been looked for: Play, and no New game.
   await expect(button(page, 'Play')).toBeEnabled();
@@ -93,6 +94,7 @@ test('Continue goes back to the saved field, level and place after a reload', as
   // Play starts the run at once (quick play: the sources used last).
   await button(page, 'Play').click();
   await expectRunStarted(page);
+  await expect(page.locator('.game-canvas canvas')).toHaveAttribute('data-test-look');
   // Drive out of the start field: arriving in the next one is a save moment.
   await page.locator('.game-canvas').focus();
   await page.keyboard.down('KeyD');

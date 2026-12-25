@@ -11,7 +11,7 @@ Writes:
   gun-models.json    the table the game reads: per part ID its file, pivot (the origin: the part's
                      centre, in units of its radius), muzzles ([forward, side] in units), scale (the
                      heavy cannons grow), tint (the accent's colour: "side" or a fixed one) and body
-                     (how far its housing reaches from the pivot, for the sprite fallback).
+                     (how far its housing reaches from the pivot).
 The maps get more contrast than the bake (the live shader's small studio flattens metal): the base
 colour spreads around its mean in linear light, the occlusion deepens, the roughness spreads and the
 normals stand up a little more.
@@ -30,7 +30,7 @@ from PIL import Image
 WORK = sys.argv[1]
 OUT = sys.argv[2] if len(sys.argv) > 2 else "public/photoreal"
 SCALE = {2014: 1.1, 3008: 1.15, 3017: 1.2}  # as bake_guns.py
-TINT = {2015: "#9be3ff", 2024: "#efe4ff", 4018: "#54478c"}  # as pack_guns.py
+TINT = {2015: "#9be3ff", 2024: "#efe4ff", 4018: "#54478c"}
 BARREL_START = 0.6  # as render/photoreal/gun-geometry.ts
 QUALITY = {"base": 74, "orm": 66, "normal": 76}  # fits the set in about 12 MB (decision 203)
 CONTRAST = 0.35  # base colour: c * (lum / mean lum) ** CONTRAST, in linear light

@@ -1,6 +1,5 @@
 import { expect, test } from '@playwright/test';
 import { waitForMainMenu } from './helpers/main-menu';
-import { useDropLook } from './helpers/photoreal';
 import {
   watchAudio,
   audioState,
@@ -10,7 +9,6 @@ import {
   meterNewSounds,
 } from './helpers/audio';
 
-test.beforeEach(({ page }) => useDropLook(page));
 test.describe.configure({ mode: 'parallel' });
 test.use({ hasTouch: true });
 

@@ -18,7 +18,7 @@ import {
 } from 'pixi.js';
 import type { Field } from '../../core/types';
 import type { LoadedPicture } from './assets';
-import { ARENA_FILM_BAND } from './arena-film';
+import { ARENA_FILM_BAND, writeRim, type ArenaLight } from './arena-film';
 import {
   JOURNEY_FRAGMENT,
   JOURNEY_VERTEX,
@@ -135,6 +135,8 @@ export class JourneyFilm {
   private readonly look = vec4();
   private readonly snap = vec4();
   private readonly view = vec4();
+  private readonly rimA = vec4();
+  private readonly rimB = vec4();
   private background: TextureSource | null = null;
   private strip: LoadedPicture | null = null;
   private scene: JourneyScene | null = null;
@@ -156,6 +158,8 @@ export class JourneyFilm {
       uVeil: { value: veil, type: 'vec4<f32>' },
       uLook: { value: this.look, type: 'vec4<f32>' },
       uSnap: { value: this.snap, type: 'vec4<f32>' },
+      uRimA: { value: this.rimA, type: 'vec4<f32>' },
+      uRimB: { value: this.rimB, type: 'vec4<f32>' },
     };
     for (const [name, blob] of [
       ['A', this.blobs.A],
@@ -301,6 +305,8 @@ export class JourneyFilm {
     alpha: number,
     efficient: boolean,
     force: boolean,
+    /** The arenas' light, as the arena film gets it. */
+    light: ArenaLight,
   ): { hidden: ReadonlySet<Field>; draw: JourneyDraw | null } {
     const none = { hidden: new Set<Field>(), draw: null };
     if (this.destroyed || !this.ready) {
@@ -338,6 +344,8 @@ export class JourneyFilm {
         0,
       ]);
       this.snap.set([shapes.snap[0], shapes.snap[1], shapes.snap[2], 0.9 * draw.rb]);
+      writeRim(this.rimA, draw.fieldA, light);
+      writeRim(this.rimB, draw.fieldB ?? draw.fieldA, light);
       const uniforms = this.shader.resources.journeyUniforms;
       uniforms.update();
     }

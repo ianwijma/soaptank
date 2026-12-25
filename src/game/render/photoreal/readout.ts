@@ -37,14 +37,11 @@ export interface ReadoutValues {
   worstMs: number;
   drawCalls: number;
   bubbles: number;
-  route: 'A' | 'B';
-  /** Why route A was taken (shown after it); route B needs no reason. */
-  reason?: string;
   depth: number;
   /** The estimated graphics memory in MB (reef, film, atlas, guns), when known. */
   memoryMb?: number;
-  /** How the guns are drawn (`live`, `sprite`, `ring`) and the triangles they drew last frame. */
-  guns?: { mode: string; triangles: number; instances?: number; warmMs?: number };
+  /** The triangles the guns drew last frame. */
+  guns?: { triangles: number; instances?: number; warmMs?: number };
 }
 
 export function readoutText(v: ReadoutValues): string {
@@ -53,12 +50,11 @@ export function readoutText(v: ReadoutValues): string {
     `worst ${v.worstMs.toFixed(1)} ms`,
     `draws ${v.drawCalls.toFixed(1)}`,
     `bubbles ${v.bubbles}`,
-    `route ${v.route}${v.route === 'A' && v.reason ? ` (${v.reason})` : ''}`,
     `depth ${v.depth}`,
     ...(v.memoryMb === undefined ? [] : [`gfx ~${v.memoryMb.toFixed(1)} MB`]),
     ...(v.guns
       ? [
-          `guns ${v.guns.mode} ${v.guns.triangles} tri` +
+          `guns ${v.guns.triangles} tri` +
             (v.guns.instances === undefined ? '' : ` ${v.guns.instances} inst`),
           ...(v.guns.warmMs ? [`gun upload ${v.guns.warmMs.toFixed(1)} ms worst`] : []),
         ]

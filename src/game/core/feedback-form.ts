@@ -3,6 +3,7 @@
  * optional category, what a send's answer means and what the "Sent with your message" column
  * lists. Pure: no browser, no network; the dialog and the feedback service use it.
  */
+import { cutStacks } from './crash-report';
 import type { Settings } from './types';
 import type { FeedbackDetails, FeedbackSettings } from './feedback-details';
 
@@ -99,7 +100,8 @@ export const FEEDBACK_PERFORMANCE_MAX_UNZIPPED_BYTES = 2.5 * 1024 * 1024;
  * - `too-large`: over its cap (section 6): a save zipped or unzipped, the picture at every size;
  * - `refused-too-large`: the backend answered that it is over its cap (413); the report was sent
  *   again without it;
- * - `refused`: the backend refused the report's files (400); it was sent again as text alone.
+ * - `refused`: the backend refused the report's files (400); it was sent again as text alone;
+ * - `timed-out`: it was not ready within its time limit, so the report goes without it.
  */
 export const FEEDBACK_LEFT_OUT_REASONS = [
   'none',
@@ -110,8 +112,14 @@ export const FEEDBACK_LEFT_OUT_REASONS = [
   'too-large',
   'refused-too-large',
   'refused',
+  'timed-out',
 ] as const;
 export type FeedbackLeftOutReason = (typeof FEEDBACK_LEFT_OUT_REASONS)[number];
+
+/** How long each part of a report (picture, save, run) may take to be made. */
+export const FEEDBACK_PART_LIMIT_MS = 5000;
+/** The dialog's own limit, a little longer: for a set of files that never comes at all. */
+export const FEEDBACK_FILES_LIMIT_MS = FEEDBACK_PART_LIMIT_MS + 1000;
 
 /** One file left out of a report, and why (decision 130). */
 export interface FeedbackLeftOut {
@@ -151,17 +159,25 @@ export function refusedFiles(
 export const FEEDBACK_DETAILS_MAX_BYTES = 32 * 1024;
 
 /**
- * The details as the report sends them: JSON within the backend's limit. The errors are the part
- * that grows with what the page logs, so while the JSON is over the limit the oldest error goes
- * first (decision 132). Each message is cut at 500 characters (`clipErrorMessage`), so one error
- * weighs at most about 3 KB and the newest alone cannot push out all the others.
+ * The details as the report sends them: JSON within the backend's limit. While the JSON is over the
+ * limit, a crash report's oldest log line goes first, then the oldest error (decision 132), then the
+ * ends of the stacks (photoreal-only spec, section 4b). Each error message is cut at 500 characters
+ * (`clipErrorMessage`), so one error weighs at most about 3 KB and the newest alone cannot push out
+ * all the others.
  */
 export function detailsJson(details: FeedbackDetails, max = FEEDBACK_DETAILS_MAX_BYTES): string {
   const bytes = (text: string) => new TextEncoder().encode(text).length;
   let fitted = details;
   let json = JSON.stringify(fitted);
-  while (bytes(json) > max && fitted.errors && fitted.errors.length > 0) {
-    fitted = { ...fitted, errors: fitted.errors.slice(1) };
+  while (bytes(json) > max) {
+    if (fitted.crash?.log?.length)
+      fitted = { ...fitted, crash: { ...fitted.crash, log: fitted.crash.log.slice(1) } };
+    else if (fitted.errors?.length) fitted = { ...fitted, errors: fitted.errors.slice(1) };
+    else {
+      const crash = fitted.crash && cutStacks(fitted.crash);
+      if (!crash) break;
+      fitted = { ...fitted, crash };
+    }
     json = JSON.stringify(fitted);
   }
   return json;
@@ -222,9 +238,34 @@ export interface FeedbackSentItem {
   text: string;
   /** A line under the value that says what the value may hold. */
   note?: string;
+  /** A part that was to be sent and is not: its row stays, without the tick. */
+  notIncluded?: boolean;
 }
 
-/** The line under the Error row of a loading report (photoreal-only spec, section 4b). */
+const LEFT_OUT_TITLES: Record<FeedbackFileField, string> = {
+  screenshot: 'Screenshot',
+  profile: 'Profile',
+  run: 'Run',
+};
+
+/**
+ * The row of a part that could not be made. `none` is no failure: there was nothing of it, so it
+ * has no row.
+ */
+const notIncluded = (
+  leftOut: readonly FeedbackLeftOut[],
+  files: readonly FeedbackFileField[],
+): FeedbackSentItem[] =>
+  files
+    .filter((file) => leftOut.some((left) => left.file === file && left.reason !== 'none'))
+    .map((file) => ({
+      id: `left-out-${file}`,
+      title: LEFT_OUT_TITLES[file],
+      text: 'Not included',
+      notIncluded: true,
+    }));
+
+/** The line under the Error row of a loading or crash report (photoreal-only spec, section 4b). */
 export const FEEDBACK_ERROR_NOTE =
   'Error text is sent as it is. It can hold web addresses or file names.';
 
@@ -240,6 +281,7 @@ const GROUP_WORDS: [keyof FeedbackDetails, string][] = [
   ['run', 'run'],
   ['profile', 'profile'],
   ['loading', 'loading'],
+  ['crash', 'the crash'],
 ];
 
 const capitalised = (words: string[]) => {
@@ -254,19 +296,25 @@ const capitalised = (words: string[]) => {
 export function feedbackSentItems(
   details: FeedbackDetails,
   files: FeedbackFilesSent = {},
+  leftOut: readonly FeedbackLeftOut[] = [],
 ): FeedbackSentItem[] {
   const items: FeedbackSentItem[] = [];
   if (files.screenshot) items.push({ id: 'screenshot', title: 'Screenshot', text: '' });
+  items.push(...notIncluded(leftOut, ['screenshot']));
   const save = [...(files.profile ? ['profile'] : []), ...(files.run ? ['run'] : [])];
   if (save.length > 0) items.push({ id: 'save', title: 'Save', text: capitalised(save) });
+  items.push(...notIncluded(leftOut, ['profile', 'run']));
   if (files.performance)
     items.push({ id: 'performance', title: 'Performance recording', text: 'Frame times, memory' });
-  // A report from the loading screen names the values it is most likely to hold something private
+  // A report about loading or a crash names the values it is most likely to hold something private
   // or personal in, each with its value (photoreal-only spec, sections 3 and 4b).
-  if (details.loading) {
-    // The error that ended the start, else the film shader's log, else the last error caught.
-    const error =
-      details.loading.error ?? (details.loading.shaderLog || details.errors?.at(-1)?.message) ?? '';
+  const { loading, crash } = details;
+  if (loading || crash) {
+    // The crash's own error; else the one that ended the start, else the film shader's log, else
+    // the last error caught.
+    const error = crash
+      ? [crash.name, crash.message].filter(Boolean).join(': ')
+      : (loading!.error ?? (loading!.shaderLog || details.errors?.at(-1)?.message) ?? '');
     items.push({
       id: 'error',
       title: 'Error',
@@ -278,11 +326,16 @@ export function feedbackSentItems(
       title: 'Graphics chip',
       text:
         details.graphics?.renderer ||
-        (details.loading.deviceChecked === false ? 'not checked yet' : 'not available'),
+        (loading?.deviceChecked === false ? 'not checked yet' : 'not available'),
     });
     const browser = [details.device?.browser, details.device?.browserVersion].filter(Boolean);
     items.push({ id: 'browser', title: 'Browser', text: browser.join(' ') || 'unknown' });
     items.push({ id: 'version', title: 'Game version', text: details.build.version });
+    // "Level", never "Wave": a normal run has no wave number.
+    if (crash && details.run?.level !== undefined)
+      items.push({ id: 'level', title: 'Level', text: String(details.run.level) });
+    if (crash && details.tank?.code)
+      items.push({ id: 'tank', title: 'Tank', text: details.tank.code });
   }
   const words = GROUP_WORDS.filter(([group]) => details[group] !== undefined).map(([, w]) => w);
   items.push({ id: 'details', title: 'Game details', text: capitalised(words) });

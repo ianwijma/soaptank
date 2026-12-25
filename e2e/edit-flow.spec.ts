@@ -33,7 +33,6 @@ async function startGuardedRun(page: Page) {
   await page.addInitScript(
     (profile) => localStorage.setItem('soaptank.profile.v1', JSON.stringify(profile)),
     {
-      // The current version: an older one would move the classic look to the new one (decision 171).
       version: PROFILE_VERSION,
       tankViewerHelpSeen: true,
       creatorHelpSeen: true,
@@ -41,7 +40,7 @@ async function startGuardedRun(page: Page) {
       tanks: [],
       achievements: [],
       nextTankId: 10000001,
-      settings: { ...DEFAULT_SETTINGS, look: 'classic' },
+      settings: DEFAULT_SETTINGS,
       progression: [STARTER, ...Array(6).fill(guard)],
     },
   );

@@ -12,7 +12,8 @@ test(`fresh game reaches the boss and win through ordinary controls`, async ({
   await page.goto('http://127.0.0.1:3102/?look=classic');
   await page.getByLabel('Fixture').selectOption('playthrough');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
-  const status = page.getByRole('status');
+  // The fixture's own output: while the run starts, the loading screen has a status region too.
+  const status = page.locator('#status');
   await expect(status).toContainText('Ready', { timeout: playthroughTimeout - 20000 });
   const proof = JSON.parse((await status.getAttribute('data-playthrough'))!);
   const evidence = testInfo.outputPath('playthrough-evidence.json');

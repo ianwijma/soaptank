@@ -6,10 +6,8 @@
  */
 import {
   PHOTOREAL_AUTO,
-  PHOTOREAL_FAILED_KEY,
   PHOTOREAL_STORAGE_KEY,
   parsePhotoreal,
-  photorealPicturesWanted,
   photorealWanted,
   type PhotorealSwitch,
 } from '../core/photoreal-switch';
@@ -44,37 +42,9 @@ export function photorealSwitch(): PhotorealSwitch {
   return booted;
 }
 
-/** For tests: forget the boot answer and the failed mark. */
+/** For tests: forget the boot answer. */
 export function resetPhotorealSwitch(): void {
   booted = null;
-  failedHere = false;
-}
-
-/** The failed mark's backup for a tab whose storage cannot be read or written. */
-let failedHere = false;
-
-/** Photoreal could not start (or broke) in this tab: drop-style New until the tab closes (decision 268). */
-export function markPhotorealFailed(): void {
-  failedHere = true;
-  try {
-    sessionStorage.setItem(PHOTOREAL_FAILED_KEY, '1');
-  } catch {
-    // No store: the module variable keeps the mark.
-  }
-}
-
-export function photorealFailed(): boolean {
-  if (failedHere) return true;
-  try {
-    return sessionStorage.getItem(PHOTOREAL_FAILED_KEY) === '1';
-  } catch {
-    return false;
-  }
-}
-
-/** Whether photoreal is the picture for this look, in this tab. */
-export function photorealIsWanted(look: Look): boolean {
-  return photorealWanted(photorealSwitch().mode, look, photorealFailed());
 }
 
 /**
@@ -87,10 +57,7 @@ function lookNow(): Look {
   return look === 'classic' ? 'classic' : 'new';
 }
 
-/**
- * Whether the tank pictures are photoreal now (`photorealPicturesWanted`): not changed by the
- * game's own failure.
- */
+/** Whether the tank pictures are photoreal now (`photorealWanted`). */
 export function photorealPicturesWantedNow(): boolean {
-  return photorealPicturesWanted(photorealSwitch().mode, lookNow());
+  return photorealWanted(photorealSwitch().mode, lookNow());
 }

@@ -3,21 +3,21 @@ import { builtInTanks } from './helpers/built-in-tanks';
 import type { TankDesign } from '../src/game/core/types';
 import { waitForMainMenu } from './helpers/main-menu';
 import { openMyTanks } from './helpers/journey/editor';
-import { useDropLook } from './helpers/photoreal';
+import { useRealPictures } from './helpers/photoreal';
 
-// The drop-style New look: these cards are the live-drawn ones, not the photoreal pictures (spec 12.4).
-test.beforeEach(({ page }) => useDropLook(page));
-
-// The cards of My tanks are drawn by one shared renderer (plan, section 8, step 9, row D2): on one
-// off-screen canvas, when a card scrolls into view, and each picture once.
+// The cards of My tanks are drawn by one shared picture maker (plan, section 8, step 9, row D2): on
+// one off-screen canvas, when a card scrolls into view, and each picture once.
 const data = builtInTanks;
 const library: TankDesign[] = [...data.avatar_defaults, ...data.enemy_tanks]
   .slice(0, 40)
   .map((tank: TankDesign, i: number) => ({ ...tank, id: `L9${i}`, name: `Card ${i}` }));
 
 test('library cards draw when they scroll into view, all on one canvas', async ({ page }) => {
+  test.setTimeout(180000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
+  // The real maker: the light one of the test build has no graphics context to share.
+  await useRealPictures(page);
   await page.addInitScript((tanks) => {
     const key = 'soaptank.profile.v1';
     if (!localStorage.getItem(key))
@@ -31,15 +31,36 @@ test('library cards draw when they scroll into view, all on one canvas', async (
           settings: {},
         }),
       );
-    // The canvases that were turned into a card picture.
-    const pictured = new Set<HTMLCanvasElement>(),
-      toDataURL = HTMLCanvasElement.prototype.toDataURL;
-    HTMLCanvasElement.prototype.toDataURL = function (...args) {
-      // A card's picture is the workshop card's 96 CSS pixels (decision 119: one card) at two
-      // canvas pixels each. A card's own canvas is on the page; the shared one is not.
-      if (!this.isConnected && this.width === 192 && this.height === 192) pictured.add(this);
-      return toDataURL.apply(this, args as never);
-    };
+    // The canvases with a graphics context that a card's picture was copied from: the workshop
+    // card's 96 CSS pixels (decision 119: one card) at two canvas pixels each. A card's own canvas
+    // is on the page; the shared one is not.
+    const makers = new WeakSet<HTMLCanvasElement>(),
+      pictured = new Set<HTMLCanvasElement>(),
+      getContext = HTMLCanvasElement.prototype.getContext,
+      drawImage = CanvasRenderingContext2D.prototype.drawImage;
+    HTMLCanvasElement.prototype.getContext = function (
+      this: HTMLCanvasElement,
+      ...args: unknown[]
+    ) {
+      const context = (getContext as (...a: unknown[]) => unknown).apply(this, args);
+      if (context && String(args[0]).startsWith('webgl')) makers.add(this);
+      return context;
+    } as typeof getContext;
+    CanvasRenderingContext2D.prototype.drawImage = function (
+      this: CanvasRenderingContext2D,
+      ...args: unknown[]
+    ) {
+      const [source] = args;
+      if (
+        this.canvas.width === 192 &&
+        this.canvas.height === 192 &&
+        source instanceof HTMLCanvasElement &&
+        !source.isConnected &&
+        makers.has(source)
+      )
+        pictured.add(source);
+      return (drawImage as (...a: unknown[]) => void).apply(this, args);
+    } as typeof drawImage;
     (window as unknown as { __cards: () => number }).__cards = () => pictured.size;
   }, library);
   await page.goto('/');

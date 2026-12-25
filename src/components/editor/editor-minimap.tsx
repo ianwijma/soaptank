@@ -14,6 +14,7 @@ import {
 import type { TankPart } from '@/game/core/types';
 import { drawMinimap } from '@/game/render/editor-canvas-view';
 import { photorealPicturesWantedNow } from '@/game/services/photoreal-store';
+import { GuardedDraw } from '../guarded-draw';
 import { MinimapTankPicture } from './minimap-tank-picture';
 import { usePixelRatio } from './use-pixel-ratio';
 
@@ -69,13 +70,17 @@ export function EditorMinimap({
   const [photoreal] = useState(photorealPicturesWantedNow),
     tank = useRef<MinimapTankPicture | null>(null),
     paintedAt = useRef(-Infinity),
-    draw = useRef<(paintTank?: boolean) => void>(() => {});
+    draw = useRef<(paintTank?: boolean) => void>(() => {}),
+    // A try after a failure paints the tank too.
+    [guard] = useState(() => new GuardedDraw('the mini-map', () => draw.current()));
+  useEffect(() => () => guard.stop(), [guard]);
 
   // `paintTank` false: the ring and the last picture only.
   draw.current = (paintTank = true) => {
     const element = canvas.current;
-    const ctx = element?.getContext('2d');
-    if (!element || !ctx) return;
+    if (!element) return;
+    const ctx = element.getContext('2d');
+    if (!ctx) throw new Error('no 2D context');
     const width = Math.round(SIZE.width * dpr),
       height = Math.round(SIZE.height * dpr);
     if (element.width !== width || element.height !== height) {
@@ -93,7 +98,7 @@ export function EditorMinimap({
   useEffect(() => {
     if (!photoreal) return;
     const made = new MinimapTankPicture(),
-      again = () => draw.current(),
+      again = guard.run,
       stop = made.subscribe(again),
       // A window made wide again shows the map: it is painted then. One made narrow hides it: its
       // guns go.
@@ -119,11 +124,16 @@ export function EditorMinimap({
         : 0;
     const paint = () => {
       paintedAt.current = performance.now();
-      draw.current();
+      guard.run();
     };
     if (wait <= 0) return paint();
-    // The ring follows at once.
-    if (settle) draw.current(false);
+    // The ring follows at once. (A draw that fails here is caught by the paint that follows.)
+    if (settle)
+      try {
+        draw.current(false);
+      } catch {
+        // The paint after the wait notes it and tries again.
+      }
     const timer = setTimeout(paint, wait);
     return () => clearTimeout(timer);
   }, [world, parts, reach, ring, dpr, photoreal]);
