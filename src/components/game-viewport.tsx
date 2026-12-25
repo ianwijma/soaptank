@@ -24,6 +24,7 @@ import { GameInput } from '@/game/services/game-input';
 import { GamePicture } from '@/game/services/game-picture';
 import { importGameRenderer } from '@/game/render/look';
 import type { StageRenderer } from '@/game/render/picture-renderer';
+import { blockKit } from './kit/skins';
 import { livePictures } from './photoreal-pictures-live';
 import { GamepadDevice } from '@/game/services/gamepad-device';
 import { photorealWanted } from '@/game/core/photoreal-switch';
@@ -292,7 +293,10 @@ export function GameViewport({
           if (renderer.app.renderer && getRenderProbe()?.canvas === renderer.app.canvas)
             setRenderProbe(null);
         },
-        block: () => livePictures.block(),
+        block: () => {
+          const others = [livePictures.block(), blockKit()];
+          return () => others.forEach((goOn) => goOn());
+        },
         onHold: () => {
           input?.hold();
           livePictures.gameBroke();

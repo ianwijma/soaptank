@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import { Panel, Pill } from '@/components/kit/kit';
 import {
   browserDeviceInfo,
   getPerfMonitor,
@@ -101,11 +102,11 @@ export function PerfPanel({
   };
 
   return (
-    <div className={`dev-panel dev-panel-${size}`} role="region" aria-label="Performance">
+    <Panel className={`dev-panel dev-panel-${size}`} role="region" aria-label="Performance">
       <button type="button" className="dev-panel-header" onClick={onCycle}>
         Performance · {snapshot.fps} FPS
       </button>
-      <div className="dev-panel-body">
+      <div className="kit-scroll">
         <PerfGraph series={snapshot.fpsSeries} />
         <p>
           Heap {snapshot.heap ? `${mb(snapshot.heap.used)} of ${mb(snapshot.heap.limit)}` : 'n/a'}
@@ -146,32 +147,21 @@ export function PerfPanel({
         ) : null}
         <div className="dev-row">
           {recording.active ? (
-            <button type="button" className="dev-button" onClick={stop}>
-              Stop ({Math.round(recording.elapsedMs / 1000)}s)
-            </button>
+            <Pill onClick={stop}>Stop ({Math.round(recording.elapsedMs / 1000)}s)</Pill>
           ) : (
-            <button type="button" className="dev-button" onClick={record}>
-              Record
-            </button>
+            <Pill onClick={record}>Record</Pill>
           )}
           {finished ? (
             <>
-              <button
-                type="button"
-                className="dev-button"
-                disabled={busy}
-                onClick={() => void sendReport()}
-              >
+              <Pill disabled={busy} onClick={() => void sendReport()}>
                 Send
-              </button>
-              <button type="button" className="dev-button" onClick={() => void download()}>
-                Download
-              </button>
+              </Pill>
+              <Pill onClick={() => void download()}>Download</Pill>
             </>
           ) : null}
         </div>
         {send.kind === 'failed' ? <p role="status">{send.why}</p> : null}
       </div>
-    </div>
+    </Panel>
   );
 }

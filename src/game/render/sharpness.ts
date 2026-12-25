@@ -259,6 +259,15 @@ export function artworkBucket(input: ArtworkBucketInput): number {
 export const OFFSCREEN_ART_RESOLUTION = 2;
 
 /**
+ * Device pixels per CSS pixel of the UI kit's parts (`render/kit`): the screen's own, up to 2. Above
+ * that their soft edges look the same and cost more.
+ */
+export const kitResolution = ({
+  devicePixelRatio,
+}: Pick<RenderScale, 'devicePixelRatio'>): number =>
+  Math.min(2, Math.max(1, devicePixelRatio || 1));
+
+/**
  * The offscreen apps' resolutions are multiples of this: their sides (550, 450) times a multiple of
  * 0.5 are whole pixels, so a canvas is not squeezed by a fraction of a pixel.
  */

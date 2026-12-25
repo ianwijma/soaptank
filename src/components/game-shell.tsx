@@ -243,6 +243,7 @@ import { PausePanel, type PauseControls } from './pause-panel';
 import { UpgradeBackdrop } from './upgrade-backdrop';
 import { WinPanel } from './win-panel';
 import { Dialog } from './ui';
+import { refreshAll } from './kit/skins';
 import { UpdateNotice } from './update-notice';
 import { KeysNotice } from './keys-notice';
 import { AddressNotice } from './address-notice';
@@ -789,6 +790,7 @@ export default function GameShell() {
   const chosenDrawSize = profile?.settings.drawSize;
   useLayoutEffect(() => {
     views.refresh();
+    refreshAll();
   }, [views, chosenDrawSize]);
   // The look is on the page, so the menu and HUD styles can follow it (`html[data-look='new']`).
   // Before Play loads the profile into state, the stored one decides, so the menu and its dialogs
