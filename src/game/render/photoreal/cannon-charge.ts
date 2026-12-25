@@ -1,6 +1,6 @@
 // PROTOTYPE (decision 298): three design options for the Massive Cannon's charge in the photoreal
 // look, to choose from. Drawing only. Off unless `window.__soaptankCharge` names an option.
-// One quad and one draw call per charging cannon; nothing is allocated while it charges.
+// One quad and one draw call per charging cannon.
 
 import { Container, Geometry, GlProgram, Mesh, Shader, Texture, type TextureSource } from 'pixi.js';
 import {
