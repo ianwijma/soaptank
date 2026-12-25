@@ -3,7 +3,6 @@ import { builtInTanks } from './helpers/built-in-tanks';
 import type { TankDesign } from '../src/game/core/types';
 import { openGame, reloadGame, watchForPageErrors } from './helpers/journey/app';
 import { waitForMainMenu } from './helpers/main-menu';
-import { useTestRenderer } from './helpers/photoreal';
 import { encodeFixtureBuild } from './helpers/tank-code';
 
 /** A checkpoint of slot 1, or null while there is none. */
@@ -87,8 +86,7 @@ async function leaveSavedRun(page: Page, { myEnemies = false, subscribed = false
 test('Continue goes back to the saved field, level and place after a reload', async ({ page }) => {
   test.slow();
   const errors = watchForPageErrors(page);
-  // It proves the light renderer through a drive, a field crossing, pause, save, reload, Continue.
-  await useTestRenderer(page);
+  // It also proves the light renderer through a drive, a crossing, pause, save, reload, Continue.
   await openGame(page);
   // Without a save, once it has been looked for: Play, and no New game.
   await expect(button(page, 'Play')).toBeEnabled();

@@ -1,8 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
-import { gamePicture } from './helpers/game-picture';
+import { gamePicture, pictureWithoutTank } from './helpers/game-picture';
 import { watchForPageErrors } from './helpers/journey/app';
-import { enterRunFromLanding } from './helpers/photoreal';
+import { enterRunFromLanding, useRealRenderer } from './helpers/photoreal';
 import { withWorld } from './helpers/wide-window';
+
+test.beforeEach(({ page }) => useRealRenderer(page));
 
 // The photoreal look after a lost and restored graphics context: the whole picture comes back (no
 // black reef pieces), at once and not gun by gun, and the run stands still until it is there. The
@@ -76,20 +78,27 @@ async function loseAndRestore(page: Page, again = false) {
   return held;
 }
 
-/** The share of near-black pixels of a picture, and of pixels clearly unlike those of `before`. */
-const compare = (page: Page, before: Buffer, after: Buffer) =>
+/**
+ * The share of near-black pixels of a picture, and of pixels clearly unlike those of `before`.
+ * `tank`: in each of the two, the pixels in the centre, where the camera keeps the player, that
+ * differ clearly from `bare`, the picture without the player's tank.
+ */
+const compare = (page: Page, before: Buffer, after: Buffer, bare: Buffer) =>
   page.evaluate(
     async (pngs) => {
-      const [then, now] = await Promise.all(
+      const images = await Promise.all(
         pngs.map(async (png) => {
           const image = await createImageBitmap(
             new Blob([new Uint8Array(png)], { type: 'image/png' }),
           );
           const drawing = new OffscreenCanvas(image.width, image.height).getContext('2d')!;
           drawing.drawImage(image, 0, 0);
-          return drawing.getImageData(0, 0, image.width, image.height).data;
+          return drawing.getImageData(0, 0, image.width, image.height);
         }),
       );
+      const { width, height } = images[0]!,
+        [then, now, without] = images.map((image) => image.data),
+        tank = { before: 0, after: 0 };
       let darkBefore = 0,
         darkAfter = 0,
         changed = 0;
@@ -99,17 +108,29 @@ const compare = (page: Page, before: Buffer, after: Buffer) =>
         if (black(then!, i)) darkBefore++;
         if (black(now!, i)) darkAfter++;
         if ([0, 1, 2].some((c) => Math.abs(now![i + c]! - then![i + c]!) > 32)) changed++;
+        const x = (i / 4) % width,
+          y = Math.floor(i / 4 / width);
+        if (Math.abs(x - width / 2) >= 48 || Math.abs(y - height / 2) >= 48) continue;
+        const differs = (d: Uint8ClampedArray) =>
+          [0, 1, 2].some((c) => Math.abs(d[i + c]! - without![i + c]!) > 32);
+        if (differs(then!)) tank.before++;
+        if (differs(now!)) tank.after++;
       }
       const pixels = now!.length / 4;
-      return { moreDark: (darkAfter - darkBefore) / pixels, changed: changed / pixels };
+      return { moreDark: (darkAfter - darkBefore) / pixels, changed: changed / pixels, tank };
     },
-    [[...before], [...after]],
+    [[...before], [...after], [...bare]],
   );
 
-async function expectSamePicture(page: Page, before: Buffer) {
-  const difference = await compare(page, before, await gamePicture(page));
+/** The tank is only a few percent of the picture: it is looked for on its own, against `bare`. */
+async function expectSamePicture(page: Page, before: Buffer, bare: Buffer) {
+  const difference = await compare(page, before, await gamePicture(page), bare);
   expect(difference.moreDark, 'no black pieces').toBeLessThan(0.01);
   expect(difference.changed, 'the same picture is back').toBeLessThan(0.03);
+  expect(difference.tank.before, 'the tank is in the picture').toBeGreaterThan(100);
+  expect(difference.tank.after, 'the tank is back in it').toBeGreaterThan(
+    difference.tank.before / 2,
+  );
 }
 
 test('the photoreal picture comes back whole after a lost graphics context', async ({ page }) => {
@@ -129,13 +150,15 @@ test('the photoreal picture comes back whole after a lost graphics context', asy
   // The reef comes in and the flash that opens a run fades.
   await page.waitForTimeout(4000);
   await watchContext(page);
+  // Taken in play, and used for the paused pictures too: a paused world runs no frames.
+  const bare = await pictureWithoutTank(page);
 
   // Playing, twice: the recovery must work again after a recovery.
   for (let round = 0; round < 2; round++) {
     const before = await gamePicture(page);
     const held = await loseAndRestore(page);
     await expect.poll(() => frames(page), { message: 'play goes on' }).toBeGreaterThan(held);
-    await expectSamePicture(page, before);
+    await expectSamePicture(page, before, bare);
   }
 
   // Paused, where the picture is otherwise left as it is.
@@ -146,7 +169,7 @@ test('the photoreal picture comes back whole after a lost graphics context', asy
   const before = await gamePicture(page),
     stood = await frames(page);
   expect(await loseAndRestore(page)).toBe(stood);
-  await expectSamePicture(page, before);
+  await expectSamePicture(page, before, bare);
 
   // Lost AGAIN while step A is still attaching. Step A is only the first try of a pace, and the pace
   // starts over after 60 s of good drawing: the page's clock is put that far ahead.
@@ -163,7 +186,7 @@ test('the photoreal picture comes back whole after a lost graphics context', asy
     await page.evaluate(() => (window as unknown as Seen).__loss.underWay),
     'it went while the layer was being attached',
   ).toBe(true);
-  await expectSamePicture(page, before);
+  await expectSamePicture(page, before, bare);
   await expect(paused).toBeVisible();
   expect(await page.evaluate(() => window.__soaptankPhotoreal)).toBe(true);
   expect(

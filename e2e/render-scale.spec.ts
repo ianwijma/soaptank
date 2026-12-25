@@ -1,5 +1,6 @@
 import { expect, test, type Browser } from '@playwright/test';
 import { openGame, watchForPageErrors } from './helpers/journey/app';
+import { useRealRenderer } from './helpers/photoreal';
 import { startNewGame } from './helpers/journey/play';
 
 // The game canvas is drawn at the resolution it is shown at: its backing width covers the device
@@ -26,6 +27,8 @@ async function measure(
   });
   try {
     const page = await context.newPage();
+    // The size of the real renderer's canvas; no pixel is read.
+    await useRealRenderer(page, { unpainted: true });
     const errors = watchForPageErrors(page);
     await openGame(page);
     await startNewGame(page);

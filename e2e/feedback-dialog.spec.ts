@@ -3,10 +3,7 @@ import { expect, test, type Locator, type Page, type Request } from '@playwright
 import { withWorld } from './helpers/wide-window';
 import { readAttachments } from '../server/src/feedback-attachments';
 import { waitForMainMenu } from './helpers/main-menu';
-import { useDropLook } from './helpers/photoreal';
-
-// The drop-style New look: these checks time the first picture (spec 12.4).
-test.beforeEach(({ page }) => useDropLook(page));
+import { useRealRenderer } from './helpers/photoreal';
 
 // The Feedback dialog, levels 1 and 2 (docs/feedback-plan.md, section 9): text reports with the
 // picture of the game, the save and the run. The game's own site key answer, Cloudflare Turnstile
@@ -154,7 +151,8 @@ async function pauseRun(page: Page) {
     .getByRole('dialog', { name: 'Enemy sources' })
     .getByRole('button', { name: 'PLAY', exact: true })
     .click();
-  await expect(page.locator('.game-canvas canvas')).toBeVisible();
+  // The real renderer's first picture can take well over 5 s on a runner.
+  await expect(page.locator('.game-canvas canvas')).toBeVisible({ timeout: 30000 });
   await page.getByRole('button', { name: 'Pause game' }).click();
   const paused = page.getByRole('dialog', { name: 'Paused', exact: true });
   await expect(paused).toBeVisible();
@@ -244,6 +242,10 @@ test('from the pause panel: an error keeps the message, try again sends, the run
     { status: 502, body: { error: 'github_failed' } },
     { status: 201, body: { issue: 77 } },
   ]);
+  test.setTimeout(120000);
+  // Small, because software GL draws the photoreal picture slowly.
+  await page.setViewportSize({ width: 600, height: 400 });
+  await useRealRenderer(page);
   const paused = await pauseRun(page);
   await paused.getByRole('button', { name: 'Feedback', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Feedback', exact: true });
@@ -389,6 +391,9 @@ test('a lost graphics context: no picture is sent, and the details say it failed
 }) => {
   await withSiteKey(page);
   const seen = await backend(page, [{ status: 201, body: { issue: 13 } }]);
+  test.setTimeout(120000);
+  await page.setViewportSize({ width: 600, height: 400 });
+  await useRealRenderer(page);
   const paused = await pauseRun(page);
   // As a phone does to a tab in the background: the game's canvas is blank until it is back, and
   // no new one is made while the page is away, however long that is. (In front, a new canvas after

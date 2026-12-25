@@ -1,21 +1,23 @@
 import { expect, test, type Page } from '@playwright/test';
-import { gamePicture } from './helpers/game-picture';
-import { openGame, useClassicLook, watchForPageErrors } from './helpers/journey/app';
+import { gamePicture, pictureWithoutTank } from './helpers/game-picture';
+import { openGame, watchForPageErrors } from './helpers/journey/app';
 import { playedFrames } from './helpers/journey/pilot';
 import { startNewGame } from './helpers/journey/play';
+import { useRealRenderer } from './helpers/photoreal';
 
 // A phone takes the graphics context away from a tab in the background. While it is gone nothing
 // is drawn or uploaded, the last picture stands in and the run stands still; both go on by
 // themselves when it is back, or on a new canvas when it does not come back.
 test.describe.configure({ mode: 'parallel' });
-// The pixels read here are the classic look's.
-test.beforeEach(({ page }) => useClassicLook(page));
+test.beforeEach(({ page }) => useRealRenderer(page));
+// Small, because software GL draws the photoreal picture slowly.
+test.use({ viewport: { width: 600, height: 400 } });
 
 interface Loss {
   extension: WEBGL_lose_context;
   lost: boolean;
   draws: number;
-  /** Textures given their smaller copies: the game's artwork textures, once per upload. */
+  /** The game's artwork textures given their smaller copies, once per upload. */
   uploads: number;
   /** Take the context away when `uploads` reaches this. */
   loseAtUpload: number;
@@ -30,9 +32,32 @@ interface Loss {
 }
 type LossWindow = typeof window & {
   __contextLoss?: Loss;
+  /** Whether the call that asks comes from an upload of the artwork. */
+  __artworkUpload?: () => boolean;
+  /** Called at every draw call of any context. */
+  __drawing?: (gl: WebGL2RenderingContext) => void;
   /** The journey pilot, in the page once `playedFrames` has run. */
   __soapTankJourneyPilot?: { played: () => { frames: number } | undefined };
 };
+
+/**
+ * Tells `__drawing` of every draw call. It is done before the game starts and on the prototype: the
+ * photoreal layer wraps the same calls on the context itself (`draw-counter.ts`) and puts back what
+ * it found when it is attached again.
+ */
+const watchDraws = (page: Page) =>
+  page.addInitScript(() => {
+    const gl = WebGL2RenderingContext.prototype;
+    for (const name of ['drawElements', 'drawArrays', 'drawElementsInstanced'] as const) {
+      const real = gl[name] as (...args: unknown[]) => void;
+      Object.assign(gl, {
+        [name](this: WebGL2RenderingContext, ...args: unknown[]) {
+          (window as LossWindow).__drawing?.(this);
+          real.apply(this, args);
+        },
+      });
+    }
+  });
 
 /** Hold on to the game canvas's loss extension and count what is done with its context. */
 async function watchContext(page: Page) {
@@ -51,25 +76,27 @@ async function watchContext(page: Page) {
       away: false,
       fresh: 0,
     };
-    const elements = gl.drawElements.bind(gl),
-      arrays = gl.drawArrays.bind(gl),
-      mipmaps = gl.generateMipmap.bind(gl);
-    const drawing = () => {
+    const mipmaps = gl.generateMipmap.bind(gl);
+    (window as LossWindow).__drawing = (drawn) => {
+      if (drawn !== gl) return;
       state.draws++;
       if (!state.blank) return;
       state.blank = false;
       state.framesAtRedraw = (window as LossWindow).__soapTankJourneyPilot?.played()?.frames;
     };
-    gl.drawElements = (...args) => {
-      drawing();
-      elements(...args);
+    // Only the artwork's own uploads (`GameRenderer.uploadAhead`): the photoreal layer makes smaller
+    // copies of its pictures too.
+    const artwork = () => {
+      const limit = Error.stackTraceLimit;
+      Error.stackTraceLimit = 50;
+      const { stack } = new Error();
+      Error.stackTraceLimit = limit;
+      return stack!.includes('uploadAhead');
     };
-    gl.drawArrays = (...args) => {
-      drawing();
-      arrays(...args);
-    };
+    (window as LossWindow).__artworkUpload = artwork;
     gl.generateMipmap = (...args) => {
       mipmaps(...args);
+      if (!artwork()) return;
       if (++state.uploads === state.loseAtUpload) state.extension.loseContext();
     };
     canvas.addEventListener('webglcontextlost', () => {
@@ -148,13 +175,13 @@ const pageFrames = (page: Page, count: number) =>
  * `varied`: the share of pixels that differ clearly from the last one; next to nothing for a
  * canvas with no picture, which is one flat colour.
  * `changed`: the share of pixels that differ clearly from those of `before`.
- * `guns`: the yellow pixels in the centre, where the camera keeps the player: the starter tank's
- * two guns, which are drawn from artwork textures.
+ * `tank`: the pixels in the centre, where the camera keeps the player, that differ clearly from
+ * `bare`, the picture without the player's tank.
  */
-const look = (page: Page, picture: Buffer, before: Buffer = picture) =>
+const look = (page: Page, picture: Buffer, before: Buffer = picture, bare: Buffer = picture) =>
   page.evaluate(
     async (pngs) => {
-      const [now, then] = await Promise.all(
+      const [now, then, without] = await Promise.all(
         pngs.map(async (png) => {
           const image = await createImageBitmap(
             new Blob([new Uint8Array(png)], { type: 'image/png' }),
@@ -169,23 +196,25 @@ const look = (page: Page, picture: Buffer, before: Buffer = picture) =>
           [0, 1, 2].some((c) => Math.abs(data[a + c]! - b[at + c]!) > 32);
       let varied = 0,
         changed = 0,
-        guns = 0;
+        tank = 0;
       for (let i = 0; i < data.length; i += 4) {
         if (differs(i, data, data.length - 4)) varied++;
         if (differs(i, then!.data, i)) changed++;
         const x = (i / 4) % width,
           y = Math.floor(i / 4 / width),
           central = Math.abs(x - width / 2) < 48 && Math.abs(y - height / 2) < 48;
-        if (central && data[i]! > 150 && data[i + 1]! > 120 && data[i + 2]! < 90) guns++;
+        if (central && differs(i, without!.data, i)) tank++;
       }
       const pixels = width * height;
-      return { varied: varied / pixels, changed: changed / pixels, guns };
+      return { varied: varied / pixels, changed: changed / pixels, tank };
     },
-    [[...picture], [...before]],
+    [[...picture], [...before], [...bare]],
   );
 
 /** The game picture is on the canvas: field, HUD and tank. */
 const SHOWN = 0.2;
+/** Two pictures of one scene differ by less, as in `photoreal-context-loss.spec.ts`. */
+const SAME = 0.03;
 /** Pictures of the next artwork bucket uploaded before the context goes. */
 const LOSE_AFTER_UPLOADS = 15;
 
@@ -194,6 +223,7 @@ test(`a run stands still without its graphics context and goes on with its pictu
 }) => {
   test.setTimeout(120000);
   const errors = watchForErrors(page);
+  await watchDraws(page);
   await openGame(page);
   await startNewGame(page);
   await watchContext(page);
@@ -201,17 +231,18 @@ test(`a run stands still without its graphics context and goes on with its pictu
   await page.waitForTimeout(3500);
   const run = await playedFrames(page);
 
-  const picture = await gamePicture(page),
-    shown = await look(page, picture);
+  const bare = await pictureWithoutTank(page),
+    picture = await gamePicture(page),
+    shown = await look(page, picture, picture, bare);
   expect(shown.varied, 'the game is on the canvas').toBeGreaterThan(SHOWN);
-  expect(shown.guns, 'the tank is in the picture').toBeGreaterThan(100);
-  // The world runs on between two pictures, so they are alike, not equal: only the tank bobs.
-  // Missing captions, HUD or field would change far more, missing artwork the guns.
+  expect(shown.tank, 'the tank is in the picture').toBeGreaterThan(100);
+  // The world runs on between two pictures, so they are alike, not equal: the tank bobs and the
+  // light on the sand moves. Missing captions, HUD or field would change far more.
   const expectSamePicture = async () => {
     await expect(page.locator('.frozen-picture')).toHaveCount(0);
-    const restored = await look(page, await gamePicture(page), picture);
-    expect(restored.changed, 'the same picture is back').toBeLessThan(0.01);
-    expect(restored.guns, 'the tank is back in it').toBeGreaterThan(shown.guns / 2);
+    const restored = await look(page, await gamePicture(page), picture, bare);
+    expect(restored.changed, 'the same picture is back').toBeLessThan(SAME);
+    expect(restored.tank, 'the tank is back in it').toBeGreaterThan(shown.tank / 2);
     expect((await playedFrames(page)).run, 'the same run goes on').toBe(run.run);
   };
 
@@ -220,6 +251,7 @@ test(`a run stands still without its graphics context and goes on with its pictu
   await page.waitForTimeout(3500);
   const drawn = (await context(page)).draws,
     held = await playedFrames(page);
+  expect(drawn, 'the draws are counted').toBeGreaterThan(0);
   await expect(page.locator('.frozen-picture'), 'the last picture stands in').toHaveCount(1);
   await pageFrames(page, 30);
   expect(await playedFrames(page), 'the world does not advance').toEqual(held);
@@ -261,13 +293,17 @@ test(`the picture behind the pause panel comes back with the graphics context`, 
   await watchContext(page);
   // A pause holds the flashes of its moment: the one that opens a run fades first.
   await page.waitForTimeout(3500);
+  // Taken in play: a paused world runs no frames to draw it in.
+  const bare = await pictureWithoutTank(page);
   await page.getByRole('button', { name: 'Pause game' }).click();
   const paused = page.getByRole('dialog', { name: 'Paused', exact: true });
   await expect(paused).toBeVisible();
   await pageFrames(page, 5);
   const before = await gamePicture(page),
-    frames = await playedFrames(page);
-  expect((await look(page, before)).varied, 'the game is on the canvas').toBeGreaterThan(SHOWN);
+    frames = await playedFrames(page),
+    shown = await look(page, before, before, bare);
+  expect(shown.varied, 'the game is on the canvas').toBeGreaterThan(SHOWN);
+  expect(shown.tank, 'the tank is in the picture').toBeGreaterThan(100);
 
   await loseContext(page, true);
   await expect(page.locator('.frozen-picture'), 'the last picture stands in').toHaveCount(1);
@@ -276,7 +312,11 @@ test(`the picture behind the pause panel comes back with the graphics context`, 
   // A held picture is otherwise left on the canvas as it is, and the canvas comes back empty.
   await restoreContext(page);
   await comeBack(page);
-  await expect.poll(async () => (await gamePicture(page)).equals(before)).toBe(true);
+  await expect(page.locator('.frozen-picture')).toHaveCount(0, { timeout: 30000 });
+  // (The light on the sand moves with the page's clock, so it is the same picture but for that.)
+  const restored = await look(page, await gamePicture(page), before, bare);
+  expect(restored.changed, 'the same picture is back').toBeLessThan(SAME);
+  expect(restored.tank, 'the tank is back in it').toBeGreaterThan(shown.tank / 2);
   expect(await playedFrames(page), 'the paused run is as it was').toEqual(frames);
 
   await paused.getByRole('button', { name: 'PLAY', exact: true }).click();
@@ -365,7 +405,7 @@ test(`an artwork change is finished on the new canvas when the context does not 
     const state = (window as LossWindow).__contextLoss!,
       mipmaps = WebGL2RenderingContext.prototype.generateMipmap;
     WebGL2RenderingContext.prototype.generateMipmap = function (target) {
-      state.fresh++;
+      if ((window as LossWindow).__artworkUpload!()) state.fresh++;
       mipmaps.call(this, target);
     };
     state.loseAtUpload = state.uploads + count;

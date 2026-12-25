@@ -2,8 +2,10 @@ import { expect, test, type Page } from '@playwright/test';
 import { gamePicture } from './helpers/game-picture';
 import { watchForPageErrors } from './helpers/journey/app';
 import { waitForMainMenu } from './helpers/main-menu';
-import { enterRunFromLanding, useRealPictures } from './helpers/photoreal';
+import { enterRunFromLanding, useRealPictures, useRealRenderer } from './helpers/photoreal';
 import { withWorld } from './helpers/wide-window';
+
+test.beforeEach(({ page }) => useRealRenderer(page));
 
 // The silent repair (decision 281): the picture freezes, the run stands still, then both go on.
 

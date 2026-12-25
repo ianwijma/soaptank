@@ -399,7 +399,7 @@ All users of `TankPreview` follow this change: upgrade panel, tank code dialog, 
 | Part | Default | The other one |
 | --- | --- | --- |
 | Pictures | blue circles | `useRealPictures` (`window.__soaptankRealPictures`) |
-| Game | **still the real renderer**, because the specs have not moved | `useTestRenderer` (`window.__soaptankTestRenderer`). Step 11 turns this default round |
+| Game | blue circles | `useRealRenderer` (`window.__soaptankRealRenderer`): the photoreal game. With `{ unpainted: true }` the whole renderer runs but WebGL fills no triangle, so it is fast in any window: only for specs that read what it publishes (`data-hud-*`, `data-art-*`, the canvas size), never a pixel |
 | Fixture page | the real renderer | step 12 |
 
 **What it draws**: a flat background and one plain blue circle per bubble (tanks and XP bubbles), on a 2D canvas. No WebGL, no files, no animation of its own. Chooser, portrait and editor pictures are blue circles too. The HTML HUD is real. Not drawn: shots, effects, walls, the fields' lettering, and the HUD parts that live on the canvas (minimap, bars, health rings). So `data-hud-*` and `data-art-*` are not on its canvas; `data-test-look` is. `data-captions` and `data-avatar` on `.game-canvas` work as with the real one.
@@ -446,6 +446,12 @@ Budget: this group under 8 minutes on a runner [value]. If it does not fit, trim
 - Rough text search: about 30 of the fixture specs and 16 of the real-game specs look at pixels. No spec compares stored screenshots. 29 of 378 unit test files mention a look, the drop code or the HUD skin.
 - The switch reaches many specs through four helpers: `helpers/photoreal.ts`, `helpers/journey/app.ts`, `helpers/wide-window.ts`, `helpers/run-edit.ts`.
 - The slices were cut again in `e138b4d2` (longest 625 s, limit 900 s). CI time won by the test renderer is **unknown until measured**: record slice times before and after, then cut again.
+
+**As built in step 11**
+- Real-game specs that still use an old look on purpose, because the choice is still there: `settings-look`, three "Look Classic" and two `?photoreal=0` tests in `photoreal-switch`, one Classic test in `tank-cards` (go with step 13); the "an old look keeps" tests in `editor-canvas` and `editor-picture` (go with step 14).
+- `data-art-density` is always empty in photoreal: the player's tank has no artwork pictures there. The bucket (`data-art-bucket`) and `data-art-extra` still work and are what the specs check.
+- The minimap's glass paints exactly its rectangle. Classic had an outline 2.5 wide round it (`MAP_STROKE`), which `hud-layout.spec.ts` (step 12) still expects.
+- The photoreal layer wraps the draw calls of its context (`P/draw-counter.ts`) and puts back what it found when it is attached again: a spec that counts draws must patch `WebGL2RenderingContext.prototype` before the game starts.
 
 **Old pixel checks**: a spec that checks a rule through Classic pixels reads the world state instead, or becomes a unit test. A spec that only checks Classic or drop art is deleted together with that art. List every deleted spec in the PR.
 

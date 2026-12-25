@@ -4,7 +4,6 @@ import type { TankDesign, TankPart } from '../src/game/core/types';
 import { watchForPageErrors } from './helpers/journey/app';
 import { openMyTanks } from './helpers/journey/editor';
 import { waitForMainMenu } from './helpers/main-menu';
-import { useDropLook } from './helpers/photoreal';
 
 const data = builtInTanks;
 const starter: TankDesign = data.avatar_defaults[0];
@@ -191,8 +190,9 @@ test('the mini-map shows the picture of the tank, not dots', async ({ page }) =>
   expect(errors).toEqual([]);
 });
 
+// Goes with the drop art (`docs/photoreal-only-spec.md`, step 14).
 test('an old look keeps the dots in the mini-map', async ({ page }) => {
-  await useDropLook(page);
+  await page.addInitScript(() => sessionStorage.setItem('soaptank.photoreal', '0'));
   await openBigTank(page, bigTank());
   await expect(page.locator('.editor-minimap canvas')).toBeVisible();
   await expect.poll(() => mapPixels(page, DOT_BLUE)).toBeGreaterThan(20);

@@ -305,11 +305,11 @@ test('destroy leaves nothing on the page, also before init', async () => {
   expect(stage.state.made).toBe(0);
 });
 
-test('the test build gives the real renderer unless a spec asks for the light one', async () => {
+test('the test build gives the light renderer unless a spec asks for the real one', async () => {
   scope.window = {};
-  expect(await importGameRenderer()).toBe(GameRenderer);
-  scope.window = { __soaptankTestRenderer: true };
   expect(await importGameRenderer()).toBe(TestRenderer);
+  scope.window = { __soaptankRealRenderer: true };
+  expect(await importGameRenderer()).toBe(GameRenderer);
 });
 
 test('the owner of the picture starts with the light renderer', async () => {

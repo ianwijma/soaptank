@@ -7,7 +7,7 @@ import { watchForPageErrors } from './helpers/journey/app';
 import { openMyTanks, renameTank } from './helpers/journey/editor';
 import { waitForMainMenu } from './helpers/main-menu';
 import { visitAdjacentFieldAndReturn } from './helpers/field-travel';
-import { useRealPictures } from './helpers/photoreal';
+import { useRealPictures, useRealRenderer } from './helpers/photoreal';
 
 // The editor canvas in the photoreal film on the sand (step 9, decision 290), with the real maker.
 
@@ -197,6 +197,7 @@ test('dragging one part leaves the other bubbles as they were, on the sand', asy
 test('the test arena and Play from the editor keep to two GL contexts', async ({ page }) => {
   const errors = watchForPageErrors(page);
   await useRealPictures(page);
+  await useRealRenderer(page);
   await watchContexts(page);
   await openTank(page);
   await ready(page);
@@ -575,6 +576,7 @@ test('a picture maker that never starts leaves cards and parts by name, and heal
 }) => {
   const errors = watchForPageErrors(page);
   await useRealPictures(page);
+  await useRealRenderer(page);
   await watchContexts(page);
   // While broken, no canvas off the page gets a GL context: the maker's, the game's is there.
   await page.addInitScript(() => {

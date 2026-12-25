@@ -1,6 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
-import { enterRunFromLanding, useRealPictures } from './helpers/photoreal';
+import { enterRunFromLanding, useRealPictures, useRealRenderer } from './helpers/photoreal';
 import { withWorld } from './helpers/wide-window';
+
+test.beforeEach(({ page }) => useRealRenderer(page));
 
 // The tank information portrait in the photoreal film (step 8): a live picture of the tank in the
 // shared picture maker, over a paused photoreal run.

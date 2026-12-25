@@ -29,13 +29,12 @@ test(`field readouts follow summoning, arrival, pause and draw size`, async ({ p
   await page.addInitScript(
     (profile) => localStorage.setItem('soaptank.profile.v1', JSON.stringify(profile)),
     {
-      // The current version: an older one would move the classic look to the new one (decision 171).
       version: PROFILE_VERSION,
       secondaryHelpSeen: true,
       tanks: [],
       achievements: [],
       nextTankId: 10000001,
-      settings: { ...DEFAULT_SETTINGS, look: 'classic' },
+      settings: DEFAULT_SETTINGS,
       progression: [STARTER, ...Array(6).fill(tank)],
     },
   );
