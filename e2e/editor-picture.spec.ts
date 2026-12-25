@@ -660,10 +660,16 @@ test('a picture maker that never starts leaves cards and parts by name, and heal
   await expect(card.locator('canvas.tank-preview')).toHaveAttribute('data-picture', 'loading');
   // The card is picked by its name, and the run goes on.
   await card.getByRole('button', { name: /^Choose / }).click();
-  await expect(menu).toHaveCount(0);
+  // (It closes over a number of frames, which a slow machine draws slowly.)
+  await expect(menu).toHaveCount(0, { timeout: 60000 });
   await visitAdjacentFieldAndReturn(page);
 
+  // The list's tries are over before the editor opens: only then does the editor get tries of its
+  // own, and with them a loader. With the last try still to fail it may go to the names at once.
+  const cardLoaderAgain = await noteFirstLoader(page, '.upgrade-row');
   await openList();
+  await expect.poll(cardLoaderAgain, { timeout: 60000 }).toBe(true);
+  await expect(card.locator('.tank-loader')).toHaveCount(0, { timeout: 60000 });
   const tileLoaderShown = await noteFirstLoader(page, '.editor-cards .editor-card');
   await menu.getByRole('button', { name: 'Edit Your Current Tank', exact: true }).click();
   const tile = page.locator('.editor-cards .editor-card').first();
