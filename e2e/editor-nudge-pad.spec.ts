@@ -215,8 +215,10 @@ test('a held arrow button ends on the lift of its own pointer, not of another on
   await expect.poll(async () => (await xy(page))[0]).toBeGreaterThan(moved);
   // The pointer that started it ends it: the selection stops moving.
   await page.mouse.up();
+  // (The last step before the lift may show a moment later; a hold that goes on keeps moving.)
+  await page.waitForTimeout(500);
   const done = (await xy(page))[0];
-  await page.waitForTimeout(250);
+  await page.waitForTimeout(500);
   expect((await xy(page))[0]).toBe(done);
   expect(errors).toEqual([]);
 });

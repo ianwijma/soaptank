@@ -328,12 +328,15 @@ Same `FeedbackDialog`. Message "Game crash" (editable), no category picked, as i
 
 | | At the base | After |
 | --- | --- | --- |
+| Menus, My tanks, workshop | 0 to 1 | 1 for the live reef behind them (296), 2 with pictures of tanks |
 | Playing | 1 | 1 |
 | Upgrade menu | 2 | 2 |
 | Tank information | 2 to 3 | 2 |
 | Editor | 0 to 1 | 1, or 2 when opened from a run |
 
 Limit: **2 live contexts at rest, never more than 3** (decision 297; it was never more than 2). One for the game, one shared picture maker, and one small one for the UI kit's bubbles, made when a part has to be painted and given back 3 s [value] after the last painting. The start check releases its own. A browser test counts them.
+
+**The reef behind the menus** (`C/menu-reef.tsx`, `P/menu-reef-view.ts`; decision 296, first part: no flights between screens yet). The game's own `ReefView`, laid out by the same table as the loading pictures (`src/game/render/menu-reef.ts`), so it fades in over the still picture at the same place. Its context is given back in the step that starts a run or opens the editor, and while the page is hidden. Lost or failed: the still picture is left, and it is made again after 3 s [value], 3 times at most. It stands still with reduced motion, in Efficiency Mode, and when the middle one of the first 20 frames takes more than 60 ms or 5 in a row take more than 100 ms [values]. A device whose graphics are worked out by the processor (known by the chip's name from the start check) keeps the still picture. The Classic look and the test build have none.
 
 ### The shared maker
 

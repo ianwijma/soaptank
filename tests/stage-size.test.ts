@@ -49,6 +49,11 @@ const allowedNumbers: Allowed[] = [
     values: [275],
     reason: 'pause layout position of the Play button, not the stage size',
   },
+  {
+    file: 'src/game/render/menu-reef.ts',
+    values: [450],
+    reason: 'height of the reef in the wide loading picture (720x450), not the stage size',
+  },
 ];
 
 const stageNumbers = new Set([550, 450, 275, 225]);
