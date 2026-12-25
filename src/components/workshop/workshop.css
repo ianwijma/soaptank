@@ -833,7 +833,9 @@ p.wk-more {
   background: rgb(189 219 230 / 0.16);
   color: var(--kit-ink);
 }
-.wk-eye[aria-pressed='true'] {
+/* (Also under the pointer, where a button's text else turns white.) */
+.wk-eye[aria-pressed='true'],
+.wk-eye[aria-pressed='true']:hover:not(:disabled) {
   background: #effbfb;
   color: #12343d;
 }
@@ -1094,8 +1096,9 @@ p.wk-more {
   font-size: 12px;
   color: var(--kit-soft);
 }
+/* Empty it takes no room, but stays there: a screen reader hears the words when they come. */
 .wk-share-note:empty {
-  display: none;
+  position: absolute;
 }
 
 /* The poster: one column for every tier, on the cards' ground. */
