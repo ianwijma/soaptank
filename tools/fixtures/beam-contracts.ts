@@ -3,7 +3,8 @@ import { importActorFixtures } from './actor-attachments';
 import type { AssetPack } from '../../src/game/assets/asset-pack';
 import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
 import { STARTER } from '../../src/game/data/catalog';
-import { GameRenderer } from '../../src/game/render/pixi-renderer';
+import { fixtureRenderer } from './fixture-renderer';
+import { changedPixels } from './picture-pixels';
 import { createProjectile } from '../../src/game/simulation/create-projectile';
 import { createTank } from '../../src/game/simulation/tank';
 import { fixtureEnemy } from './fixture-enemy';
@@ -59,8 +60,8 @@ export async function showBeamContracts(pack: AssetPack, host: HTMLElement) {
     if (tank === healthy && victim.dead) samples.push(x);
     return defaultHitTest(tank, x, y);
   };
-  const renderer = new GameRenderer(pack);
-  await renderer.init(host, DEFAULT_SETTINGS);
+  const renderer = await fixtureRenderer(pack, host);
+  await renderer.settle(world, { ...DEFAULT_SETTINGS, shake: false });
   const gallery = document.createElement('canvas');
   gallery.width = 550;
   gallery.height = 450;
@@ -84,15 +85,10 @@ export async function showBeamContracts(pack: AssetPack, host: HTMLElement) {
         before = read(),
         bullets = world.bullets;
       world.bullets = [];
-      const without = read();
-      let beamPixels = 0;
-      for (let i = 0; i < before.length; i += 4)
-        if (
-          before[i] !== without[i] ||
-          before[i + 1] !== without[i + 1] ||
-          before[i + 2] !== without[i + 2]
-        )
-          beamPixels++;
+      const without = read(),
+        beamPixels = changedPixels(before, without),
+        // The same scene drawn again: what the photoreal picture moves by itself.
+        control = changedPixels(without, read());
       world.bullets = bullets;
       read();
       context.drawImage(renderer.app.canvas, 0, frame * 225, 550, 225);
@@ -115,6 +111,7 @@ export async function showBeamContracts(pack: AssetPack, host: HTMLElement) {
         victimEmpty: victim.displayChildren.length === 0,
         victimParent: world.actorParents.hasParent(victim),
         beamPixels,
+        control,
         speed: beam.speed,
       });
     }
