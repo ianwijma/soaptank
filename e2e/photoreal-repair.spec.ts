@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { expectFewContexts } from './helpers/contexts';
 import { gamePicture } from './helpers/game-picture';
 import { watchForPageErrors } from './helpers/journey/app';
 import { waitForMainMenu } from './helpers/main-menu';
@@ -53,7 +54,11 @@ async function watch(page: Page) {
       for (const gl of seen.contexts)
         if ((gl.canvas as HTMLCanvasElement).parentElement?.matches('.game-canvas'))
           seen.game.add(gl);
-      seen.mostAlive = Math.max(seen.mostAlive, seen.contexts.filter(alive).length);
+      // (The UI kit's own is counted by `helpers/contexts.ts`.)
+      const others = seen.contexts.filter(
+        (gl) => alive(gl) && (gl.canvas as HTMLCanvasElement).dataset.kitSheet === undefined,
+      );
+      seen.mostAlive = Math.max(seen.mostAlive, others.length);
       seen.mostGameAlive = Math.max(seen.mostGameAlive, [...seen.game].filter(alive).length);
     };
     const get = HTMLCanvasElement.prototype.getContext;
@@ -271,7 +276,7 @@ test('again and again: with the upgrade menu, in a hidden page and after failed 
     await card.scrollIntoViewIfNeeded();
     await expect(card).toHaveAttribute('data-picture', 'ready', { timeout: 90000 });
   }
-  expect((await seen(page)).mostAlive, 'the game and the picture maker').toBeLessThanOrEqual(2);
+  await expectFewContexts(page);
   await menu.locator('.upgrade-pick').first().click();
   await expect(menu).toBeHidden({ timeout: 60000 });
   await playsOn(page);
@@ -352,9 +357,9 @@ test('a picture maker still loading when the game is built anew gives no context
     await card.scrollIntoViewIfNeeded();
     await expect(card).toHaveAttribute('data-picture', 'ready', { timeout: 90000 });
   }
-  const { mostAlive, mostHeld } = await page.evaluate(() => (window as unknown as Probe).__repair);
+  const { mostHeld } = await page.evaluate(() => (window as unknown as Probe).__repair);
   expect(mostHeld, 'during step B only the new game context').toBe(1);
-  expect(mostAlive, 'the game and the picture maker').toBeLessThanOrEqual(2);
+  await expectFewContexts(page);
   expect(errors).toEqual([]);
 });
 

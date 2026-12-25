@@ -1,5 +1,6 @@
 'use client';
 import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { Chip, Panel } from '../kit/kit';
 
 type Tab = 'parts' | 'placed' | 'edit' | 'stats';
 
@@ -70,36 +71,37 @@ export function EditorPhoneTabs({
   }
   return (
     <>
-      <section className="editor-phone-sheet" hidden={!open} aria-label="Editor section">
-        {TABS.map((id) => (
-          <div
-            key={id}
-            role="tabpanel"
-            id={`editor-phone-panel-${id}`}
-            aria-labelledby={`editor-phone-tab-${id}`}
-            className="editor-phone-panel"
-            hidden={tab !== id}
-          >
-            {panels[id]}
-          </div>
-        ))}
-      </section>
-      <div
+      <Panel className="editor-phone-frame" hidden={!open}>
+        <section className="editor-phone-sheet" hidden={!open} aria-label="Editor section">
+          {TABS.map((id) => (
+            <div
+              key={id}
+              role="tabpanel"
+              id={`editor-phone-panel-${id}`}
+              aria-labelledby={`editor-phone-tab-${id}`}
+              className="editor-phone-panel"
+              hidden={tab !== id}
+            >
+              {panels[id]}
+            </div>
+          ))}
+        </section>
+      </Panel>
+      <Panel
         className="editor-phone-bar"
         role="tablist"
         aria-label="Editor sections"
         onKeyDown={onKeyDown}
       >
         {TABS.map((id) => (
-          <button
+          <Chip
             key={id}
             ref={(element) => {
               buttons.current[id] = element;
             }}
-            type="button"
             role="tab"
             id={`editor-phone-tab-${id}`}
-            aria-selected={tab === id}
+            on={tab === id}
             aria-controls={`editor-phone-panel-${id}`}
             aria-expanded={tab === id ? open : undefined}
             tabIndex={tab === id ? 0 : -1}
@@ -121,9 +123,9 @@ export function EditorPhoneTabs({
             </svg>
             {LABEL[id]}
             {id === 'placed' ? <span className="editor-count">{placedCount}</span> : null}
-          </button>
+          </Chip>
         ))}
-      </div>
+      </Panel>
     </>
   );
 }

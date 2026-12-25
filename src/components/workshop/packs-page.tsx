@@ -17,11 +17,12 @@ import {
 } from '@/game/core/workshop-packs';
 import { newerWeek } from '@/game/core/pack-install';
 import { DELETED_USER } from '@/game/core/workshop-card';
+import { Chip, Panel, Pill } from '../kit/kit';
 import { Icon } from '../ui';
 import { ShareLinkPanel } from '../share-panel';
 import { TankPreview } from '../tank-preview';
 import { useCardDesign } from './use-card-design';
-import { PackInstall, type PackHandlers } from './pack-install';
+import { PackInstall, overScreen, type PackHandlers } from './pack-install';
 import { usePacks, type Load, type PackList } from './use-packs';
 import { WorkshopNotice } from './workshop-notice';
 
@@ -73,33 +74,35 @@ export function PacksPage({
       data-week={week ?? undefined}
     >
       <section className="wk-pack-panel" aria-label="Weekly pack">
-        {packs.length > 0 ? (
-          <Ribbon
-            weeks={ribbonOf(packs, week)}
-            earlier={earlier}
-            onWeek={(chip) => goTo(chip.latest ? null : chip.week)}
-            onLatest={() => goTo(null)}
-          />
-        ) : null}
-        {newer !== null && handlers.installedWeek !== null ? (
-          <NewWeek
-            week={newer}
-            installed={handlers.installedWeek}
-            shown={week === newer}
-            onSee={() => goTo(null)}
-          />
-        ) : null}
-        {pack.status === 'ready' ? (
-          <PackHead
-            pack={pack.value}
-            earlier={earlier}
-            actions={<PackInstall key={pack.value.week} pack={pack.value} handlers={handlers} />}
-          />
-        ) : (
-          <p className="wk-pack-wait" role="status">
-            {pack.status === 'loading' ? 'Loading the pack…' : ''}
-          </p>
-        )}
+        <Panel>
+          {packs.length > 0 ? (
+            <Ribbon
+              weeks={ribbonOf(packs, week)}
+              earlier={earlier}
+              onWeek={(chip) => goTo(chip.latest ? null : chip.week)}
+              onLatest={() => goTo(null)}
+            />
+          ) : null}
+          {newer !== null && handlers.installedWeek !== null ? (
+            <NewWeek
+              week={newer}
+              installed={handlers.installedWeek}
+              shown={week === newer}
+              onSee={() => goTo(null)}
+            />
+          ) : null}
+          {pack.status === 'ready' ? (
+            <PackHead
+              pack={pack.value}
+              earlier={earlier}
+              actions={<PackInstall key={pack.value.week} pack={pack.value} handlers={handlers} />}
+            />
+          ) : (
+            <p className="wk-pack-wait" role="status">
+              {pack.status === 'loading' ? 'Loading the pack…' : ''}
+            </p>
+          )}
+        </Panel>
       </section>
       {pack.status === 'ready' ? (
         <Poster key={pack.value.week} pack={pack.value} onPlace={onPlace} />
@@ -131,11 +134,7 @@ function NewWeek({
       <span>
         <b>{weekTitle(week)}</b> is out. You are subscribed to {weekTitle(installed)}.
       </span>
-      {shown ? null : (
-        <button type="button" className="editor-pill" onClick={onSee}>
-          See the new pack
-        </button>
-      )}
+      {shown ? null : <Pill onClick={onSee}>See the new pack</Pill>}
     </div>
   );
 }
@@ -219,44 +218,43 @@ function Ribbon({
   return (
     <div className="wk-ribbon">
       <span className="editor-eyebrow">Weeks</span>
-      <button
-        type="button"
-        className="editor-orb wk-ribbon-arrow"
+      <Pill
+        className="wk-ribbon-arrow"
+        data-round
         aria-label="Older weeks"
         disabled={!edges.older}
         onClick={() => step(-1)}
       >
         <Icon name="back" size={18} />
-      </button>
+      </Pill>
       <ul className="wk-ribbon-track" ref={track} onScroll={measure} aria-label="Weeks">
         {weeks.map((chip) => (
           <li key={chip.week}>
-            <button
-              type="button"
-              className="editor-chip wk-week"
-              aria-pressed={chip.shown}
+            <Chip
+              className="wk-week"
+              on={chip.shown}
               data-week={chip.week}
               onClick={() => onWeek(chip)}
             >
               <span>{chip.title}</span>
               <small>{chip.note}</small>
-            </button>
+            </Chip>
           </li>
         ))}
       </ul>
-      <button
-        type="button"
-        className="editor-orb wk-ribbon-arrow wk-ribbon-newer"
+      <Pill
+        className="wk-ribbon-arrow wk-ribbon-newer"
+        data-round
         aria-label="Newer weeks"
         disabled={!edges.newer}
         onClick={() => step(1)}
       >
         <Icon name="back" size={18} />
-      </button>
+      </Pill>
       {earlier ? (
-        <button type="button" className="editor-pill wk-latest" onClick={onLatest}>
+        <Pill className="wk-latest" onClick={onLatest}>
           Back to this week
-        </button>
+        </Pill>
       ) : null}
     </div>
   );
@@ -301,20 +299,22 @@ function ShareButton({ week, title }: { week: string; title: string }) {
   const [open, setOpen] = useState(false);
   return (
     <span className="wk-share">
-      <button type="button" className="editor-pill" onClick={() => setOpen(true)}>
+      <Pill onClick={() => setOpen(true)}>
         <Icon name="share" size={18} />
         Share
-      </button>
-      {open ? (
-        <ShareLinkPanel
-          kind="pack"
-          dialogTitle="Share this pack"
-          title={`Soap Tank ${title}`}
-          explanation={`Anyone with this link sees the weekly pack ${title}.`}
-          link={`${window.location.origin}${packPath(week)}`}
-          onClose={() => setOpen(false)}
-        />
-      ) : null}
+      </Pill>
+      {open
+        ? overScreen(
+            <ShareLinkPanel
+              kind="pack"
+              dialogTitle="Share this pack"
+              title={`Soap Tank ${title}`}
+              explanation={`Anyone with this link sees the weekly pack ${title}.`}
+              link={`${window.location.origin}${packPath(week)}`}
+              onClose={() => setOpen(false)}
+            />,
+          )
+        : null}
     </span>
   );
 }
@@ -339,16 +339,15 @@ function Poster({
       <div className="wk-tier-pick" role="group" aria-label="Tier">
         <span className="editor-eyebrow">Tier</span>
         {columns.map((column) => (
-          <button
+          <Chip
             key={column.tier}
-            type="button"
-            className="editor-chip wk-tier"
-            aria-pressed={tier === column.tier}
+            className="wk-tier"
+            on={tier === column.tier}
             aria-label={`Tier ${column.tier}`}
             onClick={() => setChosen(column.tier)}
           >
             {column.tier}
-          </button>
+          </Chip>
         ))}
       </div>
       <div className="wk-poster" data-testid="pack-poster">

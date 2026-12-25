@@ -5,6 +5,7 @@ import { NO_FILTERS, type WorkshopFilters, type WorkshopPlace } from '@/game/cor
 import { countText, emptyText, failureText, scopeText } from '@/game/core/workshop-browse';
 import { effectiveTier, listQueryOf } from '@/game/core/workshop-list';
 import { rememberedTier, rememberTier } from '@/game/services/workshop-memory';
+import { Pill } from '../kit/kit';
 import { FilterBand } from './filter-band';
 import { PackBar } from './pack-bar';
 import type { Load } from './use-packs';
@@ -111,9 +112,7 @@ export function BrowsePage({
         {state.status === 'failed' && !first ? (
           <div className="wk-more">
             <p>{failureText(failure).title}.</p>
-            <button type="button" className="editor-pill" onClick={more}>
-              Try again
-            </button>
+            <Pill onClick={more}>Try again</Pill>
           </div>
         ) : null}
         <div ref={end} className="wk-end" aria-hidden="true" />

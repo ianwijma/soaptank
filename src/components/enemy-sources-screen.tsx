@@ -17,7 +17,8 @@ import { libraryEnemies } from '@/game/core/library-enemy';
 import type { TankDesign } from '@/game/core/types';
 import { shortDate, weekTitle } from '@/game/core/workshop-packs';
 import { ENEMIES } from '@/game/data/catalog';
-import { Dialog } from './ui';
+import { Pill, Tick, Well } from './kit/kit';
+import { Dialog, DialogBody } from './ui';
 
 const MIX_NAMES: Record<SourceMix, string> = {
   builtin: 'Built-in only',
@@ -104,15 +105,21 @@ export function EnemySourcesScreen({
     : 0;
   const builtinOn = choice.mix !== 'community';
   return (
-    <Dialog title="Enemy sources" onClose={onClose} className="sources-screen">
-      <div className="sources-columns">
+    <Dialog title="Enemy sources" onClose={onClose} className="sources-screen" split>
+      <DialogBody className="sources-columns">
         <div className="sources-pane">
           <p className="sources-label" id="sources-mix-label">
             MIX
           </p>
           <div className="sources-mix" role="radiogroup" aria-labelledby="sources-mix-label">
             {SOURCE_MIXES.map((mix) => (
-              <label key={mix} className="sources-mix-card" data-selected={choice.mix === mix}>
+              <Pill
+                as="label"
+                key={mix}
+                className="sources-mix-card"
+                tone={choice.mix === mix ? 'sun' : 'water'}
+                data-selected={choice.mix === mix}
+              >
                 <input
                   type="radio"
                   name="enemy-mix"
@@ -137,14 +144,13 @@ export function EnemySourcesScreen({
                   ) : null}
                 </span>
                 {MIX_NAMES[mix]}
-              </label>
+              </Pill>
             ))}
           </div>
           <p className="sources-label">SOURCES</p>
           <div className="sources-tiles">
-            <label className="sources-tile" data-on={builtinOn}>
-              <input
-                type="checkbox"
+            <Well as="label" className="sources-tile" data-on={builtinOn}>
+              <Tick
                 checked={builtinOn}
                 // The built-in tanks stay on until a saved source can take their place.
                 disabled={builtinOn && !libraryOn && !subscribedOn && !weeklyOn}
@@ -157,10 +163,9 @@ export function EnemySourcesScreen({
                 Built-in tanks
               </strong>
               <small>{ENEMIES.length} enemies that come with the game</small>
-            </label>
-            <label className="sources-tile" data-on={libraryOn}>
-              <input
-                type="checkbox"
+            </Well>
+            <Well as="label" className="sources-tile" data-on={libraryOn}>
+              <Tick
                 checked={libraryOn}
                 disabled={!saved}
                 onChange={(e) => onChange(withLibrary(choice, e.target.checked))}
@@ -170,10 +175,14 @@ export function EnemySourcesScreen({
                 My enemy tanks
               </strong>
               <small>{saved} from your library</small>
-            </label>
-            <label className="sources-tile" data-on={weeklyOn} data-testid="weekly-pack-tile">
-              <input
-                type="checkbox"
+            </Well>
+            <Well
+              as="label"
+              className="sources-tile"
+              data-on={weeklyOn}
+              data-testid="weekly-pack-tile"
+            >
+              <Tick
                 checked={weeklyOn}
                 disabled={!packed}
                 onChange={(e) => onChange(withWeeklyPack(choice, e.target.checked))}
@@ -192,10 +201,9 @@ export function EnemySourcesScreen({
                     : `${packed} enemy tank${packed === 1 ? '' : 's'}`}
                 </small>
               )}
-            </label>
-            <label className="sources-tile" data-on={subscribedOn}>
-              <input
-                type="checkbox"
+            </Well>
+            <Well as="label" className="sources-tile" data-on={subscribedOn}>
+              <Tick
                 checked={subscribedOn}
                 disabled={!followed}
                 onChange={(e) => onChange(withSubscribed(choice, e.target.checked))}
@@ -205,11 +213,10 @@ export function EnemySourcesScreen({
                 Subscribed tanks
               </strong>
               <small>{followed} enemy tanks you follow</small>
-            </label>
+            </Well>
           </div>
           <label className="sources-avatars">
-            <input
-              type="checkbox"
+            <Tick
               checked={useAvatars}
               disabled={!canUseAvatars}
               onChange={(e) => onUseAvatars(e.target.checked)}
@@ -219,7 +226,7 @@ export function EnemySourcesScreen({
         </div>
         <div className="sources-pane">
           <p className="sources-label">YOUR ENEMY POOL</p>
-          <div className="sources-pool">
+          <Well className="sources-pool">
             <p className="sources-total" aria-live="polite">
               <strong data-testid="pool-total">{pool.total}</strong>
               <span>tanks, each equally likely where its tier fits</span>
@@ -290,19 +297,16 @@ export function EnemySourcesScreen({
               best. Wave arenas and the Hive Mother&apos;s escorts are always built-in. The run
               keeps these choices until it ends.
             </p>
-          </div>
+          </Well>
         </div>
-      </div>
+      </DialogBody>
       <div className="dialog-actions">
-        <button
-          className="text-button"
-          onClick={() => onChange({ ...DEFAULT_ENEMY_SOURCES, sources: [] })}
-        >
+        <Pill onClick={() => onChange({ ...DEFAULT_ENEMY_SOURCES, sources: [] })}>
           Reset to built-in only
-        </button>
-        <button className="game-button primary" onClick={onPlay}>
+        </Pill>
+        <Pill tone="sun" onClick={onPlay}>
           PLAY <span aria-hidden="true">→</span>
-        </button>
+        </Pill>
       </div>
     </Dialog>
   );

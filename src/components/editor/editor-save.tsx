@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { EDITOR_NAME_MAX, acceptsEditorName, renamedTank } from '@/game/simulation/editor-save';
+import { Field, Panel, Tick } from '../kit/kit';
 
 // The Save step of the editor: the name, Save, and the two role checkboxes ("usable as an enemy",
 // "usable by the player", decision 40). Both can be ticked and at least one stays ticked (decision
@@ -33,8 +34,7 @@ export function RoleChecks({ roles }: { roles: RoleBoxes }) {
         Usable
       </span>
       <label>
-        <input
-          type="checkbox"
+        <Tick
           checked={enemy}
           aria-disabled={enemy && !player ? true : undefined}
           onChange={(event) => onChange({ enemy: event.target.checked, player })}
@@ -42,8 +42,7 @@ export function RoleChecks({ roles }: { roles: RoleBoxes }) {
         as an enemy
       </label>
       <label>
-        <input
-          type="checkbox"
+        <Tick
           checked={player}
           aria-disabled={player && !enemy ? true : undefined}
           onChange={(event) => onChange({ enemy, player: event.target.checked })}
@@ -88,37 +87,39 @@ export function EditorName({
     cancelled.current = false;
   }
   return (
-    <div className="editor-name">
+    <Panel className="editor-name">
       <div className="editor-name-line">
         <strong title={name}>
           {editing ? (
-            <input
-              className="editor-rename-input"
-              type="text"
-              aria-label="Tank name"
-              value={text}
-              maxLength={EDITOR_NAME_MAX}
-              autoComplete="off"
-              spellCheck={false}
-              autoFocus
-              onFocus={(event) => event.currentTarget.select()}
-              onChange={(event) => {
-                if (acceptsEditorName(text, event.target.value)) setText(event.target.value);
-              }}
-              onBlur={finish}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') {
-                  // Not passed on: the focus moves to the name button, which Enter would press.
-                  event.preventDefault();
-                  refocus.current = true;
-                  event.currentTarget.blur();
-                } else if (event.key === 'Escape') {
-                  cancelled.current = true;
-                  refocus.current = true;
-                  event.currentTarget.blur();
-                }
-              }}
-            />
+            <Field className="editor-rename-field">
+              <input
+                className="editor-rename-input"
+                type="text"
+                aria-label="Tank name"
+                value={text}
+                maxLength={EDITOR_NAME_MAX}
+                autoComplete="off"
+                spellCheck={false}
+                autoFocus
+                onFocus={(event) => event.currentTarget.select()}
+                onChange={(event) => {
+                  if (acceptsEditorName(text, event.target.value)) setText(event.target.value);
+                }}
+                onBlur={finish}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') {
+                    // Not passed on: the focus moves to the name button, which Enter would press.
+                    event.preventDefault();
+                    refocus.current = true;
+                    event.currentTarget.blur();
+                  } else if (event.key === 'Escape') {
+                    cancelled.current = true;
+                    refocus.current = true;
+                    event.currentTarget.blur();
+                  }
+                }}
+              />
+            </Field>
           ) : (
             <button
               ref={button}
@@ -137,6 +138,6 @@ export function EditorName({
         {action}
       </div>
       {children}
-    </div>
+    </Panel>
   );
 }

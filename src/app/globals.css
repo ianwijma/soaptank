@@ -397,10 +397,11 @@ p {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 6px 6px 6px 14px;
-  border-radius: 9px;
-  background: #08171ee6;
-  color: #e1f5f7;
+  padding: 6px 6px 6px 18px;
+  border-radius: 26px;
+  background: #0c2a33e6;
+  box-shadow: inset 0 0 0 1px rgb(200 225 232 / 0.6);
+  color: #effbfb;
   font-size: 11px;
   letter-spacing: 1px;
   white-space: nowrap;
@@ -410,6 +411,7 @@ p {
 .address-notice:empty {
   padding: 0;
   background: none;
+  box-shadow: none;
 }
 /* The pointer to actions with no key: the same box, but its sentence wraps, and it is on top. */
 .keys-notice,
@@ -936,26 +938,30 @@ p {
   background: #041c2c66;
   backdrop-filter: blur(3px);
 }
+/* A bubble of the UI kit, but for the `stage-dialog`s below. Its body scrolls, never the box. */
 .dialog {
-  background: #12232df5;
-  border: 1px solid #b6e8f433;
-  box-shadow: 0 10px 35px #00131f66;
-  border-radius: 13px;
+  display: flex;
+  flex-direction: column;
   width: 432px;
-  padding: 22px 25px;
+  padding: 18px 25px 20px;
   max-height: 420px;
-  overflow: auto;
   outline: 0 !important;
   text-align: center;
+  font-size: 11px;
   color: #e9f7fa;
+}
+.dialog-body {
+  flex: 0 1 auto;
+  min-height: 0;
 }
 .dialog-heading {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex: none;
   position: relative;
-  margin-bottom: 20px;
-  min-height: 22px;
+  margin-bottom: 14px;
+  min-height: 26px;
 }
 .dialog h2 {
   font:
@@ -966,71 +972,30 @@ p {
   margin: 0;
   width: 100%;
 }
-.dialog-heading > .icon-button {
+.dialog-heading > .dialog-close {
   position: absolute;
-  right: -9px;
-  top: -9px;
-}
-.icon-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 29px;
-  height: 29px;
-  border-radius: 50%;
-  color: #b7d9e2;
-}
-.icon-button:hover {
-  background: #9cdceb22;
+  right: -8px;
+  top: 50%;
+  translate: 0 -50%;
 }
 .dialog p {
   font-size: 11px;
-  color: #b8d5de;
-}
-.game-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  background: #3f5562;
-  border-radius: 6px;
-  color: #f4fbff;
-  padding: 9px 19px;
-  font-size: 11px;
-  letter-spacing: 1px;
-  font-weight: bold;
-  white-space: nowrap;
-}
-.game-button:hover {
-  background: #577380;
-}
-.game-button.primary {
-  background: #558a9c;
-}
-.game-button.primary:hover {
-  background: #6aa6b9;
-}
-.text-button {
-  font-size: 10px;
-  padding: 8px 6px;
-  color: #9ccad6;
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  color: #cfe3e6;
 }
 .dialog-actions {
   display: flex;
+  flex: none;
   justify-content: space-between;
   align-items: center;
-  margin-top: 20px;
-  gap: 15px;
+  margin-top: 16px;
+  gap: 10px;
 }
 /* The tank code window can offer four buttons: they wrap to a second row instead of overflowing. */
 .code-actions {
   flex-wrap: wrap;
   justify-content: flex-end;
-  row-gap: 10px;
 }
-.code-actions > .text-button {
+.code-actions > :first-child {
   margin-right: auto;
 }
 /* The enemy sources screen: two panes, the choices left and the tier chart of the pool right. */
@@ -1041,27 +1006,11 @@ p {
   --weekly: #c39bf0;
   width: min(540px, calc(var(--view-width) - 24px));
   max-height: min(420px, calc(var(--view-height) - 24px));
-  padding: 16px 22px 14px;
+  padding: 14px 24px 16px;
   text-align: left;
-  /* The panes scroll where the window is short; the buttons stay in view. */
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-.sources-screen .sources-columns {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
 }
 .sources-screen .dialog-heading {
-  margin-bottom: 12px;
-}
-.sources-screen h2 {
-  text-align: left;
-}
-.sources-screen .dialog-heading > .icon-button {
-  right: -8px;
-  top: -6px;
+  margin-bottom: 10px;
 }
 .sources-columns {
   display: grid;
@@ -1077,7 +1026,7 @@ p {
   margin: 0 0 6px;
   font-size: 8px !important;
   letter-spacing: 1.5px;
-  color: #6fa2b2 !important;
+  color: #a9cdd4 !important;
 }
 /* The card is the radio: its own input covers it, unseen, and takes the press and the focus. */
 .sources-input {
@@ -1115,26 +1064,18 @@ p {
   gap: 5px;
   margin-bottom: 12px;
 }
-.sources-mix-card {
-  position: relative;
+.sources-mix > .sources-mix-card {
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: flex-start;
+  min-height: 0;
   gap: 6px;
-  padding: 7px 4px 6px;
-  border: 1px solid #8dd6eb26;
-  border-radius: 7px;
-  background: #8aeaff08;
+  padding: 8px 6px 7px;
+  border-radius: 13px;
   font-size: 9px;
-  font-weight: bold;
-  color: #b8d5de;
+  white-space: normal;
   text-align: center;
-  cursor: pointer;
-}
-.sources-mix-card[data-selected='true'] {
-  border-color: #a6f3ff;
-  background: #558a9c33;
-  color: #f4fbff;
 }
 .sources-mix-card:has(:focus-visible),
 .sources-tile:has(:focus-visible) {
@@ -1159,35 +1100,22 @@ p {
   grid-template-columns: 1fr 1fr;
   gap: 6px;
 }
-.sources-tile {
-  position: relative;
+.sources-tiles > .sources-tile {
   display: flex;
   flex-direction: column;
   gap: 3px;
-  min-height: 62px;
-  padding: 8px 9px 7px;
-  border: 1px solid #8dd6eb26;
-  border-radius: 8px;
-  background: #8aeaff08;
+  min-height: 60px;
+  padding: 9px 11px 8px;
+  border-radius: 13px;
   cursor: pointer;
 }
 .sources-tile:has(> input:disabled) {
   cursor: not-allowed;
 }
-.sources-tile[data-on='true'] {
-  border-color: #8fe3f488;
-  background: #8aeaff12;
-}
-.sources-tile[data-soon='true'] {
-  border-style: dashed;
-  opacity: 0.55;
-  cursor: default;
-}
 .sources-tile > input {
   position: absolute;
-  top: 7px;
-  right: 7px;
-  margin: 0;
+  top: 8px;
+  right: 9px;
 }
 .sources-tile strong {
   font-size: 10px;
@@ -1196,16 +1124,7 @@ p {
 .sources-tile small {
   font-size: 8px;
   line-height: 1.4;
-  color: #6fa2b2;
-}
-.sources-soon {
-  align-self: flex-start;
-  margin-top: auto;
-  padding: 1px 5px;
-  border: 1px solid #f0c36a55;
-  border-radius: 8px;
-  font-size: 7px;
-  color: #f0c36a;
+  color: #b9d6d8;
 }
 .sources-avatars {
   display: flex;
@@ -1214,13 +1133,12 @@ p {
   margin-top: 10px;
   font-size: 9px;
 }
-.sources-pool {
+.sources-pane > .sources-pool {
   flex: 1;
   display: flex;
   flex-direction: column;
-  padding: 10px 12px;
-  border-radius: 8px;
-  background: #0a171e;
+  padding: 10px 14px;
+  border-radius: 13px;
 }
 .sources-total {
   display: flex;
@@ -1259,7 +1177,7 @@ p {
 }
 .sources-count {
   text-align: right;
-  color: #6fa2b2;
+  color: #b9d6d8;
 }
 .sources-legend {
   display: flex;
@@ -1304,7 +1222,7 @@ p {
   border-top: 1px solid #8dd6eb12;
   font-size: 8px !important;
   line-height: 1.6;
-  color: #789ca5 !important;
+  color: #a9cdd4 !important;
 }
 .sources-screen .dialog-actions {
   margin-top: 12px;
@@ -1492,56 +1410,57 @@ p {
   top: var(--arena-top);
   max-height: calc(100% - var(--arena-top) - 6px);
   right: calc(6px + var(--safe-right, 0px) / var(--stage-fit));
-  width: 118px;
-  overflow: auto;
-  overscroll-behavior: contain;
-  touch-action: pan-y;
-  pointer-events: auto;
-  border-radius: 6px;
-  /* Solid: nothing of the field, a tank behind it included, shows through the panel. */
-  background: #0b2029;
-  color: #d5f3fa;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 146px;
+  color: #effbfb;
   font-size: 8px;
   line-height: 1.3;
 }
-.arena-panel button,
-.arena-panel select {
-  width: 100%;
-  border: 0;
-  border-radius: 4px;
-  padding: 4px 6px;
-  background: #3f5562;
-  color: #f4fbff;
-  font: inherit;
-  font-weight: bold;
-}
-.arena-panel button:hover {
-  background: #577380;
+/* Not the room beside the small ARENA button: there the player aims. */
+.arena-panel > * {
+  pointer-events: auto;
 }
 .arena-panel .arena-fold {
+  flex: none;
+  align-self: flex-end;
+  padding: 0 14px;
   letter-spacing: 1px;
 }
-/* On is bright with dark lettering, off is dim: the switch also says which in words. */
-.arena-panel button[aria-pressed='true'],
-.arena-panel button[aria-checked='true'] {
-  background: #7ee0a8;
-  color: #04210f;
-}
-.arena-panel .arena-switch {
+/* The box under the button that folds it: what does not fit scrolls inside. */
+.arena-panel > .arena-box {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
+  min-height: 0;
+  padding: 0 2px;
+  border-radius: 13px;
+}
+.arena-panel .kit-pill {
+  padding: 0 6px;
+}
+.arena-panel .arena-body .kit-pill {
+  min-width: 0;
+  padding: 3px 4px;
+  line-height: 1.15;
+  white-space: normal;
+}
+.arena-panel .arena-actions .kit-pill {
+  padding: 3px 2px;
+}
+.arena-panel .kit-segments button {
+  min-width: 0;
+  padding: 0 2px;
+}
+.arena-panel :is(.kit-field, .kit-segments) {
+  display: flex;
+}
+.arena-panel select {
+  width: 100%;
+  font-weight: bold;
 }
 .arena-paces {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
   gap: 2px;
-  margin: 0;
-  border: 0;
-  padding: 0;
-}
-.arena-paces legend {
-  padding: 0 0 2px;
 }
 /* Folded, it is only as wide as its button. */
 .arena-panel:not(:has(.arena-body)) {
@@ -1562,20 +1481,24 @@ p {
   display: grid;
   gap: 3px;
 }
-.arena-body {
-  padding: 4px;
+.arena-panel .arena-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  /* Its own room at the ends, so that a bubble's soft edge there is nothing to scroll to. */
+  padding: 6px 10px;
+  column-gap: 8px;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
 }
 .arena-body dl {
   margin: 0;
 }
-/* Share and the code window side by side, so the panel is no taller for the second one. */
+/* Three side by side, so the panel is no taller for the second and the third. */
 .arena-body .arena-actions {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 3px;
-}
-.arena-actions button {
-  flex: 1 1 0;
-  min-width: 0;
 }
 .arena-body dl div {
   display: flex;
@@ -1586,14 +1509,11 @@ p {
   margin: 0;
   font-variant-numeric: tabular-nums;
 }
-.arena-actions {
-  display: grid;
-  gap: 3px;
-}
 .arena-body p {
   margin: 0;
-  opacity: 0.6;
+  color: #b9d6d8;
   font-size: 6.5px;
+  white-space: nowrap;
 }
 /*
  * A touch screen: the open panel ends above the resting secondary-fire button (`--arena-room`, from
@@ -1605,11 +1525,6 @@ p {
     max-height: calc(
       100% - var(--arena-top) - (var(--arena-room) + var(--safe-bottom, 0px)) / var(--stage-fit)
     );
-  }
-  .arena-panel .arena-fold {
-    position: sticky;
-    top: 0;
-    z-index: 1;
   }
 }
 /*
@@ -1626,33 +1541,39 @@ p {
     width: calc(min(380px, 100dvw - 12px) / var(--stage-fit));
   }
   .arena-panel .arena-body {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
     align-items: start;
   }
-  .arena-panel button,
-  .arena-panel select {
+  .arena-panel .arena-fold,
+  .arena-panel .arena-body :is(button, select) {
     min-height: calc(48px / var(--stage-fit));
   }
   .arena-panel .arena-fold {
     min-width: calc(104px / var(--stage-fit));
   }
   .arena-body p {
-    font-size: calc(11px / var(--stage-fit));
+    font-size: calc(10px / var(--stage-fit));
+  }
+  .arena-actions .kit-pill {
+    font-size: calc(12px / var(--stage-fit));
   }
   .arena-controls {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  /* The two switches share a row, and Share tank with Restart, so the panel keeps its height. */
-  .arena-controls > select,
+  /* The two switches share a row, so the panel keeps its height. */
+  .arena-controls > .kit-field,
   .arena-controls > .arena-paces {
     grid-column: 1 / -1;
   }
-  .arena-actions {
-    grid-template-columns: 1fr 1fr;
-  }
-  .arena-controls > .arena-switch {
-    gap: 4px;
-    padding-inline: calc(6px / var(--stage-fit));
+  /* Side by side they are too narrow for a name beside its switch. */
+  .arena-controls > .kit-toggle {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 2px;
+    font-size: calc(12px / var(--stage-fit));
+    line-height: 1.1;
+    white-space: nowrap;
   }
 }
 
@@ -1944,8 +1865,8 @@ p {
   z-index: 9;
 }
 /*
- * The upgrade screen (mockup variant 3B, `mockups/v3`): the game's look, white outlines on glass,
- * bubble lettering for the title, round pills, over the dim of `.upgrade-dim`. Sizes are stage
+ * The upgrade screen (mockup variant 3B, `mockups/v3`), made of the UI kit's clear parts, over the dim
+ * of `.upgrade-dim`. Its cards and rows are many: plain fills in the kit's colours. Sizes are stage
  * pixels, like the other new screens (`.sources-screen`).
  */
 /*
@@ -1976,6 +1897,9 @@ p {
   gap: 6px;
   height: 100%;
   min-height: 0;
+  /* Room for the soft edges of the bubbles at its sides. */
+  margin: 0 -8px;
+  padding: 4px 8px;
   /* On a view too short for everything (a large draw size), the screen scrolls: Browse and the
      foot stay reachable. */
   overflow-x: hidden;
@@ -1995,37 +1919,13 @@ p {
   font-size: 26px;
   white-space: nowrap;
 }
-.upgrade-screen button {
-  font: inherit;
-  color: inherit;
-}
 .upgrade-screen button:disabled {
   opacity: 1;
   cursor: default;
 }
-/* A round pill in the look of the menu's orbs. */
-.upgrade-current,
-.upgrade-browse,
-.upgrade-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  border-radius: 999px;
-  background: #a2d8e933;
-  color: #fff;
-  box-shadow: inset 0 0 7px #c9fdff08;
-}
-.upgrade-current:hover:not(:disabled),
-.upgrade-browse:hover:not(:disabled),
-.upgrade-chip:hover:not(:disabled) {
-  background: #c9faff50;
-  box-shadow: 0 0 14px #c9faff33;
-}
 .upgrade-current {
   margin-left: auto;
-  padding: 7px 14px;
   font-size: 10px;
-  white-space: nowrap;
 }
 .upgrade-heading {
   margin: 0 0 4px;
@@ -2045,14 +1945,14 @@ p {
 .upgrade-card {
   position: relative;
   min-width: 0;
-  border: 2px solid #fff;
-  border-radius: 7px;
-  background: #ffffff1f;
-  overflow: hidden;
+  border: 1px solid rgb(224 242 250 / 0.55);
+  border-radius: 14px;
+  background: rgb(13 41 51 / 0.62);
 }
 .upgrade-card:hover,
 .upgrade-card:focus-within {
-  background: #ffffff38;
+  border-color: #ffdc85;
+  background: rgb(26 66 80 / 0.72);
 }
 .upgrade-pick {
   display: flex;
@@ -2070,7 +1970,7 @@ p {
 .upgrade-card-head {
   display: flex;
   flex-direction: column;
-  padding: 5px 40px 0 7px;
+  padding: 7px 40px 0 10px;
 }
 .upgrade-card-head b {
   font-size: 10px;
@@ -2085,8 +1985,8 @@ p {
 }
 .upgrade-tier {
   position: absolute;
-  right: 7px;
-  top: 17px;
+  right: 10px;
+  top: 20px;
   pointer-events: none;
 }
 .upgrade-art {
@@ -2099,8 +1999,8 @@ p {
   flex: 1;
   flex-direction: column;
   gap: 2px;
-  padding: 5px 7px 22px;
-  border-top: 2px solid #fff;
+  padding: 6px 10px 27px;
+  border-top: 1px solid rgb(224 242 250 / 0.3);
   font-size: 8px;
   line-height: 1.3;
   color: #fff;
@@ -2111,8 +2011,8 @@ p {
 }
 .upgrade-star {
   position: absolute;
-  right: 4px;
-  top: 2px;
+  right: 6px;
+  top: 3px;
   width: 20px;
   height: 20px;
   padding: 0;
@@ -2128,19 +2028,14 @@ p {
 .upgrade-star:hover:not(:disabled) {
   background: #9cdceb22;
 }
-/* A flat teal tab at the card's bottom right. */
-.upgrade-edit {
+/* At the card's bottom right. */
+.upgrade-card > .upgrade-edit {
   position: absolute;
-  right: 5px;
-  bottom: 5px;
-  padding: 2px 12px;
-  border-radius: 3px;
-  background: rgb(81 188 201);
-  color: #fff;
+  right: 6px;
+  bottom: 6px;
+  min-height: 18px;
+  padding: 0 11px;
   font-size: 9px;
-}
-.upgrade-edit:hover:not(:disabled) {
-  background: rgb(111 208 220);
 }
 .upgrade-favorites {
   display: flex;
@@ -2153,16 +2048,15 @@ p {
   font-size: 9px;
   color: #cdebf2;
 }
-.upgrade-chip {
-  padding: 2px 10px 2px 4px;
+.upgrade-favorites > .upgrade-chip {
+  padding: 2px 11px 2px 6px;
   font-size: 9px;
 }
-.upgrade-browse {
+.upgrade-main > .upgrade-browse {
   justify-content: flex-start;
   flex: none;
-  padding: 8px 16px;
-  border: 2px solid #fff;
-  background: #ffffff1c;
+  min-height: 30px;
+  padding: 0 16px;
   font-size: 11px;
 }
 .upgrade-foot {
@@ -2185,37 +2079,45 @@ p {
   backdrop-filter: blur(2px);
   border-radius: 12px;
 }
-.upgrade-panel {
+.upgrade-foreground > .upgrade-panel {
   position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: min(100%, 440px);
+  top: 6px;
+  right: 6px;
+  bottom: 6px;
+  width: min(100% - 12px, 440px);
+}
+.upgrade-foreground .upgrade-panel {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 10px 12px;
-  border: 2px solid #fff;
-  border-radius: 12px;
-  background: #0c2f40fa;
-  box-shadow: -10px 0 40px #00131f88;
+  padding: 10px 8px;
+  border-radius: 14px;
   outline: 0;
-  overflow-y: auto;
+  /* The cards behind it would be read through the kit's clear panel. */
+  background: rgb(9 33 42 / 0.86);
+}
+.upgrade-panel-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+  margin: 0;
+  padding: 2px 8px;
 }
 /* The Edit menu's list sits in the flow of the screen, between its header and its foot. */
 .upgrade-panel[data-whole='true'] {
-  position: static;
   flex: 1;
   min-height: 0;
   width: 100%;
-  box-shadow: none;
 }
 .upgrade-panel-head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 8px;
-  position: relative;
-  padding-right: 32px;
+}
+.upgrade-panel-head > .kit-pill {
+  margin-left: auto;
+  font-size: 11px;
 }
 .upgrade-panel-head h3 {
   margin: 0;
@@ -2226,12 +2128,6 @@ p {
   font-size: 9px;
   color: #cdebf2;
 }
-.upgrade-panel-head .icon-button {
-  position: absolute;
-  right: -4px;
-  top: -3px;
-  background: #a2d8e933;
-}
 .upgrade-search {
   display: flex;
   flex-wrap: wrap;
@@ -2239,41 +2135,19 @@ p {
   gap: 6px;
   flex: none;
 }
-.upgrade-search input {
+.upgrade-search .kit-field {
   flex: 1 1 140px;
   min-width: 0;
-  padding: 4px 10px;
-  border: 2px solid #ffffff66;
-  border-radius: 999px;
-  background: #00131f66;
-  font: inherit;
   font-size: 10px;
-  color: #fff;
 }
-.upgrade-search input::placeholder {
-  color: #9ccad6;
-}
-.upgrade-search input:focus-visible {
-  border-color: #fff;
-  outline: 0;
+.upgrade-search input {
+  width: 100%;
 }
 .upgrade-filters {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
-}
-.upgrade-filter {
-  padding: 3px 10px;
-  border-radius: 999px;
-  background: #a2d8e922;
   font-size: 9px;
-  color: #fff;
-}
-.upgrade-filter:hover {
-  background: #c9faff40;
-}
-.upgrade-filter[aria-pressed='true'] {
-  background: rgb(81 188 201);
 }
 .upgrade-empty {
   margin: 10px 4px;
@@ -2287,7 +2161,7 @@ p {
   min-height: 96px;
   overflow-y: auto;
 }
-.upgrade-panel > :not(.upgrade-list) {
+.upgrade-panel-body > :not(.upgrade-list) {
   flex-shrink: 0;
 }
 .upgrade-group-head {
@@ -2298,7 +2172,7 @@ p {
   margin: 3px 0;
   padding: 5px 10px;
   border-radius: 999px;
-  background: #a2d8e922;
+  background: rgb(189 219 230 / 0.14);
   font-size: 10px;
   color: #fff;
   text-align: left;
@@ -2319,14 +2193,14 @@ p {
 .upgrade-row {
   position: relative;
   margin-bottom: 4px;
-  border: 2px solid #ffffff66;
-  border-radius: 9px;
-  background: #ffffff14;
+  border: 1px solid rgb(189 219 230 / 0.3);
+  border-radius: 12px;
+  background: rgb(2 18 23 / 0.4);
 }
 .upgrade-row:hover,
 .upgrade-row:focus-within {
-  border-color: #fff;
-  background: #ffffff26;
+  border-color: #ffdc85;
+  background: rgb(189 219 230 / 0.14);
 }
 .upgrade-row-pick {
   display: grid;
@@ -2397,20 +2271,20 @@ p {
     font-size: 9px;
   }
   .upgrade-tier {
-    top: 15px;
+    top: 18px;
   }
   .upgrade-info {
     padding-top: 3px;
-    padding-bottom: 20px;
+    padding-bottom: 26px;
     font-size: 10px;
     line-height: 1.2;
   }
-  .upgrade-edit {
+  .upgrade-card > .upgrade-edit {
     font-size: 10px;
-    padding: 1px 12px;
   }
-  .upgrade-browse {
-    padding: 5px 14px;
+  .upgrade-main > .upgrade-browse {
+    min-height: 25px;
+    padding: 0 14px;
   }
   .upgrade-row-lines {
     font-size: 9px;
@@ -2572,14 +2446,7 @@ html[data-reduced-motion='on'] *:after {
   margin: 0;
 }
 .tank-code {
-  width: 100%;
   height: 150px;
-  resize: none;
-  background: #071f2c;
-  border: 1px solid #88bed344;
-  border-radius: 5px;
-  padding: 12px;
-  color: #add5e5;
   font: 9px/1.6 monospace;
   overflow-wrap: anywhere;
 }
@@ -3233,8 +3100,8 @@ html[data-reduced-motion='on'] *:after {
   gap: 15px;
   margin-top: 24px;
 }
-.legal-links .game-button {
-  min-height: 44px;
+.legal-links {
+  --kit-tap: 44px;
 }
 
 /*
@@ -3353,17 +3220,8 @@ html[data-look='new'] .menu-new-game::before {
   content: none;
 }
 
-/* A glass capsule: top sheen over a faint fill, a pale outline, strokes inward from the edge. */
-html[data-look='new'] .dialog:not(.stage-dialog) {
-  background: var(--glass-highlight), var(--glass-fill-solid);
-  border: 1px solid var(--glass-outline);
-  box-shadow:
-    inset 0 0 0 1px var(--glass-edge-1),
-    inset 0 0 0 3px var(--glass-edge-2),
-    inset 0 0 0 6px var(--glass-edge-3),
-    0 10px 35px #00131f66;
-}
-/* The minimap hint has no border to grow by: its outline is an inset line. */
+/* A glass capsule: top sheen over a faint fill, a pale outline, strokes inward from the edge. The
+   minimap hint has no border to grow by: its outline is an inset line. */
 html[data-look='new'] .map-held-hint {
   background: var(--glass-highlight), var(--glass-fill-solid);
   box-shadow:
@@ -3396,10 +3254,6 @@ html[data-look='new'] .stage-dialog.tank-info-screen {
     inset 0 0 0 7px var(--glass-edge-3);
 }
 @supports (backdrop-filter: blur(1px)) {
-  html[data-look='new'] .dialog:not(.stage-dialog) {
-    background: var(--glass-highlight), var(--glass-fill);
-    backdrop-filter: blur(6px);
-  }
   html[data-look='new'] .map-held-hint {
     background: var(--glass-highlight), var(--glass-fill);
     backdrop-filter: blur(6px);

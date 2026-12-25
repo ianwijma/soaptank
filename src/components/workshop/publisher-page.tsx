@@ -16,6 +16,7 @@ import {
   totalsText,
 } from '@/game/core/workshop-publisher';
 import { BubbleText } from '../ui';
+import { Panel, Pill } from '../kit/kit';
 import { FilterBand } from './filter-band';
 import { ChangeHandleDialog } from './publisher-dialogs';
 import { ShareLinkPanel } from '../share-panel';
@@ -185,27 +186,23 @@ export function PublisherPage({
   return (
     <>
       <header className="wk-pub" data-testid="publisher-head">
-        <span className="wk-emblem" aria-hidden="true">
-          {[...handle][0]?.toUpperCase() ?? '?'}
-        </span>
-        <div className="wk-pub-who">
-          <h2 className="wk-pub-handle" data-testid="publisher-handle">
-            <BubbleText size={40}>{handle}</BubbleText>
-          </h2>
-          <p className="wk-pub-totals" data-testid="publisher-totals">
-            {totalsText(publisher.totals)}
-          </p>
-        </div>
-        <div className="wk-pub-actions">
-          {canEdit ? (
-            <button type="button" className="editor-pill" onClick={() => setRenaming(true)}>
-              Change handle
-            </button>
-          ) : null}
-          <button type="button" className="editor-pill" onClick={() => setSharing(true)}>
-            Share
-          </button>
-        </div>
+        <Panel>
+          <span className="wk-emblem" aria-hidden="true">
+            {[...handle][0]?.toUpperCase() ?? '?'}
+          </span>
+          <div className="wk-pub-who">
+            <h2 className="wk-pub-handle" data-testid="publisher-handle">
+              <BubbleText size={40}>{handle}</BubbleText>
+            </h2>
+            <p className="wk-pub-totals" data-testid="publisher-totals">
+              {totalsText(publisher.totals)}
+            </p>
+          </div>
+          <div className="wk-pub-actions">
+            {canEdit ? <Pill onClick={() => setRenaming(true)}>Change handle</Pill> : null}
+            <Pill onClick={() => setSharing(true)}>Share</Pill>
+          </div>
+        </Panel>
       </header>
       {ownPage.own ? (
         <p className="wk-pub-note" role="status" data-testid="publisher-note">
@@ -262,9 +259,7 @@ export function PublisherPage({
         {state.status === 'failed' && !first ? (
           <div className="wk-more">
             <p>{failureText(failure).title}.</p>
-            <button type="button" className="editor-pill" onClick={more}>
-              Try again
-            </button>
+            <Pill onClick={more}>Try again</Pill>
           </div>
         ) : null}
         <div ref={end} className="wk-end" aria-hidden="true" />

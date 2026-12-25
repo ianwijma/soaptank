@@ -4,7 +4,9 @@ import { failureNotice } from '@/game/core/moderation-text';
 import { personName, timeAgo, type InboxItem } from '@/game/core/moderation-queue';
 import { ModerationError } from '@/game/services/moderation-client';
 import { queueCalls } from '@/game/services/moderation-calls';
+import { Panel } from '../kit/kit';
 import { WorkshopNotice } from '../workshop/workshop-notice';
+import { Area } from './area';
 import { useModeration } from './moderation-context';
 import { ReportDetail } from './report-detail';
 import { UserPage } from './user-page';
@@ -86,55 +88,57 @@ export function QueueTab({ owner = false }: { owner?: boolean }) {
   return (
     <OpenUserContext.Provider value={openUser}>
       <div className="mod-queue" data-pane={pane} data-testid="moderation-queue">
-        <nav className="mod-inbox" aria-label="Inbox">
-          <h2 className="mod-eyebrow" data-testid="inbox-title">
-            Inbox · {inbox.total} {inbox.total === 1 ? 'tank' : 'tanks'} reported
-          </h2>
-          {flash ? (
-            <p className="mod-flash" role="status" data-testid="moderation-flash">
-              {flash}
-            </p>
-          ) : null}
-          {inbox.status === 'failed' ? (
-            <p className="mod-problem" role="alert" data-testid="inbox-failed">
-              {inbox.failure}.{' '}
-              <button type="button" className="mod-link" onClick={read}>
-                Try again
-              </button>
-            </p>
-          ) : null}
-          <ul className="mod-inbox-list">
-            {inbox.items.map((item) => (
-              <li key={item.tankId}>
-                <button
-                  type="button"
-                  className="mod-card"
-                  data-testid="inbox-card"
-                  data-tank-id={item.tankId}
-                  aria-current={item.tankId === selected ? 'true' : undefined}
-                  onClick={() => {
-                    setSelected(item.tankId);
-                    setUserId(null);
-                    setPane('detail');
-                  }}
-                >
-                  <span className="mod-card-text">
-                    <b>
-                      {item.name} <small>v{item.latestVersion}</small>
-                    </b>
-                    <small>by {personName(item.publisher)}</small>
-                  </span>
-                  <span className="mod-card-side">
-                    <span className="mod-count" aria-label={`${item.openReports} open reports`}>
-                      {item.openReports}
-                    </span>
-                    <small>{timeAgo(now, item.newestReportAt)}</small>
-                  </span>
+        <Panel className="mod-inbox-panel">
+          <nav className="mod-inbox kit-scroll" aria-label="Inbox">
+            <h2 className="mod-eyebrow" data-testid="inbox-title">
+              Inbox · {inbox.total} {inbox.total === 1 ? 'tank' : 'tanks'} reported
+            </h2>
+            {flash ? (
+              <p className="mod-flash" role="status" data-testid="moderation-flash">
+                {flash}
+              </p>
+            ) : null}
+            {inbox.status === 'failed' ? (
+              <p className="mod-problem" role="alert" data-testid="inbox-failed">
+                {inbox.failure}.{' '}
+                <button type="button" className="mod-link" onClick={read}>
+                  Try again
                 </button>
-              </li>
-            ))}
-          </ul>
-        </nav>
+              </p>
+            ) : null}
+            <ul className="mod-inbox-list">
+              {inbox.items.map((item) => (
+                <li key={item.tankId}>
+                  <button
+                    type="button"
+                    className="mod-card"
+                    data-testid="inbox-card"
+                    data-tank-id={item.tankId}
+                    aria-current={item.tankId === selected ? 'true' : undefined}
+                    onClick={() => {
+                      setSelected(item.tankId);
+                      setUserId(null);
+                      setPane('detail');
+                    }}
+                  >
+                    <span className="mod-card-text">
+                      <b>
+                        {item.name} <small>v{item.latestVersion}</small>
+                      </b>
+                      <small>by {personName(item.publisher)}</small>
+                    </span>
+                    <span className="mod-card-side">
+                      <span className="mod-count" aria-label={`${item.openReports} open reports`}>
+                        {item.openReports}
+                      </span>
+                      <small>{timeAgo(now, item.newestReportAt)}</small>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        </Panel>
         {userId ? (
           <UserPage
             key={userId}
@@ -155,7 +159,7 @@ export function QueueTab({ owner = false }: { owner?: boolean }) {
             onBack={() => setPane('inbox')}
           />
         ) : (
-          <section className="mod-area mod-area-empty" data-testid="moderation-detail">
+          <Area className="mod-area-empty" data-testid="moderation-detail">
             {inbox.status === 'loading' ? (
               <p className="mod-quiet" role="status">
                 Loading the inbox…
@@ -165,7 +169,7 @@ export function QueueTab({ owner = false }: { owner?: boolean }) {
                 No tank has an open report. New reports show up here.
               </WorkshopNotice>
             ) : null}
-          </section>
+          </Area>
         )}
       </div>
     </OpenUserContext.Provider>

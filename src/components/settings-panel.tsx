@@ -11,6 +11,7 @@ import { DEFAULT_SETTINGS, VISIBLE_AREA, VOLUME_STEPS } from '@/game/core/consta
 import { DRAW_SIZE_MAX, DRAW_SIZE_MIN, DRAW_SIZE_STEP } from '@/game/core/draw-size';
 import type { Settings } from '@/game/core/types';
 import { deviceDrawSize } from '@/game/services/device-draw-size';
+import { Pill } from './kit/kit';
 import { BubbleText, Dialog } from './ui';
 import type { StageRuntime } from '@/game/services/stage-runtime';
 import { listenForPadButton } from '@/game/services/gamepad-device';
@@ -649,9 +650,9 @@ export function SettingsPanel({
           );
         })}
       {active && !hotkeys && onAccount ? (
-        <button type="button" className="editor-pill settings-account" onClick={onAccount}>
+        <Pill className="settings-account" onClick={onAccount}>
           Account
-        </button>
+        </Pill>
       ) : null}
       {active && !hotkeys ? (
         <DrawSizeSlider

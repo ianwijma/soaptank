@@ -1,10 +1,10 @@
 /*
- * The version picker (step 9, workstream G; mockup `version-picker.png`). The game's look, as the
- * upgrade screen has it: white outlines on light glass over the scene, round pills, nothing dark.
- * The buttons are glass pills as in the editor (`.editor-pill`): the same fill, edge and glow.
+ * The version picker (step 9, workstream G; mockup `version-picker.png`): a window of the UI kit
+ * with a table of the versions in it. The table is plain CSS on the window's smoked ground.
  */
 /* The picker spans the window, not the stage's box it is sized for (as `.editor-screen` does). */
 .vp-window {
+  --kit-tap: 44px;
   position: absolute;
   inset: 0;
   z-index: 30;
@@ -18,23 +18,15 @@
   background: #04304a55;
 }
 .dialog.version-picker {
-  display: flex;
-  flex-direction: column;
   gap: 8px;
-  width: min(1020px, calc(100% - 24px));
-  max-height: min(680px, calc(100% - 12px));
-  padding: 14px 18px 12px;
+  width: min(1020px, calc(100% - 28px));
+  max-height: min(680px, calc(100% - 28px));
+  padding: 14px 22px;
   text-align: left;
-  color: #fff;
-  background: linear-gradient(180deg, #46bdd6f2, #1f93b2f5);
-  border: 3px solid #fff;
-  border-radius: 22px;
-  box-shadow: 0 12px 40px #06273d55;
-  overflow: hidden;
+  font-size: 14px;
 }
-/* The dialog's own heading: the tank's name on the left, its close orb on the right. */
+/* The dialog's own heading: the tank's name on the left, its close button on the right. */
 .dialog.version-picker .dialog-heading {
-  flex: none;
   margin-bottom: 0;
   min-height: 40px;
 }
@@ -44,26 +36,18 @@
   line-height: 1.1;
   text-align: left;
 }
-.dialog.version-picker .dialog-heading > .icon-button {
-  right: -4px;
-  top: -2px;
-  width: 40px;
-  height: 40px;
-  color: #fff;
-  background: #c9faff33;
-}
-.vp-sub {
+.dialog.version-picker p.vp-sub {
   margin: -6px 0 0;
-  font-size: 11px !important;
-  color: #e3f8fc !important;
+  font-size: 11px;
+  color: var(--kit-soft);
 }
-.vp-banner {
+.dialog.version-picker p.vp-banner {
   margin: 0;
   padding: 6px 14px;
   border-radius: 999px;
-  background: #ffe9a3;
-  color: #5b4300 !important;
-  font-size: 12px !important;
+  background: var(--kit-sun);
+  color: #402b00;
+  font-size: 12px;
   text-align: center;
 }
 .vp-body {
@@ -80,6 +64,8 @@
   scroll-padding-left: 96px;
   scroll-padding-top: 150px;
   border-radius: 16px;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(200 225 232 / 0.4) transparent;
 }
 .vp-table {
   border-collapse: separate;
@@ -92,46 +78,46 @@
   padding: 2px 8px;
   font-weight: normal;
   text-align: center;
-  background: #ffffff1f;
-  border-bottom: 1px solid #ffffff55;
+  background: rgb(2 18 23 / 0.3);
+  border-bottom: 1px solid rgb(200 225 232 / 0.25);
 }
 .vp-table tbody tr[data-main] td {
-  background: #ffffff33;
+  background: rgb(189 219 230 / 0.12);
   font-size: 13px;
-  color: #fff;
 }
 .vp-table tbody td {
   min-width: 210px;
   max-width: 210px;
   vertical-align: middle;
 }
-/* The pictures stay in view while the facts scroll under them; the label column stays at the left. */
+/* The pictures stay in view while the facts scroll under them; the label column stays at the left.
+   What stays in place is solid, so nothing shows through it. */
 .vp-table thead th {
   position: sticky;
   top: 0;
   z-index: 3;
-  background: #3cb4cf;
+  background: #12343f;
 }
 .vp-table thead th.vp-label {
   z-index: 4;
 }
 .vp-table td[data-yours] {
-  background: #c9faff3d;
+  background: rgb(189 219 230 / 0.2);
 }
 .vp-table td[data-row='primary'],
 .vp-table td[data-row='secondary'],
 .vp-table td[data-row='passive'] {
   height: 34px;
 }
-.vp-label {
+.vp-table .vp-label {
   position: sticky;
   left: 0;
   z-index: 2;
   width: 96px;
   min-width: 96px;
-  text-align: left !important;
-  background: #1d8aa8 !important;
-  color: #e3f8fc;
+  text-align: left;
+  background: #0f2b35;
+  color: var(--kit-soft);
   font-size: 10px;
   letter-spacing: 1px;
   text-transform: uppercase;
@@ -147,11 +133,10 @@ thead .vp-label small {
   font-size: 9px;
   letter-spacing: 0;
   text-transform: none;
-  color: #cdebf2;
 }
-.vp-col {
+.vp-table th.vp-col {
   vertical-align: top;
-  padding: 6px 6px !important;
+  padding: 6px 6px;
 }
 .vp-picture {
   position: relative;
@@ -160,25 +145,22 @@ thead .vp-label small {
   width: 100%;
   min-height: 116px;
   padding: 4px;
-  border: 3px solid #ffffff88;
-  border-radius: 14px;
-  background: #ffffff1a;
-  color: #fff;
+  border: 1px solid rgb(200 225 232 / 0.35);
+  border-radius: 18px;
+  background: rgb(189 219 230 / 0.1);
+  color: var(--kit-ink);
   cursor: pointer;
 }
 .vp-picture:hover:not(:disabled) {
-  border-color: #fff;
-  background: #ffffff38;
+  border-color: var(--kit-ink);
+  background: rgb(189 219 230 / 0.2);
 }
 .vp-picture:disabled {
   cursor: default;
 }
 .vp-picture[aria-pressed='true'] {
-  border-color: #fff;
-  background: #ffffff33;
-  box-shadow:
-    0 0 14px #c9faff66,
-    inset 0 0 12px #c9fdff33;
+  border: 2px solid var(--kit-sun);
+  background: rgb(189 219 230 / 0.18);
   cursor: default;
 }
 .vp-version {
@@ -195,7 +177,7 @@ thead .vp-label small {
 }
 .vp-version small {
   font-size: 9px;
-  color: #d9f3f8;
+  color: var(--kit-soft);
 }
 .vp-marks {
   position: absolute;
@@ -213,12 +195,11 @@ thead .vp-label small {
   letter-spacing: 0.8px;
 }
 .vp-yours {
-  background: #c9faff59;
-  color: #fff;
+  background: rgb(189 219 230 / 0.25);
 }
 .vp-new {
-  background: #ffe9a3;
-  color: #5b4300;
+  background: var(--kit-sun);
+  color: #402b00;
   font-weight: bold;
 }
 .vp-blank {
@@ -233,49 +214,36 @@ thead .vp-label small {
   min-height: 14px;
   margin-top: 2px;
   font-size: 10px;
-  color: #e3f8fc;
+  color: var(--kit-soft);
 }
 .vp-note {
   display: block;
   min-height: 15px;
   margin-top: 4px;
   font-size: 11px;
-  color: #e9fbff;
   overflow-wrap: anywhere;
 }
-.vp-arrow {
+.version-picker .vp-arrow {
   position: absolute;
   /* Level with the pictures, the first thing in the table. */
   top: 48px;
   z-index: 5;
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  border: 1px solid #c7f4ff55;
-  border-radius: 50%;
-  background: #a2d8e966;
-  box-shadow: inset 0 0 12px #c9fdff33;
-  color: #fff;
-  cursor: pointer;
 }
-.vp-arrow:hover {
-  background: #c9faff80;
-}
-.vp-arrow-left {
+.version-picker .vp-arrow-left {
   left: 100px;
 }
-.vp-arrow-right {
+.version-picker .vp-arrow-right {
   right: 6px;
+}
+.vp-arrow-right svg {
   transform: scaleX(-1);
 }
-.vp-problem {
+.dialog.version-picker p.vp-problem {
   margin: 0;
   padding: 5px 12px;
   border-radius: 999px;
-  background: #ffffff33;
-  font-size: 11px !important;
-  color: #fff !important;
+  background: rgb(189 219 230 / 0.16);
+  font-size: 11px;
   text-align: center;
 }
 .vp-foot {
@@ -284,38 +252,23 @@ thead .vp-label small {
   justify-content: space-between;
   gap: 12px;
   font-size: 11px;
-  color: #e3f8fc;
+  color: var(--kit-soft);
 }
-/* The glass pill of the editor (`.editor-pill`): translucent fill, light edge, inner glow. */
-.vp-pill {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 44px;
+.version-picker .vp-pill {
+  flex: none;
   padding: 0 24px;
-  border: 1px solid #c7f4ff55;
-  border-radius: 22px;
-  background: radial-gradient(ellipse at 45% 50%, #b6e6ed88, #8bd6e655 60%, #9cecff33);
-  box-shadow: inset 0 0 12px #c9fdff22;
-  color: #fff;
-  font-weight: bold;
-  letter-spacing: 1px;
-  white-space: nowrap;
-  cursor: pointer;
-}
-.vp-pill:hover {
-  background: #c9faff50;
-  box-shadow:
-    0 0 14px #c9faff33,
-    inset 0 0 12px #c9fdff33;
+  font-size: 14px;
 }
 
 /* A phone held sideways: four columns fit, smaller type, and the pictures stay a tap target. */
 @media (max-height: 500px) {
+  .vp-window {
+    --kit-tap: 34px;
+  }
   .dialog.version-picker {
     gap: 4px;
-    padding: 8px 12px 6px;
-    border-radius: 16px;
+    padding: 8px 14px 6px;
+    border-radius: 20px;
   }
   .dialog.version-picker h2 {
     font-size: 18px;
@@ -328,11 +281,12 @@ thead .vp-label small {
     max-width: 128px;
     padding: 2px 4px;
   }
-  .vp-arrow {
+  .version-picker .vp-arrow {
     top: 30px;
   }
   .vp-scroll {
     scroll-padding-top: 110px;
+    scroll-padding-left: 70px;
   }
   .vp-table tbody tr[data-main] td {
     font-size: 10px;
@@ -341,20 +295,13 @@ thead .vp-label small {
     min-height: 88px;
     padding: 2px;
   }
-  .vp-scroll {
-    scroll-padding-left: 70px;
-  }
-  .vp-label {
+  .vp-table .vp-label {
     width: 70px;
     min-width: 70px;
     font-size: 8px;
   }
-  .vp-arrow-left {
+  .version-picker .vp-arrow-left {
     left: 74px;
-  }
-  .vp-pill {
-    min-height: 34px;
-    padding: 0 18px;
   }
   .vp-foot {
     font-size: 9px;

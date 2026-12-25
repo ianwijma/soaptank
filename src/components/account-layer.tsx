@@ -2,16 +2,15 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import { PROFILE_NAME_MAX } from '@/game/core/profile-validation';
 import type { AccountSession } from '@/game/services/account-session';
+import { Field, Pill, Well } from './kit/kit';
 import { Dialog } from './ui';
-import './editor/editor.css';
 import './account.css';
 
 /**
  * The account, in the window beside the stage (real pixels, like the version picker and the
- * editor): a small glass pill in the corner of the menu that says who is logged in, and the
- * dialog behind it. Logged out it offers the Discord login; logged in it shows the account, a
- * banned account's reason and the way to appeal (decision 15), and Log out. Everything is in the
- * game's lighter look: glass pills (`.editor-pill`), no dark box.
+ * editor): a small pill in the corner of the menu that says who is logged in, and the dialog
+ * behind it. Logged out it offers the Discord login; logged in it shows the account, a banned
+ * account's reason and the way to appeal (decision 15), and Log out.
  *
  * The game plays the same without any of it: nothing here asks the network (`AccountSession`
  * does, and only for a player who logged in on this device).
@@ -59,9 +58,8 @@ export function AccountPill({
   if (state.status === 'out' && !session.canLogin() && placement !== 'corner') return null;
   const label = state.status === 'out' && !session.canLogin() ? 'Account' : pillLabel(state);
   return (
-    <button
-      type="button"
-      className="editor-pill account-pill"
+    <Pill
+      className="account-pill"
       data-account={state.status}
       data-placement={placement}
       data-covered={covered || undefined}
@@ -77,8 +75,8 @@ export function AccountPill({
       onClick={onOpen}
     >
       <span className="account-pill-dot" aria-hidden="true" />
-      {label}
-    </button>
+      <span className="account-pill-name">{label}</span>
+    </Pill>
   );
 }
 
@@ -115,20 +113,22 @@ function NameField({
     >
       <label htmlFor={id}>Your name</label>
       <div className="account-name-row">
-        <input
-          id={id}
-          value={text}
-          maxLength={PROFILE_NAME_MAX}
-          autoComplete="off"
-          onChange={(event) => {
-            setText(event.target.value);
-            setSaved(false);
-            setError('');
-          }}
-        />
-        <button type="submit" className="editor-pill" aria-disabled={!changed || undefined}>
+        <Field className="account-field">
+          <input
+            id={id}
+            value={text}
+            maxLength={PROFILE_NAME_MAX}
+            autoComplete="off"
+            onChange={(event) => {
+              setText(event.target.value);
+              setSaved(false);
+              setError('');
+            }}
+          />
+        </Field>
+        <Pill type="submit" aria-disabled={!changed || undefined}>
           Save name
-        </button>
+        </Pill>
       </div>
       <p className="account-name-note">
         The author of the tanks you build. Your public handle is a separate name.
@@ -219,14 +219,14 @@ export function AccountDialog({
                   this is a mistake, you can appeal in the Soap Tank Discord server.
                 </p>
                 {state.account.appealUrl ? (
-                  <a
-                    className="editor-pill"
+                  <Pill
+                    as="a"
                     href={state.account.appealUrl}
                     target="_blank"
                     rel="noopener noreferrer"
                   >
                     Appeal on Discord
-                  </a>
+                  </Pill>
                 ) : null}
               </div>
             ) : null}
@@ -236,7 +236,7 @@ export function AccountDialog({
               </p>
             ) : null}
             {confirming ? (
-              <div
+              <Well
                 ref={group}
                 className="account-confirm"
                 role="group"
@@ -254,9 +254,7 @@ export function AccountDialog({
                   {state.account.banned ? ' A ban stays with the account.' : ''}
                 </p>
                 <div className="account-actions">
-                  <button
-                    type="button"
-                    className="editor-pill"
+                  <Pill
                     disabled={busy}
                     onClick={() => {
                       session.clearError();
@@ -264,10 +262,9 @@ export function AccountDialog({
                     }}
                   >
                     Keep my account
-                  </button>
-                  <button
-                    type="button"
-                    className="editor-pill primary"
+                  </Pill>
+                  <Pill
+                    tone="danger"
                     disabled={busy}
                     data-testid="confirm-delete-account"
                     onClick={() =>
@@ -279,15 +276,13 @@ export function AccountDialog({
                     }
                   >
                     {busy ? 'Deleting…' : 'Yes, delete my account'}
-                  </button>
+                  </Pill>
                 </div>
-              </div>
+              </Well>
             ) : (
               <div className="account-actions">
-                <button
+                <Pill
                   ref={deleteButton}
-                  type="button"
-                  className="editor-pill"
                   disabled={busy}
                   onClick={() => {
                     session.clearError();
@@ -295,18 +290,13 @@ export function AccountDialog({
                   }}
                 >
                   Delete my account
-                </button>
-                <button
-                  type="button"
-                  className="editor-pill"
-                  disabled={busy}
-                  onClick={() => void run(() => session.logout())}
-                >
+                </Pill>
+                <Pill disabled={busy} onClick={() => void run(() => session.logout())}>
                   Log out
-                </button>
-                <button type="button" className="editor-pill primary" onClick={onClose}>
+                </Pill>
+                <Pill tone="sun" onClick={onClose}>
                   Done
-                </button>
+                </Pill>
               </div>
             )}
           </>
@@ -315,17 +305,10 @@ export function AccountDialog({
             <p className="account-line">The workshop cannot be reached right now.</p>
             <p>The game plays the same without it. You can try again in a moment.</p>
             <div className="account-actions">
-              <button type="button" className="editor-pill" onClick={onClose}>
-                Close
-              </button>
-              <button
-                type="button"
-                className="editor-pill primary"
-                disabled={busy}
-                onClick={() => void run(() => session.retry())}
-              >
+              <Pill onClick={onClose}>Close</Pill>
+              <Pill tone="sun" disabled={busy} onClick={() => void run(() => session.retry())}>
                 Try again
-              </button>
+              </Pill>
             </div>
           </>
         ) : (
@@ -341,9 +324,9 @@ export function AccountDialog({
               <>
                 <p className="account-line">Login is not available in this build.</p>
                 <div className="account-actions">
-                  <button type="button" className="editor-pill primary" onClick={onClose}>
+                  <Pill tone="sun" onClick={onClose}>
                     Close
-                  </button>
+                  </Pill>
                 </div>
               </>
             ) : (
@@ -363,19 +346,16 @@ export function AccountDialog({
                   </p>
                 ) : null}
                 <div className="account-actions">
-                  <button type="button" className="editor-pill" onClick={onClose}>
-                    Not now
-                  </button>
-                  <button
-                    type="button"
-                    className="editor-pill primary"
+                  <Pill onClick={onClose}>Not now</Pill>
+                  <Pill
+                    tone="sun"
                     disabled={state.status === 'checking'}
                     onClick={() => {
                       if (!session.login()) setOffline(true);
                     }}
                   >
                     Log in with Discord
-                  </button>
+                  </Pill>
                 </div>
               </>
             )}

@@ -3,6 +3,7 @@ import { builtInTanks } from './helpers/built-in-tanks';
 import type { TankDesign, TankPart } from '../src/game/core/types';
 import { DEFAULT_SETTINGS } from '../src/game/core/constants';
 import { PROFILE_VERSION } from '../src/game/core/profile-version';
+import { expectFewContexts } from './helpers/contexts';
 import { watchForPageErrors } from './helpers/journey/app';
 import { openMyTanks, renameTank } from './helpers/journey/editor';
 import { waitForMainMenu } from './helpers/main-menu';
@@ -59,8 +60,12 @@ async function watchContexts(page: Page) {
       // (A canvas of no size is Pixi asking the GPU its limits; it never draws.)
       seen.mostAlive = Math.max(
         seen.mostAlive,
+        // (The UI kit's own is counted by `helpers/contexts.ts`.)
         seen.contexts.filter(
-          (gl) => !gl.isContextLost() && (gl.canvas as HTMLCanvasElement).width > 0,
+          (gl) =>
+            !gl.isContextLost() &&
+            (gl.canvas as HTMLCanvasElement).width > 0 &&
+            (gl.canvas as HTMLCanvasElement).dataset.kitSheet === undefined,
         ).length,
       );
       requestAnimationFrame(frame);
@@ -68,8 +73,6 @@ async function watchContexts(page: Page) {
     requestAnimationFrame(frame);
   });
 }
-const mostAlive = (page: Page) =>
-  page.evaluate(() => (window as unknown as { __seen: { mostAlive: number } }).__seen.mostAlive);
 
 const canvas = (page: Page) => page.locator('.editor-canvas-draw');
 
@@ -190,11 +193,13 @@ test('dragging one part leaves the other bubbles as they were, on the sand', asy
   await ready(page);
   expect(changed(moverBefore, await around(page, { x: 70, y: 0 }, 20))).toBeGreaterThan(100);
   await expect.poll(async () => changed(before, await around(page, still, 30))).toBe(0);
-  expect(await mostAlive(page)).toBeLessThanOrEqual(2);
+  await expectFewContexts(page);
   expect(errors).toEqual([]);
 });
 
-test('the test arena and Play from the editor keep to two GL contexts', async ({ page }) => {
+test('the test arena and Play from the editor keep to two GL contexts at rest', async ({
+  page,
+}) => {
   const errors = watchForPageErrors(page);
   await useRealPictures(page);
   await useRealRenderer(page);
@@ -204,7 +209,7 @@ test('the test arena and Play from the editor keep to two GL contexts', async ({
   await page.getByRole('button', { name: 'Test in arena', exact: true }).click();
   await expect(page.locator('.game-canvas canvas')).toBeVisible({ timeout: 90000 });
   await page.waitForTimeout(3000);
-  expect(await mostAlive(page)).toBeLessThanOrEqual(2);
+  await expectFewContexts(page);
   // A fresh page, and the tank from the library again.
   await page.goto('/');
   await page.getByRole('button', { name: 'Play' }).click();
@@ -219,7 +224,7 @@ test('the test arena and Play from the editor keep to two GL contexts', async ({
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await expect(page.getByLabel('Tank health')).toBeAttached({ timeout: 90000 });
   await page.waitForTimeout(3000);
-  expect(await mostAlive(page)).toBeLessThanOrEqual(2);
+  await expectFewContexts(page);
   expect(errors).toEqual([]);
 });
 
@@ -658,7 +663,7 @@ test('a picture maker that never starts leaves cards and parts by name, and heal
   await expect(card.locator('canvas.tank-preview')).toHaveAttribute('data-picture', 'ready', {
     timeout: 90000,
   });
-  expect(await mostAlive(page)).toBeLessThanOrEqual(2);
+  await expectFewContexts(page);
   expect(errors).toEqual([]);
 });
 

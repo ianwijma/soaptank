@@ -1,5 +1,13 @@
 'use client';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type KeyboardEvent,
+} from 'react';
 import type { UpgradeMenu } from '@/game/services/upgrade-menu';
 import type { TankDesign } from '@/game/core/types';
 import { upgradeWeaponLine } from '@/game/core/upgrade-screen';
@@ -13,6 +21,7 @@ import {
   type TierGroup,
 } from '@/game/core/upgrade-list';
 import type { UsableTank } from '@/game/simulation/usable-tanks';
+import { Chip, Field, Panel, Pill, Water } from './kit/kit';
 import { Dialog, Icon } from './ui';
 import { TankPreview } from './tank-preview';
 
@@ -158,129 +167,123 @@ export function UpgradePanel({
       onClose={whole ? undefined : () => setBrowsing(false)}
     />
   );
+  // Over the game: the kit's see-through parts.
   return (
-    <Dialog
-      title="Upgrade your tank"
-      className="stage-dialog upgrade-screen"
-      active={active}
-      scrimClassName={active ? '' : 'upgrade-retained-child'}
-      onClose={closeKey}
-    >
-      <div ref={foreground} className="upgrade-foreground" data-upgrade-ready={input}>
-        <div className="upgrade-main" inert={browsing && !whole}>
-          <header className="upgrade-top">
-            <h2 className="bubble-lettering">Upgrade Your Tank</h2>
-            <button
-              type="button"
-              className="upgrade-current"
-              aria-label="Edit Your Current Tank"
-              disabled={!input}
-              onClick={() => input && onEdit(current)}
-            >
-              Edit Your Current Tank
-            </button>
-          </header>
-          {whole ? browse : null}
-          {!whole ? (
-            <section className="upgrade-suggested" aria-label="Suggested for you">
-              <p className="upgrade-heading">
-                <b>Suggested for you</b> <small>Choose or modify a premade tank</small>
-              </p>
-              <div className="upgrade-cards">
-                {suggested.map((tank) => (
-                  <article key={tank.id} className="upgrade-card" data-tank={tank.id}>
-                    <button
-                      type="button"
-                      className="upgrade-pick"
-                      aria-label={`Choose ${tank.name}`}
-                      disabled={!input}
-                      onClick={() => pick(tank)}
-                    >
-                      <span className="upgrade-card-head">
-                        <b>{tank.name}</b>
-                        <small>by {tank.author}</small>
-                      </span>
-                      <span className="upgrade-art">
-                        <TankPreview tank={tank} size={72} />
-                      </span>
-                      <WeaponLines tank={tank} className="upgrade-info" />
-                    </button>
-                    <span className="upgrade-tier">
-                      Tier: {tierOf.get(tank.id) ?? tank.classId}
-                    </span>
-                    <Star
-                      tank={tank}
-                      on={favoriteSet.has(tank.id)}
-                      disabled={!input}
-                      onToggle={toggle}
-                    />
-                    <button
-                      type="button"
-                      className="upgrade-edit"
-                      aria-label={`Edit ${tank.name}`}
-                      disabled={!input}
-                      onClick={() => input && onEdit(tank)}
-                    >
-                      Edit
-                    </button>
-                  </article>
-                ))}
-              </div>
-            </section>
-          ) : null}
-          {!whole && chips.length ? (
-            <div className="upgrade-favorites" role="group" aria-label="Your favorites">
-              <span className="upgrade-label">
-                <span aria-hidden="true">★</span> Your favorites
-              </span>
-              {chips.slice(0, FAVORITE_CHIPS).map((tank) => (
-                <button
-                  key={tank.id}
-                  type="button"
-                  className="upgrade-chip"
-                  aria-label={`Choose favorite ${tank.name}`}
-                  disabled={!input}
-                  onClick={() => pick(tank)}
-                >
-                  <TankPreview tank={tank} size={24} />
-                  {tank.name}
-                </button>
-              ))}
-              {chips.length > FAVORITE_CHIPS ? (
-                <span className="upgrade-label">
-                  +{chips.length - FAVORITE_CHIPS} more in Browse
-                </span>
-              ) : null}
-            </div>
-          ) : null}
-          {!whole && tanks.length ? (
-            <button
-              ref={browseButton}
-              type="button"
-              className="upgrade-browse"
-              disabled={!input}
-              onClick={() => setBrowsing(true)}
-            >
-              <Icon name="library" size={16} />
-              Browse and search all {tanks.length} tanks
-            </button>
-          ) : null}
-          {onBack && menu.motion.cardInputEnabled ? (
-            <footer className="upgrade-foot">
-              <button
-                type="button"
-                className="game-button upgrade-back"
-                aria-label="Back"
-                onClick={onBack}
+    <Water kind="clear">
+      <Dialog
+        title="Upgrade your tank"
+        className="stage-dialog upgrade-screen"
+        active={active}
+        scrimClassName={active ? '' : 'upgrade-retained-child'}
+        onClose={closeKey}
+      >
+        <div ref={foreground} className="upgrade-foreground" data-upgrade-ready={input}>
+          <div className="upgrade-main" inert={browsing && !whole}>
+            <header className="upgrade-top">
+              <h2 className="bubble-lettering">Upgrade Your Tank</h2>
+              <Pill
+                className="upgrade-current"
+                aria-label="Edit Your Current Tank"
+                disabled={!input}
+                onClick={() => input && onEdit(current)}
               >
-                BACK
-              </button>
-            </footer>
-          ) : null}
+                Edit Your Current Tank
+              </Pill>
+            </header>
+            {whole ? browse : null}
+            {!whole ? (
+              <section className="upgrade-suggested" aria-label="Suggested for you">
+                <p className="upgrade-heading">
+                  <b>Suggested for you</b> <small>Choose or modify a premade tank</small>
+                </p>
+                <div className="upgrade-cards">
+                  {suggested.map((tank) => (
+                    <article key={tank.id} className="upgrade-card" data-tank={tank.id}>
+                      <button
+                        type="button"
+                        className="upgrade-pick"
+                        aria-label={`Choose ${tank.name}`}
+                        disabled={!input}
+                        onClick={() => pick(tank)}
+                      >
+                        <span className="upgrade-card-head">
+                          <b>{tank.name}</b>
+                          <small>by {tank.author}</small>
+                        </span>
+                        <span className="upgrade-art">
+                          <TankPreview tank={tank} size={72} />
+                        </span>
+                        <WeaponLines tank={tank} className="upgrade-info" />
+                      </button>
+                      <span className="upgrade-tier">
+                        Tier: {tierOf.get(tank.id) ?? tank.classId}
+                      </span>
+                      <Star
+                        tank={tank}
+                        on={favoriteSet.has(tank.id)}
+                        disabled={!input}
+                        onToggle={toggle}
+                      />
+                      <Pill
+                        className="upgrade-edit"
+                        aria-label={`Edit ${tank.name}`}
+                        disabled={!input}
+                        onClick={() => input && onEdit(tank)}
+                      >
+                        Edit
+                      </Pill>
+                    </article>
+                  ))}
+                </div>
+              </section>
+            ) : null}
+            {!whole && chips.length ? (
+              <div className="upgrade-favorites" role="group" aria-label="Your favorites">
+                <span className="upgrade-label">
+                  <span aria-hidden="true">★</span> Your favorites
+                </span>
+                {chips.slice(0, FAVORITE_CHIPS).map((tank) => (
+                  <Pill
+                    key={tank.id}
+                    className="upgrade-chip"
+                    aria-label={`Choose favorite ${tank.name}`}
+                    disabled={!input}
+                    onClick={() => pick(tank)}
+                  >
+                    <TankPreview tank={tank} size={24} />
+                    {tank.name}
+                  </Pill>
+                ))}
+                {chips.length > FAVORITE_CHIPS ? (
+                  <span className="upgrade-label">
+                    +{chips.length - FAVORITE_CHIPS} more in Browse
+                  </span>
+                ) : null}
+              </div>
+            ) : null}
+            {!whole && tanks.length ? (
+              <Pill
+                ref={browseButton}
+                className="upgrade-browse"
+                disabled={!input}
+                onClick={() => setBrowsing(true)}
+              >
+                <Icon name="library" size={16} />
+                Browse and search all {tanks.length} tanks
+              </Pill>
+            ) : null}
+            {onBack && menu.motion.cardInputEnabled ? (
+              <footer className="upgrade-foot">
+                <Pill className="upgrade-back" aria-label="Back" onClick={onBack}>
+                  BACK
+                </Pill>
+              </footer>
+            ) : null}
+          </div>
+          {!whole && browsing ? browse : null}
         </div>
-        {!whole && browsing ? browse : null}
-      </div>
-    </Dialog>
+      </Dialog>
+    </Water>
   );
 }
 
@@ -338,7 +341,8 @@ function Browse({
   return (
     <>
       {onClose ? <div className="upgrade-scrim" aria-hidden="true" onClick={onClose} /> : null}
-      <section
+      <Panel
+        as="section"
         ref={panelRef}
         tabIndex={-1}
         className="upgrade-panel"
@@ -347,7 +351,7 @@ function Browse({
         // Over the main screen the list is where focus starts, and Shift+Tab from it wraps round.
         data-tab-start={onClose ? '' : undefined}
         // Escape clears a search before it closes anything, wherever in the panel the focus is.
-        onKeyDown={(e) => {
+        onKeyDown={(e: KeyboardEvent) => {
           if (e.key === 'Escape' && query) {
             e.preventDefault();
             e.stopPropagation();
@@ -355,69 +359,66 @@ function Browse({
           }
         }}
       >
-        <div className="upgrade-panel-head">
-          <h3 className="bubble-lettering">All tanks</h3>
-          <small>
-            {searching
-              ? `${shown.length} of ${tanks.length} tanks`
-              : `${tanks.length} you can change into`}
-          </small>
-          {onClose ? (
-            <button
-              type="button"
-              className="icon-button"
-              aria-label="Close the list"
-              onClick={onClose}
-            >
-              <Icon name="close" size={18} />
-            </button>
-          ) : null}
-        </div>
-        <div className="upgrade-search">
-          <input
-            type="search"
-            aria-label="Search tanks"
-            placeholder="Search tanks"
-            value={query}
-            autoComplete="off"
-            onChange={(e) => setQuery(e.target.value)}
-          />
-          <div role="group" aria-label="Show" className="upgrade-filters">
-            {BROWSE_FILTERS.map((entry) => (
-              <button
-                key={entry.filter}
-                type="button"
-                className="upgrade-filter"
-                aria-pressed={filter === entry.filter}
-                onClick={() => setFilter(entry.filter)}
-              >
-                {entry.label}
-              </button>
+        <div className="upgrade-panel-body kit-scroll">
+          <div className="upgrade-panel-head">
+            <h3 className="bubble-lettering">All tanks</h3>
+            <small>
+              {searching
+                ? `${shown.length} of ${tanks.length} tanks`
+                : `${tanks.length} you can change into`}
+            </small>
+            {onClose ? (
+              <Pill data-round aria-label="Close the list" onClick={onClose}>
+                <Icon name="close" size="1.2em" />
+              </Pill>
+            ) : null}
+          </div>
+          <div className="upgrade-search">
+            <Field>
+              <input
+                type="search"
+                aria-label="Search tanks"
+                placeholder="Search tanks"
+                value={query}
+                autoComplete="off"
+                onChange={(e) => setQuery(e.target.value)}
+              />
+            </Field>
+            <div role="group" aria-label="Show" className="upgrade-filters">
+              {BROWSE_FILTERS.map((entry) => (
+                <Chip
+                  key={entry.filter}
+                  on={filter === entry.filter}
+                  onClick={() => setFilter(entry.filter)}
+                >
+                  {entry.label}
+                </Chip>
+              ))}
+            </div>
+          </div>
+          <div className="upgrade-list">
+            {searching && !groups.length ? (
+              <p className="upgrade-empty" role="status">
+                No tank matches.
+              </p>
+            ) : null}
+            {groups.map((group) => (
+              <Group
+                key={group.tier}
+                group={group}
+                mine={group.tier === current.classId}
+                open={searching || open.has(group.tier)}
+                locked={searching}
+                favorites={favorites}
+                input={input}
+                onFlip={flip}
+                onFavorite={onFavorite}
+                onSelect={onSelect}
+              />
             ))}
           </div>
         </div>
-        <div className="upgrade-list">
-          {searching && !groups.length ? (
-            <p className="upgrade-empty" role="status">
-              No tank matches.
-            </p>
-          ) : null}
-          {groups.map((group) => (
-            <Group
-              key={group.tier}
-              group={group}
-              mine={group.tier === current.classId}
-              open={searching || open.has(group.tier)}
-              locked={searching}
-              favorites={favorites}
-              input={input}
-              onFlip={flip}
-              onFavorite={onFavorite}
-              onSelect={onSelect}
-            />
-          ))}
-        </div>
-      </section>
+      </Panel>
     </>
   );
 }

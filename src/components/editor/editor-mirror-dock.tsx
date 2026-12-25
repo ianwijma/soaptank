@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { MIRROR_MODES, type MirrorMode } from '@/game/simulation/editor-mirror';
+import { Chip, Panel } from '../kit/kit';
 
 /** How long a press lasts before it shows the name of the mode (and does not choose it). */
 export const MIRROR_HOLD_MS = 600;
@@ -98,7 +99,7 @@ export function EditorMirrorDock({
   }
 
   return (
-    <div
+    <Panel
       className="editor-mirror"
       role="group"
       aria-label="Mirror"
@@ -107,11 +108,11 @@ export function EditorMirrorDock({
     >
       {mode === 'mixed' ? <output className="editor-mirror-mixed">mixed</output> : null}
       {MIRROR_MODES.map((id) => (
-        <button
+        <Chip
           key={id}
-          type="button"
+          data-round
           aria-label={LABEL[id]}
-          aria-pressed={mode === id}
+          on={mode === id}
           data-held={held === id ? '' : undefined}
           onPointerEnter={() => setDismissed(false)}
           onFocus={() => setDismissed(false)}
@@ -142,8 +143,8 @@ export function EditorMirrorDock({
           <em className="editor-tip" aria-hidden="true">
             {LABEL[id]}
           </em>
-        </button>
+        </Chip>
       ))}
-    </div>
+    </Panel>
   );
 }

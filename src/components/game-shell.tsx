@@ -242,7 +242,9 @@ import { UpgradePanel, SecondaryHelpPanel } from './game-panels';
 import { PausePanel, type PauseControls } from './pause-panel';
 import { UpgradeBackdrop } from './upgrade-backdrop';
 import { WinPanel } from './win-panel';
+import { Pill } from './kit/kit';
 import { Dialog } from './ui';
+import { refreshAll } from './kit/skins';
 import { UpdateNotice } from './update-notice';
 import { KeysNotice } from './keys-notice';
 import { AddressNotice } from './address-notice';
@@ -789,6 +791,7 @@ export default function GameShell() {
   const chosenDrawSize = profile?.settings.drawSize;
   useLayoutEffect(() => {
     views.refresh();
+    refreshAll();
   }, [views, chosenDrawSize]);
   // The look is on the page, so the menu and HUD styles can follow it (`html[data-look='new']`).
   // Before Play loads the profile into state, the stored one decides, so the menu and its dialogs
@@ -3060,11 +3063,9 @@ export default function GameShell() {
                 <Dialog title="Start a new game?" onClose={closeOverlay}>
                   <p>Your saved run will be replaced when the new game starts.</p>
                   <div className="dialog-actions" style={{ justifyContent: 'flex-end' }}>
-                    <button className="game-button" onClick={closeOverlay}>
-                      CANCEL
-                    </button>
-                    <button
-                      className="game-button primary"
+                    <Pill onClick={closeOverlay}>CANCEL</Pill>
+                    <Pill
+                      tone="sun"
                       onClick={() => {
                         replaceSave.current = true;
                         setContinueRun(false);
@@ -3072,7 +3073,7 @@ export default function GameShell() {
                       }}
                     >
                       NEW GAME
-                    </button>
+                    </Pill>
                   </div>
                 </Dialog>
               ) : null}
@@ -3080,12 +3081,10 @@ export default function GameShell() {
                 <Dialog title="An update is available" onClose={dismissUpdate}>
                   <p>A new version of the game is ready.</p>
                   <div className="dialog-actions" style={{ justifyContent: 'flex-end' }}>
-                    <button className="game-button" onClick={dismissUpdate}>
-                      DISMISS
-                    </button>
-                    <button className="game-button primary" onClick={() => appUpdate.apply()}>
+                    <Pill onClick={dismissUpdate}>DISMISS</Pill>
+                    <Pill tone="sun" onClick={() => appUpdate.apply()}>
                       UPDATE NOW
-                    </button>
+                    </Pill>
                   </div>
                 </Dialog>
               ) : null}

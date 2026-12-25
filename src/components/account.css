@@ -1,9 +1,6 @@
 /*
- * The account (step 9, workstream G: login, the account library, publishing). The game's look, as
- * the version picker has it: white outlines on light glass over the scene, round pills, nothing
- * dark. The buttons are glass pills as in the editor (`.editor-pill`, from `editor/editor.css`).
- * A dialog here is the shared `Dialog` with this light dress; `.dialog.glass-dialog` is the dress,
- * so the publish flow and the other account dialogs wear the same.
+ * The account (step 9, workstream G: login, the account library, publishing), made of the UI kit. A
+ * dialog here is the shared `Dialog` in window pixels (`.dialog.glass-dialog`), left aligned.
  */
 /* Spans the window, not the stage's box the dialog's scrim is sized for. */
 .account-window {
@@ -22,14 +19,11 @@
 .dialog.glass-dialog {
   width: min(480px, calc(100% - 24px));
   max-height: min(680px, calc(100% - 12px));
-  padding: 16px 22px 18px;
+  padding: 18px 28px 22px;
   text-align: left;
+  font-size: 14px;
   color: #fff;
-  /* Deep enough for white text to read at 4.5:1 or better (WCAG AA), still light and teal. */
-  background: linear-gradient(180deg, #23809ff5, #176d8df7);
-  border: 3px solid #fff;
-  border-radius: 22px;
-  box-shadow: 0 12px 40px #06273d55;
+  --kit-tap: 44px;
 }
 .dialog.glass-dialog .dialog-heading {
   margin-bottom: 10px;
@@ -40,14 +34,6 @@
   font-size: 24px;
   line-height: 1.1;
   text-align: left;
-}
-.dialog.glass-dialog .dialog-heading > .icon-button {
-  right: -4px;
-  top: -2px;
-  width: 40px;
-  height: 40px;
-  color: #fff;
-  background: #c9faff33;
 }
 .dialog.glass-dialog p {
   margin: 8px 0;
@@ -66,9 +52,6 @@
   gap: 10px;
   margin-top: 16px;
 }
-.dialog.glass-dialog a.editor-pill {
-  text-decoration: none;
-}
 .account-banned {
   margin: 12px 0 0;
   padding: 10px 14px;
@@ -78,11 +61,6 @@
 }
 .dialog.glass-dialog .account-banned p {
   color: #5b4300;
-}
-.account-banned a.editor-pill {
-  color: #5b4300;
-  border-color: #5b430055;
-  background: #fff8;
 }
 .dialog.glass-dialog .account-deleted:empty {
   margin: 0;
@@ -101,24 +79,29 @@
   gap: 8px;
   margin-top: 4px;
 }
-.account-name-row input {
+.account-name-row .account-field {
+  flex: 1;
+}
+/* A field with room for a counter at its end; the ring goes round the whole tube. */
+.account-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 44px;
+  padding-right: 14px;
+  border-radius: 999px;
+}
+.account-field > input {
   flex: 1;
   min-width: 0;
-  height: 36px;
-  padding: 0 14px;
-  border: 2px solid #fff;
-  border-radius: 999px;
-  background: #ffffff2e;
-  color: #fff;
-  font: inherit;
+  padding: 0 0 0 16px;
   font-size: 15px;
+  outline: none;
 }
-.account-name-row input:focus-visible {
-  outline: 3px solid #fff;
+.account-field:has(> :focus-visible) {
+  outline: 2px solid #d2fbff;
   outline-offset: 2px;
-}
-.account-name-row .editor-pill[aria-disabled='true'] {
-  opacity: 0.55;
 }
 .dialog.glass-dialog .account-name-note {
   margin: 4px 0 0;
@@ -129,13 +112,10 @@
   margin: 2px 0 0;
   font-size: 12px;
 }
-/* "Delete my account" asks once more, in the same dialog, in the same glass. */
+/* "Delete my account" asks once more, in the same dialog. */
 .account-confirm {
   margin: 12px 0 0;
-  padding: 10px 14px;
-  border-radius: 16px;
-  border: 1px solid #ffffff99;
-  background: #ffffff26;
+  padding: 14px 18px;
 }
 .dialog.glass-dialog .account-error {
   padding: 6px 12px;
@@ -144,26 +124,21 @@
   color: #5b4300;
   font-size: 12px;
 }
-/* Publish (G3): three steps in the glass dialog. */
+/* Publish (G3): three steps in the dialog. */
 .dialog.publish-dialog {
   width: min(520px, calc(100% - 24px));
-  display: flex;
-  flex-direction: column;
-  overflow: auto;
 }
 /* The buttons stay in view while the card and the fields scroll in a short window. */
 .publish-footer {
-  position: sticky;
-  bottom: -18px;
-  margin: 12px -22px -18px;
-  padding: 10px 22px 18px;
-  background: linear-gradient(180deg, #176d8d00, #176d8dee 25%);
+  flex: none;
+  margin-top: 10px;
 }
 .publish-footer .account-actions {
   margin-top: 8px;
 }
 .publish-steps {
   display: flex;
+  flex: none;
   flex-wrap: wrap;
   gap: 6px 16px;
   margin: 0 0 8px;
@@ -191,13 +166,13 @@
   font-size: 11px;
 }
 .publish-steps li[data-state='now'] .publish-step-dot {
-  background: #fff;
-  color: #17566f;
+  border-color: transparent;
+  background: radial-gradient(circle, #f5dea3 40%, #deb870 100%);
+  color: #402b00;
 }
 .publish-steps li[data-state='done'] .publish-step-dot {
-  background: #9be28f;
-  border-color: #9be28f;
-  color: #17566f;
+  border-color: #ffdc85;
+  color: #ffdc85;
 }
 .publish-field {
   display: block;
@@ -217,23 +192,6 @@
   letter-spacing: 1.5px;
   text-transform: uppercase;
   color: #fff;
-}
-.publish-field .glass-field {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.publish-field .glass-field input {
-  flex: 1;
-  min-width: 0;
-  background: transparent;
-  border: 0;
-  color: #fff;
-  font: inherit;
-  outline: none;
-}
-.publish-field .glass-field input::placeholder {
-  color: #ffffffb0;
 }
 .publish-count {
   flex: none;
@@ -273,10 +231,7 @@
 }
 .publish-terms {
   margin: 8px 0;
-  padding: 10px 14px;
-  border-radius: 16px;
-  border: 1px solid #ffffff88;
-  background: #ffffff22;
+  padding: 14px 18px;
   font-size: 13px;
   line-height: 1.45;
 }
@@ -324,15 +279,11 @@
 /* The guest import (decision 14): the tanks of this device with a name field each. */
 .dialog.import-dialog {
   width: min(560px, calc(100% - 24px));
-  display: flex;
-  flex-direction: column;
 }
 .import-list {
   margin: 8px 0 0;
   padding: 0;
   list-style: none;
-  max-height: min(300px, 40vh);
-  overflow: auto;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -353,22 +304,6 @@
 .import-from small {
   color: #d9f3f8;
 }
-/* A field in the light glass look; the input itself is the editor's `.editor-field input`. */
-.glass-field {
-  min-height: 36px;
-  padding: 0 14px;
-  border-radius: 18px;
-  border: 1px solid #ffffffaa;
-  background: #ffffff26;
-  color: #fff;
-}
-.glass-field input {
-  text-align: left;
-}
-.glass-field:focus-within {
-  border-color: #fff;
-  background: #ffffff40;
-}
 .import-failed {
   margin: 8px 0;
   padding: 8px 12px 8px 26px;
@@ -388,6 +323,9 @@
   font-size: 12px;
   letter-spacing: 0.5px;
   max-width: min(220px, 50vw);
+}
+/* The name is what is cut short, not the bubble round it. */
+.account-pill-name {
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -398,7 +336,6 @@
   min-height: 40px;
   font-size: 13px;
   max-width: min(240px, 40vw);
-  white-space: nowrap;
 }
 /* The dialog is open over it: unseen, but still the element focus returns to. */
 .account-pill[data-covered] {
@@ -416,14 +353,13 @@
 .account-pill[data-account='in'] .account-pill-dot {
   background: #9be28f;
 }
-/* "Account" in the settings (the authored 550x450 box): a small glass pill in its free corner. */
+/* "Account" in the settings (the authored 550x450 box): a small pill in its free corner. */
 .settings-account {
   position: absolute;
   right: 26px;
   bottom: 22px;
   min-height: 30px;
   padding: 0 16px;
-  border-radius: 15px;
   font-size: 11px;
   letter-spacing: 0.8px;
 }

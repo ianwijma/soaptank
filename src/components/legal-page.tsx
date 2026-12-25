@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import { PillLink } from './kit/pill-link';
 import { LEGAL_PAGES, PLACEHOLDER_MARK, type LegalSection } from './legal-text';
 
 /** The mark that says the text is not final. Shown on a page whose text is a placeholder. */
@@ -81,12 +81,10 @@ export function LegalPage({ page }: { page: keyof typeof LEGAL_PAGES }) {
           <LegalSectionView key={section.heading} section={section} />
         ))}
         <nav className="legal-links" aria-label="Pages">
-          <Link href="/" className="game-button primary">
+          <PillLink href="/" tone="sun">
             BACK TO THE GAME
-          </Link>
-          <Link href={other.path} className="text-button">
-            {other.title}
-          </Link>
+          </PillLink>
+          <PillLink href={other.path}>{other.title}</PillLink>
         </nav>
       </div>
     </main>

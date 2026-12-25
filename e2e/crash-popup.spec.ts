@@ -206,16 +206,20 @@ test('a rule step that throws: nothing saved, the report sent, then only reload'
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(320);
   }
-  expect(await dialog.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(
-    0,
-  );
+  // (The kit paints a bubble's soft edge a little outside its box; the words and buttons must fit.)
+  await page.addStyleTag({ content: '.kit-canvas { display: none }' });
+  for (const box of [dialog, dialog.locator('.dialog-body')])
+    expect(await box.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(
+      0,
+    );
   await leavePage(page);
   await page.waitForTimeout(500);
   expect(await stored(page), 'the half changed world is not saved').toBe(saved);
 
   await report.click();
   await expect(form(page).getByRole('textbox')).toHaveValue('Game crash');
-  await expect(form(page).locator('.feedback-chip[aria-pressed="true"]')).toHaveCount(0);
+  await expect(form(page).locator('.feedback-chips [aria-pressed="false"]')).toHaveCount(4);
+  await expect(form(page).locator('.feedback-chips [aria-pressed="true"]')).toHaveCount(0);
   for (const row of ['screenshot', 'save', 'error', 'graphics-chip', 'browser', 'version', 'level'])
     await expect(form(page).locator(`[data-feedback-item="${row}"]`)).toBeVisible();
   await expect(form(page).locator('[data-feedback-item="tank"]')).toBeVisible();

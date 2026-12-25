@@ -28,9 +28,9 @@ import {
 } from '@/game/services/account-publish';
 import { useAccountState } from './account-layer';
 import { PUBLISHER_STATEMENT } from './legal-text';
-import { Dialog } from './ui';
+import { Field, Pill, Tick, Well } from './kit/kit';
+import { Dialog, DialogBody } from './ui';
 import { WorkshopTankCard } from './workshop/tank-card';
-import './editor/editor.css';
 import './account.css';
 
 /**
@@ -88,10 +88,13 @@ export function PublishDialog({
         onClose={busy ? undefined : onClose}
         busy={busy}
         className="glass-dialog publish-dialog"
+        split
       >
         {account ? (
           account.banned ? (
-            <Banned account={account} onClose={onClose} />
+            <DialogBody>
+              <Banned account={account} onClose={onClose} />
+            </DialogBody>
           ) : (
             <Steps
               key={account.id}
@@ -107,7 +110,9 @@ export function PublishDialog({
             />
           )
         ) : (
-          <Needs session={session} status={state.status} onClose={onClose} />
+          <DialogBody>
+            <Needs session={session} status={state.status} onClose={onClose} />
+          </DialogBody>
         )}
       </Dialog>
     </div>
@@ -137,16 +142,10 @@ function Needs({
         <p className="account-line">The workshop cannot be reached right now.</p>
         <p>Your tank is safe in your library. You can publish it in a moment.</p>
         <div className="account-actions">
-          <button type="button" className="editor-pill" onClick={onClose}>
-            Close
-          </button>
-          <button
-            type="button"
-            className="editor-pill primary"
-            onClick={() => void session.retry()}
-          >
+          <Pill onClick={onClose}>Close</Pill>
+          <Pill tone="sun" onClick={() => void session.retry()}>
             Try again
-          </button>
+          </Pill>
         </div>
       </>
     );
@@ -163,18 +162,15 @@ function Needs({
         </p>
       ) : null}
       <div className="account-actions">
-        <button type="button" className="editor-pill" onClick={onClose}>
-          Not now
-        </button>
-        <button
-          type="button"
-          className="editor-pill primary"
+        <Pill onClick={onClose}>Not now</Pill>
+        <Pill
+          tone="sun"
           onClick={() => {
             if (!session.login()) setOffline(true);
           }}
         >
           Log in with Discord
-        </button>
+        </Pill>
       </div>
     </>
   );
@@ -190,18 +186,13 @@ function Banned({ account, onClose }: { account: AccountInfo; onClose: () => voi
       </p>
       <div className="account-actions">
         {account.appealUrl ? (
-          <a
-            className="editor-pill"
-            href={account.appealUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
+          <Pill as="a" href={account.appealUrl} target="_blank" rel="noopener noreferrer">
             Appeal on Discord
-          </a>
+          </Pill>
         ) : null}
-        <button type="button" className="editor-pill primary" onClick={onClose}>
+        <Pill tone="sun" onClick={onClose}>
           Close
-        </button>
+        </Pill>
       </div>
     </div>
   );
@@ -358,142 +349,144 @@ function Steps({
         ))}
       </ol>
 
-      {step === 'handle' ? (
-        <>
-          <p className="account-line">
-            Choose the name that goes on your tanks. You do this once, the first time you publish.
-          </p>
-          <label className="publish-field">
-            <span className="publish-label">Your public handle</span>
-            <span className="editor-field glass-field">
-              <input
-                type="text"
-                aria-label="Your public handle"
-                value={handle}
-                autoFocus
-                autoComplete="off"
-                spellCheck={false}
-                onChange={(event) => setHandle(event.target.value)}
-              />
-              <Counter text={handle} max={PUBLISH_HANDLE_MAX} form="NFKC" />
-            </span>
-          </label>
-          <p>Shown on every tank you publish and on your page. Your Discord name stays private.</p>
-        </>
-      ) : null}
-
-      {step === 'details' ? (
-        <>
-          {isNew ? (
+      <DialogBody>
+        {step === 'handle' ? (
+          <>
+            <p className="account-line">
+              Choose the name that goes on your tanks. You do this once, the first time you publish.
+            </p>
             <label className="publish-field">
-              <span className="publish-label">Tank name</span>
-              <span className="editor-field glass-field">
+              <span className="publish-label">Your public handle</span>
+              <Field className="account-field">
                 <input
                   type="text"
-                  aria-label="Tank name"
-                  value={name}
+                  aria-label="Your public handle"
+                  value={handle}
+                  autoFocus
                   autoComplete="off"
                   spellCheck={false}
-                  onChange={(event) => setName(event.target.value)}
+                  onChange={(event) => setHandle(event.target.value)}
                 />
-                <Counter text={name} max={PUBLISH_NAME_MAX} />
-              </span>
-              <small>The name belongs to the tank. It can never be changed.</small>
+                <Counter text={handle} max={PUBLISH_HANDLE_MAX} form="NFKC" />
+              </Field>
             </label>
-          ) : (
-            <p className="account-line">
-              New version of <strong>{version.name}</strong>. A tank keeps its name.
+            <p>
+              Shown on every tank you publish and on your page. Your Discord name stays private.
             </p>
-          )}
-          <label className="publish-field">
-            <span className="publish-label">Change note (optional)</span>
-            <span className="editor-field glass-field">
-              <input
-                type="text"
-                aria-label="Change note"
-                value={note}
-                placeholder="What is new in this version?"
-                autoComplete="off"
-                spellCheck={false}
-                onChange={(event) => setNote(event.target.value)}
-              />
-              <Counter text={note} max={PUBLISH_NOTE_MAX} />
-            </span>
-          </label>
-          <fieldset className="publish-roles">
-            <legend className="publish-label">Who can use this tank</legend>
-            <label>
-              <input
-                type="checkbox"
-                checked={roles.enemy}
-                onChange={(event) => changeRoles({ ...roles, enemy: event.target.checked })}
-              />
-              Usable as an enemy
-            </label>
-            <label>
-              <input
-                type="checkbox"
-                checked={roles.player}
-                onChange={(event) => changeRoles({ ...roles, player: event.target.checked })}
-              />
-              Usable by the player
-            </label>
-          </fieldset>
-          <p className="publish-version">
-            This will be <strong>v{version?.next ?? 1}</strong>.
-          </p>
-          <span className="publish-label">Its card in the workshop</span>
-          <div className="publish-card" data-testid="publish-card">
-            {card ? (
-              <WorkshopTankCard card={card} />
-            ) : (
-              <p className="account-error">This tank cannot be turned into a code yet.</p>
-            )}
-          </div>
-        </>
-      ) : null}
+          </>
+        ) : null}
 
-      {step === 'confirm' ? (
-        <>
-          <div className="publish-terms" data-testid="publish-terms">
-            <strong>{PUBLISHER_STATEMENT.heading}</strong>
-            {PUBLISHER_STATEMENT.blocks.map((block, index) =>
-              'points' in block ? (
-                <ul key={index}>
-                  {block.points.map((point) => (
-                    <li key={point}>{point}</li>
-                  ))}
-                </ul>
-              ) : (
-                <p key={index}>{block.text}</p>
-              ),
-            )}
-          </div>
-          <p className="publish-version">
-            {version ? (
-              <>
-                Publishing <strong>{version.name}</strong> as <strong>v{version.next}</strong>
-              </>
+        {step === 'details' ? (
+          <>
+            {isNew ? (
+              <label className="publish-field">
+                <span className="publish-label">Tank name</span>
+                <Field className="account-field">
+                  <input
+                    type="text"
+                    aria-label="Tank name"
+                    value={name}
+                    autoComplete="off"
+                    spellCheck={false}
+                    onChange={(event) => setName(event.target.value)}
+                  />
+                  <Counter text={name} max={PUBLISH_NAME_MAX} />
+                </Field>
+                <small>The name belongs to the tank. It can never be changed.</small>
+              </label>
             ) : (
-              <>
-                Publishing <strong>{suggestedName(name)}</strong> as <strong>v1</strong>
-              </>
+              <p className="account-line">
+                New version of <strong>{version.name}</strong>. A tank keeps its name.
+              </p>
             )}
-            {needsHandle ? (
-              <>
-                {' '}
-                under the handle <strong>{tidy(handle, 'NFKC')}</strong>
-              </>
-            ) : account.handle ? (
-              <>
-                {' '}
-                under <strong>{account.handle}</strong>
-              </>
-            ) : null}
-            .
-          </p>
-        </>
-      ) : null}
+            <label className="publish-field">
+              <span className="publish-label">Change note (optional)</span>
+              <Field className="account-field">
+                <input
+                  type="text"
+                  aria-label="Change note"
+                  value={note}
+                  placeholder="What is new in this version?"
+                  autoComplete="off"
+                  spellCheck={false}
+                  onChange={(event) => setNote(event.target.value)}
+                />
+                <Counter text={note} max={PUBLISH_NOTE_MAX} />
+              </Field>
+            </label>
+            <fieldset className="publish-roles">
+              <legend className="publish-label">Who can use this tank</legend>
+              <label>
+                <Tick
+                  checked={roles.enemy}
+                  onChange={(event) => changeRoles({ ...roles, enemy: event.target.checked })}
+                />
+                Usable as an enemy
+              </label>
+              <label>
+                <Tick
+                  checked={roles.player}
+                  onChange={(event) => changeRoles({ ...roles, player: event.target.checked })}
+                />
+                Usable by the player
+              </label>
+            </fieldset>
+            <p className="publish-version">
+              This will be <strong>v{version?.next ?? 1}</strong>.
+            </p>
+            <span className="publish-label">Its card in the workshop</span>
+            <div className="publish-card" data-testid="publish-card">
+              {card ? (
+                <WorkshopTankCard card={card} />
+              ) : (
+                <p className="account-error">This tank cannot be turned into a code yet.</p>
+              )}
+            </div>
+          </>
+        ) : null}
+
+        {step === 'confirm' ? (
+          <>
+            <Well className="publish-terms" data-testid="publish-terms">
+              <strong>{PUBLISHER_STATEMENT.heading}</strong>
+              {PUBLISHER_STATEMENT.blocks.map((block, index) =>
+                'points' in block ? (
+                  <ul key={index}>
+                    {block.points.map((point) => (
+                      <li key={point}>{point}</li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p key={index}>{block.text}</p>
+                ),
+              )}
+            </Well>
+            <p className="publish-version">
+              {version ? (
+                <>
+                  Publishing <strong>{version.name}</strong> as <strong>v{version.next}</strong>
+                </>
+              ) : (
+                <>
+                  Publishing <strong>{suggestedName(name)}</strong> as <strong>v1</strong>
+                </>
+              )}
+              {needsHandle ? (
+                <>
+                  {' '}
+                  under the handle <strong>{tidy(handle, 'NFKC')}</strong>
+                </>
+              ) : account.handle ? (
+                <>
+                  {' '}
+                  under <strong>{account.handle}</strong>
+                </>
+              ) : null}
+              .
+            </p>
+          </>
+        ) : null}
+      </DialogBody>
 
       <div className="publish-footer">
         {error ? (
@@ -509,37 +502,22 @@ function Steps({
 
         <div className="account-actions">
           {at > 0 ? (
-            <button
-              type="button"
-              className="editor-pill"
-              disabled={busy}
-              onClick={() => go(steps[at - 1]!)}
-            >
+            <Pill disabled={busy} onClick={() => go(steps[at - 1]!)}>
               Back
-            </button>
+            </Pill>
           ) : (
-            <button type="button" className="editor-pill" disabled={busy} onClick={onClose}>
+            <Pill disabled={busy} onClick={onClose}>
               Cancel
-            </button>
+            </Pill>
           )}
           {step === 'confirm' ? (
-            <button
-              type="button"
-              className="editor-pill primary"
-              disabled={busy || code === null}
-              onClick={() => void publish()}
-            >
+            <Pill tone="sun" disabled={busy || code === null} onClick={() => void publish()}>
               {busy ? 'Publishing…' : version ? 'Publish version' : 'Publish'}
-            </button>
+            </Pill>
           ) : (
-            <button
-              type="button"
-              className="editor-pill primary"
-              disabled={problem !== null}
-              onClick={() => go(steps[at + 1]!)}
-            >
+            <Pill tone="sun" disabled={problem !== null} onClick={() => go(steps[at + 1]!)}>
               Next
-            </button>
+            </Pill>
           )}
         </div>
       </div>

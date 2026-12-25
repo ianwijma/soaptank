@@ -18,6 +18,7 @@ import { TankCodeDialog } from './tank-code-dialog';
 import { useRemixReachable } from './workshop/use-remix-reachable';
 import { TierRow } from './workshop/filter-band';
 import { WorkshopTankCard } from './workshop/tank-card';
+import { Panel, Pill } from './kit/kit';
 import { Icon } from './ui';
 import './editor/editor.css';
 import './workshop/workshop.css';
@@ -138,38 +139,26 @@ export function TankLibrary({
   return (
     <div className="workshop-screen library-screen" data-testid="library-screen">
       <header className="wk-top library-top">
-        <button
-          type="button"
-          className="editor-pill"
-          aria-label="Back to main menu"
-          onClick={onBack}
-        >
+        <Pill data-round aria-label="Back to main menu" onClick={onBack}>
           <Icon name="back" size={20} />
-        </button>
+        </Pill>
         <h2 className="library-title">MY TANKS</h2>
         {onRemix ? (
-          <button
-            type="button"
-            className="editor-pill library-top-first"
+          <Pill
+            className="library-top-first"
             data-testid="remix-open"
             onClick={() => setRemixing(true)}
           >
             <Icon name="remix" size={16} />
             REMIX A BUILT-IN
-          </button>
+          </Pill>
         ) : null}
-        <button
-          type="button"
-          className={onRemix ? 'editor-pill' : 'editor-pill library-top-first'}
-          onClick={onWorkshop}
-        >
+        <Pill className={onRemix ? undefined : 'library-top-first'} onClick={onWorkshop}>
           <Icon name="workshop" size={16} />
           BROWSE WORKSHOP
-        </button>
-        <button type="button" className="editor-pill" onClick={() => setPasting(true)}>
-          ENTER TANK CODE
-        </button>
-        <label className="editor-pill">
+        </Pill>
+        <Pill onClick={() => setPasting(true)}>ENTER TANK CODE</Pill>
+        <Pill as="label">
           IMPORT FILE
           <input
             type="file"
@@ -188,7 +177,7 @@ export function TankLibrary({
               e.target.value = '';
             }}
           />
-        </label>
+        </Pill>
       </header>
       {error ? (
         <p className="form-error" role="alert">
@@ -202,9 +191,11 @@ export function TankLibrary({
       ) : null}
       {entries.length ? (
         <section className="wk-band library-band" aria-label="Filters">
-          <div className="wk-band-row">
-            <TierRow tier={tier} onTier={setTier} />
-          </div>
+          <Panel>
+            <div className="wk-band-row">
+              <TierRow tier={tier} onTier={setTier} />
+            </div>
+          </Panel>
         </section>
       ) : null}
       {entries.length || accountSection ? (
@@ -356,16 +347,18 @@ export function TankLibrary({
         </div>
       ) : (
         <div className="empty-library">
-          <Icon name="library" size={52} />
-          <h3>A world of your own.</h3>
-          <p>
-            Create an enemy tank from the main menu,
-            <br />
-            or save your own avatar as you grow.
-          </p>
-          <button className="game-button" onClick={onBack}>
-            BACK TO MENU
-          </button>
+          <Panel>
+            <Icon name="library" size={52} />
+            <h3>A world of your own.</h3>
+            <p>
+              Create an enemy tank from the main menu,
+              <br />
+              or save your own avatar as you grow.
+            </p>
+            <Pill tone="sun" onClick={onBack}>
+              BACK TO MENU
+            </Pill>
+          </Panel>
         </div>
       )}
       {remixing && onRemix ? (

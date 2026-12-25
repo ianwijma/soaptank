@@ -60,6 +60,7 @@ import type { Published } from '@/game/services/account-publish';
 import { readEditorAnimation, rememberEditorAnimation } from '@/game/services/editor-animation';
 import { photorealPicturesWantedNow } from '@/game/services/photoreal-store';
 import { savedRoles, withRoles, type TankRoles } from '@/game/services/tank-code-build';
+import { Panel, Pill } from '../kit/kit';
 import { Icon } from '../ui';
 import { PublishDialog, type PublishTarget } from '../publish-dialog';
 import {
@@ -867,28 +868,36 @@ export function EditorScreen({
           publishBlock={keptBlock ?? undefined}
           banner={
             builtInRemix ? (
-              <p className="editor-remix-banner" role="status" data-testid="editor-remix-banner">
+              <Panel
+                className="editor-remix-banner"
+                role="status"
+                data-testid="editor-remix-banner"
+              >
                 <Icon name="remix" size={14} />
                 <span>
                   <b>Remix of {builtInRemix}.</b> Saving adds a new tank to My tanks. The built-in{' '}
                   {builtInRemix} stays as it is.
                 </span>
-              </p>
+              </Panel>
             ) : undefined
           }
         />
         {notice ? (
-          <p className="editor-notice" role="alert">
+          <Panel className="editor-notice" role="alert">
             {notice}
-            <button type="button" aria-label="Dismiss" onClick={() => setNotice('')}>
+            <Pill data-round aria-label="Dismiss" onClick={() => setNotice('')}>
               <Icon name="close" size={16} />
-            </button>
-          </p>
+            </Pill>
+          </Panel>
         ) : null}
         {phone ? (
-          <div className="editor-phone-meters" role="group" aria-label="Gun points and complexity">
+          <Panel
+            className="editor-phone-meters"
+            role="group"
+            aria-label="Gun points and complexity"
+          >
             <EditorMeters stats={stats} />
-          </div>
+          </Panel>
         ) : (
           <EditorLeftDock placed={placedDock} available={availableDock} />
         )}

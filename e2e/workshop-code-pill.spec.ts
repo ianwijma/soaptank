@@ -212,6 +212,9 @@ for (const phone of PHONES) {
     test('the pill fits the header without crowding it, and opens the window', async ({ page }) => {
       await openWorkshop(page, '/workshop');
       await expect(pill(page)).toBeVisible();
+      // A button's bubble is painted a little outside its box on purpose; what must not be cut off is
+      // the words and icons in it.
+      await page.addStyleTag({ content: '.kit-canvas { display: none }' });
       const parts = await page.evaluate(() =>
         [...document.querySelectorAll('.wk-top > *')]
           .filter((el) => (el as HTMLElement).offsetParent !== null)

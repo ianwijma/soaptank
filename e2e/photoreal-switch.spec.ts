@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { contextsAtRest, expectFewContexts } from './helpers/contexts';
 import { gamePicture } from './helpers/game-picture';
 import { enterRunFromLanding, useRealPictures, useRealRenderer } from './helpers/photoreal';
 import { openGame } from './helpers/journey/app';
@@ -921,8 +922,12 @@ async function watchPictures(page: Page) {
       // draws; it is neither the game's nor the pictures'.)
       seen.mostAlive = Math.max(
         seen.mostAlive,
+        // (The UI kit's own is counted by `helpers/contexts.ts`.)
         seen.contexts.filter(
-          (context) => !context.isContextLost() && (context.canvas as HTMLCanvasElement).width > 0,
+          (context) =>
+            !context.isContextLost() &&
+            (context.canvas as HTMLCanvasElement).width > 0 &&
+            (context.canvas as HTMLCanvasElement).dataset.kitSheet === undefined,
         ).length,
       );
       for (const holder of document.querySelectorAll('.upgrade-card .tank-card-holder')) {
@@ -966,8 +971,7 @@ test('a card shows an empty box with a loader until its photoreal picture, never
   expect(await pictureLog<number>(page, 'paintedWhileLoading')).toBe(0);
   expect(await pictureLog<number>(page, 'images')).toBe(0);
   expect(await pictureLog<number>(page, 'pictureUrls')).toBe(0);
-  // One context for the game and one for the pictures.
-  expect(await pictureLog<number>(page, 'mostAlive')).toBeLessThanOrEqual(2);
+  await expectFewContexts(page);
 });
 
 test('a card whose gun cannot be had ends as a box without a loader, and can be picked', async ({
@@ -1002,6 +1006,7 @@ test('a lost picture context is made again, the pictures come and the run goes o
     'ready',
     { timeout: 60000 },
   );
+  await contextsAtRest(page);
   const lost = await page.evaluate(() => {
     const { contexts } = (
       window as unknown as { __pictures: { contexts: WebGL2RenderingContext[] } }
@@ -1026,7 +1031,7 @@ test('a lost picture context is made again, the pictures come and the run goes o
     'ready',
     { timeout: 60000 },
   );
-  expect(await pictureLog<number>(page, 'mostAlive')).toBeLessThanOrEqual(2);
+  await expectFewContexts(page);
   await panel.locator('.upgrade-row-pick').first().click();
   await expect(menu).toBeHidden({ timeout: 60000 });
   const frames = () => withWorld(page, (world) => world.stats.frames as number);
