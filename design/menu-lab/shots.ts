@@ -1,6 +1,6 @@
 // Pictures of the prototype (run `bun design/menu-lab/build.ts --serve` first):
 //   bun design/menu-lab/shots.ts <out dir> name=query [name=query ...]
-// `@390x844` after a name sets the window, e.g. phone@390x844='home=b'.
+// `@390x844` after a name sets the window, e.g. phone@390x844='place=workshop'.
 import { chromium } from '@playwright/test';
 
 const [out, ...wanted] = process.argv.slice(2);

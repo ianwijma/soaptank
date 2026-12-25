@@ -23,7 +23,8 @@ async function bake(names: string[], size: number) {
   };
   for (const name of names) {
     const design = all.find((tank) => tank.name === name);
-    if (design) out[name] = await draw(design);
+    if (!design) throw new Error(`No built-in tank is called ${name}`);
+    out[name] = await draw(design);
   }
   // One empty bubble, by leaving a design only its first plain body part.
   const base = all.find((tank) => tank.parts.some((part) => part.type < 1100))!;
@@ -36,5 +37,5 @@ async function bake(names: string[], size: number) {
 
 Object.assign(window, {
   bake,
-  tankNames: () => all.map((tank) => `${tank.name}:${tank.parts.length}`),
+  tankNames: () => all.map((tank) => tank.name),
 });
