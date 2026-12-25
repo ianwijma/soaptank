@@ -42,15 +42,17 @@ export interface FilmTank {
   life?: number;
   maxLife?: number;
   /**
-   * The build, the guns and the art clock (a `Tank` has all three): the Massive Cannon's charge
-   * (`photoreal/cannon-charge.ts`) reads them; render only.
+   * The build, the guns, the art clock and whether it died (a `Tank` has them): the Massive
+   * Cannon's charge (`photoreal/cannon-charge-pack.ts`) reads them; render only. A card's tank has
+   * no guns, so its cannon is drawn at rest.
    */
-  design?: { parts: readonly { key?: string; x?: number; y?: number; scale: number }[] };
+  design?: { parts: readonly { key?: string; scale?: number }[] };
   guns?: readonly {
     part: { key: string; type: number };
     mountedPlay?: { age: number };
   }[];
   artAge?: number;
+  dead?: boolean;
 }
 
 /** A 2D matrix in Pixi's layout: x' = a x + c y + tx, y' = b x + d y + ty. */

@@ -37,9 +37,12 @@ import type { FilmAtlas } from './film-atlas';
 import { FilmMotion } from './film-motion';
 import { wallPress } from './press';
 import { GunLive } from './gun-live';
-import { CannonCharge } from './cannon-charge';
+import { ChargeLayer } from './cannon-charge-layer';
 import { PopShaderLayer } from './pop-layer';
 import { renderTimeMs } from '../render-clock';
+
+/** Reused for every tank. */
+const chargeMotion = { boil: true, burst: true };
 
 /** The first capacity of the data texture, in bubbles; it doubles when a frame needs more. */
 const START_CAPACITY = 128;
@@ -171,8 +174,8 @@ export class ShaderFilm implements TankFilmHook {
     this.root.addChild(this.charge.root);
   }
 
-  /** PROTOTYPE (decision 298): the Massive Cannon's charge, over the guns. */
-  private readonly charge = new CannonCharge();
+  /** The Massive Cannon's charge (decisions 298 and 302), over the guns. */
+  private readonly charge: ChargeLayer = new ChargeLayer();
 
   private readonly gunArt = new GunArtFilter();
 
@@ -182,7 +185,7 @@ export class ShaderFilm implements TankFilmHook {
 
   /** The graphics memory of the film's data texture, in bytes (rgba32float). */
   get dataBytes() {
-    return this.capacity * FILM_TEXELS * 16 + this.popLayer.dataBytes;
+    return this.capacity * FILM_TEXELS * 16 + this.popLayer.dataBytes + this.charge.dataBytes;
   }
 
   private newSource() {
@@ -216,12 +219,7 @@ export class ShaderFilm implements TankFilmHook {
     this.live.setLight(scene.light);
     this.popLight = scene.light;
     this.live.setView(scene.rootX, scene.rootY, scene.width, scene.height);
-    this.charge.setScene(
-      scene.background,
-      scene.lens,
-      [scene.rootX, scene.rootY, scene.width, scene.height],
-      scene.light,
-    );
+    this.charge.batch.setView(scene.rootX, scene.rootY, scene.width, scene.height);
     if (scene.background !== this.background) {
       this.background = scene.background;
       this.shader.resources.uBg = scene.background;
@@ -245,7 +243,7 @@ export class ShaderFilm implements TankFilmHook {
   beginFrame() {
     this.count = 0;
     this.gunCount = 0;
-    this.charge.begin();
+    this.charge.batch.begin();
     this.motion.beginFrame();
     this.collars.begin();
     this.live.begin();
@@ -260,7 +258,6 @@ export class ShaderFilm implements TankFilmHook {
   }
 
   drawTank(tank: FilmTank, matrix: FilmMatrix, circles: Float64Array, count: number) {
-    this.charge.addTank(tank, matrix, circles, count);
     // Where a gun model is drawn, the old gun art's small bubbles of its part are left out (drawing
     // only); the bubble that holds the gun and every other part's bubbles stay.
     const art = this.gunArt.apply(circles, count, (type) => this.live.hasModel(type));
@@ -293,6 +290,11 @@ export class ShaderFilm implements TankFilmHook {
     const shapes = shaped.shapes;
     const tint = tintOf(tank);
     this.live.addTank(tank, matrix, circles, count, unshaped);
+    // The charge sits where the gun is: the same circles, so it turns, fades and goes with it.
+    const { rules } = this.motion;
+    chargeMotion.boil = rules.wobble;
+    chargeMotion.burst = rules.dent;
+    this.charge.batch.addTank(tank, matrix, circles, count, unshaped, chargeMotion);
     // Body bubbles go straight into the texture; gun bubbles wait in `guns` and are appended after
     // the last body at the end of the frame, so a gun is drawn above every body (instance order).
     this.reserve(this.count + cache.bodies);

@@ -62,6 +62,7 @@ export async function showMountedArt(pack: AssetPack, host: HTMLElement) {
     again: number;
     guns: number[][];
     extraContact: number;
+    charge: number[];
   }[] = [];
   /** Where the steel of each mount is: the box of the solid pixels of its half, in half pixels. */
   const steel = (bytes: Uint8ClampedArray, width: number) => {
@@ -92,9 +93,43 @@ export async function showMountedArt(pack: AssetPack, host: HTMLElement) {
       resolution: 2,
     }) as HTMLCanvasElement;
   };
+  /** The same picture with the drawing told of no charge: what the charge is measured against. */
+  const atRest = () => {
+    const plays = tank.guns.map((g) => g.mountedPlay);
+    for (const g of tank.guns) g.mountedPlay = undefined;
+    const frame = picture();
+    tank.guns.forEach((g, i) => (g.mountedPlay = plays[i]));
+    return frame;
+  };
+  /**
+   * What the charge paints in each mount's half: the pixels that differ from the rest picture,
+   * with their mean colour.
+   */
+  const chargePaint = (bytes: Uint8ClampedArray, rest: Uint8ClampedArray, width: number) => {
+    const halves = [0, 1].map(() => ({ pixels: 0, red: 0, green: 0, blue: 0 }));
+    for (let i = 0; i < bytes.length; i += 4) {
+      let off = 0;
+      for (let c = 0; c < 4; c++) off = Math.max(off, Math.abs(bytes[i + c]! - rest[i + c]!));
+      if (off <= 24) continue;
+      const half = halves[(i / 4) % width < width / 2 ? 0 : 1]!;
+      half.pixels++;
+      half.red += bytes[i]!;
+      half.green += bytes[i + 1]!;
+      half.blue += bytes[i + 2]!;
+    }
+    for (const half of halves)
+      for (const c of ['red', 'green', 'blue'] as const)
+        half[c] = Math.round(half[c] / (half.pixels || 1));
+    return halves;
+  };
+  const measure = () => {
+    const frame = picture();
+    return chargePaint(bytesOf(frame), bytesOf(atRest()), frame.width);
+  };
   const capture = (label: string) => {
     const frame = picture();
-    const bytes = bytesOf(frame);
+    const bytes = bytesOf(frame),
+      still = bytesOf(atRest());
     const frames = tank.guns.map(
       (g) =>
         [...world.poses.partClip(tank, g.part).children.values()].find(
@@ -117,8 +152,10 @@ export async function showMountedArt(pack: AssetPack, host: HTMLElement) {
       frames,
       hash,
       again: hashBytes(bytesOf(picture())),
-      guns: steel(bytes, frame.width),
+      // The charge's own paint is left out: this is where the steel is.
+      guns: steel(still, frame.width),
       extraContact,
+      charge: chargePaint(bytes, still, frame.width).map((half) => half.pixels),
     });
   };
   const tick = (count: number) => {
@@ -149,13 +186,22 @@ export async function showMountedArt(pack: AssetPack, host: HTMLElement) {
     const cloneFrame = [
       ...world.poses.forcefieldPartClip(tank, tank.guns[0].part).children.values(),
     ].find((c) => c.placement.name === 'bullet_mc')!.clip.frame;
-    return {
-      panels,
-      firstPlayAge,
-      cloneFrame,
-      age: tank.age,
-      artAge: tank.artAge,
-    };
+    const clocks = { age: tank.age, artAge: tank.artAge };
+    // One whole charge of the first mount, for each side's colour: growing, full, then gone.
+    tick(40);
+    fire(0);
+    // Only the first mount charges, so whatever differs from rest, in either half, is its charge.
+    const course = [4, 9, 12, 15].map((steps) => {
+      tick(steps);
+      const [player, enemy] = (['player', 'enemy'] as const).map((side) => {
+        tank.side = side;
+        const [left, right] = measure();
+        tank.side = 'player';
+        return { ...left!, pixels: left!.pixels + right!.pixels };
+      });
+      return { player: player!, enemy: enemy! };
+    });
+    return { panels, firstPlayAge, cloneFrame, ...clocks, course };
   } finally {
     view.destroy();
     rig.destroy();
