@@ -140,6 +140,11 @@
   font-weight: bold;
   color: #402b00;
 }
+/* A part that is not sent, or not decided yet: no tick. */
+.feedback-tick.off {
+  background: transparent;
+  box-shadow: inset 0 0 0 2px #558a9c;
+}
 .dialog.feedback-dialog .feedback-consent {
   margin: 18px 0 0;
   padding-top: 16px;

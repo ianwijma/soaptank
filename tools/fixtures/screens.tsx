@@ -23,7 +23,12 @@ export function showWinScreen(
   const stage = new StageRuntime();
   const advance = stage.advance.bind(stage);
   // Exact cohorts for lifecycle galleries; the accelerated pilot uses a live stage.
-  if (controlled) stage.advance = () => {};
+  // A run's start finishes on a draw of the stage, so until then the loop draws, with no time: no
+  // step runs and no age moves.
+  if (controlled)
+    stage.advance = (_milliseconds, draw) => {
+      if (!ready) advance(0, draw);
+    };
   const root = createRoot(host);
   let world: World | null = null,
     previousWorld: World | null = null;

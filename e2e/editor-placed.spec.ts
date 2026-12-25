@@ -4,7 +4,7 @@ import type { TankDesign, TankPart } from '../src/game/core/types';
 import { watchForPageErrors } from './helpers/journey/app';
 import { openMyTanks, readEditorParts } from './helpers/journey/editor';
 import { waitForMainMenu } from './helpers/main-menu';
-import { useDropLook, useRealPictures } from './helpers/photoreal';
+import { useRealPictures } from './helpers/photoreal';
 
 const data = builtInTanks;
 const starter: TankDesign = data.avatar_defaults[0];
@@ -39,7 +39,14 @@ const overlap = tankOf([
   part('pair-twin', { x: 50, y: -30, scale: 2, twin: 'pair' }),
   part('over', { type: 4001, x: 50, y: -30 }),
 ]);
-/** Where the cannon and the copy overlap, on the tank. */
+/**
+ * The same with a bubble in the cannon's place: the photoreal film draws every gun over the bubbles,
+ * as the game does, whatever the order (decision 290), so only bubbles show the order.
+ */
+const bubbles = tankOf(
+  overlap.parts.map((p) => (p.key === 'over' ? { ...p, type: 1103, x: 62 } : p)),
+);
+/** Where the cannon (or that bubble) and the copy overlap, on the tank. */
 const SPOT = { x: 50, y: -30 };
 
 async function openTank(page: Page, tank: TankDesign) {
@@ -95,20 +102,6 @@ async function at(page: Page, point: { x: number; y: number }) {
     x: box.x + box.width / 2 + (point.x - cx) * zoom,
     y: box.y + box.height / 2 + (point.y - cy) * zoom,
   };
-}
-/** The colour the canvas shows at a point of the tank, with nothing selected (a selection tints). */
-async function pixel(page: Page, point: { x: number; y: number }) {
-  const empty = await at(page, { x: 0, y: 120 });
-  await page.mouse.click(empty.x, empty.y);
-  await expect(canvas(page)).toHaveAttribute('data-selected', '0');
-  const spot = await at(page, point);
-  return page.evaluate(({ x, y }) => {
-    const element = document.querySelector<HTMLCanvasElement>('.editor-canvas-draw')!,
-      box = element.getBoundingClientRect(),
-      px = Math.round(((x - box.left) * element.width) / box.width),
-      py = Math.round(((y - box.top) * element.height) / box.height);
-    return Array.from(element.getContext('2d')!.getImageData(px, py, 1, 1).data).join(',');
-  }, spot);
 }
 
 test('the list shows the front first with names, counts and a mirror mark; search narrows it', async ({
@@ -222,12 +215,11 @@ test('click, Ctrl and Shift select rows and the canvas shows the same parts', as
 test('the menu sends a row to the bottom and the draw order shows on the canvas', async ({
   page,
 }) => {
+  test.setTimeout(180000);
   const errors = watchForPageErrors(page);
-  // The drawn picture of an old look: the photoreal film draws every gun over the bubbles, as the
-  // game does, whatever the order (step 9, decision 290).
-  await useDropLook(page);
-  await openTank(page, overlap);
-  const front = await pixel(page, SPOT);
+  await useRealPictures(page);
+  await openTank(page, bubbles);
+  const front = await patch(page, SPOT, 20);
   expect(await order(page)).toEqual(['over', 'pair', 'solo', 'bg']);
 
   // A right-click selects the row under it and opens the five items of decision 36.
@@ -249,11 +241,10 @@ test('the menu sends a row to the bottom and the draw order shows on the canvas'
   expect(await order(page)).toEqual(['pair', 'solo', 'bg', 'over']);
   // The row that was sent keeps its selection.
   await expect(row(page, 'over')).toHaveAttribute('data-selected', 'true');
-  // The cannon now lies under the bubble copy: another colour where they overlap.
-  const behind = await pixel(page, SPOT);
-  expect(behind).not.toEqual(front);
+  // The bubble now lies under the copy: another picture where they overlap.
+  expect(changed(front, await patch(page, SPOT, 20))).toBeGreaterThan(20);
 
-  // Up one at a time: the cannon passes bg, then solo.
+  // Up one at a time: the bubble passes bg, then solo.
   await row(page, 'over').click({ button: 'right' });
   await item(page, 'Move up one').click();
   expect(await order(page)).toEqual(['pair', 'solo', 'over', 'bg']);
@@ -267,7 +258,7 @@ test('the menu sends a row to the bottom and the draw order shows on the canvas'
   await undo(page).click();
   await undo(page).click();
   expect(await order(page)).toEqual(['over', 'pair', 'solo', 'bg']);
-  expect(await pixel(page, SPOT)).toEqual(front);
+  await expect.poll(async () => changed(front, await patch(page, SPOT, 20))).toBe(0);
   expect(errors).toEqual([]);
 });
 
@@ -367,17 +358,22 @@ test.describe('the draw order in the photoreal film', () => {
 });
 
 test('a grouped row moves with its copy', async ({ page }) => {
+  test.setTimeout(180000);
   const errors = watchForPageErrors(page);
-  // As above: only an old look's drawing shows which part lies over which.
-  await useDropLook(page);
-  await openTank(page, overlap);
-  const front = await pixel(page, SPOT);
-  // The pair goes to the front: its lower copy now lies over the cannon, not only the pair's own
-  // first part.
+  await useRealPictures(page);
+  await openTank(page, bubbles);
+  const front = await patch(page, SPOT, 20);
+  // The pair goes to the front: its lower copy now lies over the bubble there, not only the pair's
+  // own first part.
   await row(page, 'pair').click({ button: 'right' });
   await item(page, 'Send to top').click();
   expect(await order(page)).toEqual(['pair', 'over', 'solo', 'bg']);
-  expect(await pixel(page, SPOT)).not.toEqual(front);
+  expect((await readEditorParts(page)).map((p) => p.key).slice(-3)).toEqual([
+    'over',
+    'pair',
+    'pair-twin',
+  ]);
+  expect(changed(front, await patch(page, SPOT, 20))).toBeGreaterThan(20);
   await expect(canvas(page)).toHaveAttribute('data-parts', '5');
   expect(errors).toEqual([]);
 });

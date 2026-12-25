@@ -5,8 +5,8 @@ type Log = { contexts: (WebGL2RenderingContext | WebGLRenderingContext)[]; mostA
 
 const read = (page: Page) =>
   page.evaluate(() => {
-    const { __seen, __pictures } = window as unknown as { __seen?: Log; __pictures?: Log },
-      { contexts, mostAlive } = (__seen ?? __pictures)!;
+    const { __seen, __pictures, __repair } = window as unknown as Record<string, Log | undefined>,
+      { contexts, mostAlive } = (__seen ?? __pictures ?? __repair)!;
     return {
       most: mostAlive,
       now: contexts.filter(

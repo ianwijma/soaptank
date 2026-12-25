@@ -46,13 +46,36 @@ test('a release, a preview image, any image and Vercel refuse the flag', () => {
     );
 });
 
+/** Whether code imports anything of `tools/test-look`; comments may name it. */
+const importsTestLook = (text: string) =>
+  // A quoted path, or a template literal that is the argument of an `import()`.
+  /(['"])[^'"\s]*tools\/test-look(?:\/[^'"\s]*)?\1/.test(text) ||
+  /import\s*\((?:\s|\/\*[\s\S]*?\*\/)*`[^`]*tools\/test-look[/`]/.test(text);
+
+test('every way to import a file of the test look is found', () => {
+  for (const path of ['', '/', '/index', '/index.ts', '/renderer', '/marker', '/build.ts']) {
+    const full = `../../../tools/test-look${path}`;
+    for (const text of [
+      `import { x } from '${full}';`,
+      `import "${full}";`,
+      `export * from '${full}';`,
+      `const x = await import('${full}');`,
+      `const x = await import(/* webpackChunkName: "x" */ \`${full}\`);`,
+      `const x = require('${full}');`,
+    ])
+      expect(importsTestLook(text), text).toBe(true);
+  }
+  expect(importsTestLook('// see `tools/test-look/index.ts`')).toBe(false);
+  expect(importsTestLook("import x from '../tools/test-lookup';")).toBe(false);
+});
+
 test('the image takes the normal build, and no shipped code names the test look', () => {
   expect(readFileSync(join(root, 'Dockerfile'), 'utf8')).not.toMatch(/next-test|TEST_LOOK/);
   const naming: string[] = [];
   for (const name of readdirSync(join(root, 'src'), { recursive: true }) as string[]) {
     if (!/\.tsx?$/.test(name)) continue;
     const text = readFileSync(join(root, 'src', name), 'utf8');
-    if (/tools\/test-look['"]/.test(text)) naming.push(name);
+    if (importsTestLook(text)) naming.push(name);
     // The swap looks for this one name, so another way to the module would miss it.
     const wrong = [...text.matchAll(/from '([^']*render\/look[^']*|\.\.?\/look[^']*)'/g)];
     expect(wrong.map((match) => match[1]).filter((path) => path !== '@/game/render/look')).toEqual(

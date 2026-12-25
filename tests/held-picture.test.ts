@@ -69,6 +69,15 @@ for (const [screen, mode, menuOpen] of [
     expect([next(0), next(0), next(1), next(1)]).toEqual(['draw', 'keep', 'repaint', 'keep']);
   });
 
+test('a forgotten held picture is built again in full', () => {
+  const picture = new HeldPicture();
+  picture.next(true, 1, [1]);
+  expect(picture.next(true, 1, [1])).toBe('keep');
+  picture.forget();
+  expect(picture.next(true, 1, [1])).toBe('draw');
+  expect(picture.next(true, 1, [1])).toBe('keep');
+});
+
 test('a held picture is rendered again for a new resolution, built again for a new scene', () => {
   const picture = new HeldPicture();
   picture.next(true, 1, [1, 0]);

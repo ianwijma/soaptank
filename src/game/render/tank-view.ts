@@ -483,9 +483,6 @@ export class TankView {
    */
   private updateBubbles(t: Tank, look: TankLook) {
     if (this.film?.active) {
-      // Today's gold rings of the gun bubbles go under the film (decision 161), baked for this light.
-      const filmLight = look.light();
-      this.weaponFrames = look.atlas.frames(filmLight, bubbleColor('weapon', filmLight), 'weapon');
       this.updateFilm();
       return;
     }
@@ -634,13 +631,7 @@ export class TankView {
     if (!hook?.active || !this.filming) return;
     this.filmTank = t;
     this.container.updateLocalTransform();
-    hook.drawTank(
-      t,
-      this.container.localTransform,
-      this.filmCircles,
-      this.filmUsed,
-      this.weaponFrames,
-    );
+    hook.drawTank(t, this.container.localTransform, this.filmCircles, this.filmUsed);
   }
   /**
    * Hands the shield circles of the last update to the photoreal shield, with the matrix that

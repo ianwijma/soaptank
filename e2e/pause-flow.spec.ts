@@ -8,7 +8,7 @@ test(`pause and Info retain one layer and share their transition frames`, async 
   await page.goto('http://127.0.0.1:3102/?look=classic');
   await page.getByLabel('Fixture').selectOption('pause-flow');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
-  await expect(page.getByRole('status')).toContainText('Ready', { timeout: 60000 });
+  await expect(page.locator('#status')).toContainText('Ready', { timeout: 60000 });
   const advance = async (count: number) =>
     page
       .getByRole('button', { name: `Advance${count} frames`, exact: true })

@@ -161,9 +161,9 @@ export function savesForNewRun(
     return saves;
   }
   const whenFree = (write: RunSaves['write']): RunSaves['write'] => {
-    return (index, save) =>
+    return (index, save, stored) =>
       void answer.then((found) => {
-        if (found.status === 'none') write(index, save);
+        if (found.status === 'none') write(index, save, stored);
         else onSkip();
       });
   };

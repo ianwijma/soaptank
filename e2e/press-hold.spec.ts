@@ -2,10 +2,8 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { HOLD_MS, HOLD_SLOP } from '../src/game/core/press-hold';
 import { watchForPageErrors } from './helpers/journey/app';
 import { waitForMainMenu } from './helpers/main-menu';
+import { useRealRenderer } from './helpers/photoreal';
 import { beginRun } from './helpers/wide-window';
-import { useDropLook } from './helpers/photoreal';
-
-test.beforeEach(({ page }) => useDropLook(page));
 
 // Press and hold (decided by the maintainer): on a control that acts on a tap, a held finger
 // shows what a mouse shows by hovering; lifting hides it and does not act. The gesture's own
@@ -122,6 +120,8 @@ for (const phone of [
 
     test('a pause button: hold describes it, a tap does it', async ({ page }) => {
       const errors = watchForPageErrors(page);
+      // `data-captions` says what the game's own renderer obeys; no pixel is read.
+      await useRealRenderer(page, { unpainted: true });
       await beginRun(page);
       await page.getByRole('button', { name: 'Pause game' }).tap();
       const paused = page.getByRole('dialog', { name: 'Paused', exact: true }),

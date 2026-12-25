@@ -18,7 +18,6 @@ import {
   FILM_Y,
   type FilmMatrix,
   type FilmTank,
-  type GunRings,
 } from '../tank-film-hook';
 import { renderTimeMs } from '../render-clock';
 import { bubbleSeed } from './film-data';
@@ -109,20 +108,12 @@ export class FilmMotion {
     circles: Float64Array,
     count: number,
     now: number,
-    rings?: GunRings,
   ): Popped {
     const tm = this.tankOf(tank.uid),
       hit = this.angle,
       mode = popModeOf(this.rules.wobble, this.rules.dent),
-      popped = this.pops.apply(
-        tank,
-        matrix,
-        circles,
-        count,
-        now,
-        mode,
-        (part) => (tm.dents.depthOf(part, now, hit) > 0 ? hit.angle : NaN),
-        rings,
+      popped = this.pops.apply(tank, matrix, circles, count, now, mode, (part) =>
+        tm.dents.depthOf(part, now, hit) > 0 ? hit.angle : NaN,
       );
     for (let k = 0; k < this.pops.pushCount; k++) {
       const p = this.pops.pushes[k]!;

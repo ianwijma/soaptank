@@ -1,8 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
 import { waitForMainMenu } from './helpers/main-menu';
-import { useDropLook } from './helpers/photoreal';
-
-test.beforeEach(({ page }) => useDropLook(page));
 
 test('real keyboard events preserve logical aliases, direction priority and Space latches', async ({
   page,
@@ -12,7 +9,7 @@ test('real keyboard events preserve logical aliases, direction priority and Spac
   await page.goto('http://127.0.0.1:3102/?look=classic');
   await page.getByLabel('Fixture').selectOption('hotkey-input');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
-  await expect(page.getByRole('status')).toContainText('Ready');
+  await expect(page.locator('#status')).toContainText('Ready');
   const stage = page.locator('#stage'),
     surface = page.getByRole('application', { name: 'Hotkey input surface' });
   const sample = async () => {

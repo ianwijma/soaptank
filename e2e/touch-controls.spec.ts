@@ -3,6 +3,7 @@ import type { Insets, Rect } from '../src/game/core/hud-layout';
 import { watchForPageErrors } from './helpers/journey/app';
 import { waitForMainMenu } from './helpers/main-menu';
 import { SHIELDED, touch } from './helpers/touch';
+import { useRealRenderer } from './helpers/photoreal';
 import { beginRun, boxOf, paintedHud, waitForHud, withWorld } from './helpers/wide-window';
 
 // Touch twin sticks (docs/v2-plan.md, section 6, workstream B, "Touch") on an emulated phone.
@@ -271,6 +272,7 @@ for (const phone of [
     test('the button keeps inside the safe areas, and at rest clear of the HUD', async ({
       page,
     }) => {
+      await useRealRenderer(page, { unpainted: true });
       await emulateInsets(page, insets);
       const session = await startRun(page);
       await giveSecondary(page);

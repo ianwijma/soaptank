@@ -71,6 +71,8 @@ uniform vec4 uVeil;
 uniform vec4 uLook;
 // x, y where the neck snapped (layer px), z how bright the snap still is, w its reach
 uniform vec4 uSnap;
+// The rim vectors of arena A and B, as the arena film has them: time, breathing, shimmer, dark water.
+uniform vec4 uRimA, uRimB;
 ${ARENA_RIM_GLSL}
 float smin(float a, float b, float k) {
     if (k <= 0.0) return min(a, b);
@@ -92,16 +94,21 @@ float blobD(vec2 p, vec4 c, vec4 m0, vec4 m1, vec4 bu, vec4 rd, vec4 rp) {
     float c3 = c2 * u.x - s2 * u.y, s3 = s2 * u.x + c2 * u.y;
     float c4 = c3 * u.x - s3 * u.y, s4 = s3 * u.x + c3 * u.y;
     float c5 = c4 * u.x - s4 * u.y, s5 = s4 * u.x + c4 * u.y;
-    float dr = (dot(m0, vec4(c2, s2, c3, s3)) + dot(m1, vec4(c4, s4, c5, s5))) * c.z;
-    if (bu.w != 0.0) {
+    // Every bend runs out before that depth (and below the film's band): a step would show as a line.
+    float dr = (dot(m0, vec4(c2, s2, c3, s3)) + dot(m1, vec4(c4, s4, c5, s5))) * c.z
+        * smoothstep(0.6 * c.z, 0.78 * c.z, L);
+    // A bump and a ripple are nothing further than 3.2 of their widths along the wall (exp(-10)):
+    // the cosine of that angle, at least 1 - x * x / 2, spares most of the wall their arctangents.
+    if (bu.w != 0.0 && dot(u, bu.xy) > 1.0 - 5.2 * bu.z * bu.z) {
         float da = atan(u.x * bu.y - u.y * bu.x, dot(u, bu.xy)) / bu.z;
-        float span = max(160.0 * uWall.w, 1.6 * abs(bu.w));
+        // Deeper than the film's band (0.18 of the radius), or the bend tears a dark spot into it.
+        float span = clamp(max(160.0 * uWall.w, 1.6 * abs(bu.w)), 0.3 * c.z, 0.4 * c.z);
         dr += bu.w * exp(-da * da) * smoothstep(c.z - span, c.z - 0.2 * span, L);
     }
-    if (rp.x != 0.0) {
+    if (rp.x != 0.0 && max(dot(u, rd.xy), dot(u, rd.zw)) > 1.0 - 5.2 * rp.y * rp.y) {
         float d1 = atan(u.x * rd.y - u.y * rd.x, dot(u, rd.xy));
         float d2 = atan(u.x * rd.w - u.y * rd.z, dot(u, rd.zw));
-        float span = min(c.z * 0.5, 260.0 * uWall.w);
+        float span = min(c.z * 0.4, 260.0 * uWall.w);
         dr += rp.x * (cos(d1 * rp.z) * exp(-d1 * d1 / (rp.y * rp.y))
                     + cos(d2 * rp.z) * exp(-d2 * d2 / (rp.y * rp.y)))
             * smoothstep(c.z - span, c.z - 0.25 * span, L);
@@ -123,19 +130,29 @@ void main() {
     float inside = -s / mix(1.0, max(g, 0.15), uWall.y);
     float coverage = clamp(inside * vPixels + 0.5, 0.0, 1.0);
 
+    // Open reef, past the wall's halo and away from the bubble and the snap: nothing is drawn. (The
+    // bubble's shadow ends within 2 of its radii, its share of the film's stretch within 6.)
+    bool nearBubble = uCT.w > 0.5 && dot(p - uCT.xy, p - uCT.xy) < 36.0 * uCT.z * uCT.z;
+    if (inside < -45.0 * max(uBands.x, uBands.z) / 78.0 && !nearBubble && uSnap.z <= 0.0) {
+        finalColor = vec4(0.0);
+        return;
+    }
+
     // Who owns the pixel: the nearer arena, or the own bubble where it is nearer than that, with a
-    // soft change over a short way so no seam shows where the neck leaves the edge.
+    // soft change over a short way, longer along a neck, so no seam shows where it leaves the edge.
     bool useA = dA <= dB;
     float dBig = min(dA, dB);
     vec2 cBig = useA ? uCA.xy : uCB.xy;
     float bandBig = useA ? uBands.x : uBands.z;
-    float wT = 1.0 / (1.0 + exp(-clamp((dBig - dT) / max(0.18 * uCT.z, 1.0), -20.0, 20.0)));
+    float own = uCT.w > 0.5 ? (dBig - dT) / max(0.18 * uCT.z + 0.15 * uK.x, 1.0) : -20.0;
+    float wT = own > -8.0 ? 1.0 / (1.0 + exp(-min(own, 20.0))) : 0.0;
     vec2 qb = p - cBig;
+    float angBig = atan(qb.y, qb.x);
     // The film thins along the stretch near the tank: its colour bands slide towards the rim.
-    float nearT = exp(-pow(length(p - uCT.xy) / (2.4 * uCT.z), 2.0));
-    float thin = uLook.y * nearT;
+    float thin = uLook.y > 0.0 && nearBubble
+        ? uLook.y * exp(-pow(length(p - uCT.xy) / (2.4 * uCT.z), 2.0)) : 0.0;
     float yBig = clamp(inside / bandBig * (1.0 - 0.5 * thin), 0.0, 1.0);
-    vec4 film = textureLod(uStrip, vec2(atan(qb.y, qb.x) * 0.15915494 + 0.5, yBig), 0.0);
+    vec4 film = textureLod(uStrip, vec2(angBig * 0.15915494 + 0.5, yBig), 0.0);
     if (wT > 0.003) {
         vec2 qt = p - uCT.xy;
         vec4 filmT = textureLod(uStrip, vec2(atan(qt.y, qt.x) * 0.15915494 + 0.5 + uWall.z * 0.15915494,
@@ -143,17 +160,21 @@ void main() {
         film = mix(film, filmT, wT);
     }
     // A moving shimmer on the thinned film.
-    float shimmer = thin * (1.0 - yBig) * (0.55 + 0.45 * sin(inside * 0.09 - uLook.z * 0.3 + atan(qb.y, qb.x) * 2.0));
-    film += vec4(0.62, 0.82, 0.95, 0.5) * shimmer * 0.4;
-    vec4 veil = uVeil * coverage;
+    if (thin > 0.0) {
+        float shimmer = thin * (1.0 - yBig) * (0.55 + 0.45 * sin(inside * 0.09 - uLook.z * 0.3 + angBig * 2.0));
+        film += vec4(0.62, 0.82, 0.95, 0.5) * shimmer * 0.4;
+    }
+    // The neck and the own bubble keep the light the arena has at its wall.
+    vec4 rimBig = useA ? uRimA : uRimB;
+    vec4 veil = arenaVeil(uVeil, length(qb) / (useA ? uCA.z : uCB.z), rimBig.w) * coverage;
     vec4 col = film * coverage + veil * (1.0 - film.a * coverage);
 
     // The clear rim of the arena film (decision 230): line, sheen and outer halo on the bent wall,
     // in field units (the band is 78 field units wide), left out where the own bubble owns the pixel.
     float rimUnit = max(mix(bandBig, uBands.y, wT) / 78.0, 1e-4);
     if (abs(inside) < 130.0 * rimUnit && wT < 0.999) {
-        vec4 rimLight = arenaRim(inside / rimUnit, atan(qb.y, qb.x), vPixels * rimUnit, 0.0,
-                                 vec4(uLook.z, 0.0, 0.0, 0.0)) * (1.0 - wT);
+        vec4 rimLight = arenaRim(inside / rimUnit, angBig, vPixels * rimUnit, 0.0,
+                                 rimBig) * (1.0 - wT);
         col = rimLight + col * (1.0 - rimLight.a);
     }
 
@@ -186,7 +207,7 @@ void main() {
             * coverage * wT;
     }
     // A soft shadow of the bubble on the reef, with a caustic where the light comes through.
-    if (uCT.w > 0.5) {
+    if (nearBubble) {
         float scale = smoothstep(2.0, 10.0, uCT.z);
         vec2 sq = (p - uCT.xy - vec2(0.2, 0.34) * uCT.z) / uCT.z;
         float outside = 1.0 - clamp(-dT * vPixels + 0.5, 0.0, 1.0);

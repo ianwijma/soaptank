@@ -1,13 +1,10 @@
-// The guns of the photoreal test's film layer (docs/photoreal-test-spec.md, package 9). Test-only
-// flag `guns=live|sprite|ring` (under `?photoreal=1`): `live` draws the gun as a lit 3D model
-// (default, when the shader links), `sprite` as the baked picture with its accent tinted by the
-// side (also route A's way), `ring` as today's gold ring. A weapon with no model, or whose load
-// failed, keeps the ring. The guns sit under the film (the film's reflection and highlight land on
-// top, as for the ring) and the collar sits above.
+// The guns of the photoreal film layer (docs/photoreal-test-spec.md, package 9): each a lit 3D model.
+// While a gun is still loading its bubble shows without one; there is no stand-in picture
+// (decision 287). The guns sit under the film's collars.
 //
-// Live: one instanced draw per model in view (`gun-live-shader-source.ts`), the model's triangles
-// sorted back to front once at load (no depth buffer), a flat soft shadow in the same draw, one
-// instance per gun. Pixi 8's own WebGL2 context only: no second canvas, no library.
+// One instanced draw per model in view (`gun-live-shader-source.ts`), the model's triangles sorted
+// back to front once at load (no depth buffer), a flat soft shadow in the same draw, one instance per
+// gun. Pixi 8's own WebGL2 context only: no second canvas, no library.
 
 import {
   Buffer,
@@ -18,10 +15,7 @@ import {
   GlProgram,
   ImageSource,
   Mesh,
-  Rectangle,
   Shader,
-  Sprite,
-  Texture,
   type TextureSource,
   type WebGLRenderer,
 } from 'pixi.js';
@@ -51,14 +45,6 @@ import {
 } from './gun-cache';
 import { GUN_FRAGMENT, GUN_VERTEX } from './gun-live-shader-source';
 
-export type GunMode = 'live' | 'sprite' | 'ring';
-
-/** The test flag from the address: `guns=live|sprite|ring`, live when it is missing or invalid. */
-export function gunModeFromSearch(search: string): GunMode {
-  const value = new URLSearchParams(search).get('guns');
-  return value === 'sprite' || value === 'ring' ? value : 'live';
-}
-
 /** The most guns of one model drawn at once. */
 export const MAX_GUN_INSTANCES = 128;
 
@@ -67,9 +53,6 @@ const SHADOW_DX = 0.1;
 const SHADOW_DY = 0.14;
 /** How far the shadow's soft edge shows past the gun's own, in the same units. */
 const SHADOW_BLUR = 0.25;
-
-/** The side colours of the sprite's accent (the shader has its own, in linear light). */
-const SIDE_COLOUR = [0x3d86ff, 0xff5fb0] as const;
 
 /** Compiles and links the gun shader once on `gl`, as the driver will, and says whether it works. */
 export function gunShaderWorks(gl: WebGL2RenderingContext): { ok: boolean; log: string } {
@@ -107,6 +90,7 @@ export function gunShaderWorks(gl: WebGL2RenderingContext): { ok: boolean; log: 
 
 /** A gun entry of the cache as the layer uses it: collect a frame's instances, then commit. */
 interface GunAsset extends CachedGun {
+  readonly cpuBytes: number;
   /** How far the housing reaches, in units (for the fit inside the bubble). */
   readonly bodyRadius: number;
   /** How far the whole gun reaches from its pivot, in units (for the fit inside an icon). */
@@ -126,6 +110,8 @@ interface GunAsset extends CachedGun {
   readonly count: number;
 }
 
+// The cache decides how long a gun lives: Pixi's own cleanup of idle textures must not take one
+// that was brought up early off the GPU again, to go up all at once at its first draw.
 const mipSource = (bitmap: ImageBitmap, data: boolean) =>
   new ImageSource({
     resource: bitmap,
@@ -135,10 +121,19 @@ const mipSource = (bitmap: ImageBitmap, data: boolean) =>
     addressModeU: 'clamp-to-edge',
     addressModeV: 'clamp-to-edge',
     alphaMode: data ? 'no-premultiply-alpha' : 'premultiply-alpha-on-upload',
+    autoGarbageCollect: false,
   });
 
 /** The graphics memory of a mipmapped RGBA texture, in bytes. */
 export const textureBytes = (w: number, h: number) => Math.round(w * h * 4 * (4 / 3));
+
+/**
+ * The guns loaded ahead of their tank (those not on the current field) are kept up to this many
+ * bytes, on the GPU and decoded together: about eight models of the usual 512 px.
+ */
+export const UPCOMING_GUN_BYTES = 64 * 1024 * 1024;
+/** What one model of 512 px weighs, for a gun not loaded yet. */
+const GUN_BYTES_GUESS = 3 * (textureBytes(512, 512) + 512 * 512 * 4);
 
 /** The bytes of a photoreal file, by its address (from the file loader, never from the network here). */
 function fetchBytes(url: string): Promise<ArrayBuffer> {
@@ -231,6 +226,7 @@ class LiveGun implements GunAsset {
       autoGenerateMipmaps: false,
       addressModeU: 'clamp-to-edge',
       addressModeV: 'clamp-to-edge',
+      autoGarbageCollect: false,
     });
     this.sources = [
       mipSource(bitmaps.base, false),
@@ -318,131 +314,6 @@ class LiveGun implements GunAsset {
   }
 }
 
-/** One model as its baked sprite: the picture and its accent layer, a shadow copy under them. */
-class SpriteGun implements GunAsset {
-  readonly triangles = 2;
-  /** A frame is 2.8 by 2 units, its pivot 1 unit from the left and from the top. */
-  readonly extent: GunBox = { minX: -1, maxX: 1.8, minY: -1, maxY: 1 };
-  readonly bytes: number;
-  count = 0;
-  private readonly shadows: Sprite[] = [];
-  private readonly bodies: Sprite[] = [];
-  private readonly accents: Sprite[] = [];
-  private light = 1;
-
-  /**
-   * `base` and `accent` are frames of the shared atlas picture (it is the sheet's, not freed with
-   * the gun); each has its own anchor (the frame's pivot over its size) and its own pixels per unit
-   * (half its height: the accent layer is baked smaller).
-   */
-  constructor(
-    private readonly root: Container,
-    readonly bodyRadius: number,
-    private readonly base: Texture,
-    private readonly accent: Texture,
-    private readonly anchors: { base: [number, number]; accent: [number, number] },
-    private readonly warmSheet: (renderer: WebGLRenderer | null) => boolean,
-  ) {
-    // The frames' own pixels; the atlas picture is counted once, by the layer.
-    this.bytes = textureBytes(base.width, base.height) + textureBytes(accent.width, accent.height);
-  }
-
-  warm(renderer: WebGLRenderer | null): boolean {
-    return this.warmSheet(renderer);
-  }
-
-  reset() {
-    this.count = 0;
-  }
-
-  add(pose: GunPose, alpha: number, side: number, accentColour: number) {
-    const k = this.count++,
-      // A frame's unit is half its height (`pack_guns.py`: the pivot 1 unit from the left and from
-      // the top of a frame 2.8 by 2 units).
-      scale = pose.scale / (this.base.height / 2),
-      accentScale = pose.scale / (this.accent.height / 2),
-      back = pose.kick * pose.scale,
-      cos = Math.cos(pose.turn),
-      sin = Math.sin(pose.turn);
-    // Made in drawing order: the shadow, then the picture, then its accent.
-    const shadow = (this.shadows[k] ??= this.newSprite(this.base, 0x000000, this.anchors.base)),
-      body = (this.bodies[k] ??= this.newSprite(this.base, 0xffffff, this.anchors.base)),
-      accent = (this.accents[k] ??= this.newSprite(this.accent, 0xffffff, this.anchors.accent));
-    const dim = lightTint(this.light);
-    for (const sprite of [shadow, body, accent]) {
-      sprite.rotation = pose.turn;
-      sprite.scale.set(sprite === accent ? accentScale : scale);
-      sprite.position.set(pose.x - cos * back, pose.y - sin * back);
-    }
-    shadow.position.x += SHADOW_DX * pose.scale;
-    shadow.position.y += SHADOW_DY * pose.scale;
-    shadow.alpha = 0.3 * alpha;
-    body.alpha = accent.alpha = alpha;
-    body.tint = dim;
-    accent.tint = mulColour(
-      accentColour > 0 ? accentColour - 1 : SIDE_COLOUR[side > 0.5 ? 1 : 0]!,
-      dim,
-    );
-    shadow.visible = body.visible = accent.visible = true;
-  }
-
-  commit(light: number) {
-    this.light = light;
-    for (let k = this.count; k < this.bodies.length; k++)
-      this.bodies[k]!.visible = this.accents[k]!.visible = this.shadows[k]!.visible = false;
-  }
-
-  private newSprite(texture: Texture, tint: number, anchor: [number, number]) {
-    const sprite = new Sprite(texture);
-    sprite.anchor.set(anchor[0], anchor[1]);
-    sprite.tint = tint;
-    this.root.addChild(sprite);
-    return sprite;
-  }
-
-  destroy() {
-    for (const sprite of [...this.shadows, ...this.bodies, ...this.accents]) sprite.destroy();
-    this.shadows.length = this.bodies.length = this.accents.length = 0;
-    // The frames only: the atlas picture belongs to the sheet.
-    this.base.destroy(false);
-    this.accent.destroy(false);
-  }
-}
-
-/** The grey a sprite is multiplied by in dim water (the live shader dims and cools the same way). */
-export function lightTint(light: number): number {
-  const t = Math.max(0, Math.min(1, light)),
-    r = 0.42 + 0.58 * t,
-    g = 0.52 + 0.48 * t,
-    b = 0.72 + 0.28 * t;
-  return (Math.round(r * 255) << 16) | (Math.round(g * 255) << 8) | Math.round(b * 255);
-}
-
-function mulColour(a: number, b: number): number {
-  const r = (((a >> 16) & 255) * ((b >> 16) & 255)) / 255,
-    g = (((a >> 8) & 255) * ((b >> 8) & 255)) / 255,
-    bl = ((a & 255) * (b & 255)) / 255;
-  return (Math.round(r) << 16) | (Math.round(g) << 8) | Math.round(bl);
-}
-
-/** The sprite atlas: its table (one frame per weapon, plus its accent); the table names its picture. */
-const SPRITE_TABLE_FILE = 'guns.json';
-
-interface SpriteFrame {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  pivot: [number, number];
-}
-
-interface SpriteSheet {
-  source: ImageSource;
-  frames: Record<string, SpriteFrame>;
-  parts: Record<string, { gun?: string }>;
-  warmed: boolean;
-}
-
 /** The shot fields the recoil reads (`Projectile` has them; nothing is written). */
 export interface FiredShot {
   uid: number;
@@ -469,19 +340,14 @@ const FRESH_STEPS = 3;
 
 declare global {
   interface Window {
-    /** Tests and captures only: switches how the guns are drawn at run time (`guns=` sets the start). */
-    __soaptankGunMode?: GunMode;
+    /** Tests only: set an array to get `[tank uid, weapon, gun drawn]` of every gun of each draw. */
+    __soaptankGunLog?: [number, number, boolean][];
   }
 }
 
 export class GunLive {
   readonly root = new Container();
-  private readonly asked: GunMode;
-  /** True when the live shader links here; when it does not, `live` falls back to the sprites. */
-  private readonly liveOk: boolean;
-  /** One cache per way of drawing, made when first used; the ones not in use are swept empty. */
-  private readonly caches: Partial<Record<'live' | 'sprite', GunCache<GunAsset>>> = {};
-  private readonly covered = new Set<number>();
+  private readonly cache: GunCache<GunAsset>;
   private readonly seenShots = new Set<number>();
   private recent: Kick[] = [];
   private readonly models = new GunModels();
@@ -494,28 +360,25 @@ export class GunLive {
   private light = 1;
   private sweptAt = 0;
   private frameTriangles = 0;
-  private sheet?: Promise<SpriteSheet>;
-  private sheetBytes = 0;
-  private sheetReady = false;
+  /** The guns of the current field: loaded at once, and uploaded before any other. */
+  private field: ReadonlySet<number> = new Set();
+  /** The guns that may soon be seen, most likely first. */
+  private upcoming: readonly number[] = [];
 
   /**
-   * `gl` is needed for `live` only: when its shader does not link, the layer draws sprites.
-   * `renderer` lets a new model's textures go up one per frame (without it they go up at first draw).
+   * `renderer` lets a new model's textures go up one per frame (without it they go up at first
+   * draw, and no table of models is fetched).
    */
   constructor(
-    mode: GunMode,
-    gl?: WebGL2RenderingContext | null,
     private readonly renderer: WebGLRenderer | null = null,
     /** The picture maker's: guns no picture holds are kept up to this many bytes (`GunCache`). */
-    private readonly budgetBytes?: number,
+    budgetBytes?: number,
   ) {
-    this.asked = mode;
-    const checked = gl ? gunShaderWorks(gl) : { ok: false, log: 'no WebGL2 context' };
-    if (!checked.ok && mode === 'live')
-      console.warn('photoreal: gun shader failed, using sprites', checked.log);
-    this.liveOk = checked.ok;
-    // The full export's table, when it is served; until then (or without it) the proof's three.
-    if (mode !== 'ring' && typeof fetch === 'function' && renderer) this.loadManifest();
+    this.cache = new GunCache<GunAsset>((id) => this.load(id), {
+      has: (id) => this.models.has(id),
+      budgetBytes,
+    });
+    if (typeof fetch === 'function' && renderer) this.loadManifest();
   }
 
   private loadManifest() {
@@ -541,10 +404,9 @@ export class GunLive {
   private manifestFailed = false;
 
   /**
-   * The picture maker's question (it never draws a ring or the old gun art): are the guns of these
-   * weapons all in (`ready`), still to come (`waiting`) or is one lost (`failed`)? A failed one is
-   * asked for again at once, so the caller's next ask is a retry. Weapons the table has no model for
-   * (the enemy behaviours) are not guns. The ring route has no guns, so it cannot make a picture.
+   * The picture maker's question: are the guns of these weapons all in (`ready`), still to come
+   * (`waiting`) or is one lost (`failed`)? A failed one is asked for again at once, so the caller's
+   * next ask is a retry. Weapons the table has no model for (the enemy behaviours) are not guns.
    */
   status(partTypes: Iterable<number>): 'ready' | 'waiting' | 'failed' {
     if (!this.manifestSettled) return 'waiting';
@@ -552,20 +414,31 @@ export class GunLive {
       this.loadManifest();
       return 'failed';
     }
-    const cache = this.cacheFor(this.mode);
-    if (!cache) return 'failed';
     const now = renderTimeMs();
     let waiting = false,
       failed = false;
     for (const type of partTypes) {
       if (!this.models.has(type)) continue;
-      const asset = cache.want(type, now);
-      if (cache.state(type) === 'failed') {
-        cache.retry(type);
+      const asset = this.cache.want(type, now);
+      if (this.cache.state(type) === 'failed') {
+        this.cache.retry(type);
         failed = true;
       } else if (!asset || !this.ready.has(asset)) waiting = true;
     }
     return failed ? 'failed' : waiting ? 'waiting' : 'ready';
+  }
+
+  /** Of the guns of these weapons that have a model, the share that is up on the GPU, 0 to 1. */
+  progress(partTypes: Iterable<number>): number {
+    if (!this.manifestSettled) return 0;
+    const now = renderTimeMs(),
+      types = [...new Set(partTypes)].filter((type) => this.models.has(type));
+    if (!types.length) return 1;
+    const up = types.filter((type) => {
+      const asset = this.cache.want(type, now);
+      return this.cache.state(type) === 'failed' || (!!asset && this.ready.has(asset));
+    });
+    return up.length / types.length;
   }
 
   /**
@@ -573,31 +446,27 @@ export class GunLive {
    * running behind, the maker can take several in one turn).
    */
   warmSome(count: number) {
-    for (const cache of Object.values(this.caches))
-      cache.each((asset) => {
-        while (count > 0 && !this.ready.has(asset)) {
-          count--;
-          if (asset.warm(this.renderer)) this.ready.add(asset);
-        }
-      });
+    this.cache.each((asset) => {
+      while (count > 0 && !this.ready.has(asset)) {
+        count--;
+        if (asset.warm(this.renderer)) this.ready.add(asset);
+      }
+    });
   }
 
   /**
    * True while a gun of these weapons is still to come: the table is not in, or a model is loading
-   * or not yet up on the GPU. Weapons without a model, a failed load and the ring route are not
-   * waited for (they keep the gold ring). Starts the load of each, like `prefetch`.
+   * or not yet up on the GPU. Weapons without a model and a failed load are not waited for. Starts
+   * the load of each, like `prefetch`.
    */
   pending(partTypes: Iterable<number>): boolean {
     if (!this.manifestSettled) return true;
-    const cache = this.cacheFor(this.mode);
-    if (!cache) return false;
     const now = renderTimeMs();
     let waiting = false;
     for (const type of partTypes) {
       if (!this.models.has(type)) continue;
-      const asset = cache.want(type, now),
-        state = cache.state(type);
-      if (state === 'failed') continue;
+      const asset = this.cache.want(type, now);
+      if (this.cache.state(type) === 'failed') continue;
       if (!asset || !this.ready.has(asset)) waiting = true;
     }
     return waiting;
@@ -607,8 +476,8 @@ export class GunLive {
    * One loose gun (a gun that fell off a popped tank): drawn like the guns of a tank, at layer pixel
    * `x`, `y`, `radius` layer pixels per model unit, `angle` the barrel's heading in radians, `sink`
    * 0..1 (it shrinks a little and fades as it goes under), `side` 0 player, 1 enemy. Call between
-   * `begin` and `end` of the frame. False when the model is not drawn (not loaded yet, or no model:
-   * the caller then draws its own ring). The shader has no tilt: a tilt is for the caller to fake.
+   * `begin` and `end` of the frame. False when the model is not drawn (not loaded yet, or no model).
+   * The shader has no tilt: a tilt is for the caller to fake.
    */
   drawLooseGun(
     partType: number,
@@ -620,9 +489,7 @@ export class GunLive {
     alpha: number,
     side = 1,
   ): boolean {
-    const cache = this.cacheFor(this.mode);
-    if (!cache) return false;
-    const asset = cache.want(partType, renderTimeMs());
+    const asset = this.cache.want(partType, renderTimeMs());
     if (!asset || !this.usable(asset)) return false;
     const s = Math.max(0, Math.min(1, sink));
     this.put(
@@ -642,35 +509,17 @@ export class GunLive {
     this.view = { x0: -rootX, y0: -rootY, x1: width - rootX, y1: height - rootY };
   }
 
-  /** How the guns are drawn now: the run-time switch, else the address; live needs its shader. */
-  get mode(): GunMode {
-    const asked = (globalThis as { window?: Window }).window?.__soaptankGunMode ?? this.asked;
-    return asked === 'live' && !this.liveOk ? 'sprite' : asked;
-  }
-
-  private cacheFor(mode: GunMode): GunCache<GunAsset> | null {
-    if (mode === 'ring') return null;
-    return (this.caches[mode] ??= new GunCache<GunAsset>(
-      (id) => (mode === 'live' ? this.loadLive(id) : this.loadSprite(id)),
-      { has: (id) => this.models.has(id), budgetBytes: this.budgetBytes },
-    ));
-  }
-
   /** The picture `holder` needs these weapons: they are not freed while it does. */
   hold(holder: number, partTypes: Iterable<number>) {
-    this.cacheFor(this.mode)?.hold(holder, partTypes);
+    this.cache.hold(holder, partTypes);
   }
 
   /** The picture `holder` is done with its weapons; what is past the budget is freed at once. */
   releaseHold(holder: number) {
-    this.eachCache((cache) => cache.release(holder));
+    this.cache.release(holder);
   }
 
-  private eachCache(visit: (cache: GunCache<GunAsset>) => void) {
-    for (const cache of Object.values(this.caches)) visit(cache);
-  }
-
-  private async loadLive(id: number): Promise<GunAsset> {
+  private async load(id: number): Promise<GunAsset> {
     const url = this.models.url(id),
       mesh = readGltfMesh(await fetchBytes(url)),
       geometry = buildGunGeometry(mesh),
@@ -680,58 +529,6 @@ export class GunLive {
         decode(mesh.orm, url),
       ]);
     return new LiveGun(this.root, geometry, { base, normal, orm });
-  }
-
-  /** The sprite atlas (`guns.json` + its picture), fetched once, when the first sprite gun is wanted. */
-  private loadSheet(): Promise<SpriteSheet> {
-    return (this.sheet ??= (async () => {
-      const table = await photorealJson<{
-        image: string;
-        frames: SpriteSheet['frames'];
-        parts: SpriteSheet['parts'];
-      }>(SPRITE_TABLE_FILE);
-      const bytes = await photorealBytes(table.image),
-        bitmap = await createImageBitmap(new Blob([bytes as BlobPart], { type: 'image/webp' }), {
-          premultiplyAlpha: 'none',
-          colorSpaceConversion: 'none',
-        });
-      this.sheetBytes = textureBytes(bitmap.width, bitmap.height);
-      this.sheetReady = true;
-      return {
-        source: mipSource(bitmap, false),
-        frames: table.frames,
-        parts: table.parts,
-        warmed: false,
-      };
-    })().catch((error: unknown) => {
-      this.sheet = undefined;
-      throw error;
-    }));
-  }
-
-  private async loadSprite(id: number): Promise<GunAsset> {
-    const sheet = await this.loadSheet(),
-      name = sheet.parts[String(id)]?.gun ?? String(id),
-      base = sheet.frames[name],
-      accent = sheet.frames[`${name}-accent`];
-    if (!base || !accent) throw new Error(`photoreal: no sprite frame for gun ${id}`);
-    const frame = (f: SpriteFrame) =>
-      new Texture({ source: sheet.source, frame: new Rectangle(f.x, f.y, f.w, f.h) });
-    const anchor = (f: SpriteFrame): [number, number] => [f.pivot[0] / f.w, f.pivot[1] / f.h];
-    return new SpriteGun(
-      this.root,
-      this.models.body(id),
-      frame(base),
-      frame(accent),
-      { base: anchor(base), accent: anchor(accent) },
-      (renderer) => {
-        if (!sheet.warmed) {
-          sheet.warmed = true;
-          renderer?.texture.initSource(sheet.source);
-        }
-        return true;
-      },
-    );
   }
 
   /** Adds one gun instance, with the table's scale and accent for its weapon. */
@@ -745,7 +542,7 @@ export class GunLive {
    * while it is not in.
    */
   boxOf(type: number): GunBox | null {
-    const asset = this.cacheFor(this.mode)?.want(type, renderTimeMs());
+    const asset = this.cache.want(type, renderTimeMs());
     if (!asset) return null;
     const k = BASE_BOOST * this.models.scale(type),
       { minX, maxX, minY, maxY } = asset.extent;
@@ -767,12 +564,12 @@ export class GunLive {
     this.frameTriangles = 0;
     this.frameInstances = 0;
     this.warmedThisFrame = false;
-    this.eachCache((cache) => cache.each((asset) => asset.reset()));
+    this.cache.each((asset) => asset.reset());
   }
 
   /**
    * True when the asset may be drawn. A loaded asset first goes up to the GPU one texture per frame
-   * (one asset at a time), and its weapon keeps the ring meanwhile; the time that takes is noted.
+   * (one asset at a time), and its bubble shows alone meanwhile; the time that takes is noted.
    */
   private usable(asset: GunAsset): boolean {
     if (this.ready.has(asset)) return true;
@@ -786,10 +583,7 @@ export class GunLive {
     return false;
   }
 
-  /**
-   * One tank's guns. Returns the weapon parts drawn here (the film then leaves their gold ring
-   * out), or null when there are none.
-   */
+  /** One tank's guns. */
   addTank(
     tank: FilmTank,
     matrix: FilmMatrix,
@@ -797,14 +591,12 @@ export class GunLive {
     count: number,
     base: Float64Array = circles,
     anchors?: GunAnchors,
-  ): ReadonlySet<number> | null {
-    const cache = this.cacheFor(this.mode);
-    if (!cache) return null;
+  ) {
     const now = renderTimeMs(),
       side = tank.side === 'enemy' ? 1 : 0;
-    this.covered.clear();
     this.matchKicks(tank, matrix, circles, count, anchors);
-    const view = this.view;
+    const view = this.view,
+      log = (globalThis as { window?: Window }).window?.__soaptankGunLog;
     // The gun's size is its bubble's radius before the wobble (`base`): a steel gun does not
     // breathe; its place follows the wobbling bubble, and only the recoil slides it along its barrel.
     const designParts = (tank as { design?: { parts?: { scale?: number }[] } }).design?.parts,
@@ -819,10 +611,10 @@ export class GunLive {
         place.radius =
           fixedGunRadius(place.type, designParts?.[place.part]?.scale, place.radius / layerScale) *
           layerScale;
-        const asset = cache.want(place.type, now);
-        if (!asset || !this.usable(asset)) return;
-        // Covered even when off screen: the film then draws no ring glow for it either.
-        this.covered.add(place.part);
+        const asset = this.cache.want(place.type, now),
+          usable = !!asset && this.usable(asset);
+        if (this.models.has(place.type)) log?.push([tank.uid, place.type, usable]);
+        if (!asset || !usable) return;
         // A gun out of view is not uploaded or drawn (a margin of its reach and its shadow).
         const m = place.radius * 3;
         if (
@@ -851,7 +643,6 @@ export class GunLive {
       base,
       anchors,
     );
-    return this.covered.size > 0 ? this.covered : null;
   }
 
   /**
@@ -897,41 +688,68 @@ export class GunLive {
   }
 
   /**
-   * True when a model (live or sprite) is drawn for this weapon right now: loaded and up on the GPU.
-   * Then the film leaves out the old gun art's small bubbles of the part (`GunArtFilter`); until
-   * then (ring route, loading, failed) the part keeps all its bubbles.
+   * True when this weapon is drawn as a model: the film then leaves out the old gun art's small
+   * bubbles of the part (`GunArtFilter`), also while the model is still on its way.
    */
-  modelDrawn(partType: number): boolean {
-    const asset = this.cacheFor(this.mode)?.peek(partType);
-    return asset !== null && asset !== undefined && this.ready.has(asset);
+  hasModel(partType: number): boolean {
+    return this.models.has(partType);
   }
 
   /** Puts the next loaded gun that is not up yet on the GPU (one texture a frame, drawn or not). */
   private warmNext() {
-    this.eachCache((cache) =>
-      cache.each((asset) => {
-        if (!this.warmedThisFrame && !this.ready.has(asset)) this.usable(asset);
-      }),
-    );
+    // The current field's (and during a crossing the next field's) first.
+    for (const here of [true, false])
+      this.cache.each((asset, type) => {
+        if (!this.warmedThisFrame && this.field.has(type) === here && !this.ready.has(asset))
+          this.usable(asset);
+      });
   }
 
   end() {
     this.warmNext();
-    this.eachCache((cache) => cache.each((asset) => asset.commit(this.light)));
+    this.cache.each((asset) => asset.commit(this.light));
     const now = renderTimeMs();
     if (now - this.sweptAt > 1000) {
       this.sweptAt = now;
-      this.eachCache((cache) => cache.sweep(now));
+      this.cache.sweep(now);
       this.recent = this.recent.filter((kick) => now - kick.at <= 2000);
     }
   }
 
   /** The weapons of tanks in the current field, in view or not: they are about to come. */
   prefetch(partTypes: Iterable<number>) {
-    const cache = this.cacheFor(this.mode);
-    if (!cache) return;
+    this.field = new Set(partTypes);
     const now = renderTimeMs();
-    for (const type of partTypes) cache.want(type, now);
+    for (const type of this.field) this.cache.want(type, now);
+  }
+
+  /** The weapons that may soon be seen (`upcoming-guns.ts`), most likely first. */
+  setUpcoming(partTypes: readonly number[]) {
+    this.upcoming = partTypes;
+  }
+
+  /**
+   * Once per frame: keeps the upcoming guns that are in, and starts the next one's load when nothing
+   * else is loading or going up, so they never come all at once. Up to `UPCOMING_GUN_BYTES`.
+   */
+  loadUpcoming() {
+    if (!this.manifestSettled) return;
+    let busy = this.cache.loading;
+    this.cache.each((asset) => (busy ||= !this.ready.has(asset)));
+    const now = renderTimeMs();
+    let bytes = 0;
+    for (const type of this.upcoming) {
+      if (!this.models.has(type) || this.field.has(type)) continue;
+      const state = this.cache.state(type);
+      if (state === 'failed') continue;
+      if (state === 'none') {
+        if (!busy && bytes + GUN_BYTES_GUESS <= UPCOMING_GUN_BYTES) this.cache.want(type, now);
+        return;
+      }
+      const asset = this.cache.want(type, now);
+      bytes += asset ? asset.bytes + asset.cpuBytes : GUN_BYTES_GUESS;
+      if (bytes >= UPCOMING_GUN_BYTES) return;
+    }
   }
 
   /**
@@ -940,7 +758,6 @@ export class GunLive {
    * written to them.
    */
   noteShots(shots: ArrayLike<FiredShot>) {
-    if (this.mode === 'ring') return;
     const now = renderTimeMs();
     for (let i = 0; i < shots.length; i++) {
       const shot = shots[i]!;
@@ -961,9 +778,7 @@ export class GunLive {
 
   /** The graphics memory the loaded guns hold, in bytes. */
   get bytes(): number {
-    let total = 0;
-    this.eachCache((cache) => (total += cache.bytes));
-    return total + (this.sheetReady ? this.sheetBytes : 0);
+    return this.cache.bytes;
   }
 
   /** Guns drawn in the last frame (those out of view are not counted). */
@@ -982,9 +797,7 @@ export class GunLive {
   }
 
   destroy() {
-    this.eachCache((cache) => cache.destroy());
-    this.sheet?.then((sheet) => sheet.source.destroy()).catch(() => undefined);
-    this.sheetReady = false;
+    this.cache.destroy();
     this.root.destroy({ children: true });
   }
 }

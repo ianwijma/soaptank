@@ -1,5 +1,6 @@
-import { expect, test } from 'bun:test';
+import { expect, spyOn, test } from 'bun:test';
 import type { ProjectileKind } from '../src/game/core/types';
+import { MAX_SPECIAL } from '../src/game/render/photoreal/special-pack';
 import {
   LOOK_SLUG,
   LOOK_TORPEDO,
@@ -122,13 +123,23 @@ test('the batch does not change the shot', () => {
   expect(b).toEqual(copy);
 });
 
-test('a shot beyond the capacity keeps its own look', () => {
+test('a shot beyond the capacity is taken and not drawn, warned once: never another look', () => {
+  const warn = spyOn(console, 'warn').mockImplementation(() => {});
   const batch = new ShotBatch();
-  batch.begin();
-  for (let i = 0; i < MAX_SHOTS; i++)
-    expect(batch.add(PLACE, shot('shell', { uid: i + 1 }), undefined, 1)).toBe(true);
-  expect(batch.add(PLACE, shot('shell', { uid: MAX_SHOTS + 1 }), undefined, 1)).toBe(false);
-  expect(batch.bodies).toBe(MAX_SHOTS);
+  for (let frame = 0; frame < 2; frame++) {
+    batch.begin();
+    for (let i = 0; i < MAX_SHOTS; i++)
+      expect(batch.add(PLACE, shot('shell', { uid: i + 1 }), undefined, 1)).toBe(true);
+    for (const uid of [MAX_SHOTS + 1, MAX_SHOTS + 2])
+      expect(batch.add(PLACE, shot('shell', { uid }), undefined, 1)).toBe(true);
+    for (let i = 0; i < MAX_SPECIAL; i++)
+      expect(batch.add(PLACE, shot('mine'), undefined, 1)).toBe(true);
+    expect(batch.add(PLACE, shot('mine'), undefined, 1)).toBe(true);
+    batch.end();
+    expect([batch.bodies, batch.special.count]).toEqual([MAX_SHOTS, MAX_SPECIAL]);
+  }
+  expect(warn).toHaveBeenCalledTimes(1);
+  warn.mockRestore();
 });
 
 test('a moving shot grows a wake that fades with age and stays bounded', () => {

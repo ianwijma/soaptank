@@ -6,6 +6,7 @@ import { photorealPicturesWantedNow } from '@/game/services/photoreal-store';
 import type { PictureTarget } from './photoreal-pictures';
 import { livePictures } from './photoreal-pictures-live';
 import { cardKey, cardRenderer } from './tank-card-renderer';
+import { PictureBoundary } from './picture-boundary';
 
 /** A picture that is not there after this long shows the loader, so a fast one does not flash it. */
 const LOADER_AFTER_MS = 150;
@@ -21,10 +22,14 @@ export function usePictureHold() {
   useEffect(() => (photorealPicturesWantedNow() ? livePictures.hold() : undefined), []);
 }
 
-/** Copies a finished picture onto the card's canvas; false when its pixels are gone (evicted). */
+/**
+ * Copies a finished picture onto the card's canvas; false when its pixels are gone (evicted). A copy
+ * that fails throws: asked again for, it would only fail again.
+ */
 function show(canvas: HTMLCanvasElement | null, picture: PictureTarget | HTMLImageElement) {
-  const ctx = canvas?.getContext('2d');
-  if (!ctx || !picture.width) return false;
+  if (!canvas || !picture.width) return false;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('no 2D context');
   ctx.globalCompositeOperation = 'copy';
   ctx.drawImage(picture, 0, 0);
   ctx.globalCompositeOperation = 'source-over';
@@ -41,18 +46,39 @@ function show(canvas: HTMLCanvasElement | null, picture: PictureTarget | HTMLIma
  * card (decision 272). A card whose whole face opens something (the workshop's) sets `tapPlays`
  * to false: a tap goes on to the card, and the picture plays under the pointer only.
  */
-export function TankPreview({
-  tank,
-  size = 130,
-  tapPlays = true,
-  autoplay = false,
-}: {
+export function TankPreview(props: PreviewProps) {
+  const { tank, size = 130 } = props;
+  return (
+    <PictureBoundary
+      key={tank.name}
+      fallback={
+        <span className="tank-card-holder" style={{ width: size, height: size }}>
+          <span className="tank-loader" aria-hidden="true" />
+        </span>
+      }
+      spent={
+        <span
+          className="tank-card-holder"
+          style={{ width: size, height: size }}
+          role="img"
+          aria-label={`${tank.name} tank`}
+        />
+      }
+    >
+      <Preview {...props} />
+    </PictureBoundary>
+  );
+}
+
+interface PreviewProps {
   tank: TankDesign;
   size?: number;
   tapPlays?: boolean;
   /** Plays as soon as it is drawn, and for as long as it is on screen (the workshop's tank page). */
   autoplay?: boolean;
-}) {
+}
+
+function Preview({ tank, size = 130, tapPlays = true, autoplay = false }: PreviewProps) {
   const holder = useRef<HTMLSpanElement>(null),
     canvas = useRef<HTMLCanvasElement>(null),
     stopPlay = useRef<(() => void) | null>(null),
@@ -74,10 +100,15 @@ export function TankPreview({
     // Raised to ask again for a picture whose pixels were dropped from the cache.
     [again, setAgain] = useState(0),
     [slow, setSlow] = useState(false),
+    // The maker has tried as often as it does: no loader until the picture is asked for again.
+    [gaveUp, setGaveUp] = useState(false),
     // True once a played frame stands in for the still picture.
     [playing, setPlaying] = useState(false),
+    // What drawing threw off the render path: thrown again here, for the box's own boundary.
+    [broken, setBroken] = useState<{ error: unknown } | null>(null),
     key = `${cardKey(tank, size)}x${scale}`,
     ready = scale > 0 && shownKey === key;
+  if (broken) throw broken.error;
   usePictureHold();
   useLayoutEffect(() => {
     const node = holder.current;
@@ -136,12 +167,17 @@ export function TankPreview({
       // A card out of view does not wait in the queue.
       if (!inView) return;
       let current = true;
-      const ask = livePictures.ask(tank, size, scale);
-      void ask.done.then((picture) => {
-        if (!current) return;
-        if (picture && show(canvas.current, picture)) done();
-        else setAgain((n) => n + 1);
+      setGaveUp(false);
+      const ask = livePictures.ask(tank, size, scale, {
+        gaveUp: () => current && setGaveUp(true),
       });
+      void ask.done
+        .then((picture) => {
+          if (!current) return;
+          if (picture && show(canvas.current, picture)) done();
+          else setAgain((n) => n + 1);
+        })
+        .catch((error: unknown) => setBroken({ error }));
       return () => {
         current = false;
         ask.cancel();
@@ -151,7 +187,11 @@ export function TankPreview({
     let current = true;
     const image = new Image();
     image.onload = () => {
-      if (!current || !show(canvas.current, image)) return;
+      try {
+        if (!current || !show(canvas.current, image)) return;
+      } catch (error) {
+        return setBroken({ error });
+      }
       oldStill.current = image;
       done();
     };
@@ -179,7 +219,11 @@ export function TankPreview({
       setPlaying(false);
       if (!painted) return;
       const still = photoreal ? livePictures.peek(tank, size, scale) : oldStill.current;
-      if (still && show(canvas.current, still)) return;
+      try {
+        if (still && show(canvas.current, still)) return;
+      } catch {
+        // Put back by the effect below, whose failure the box catches.
+      }
       onCanvas.current = '';
       setAgain((n) => n + 1);
     };
@@ -198,7 +242,11 @@ export function TankPreview({
           (src) => {
             const image = new Image();
             image.onload = () => {
-              if (!done && show(canvas.current, image)) frame();
+              try {
+                if (!done && show(canvas.current, image)) frame();
+              } catch (error) {
+                setBroken({ error });
+              }
             };
             image.src = src;
           },
@@ -264,7 +312,7 @@ export function TankPreview({
         aria-label={`${tank.name} tank`}
         data-picture={ready ? 'ready' : 'loading'}
       />
-      {!ready && slow ? <span className="tank-loader" aria-hidden="true" /> : null}
+      {!ready && slow && !gaveUp ? <span className="tank-loader" aria-hidden="true" /> : null}
     </span>
   );
 }

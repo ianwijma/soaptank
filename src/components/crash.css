@@ -1,0 +1,61 @@
+/* The crash pop-up (photoreal-only spec, section 4b): the game's dialog in real pixels, over
+   the darkened, frozen game. It stands beside the game's shell, so it uses none of its sizes. */
+.crash-host {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  font:
+    14px/1.5 Verdana,
+    Arial,
+    sans-serif;
+}
+.crash-host .modal-scrim {
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  background: #041c2cb3;
+}
+.crash-popup {
+  position: absolute;
+  inset: 0;
+}
+.dialog.crash-dialog {
+  width: min(400px, calc(100% - 24px));
+  max-height: calc(100% - 24px);
+  padding: 24px 22px 22px;
+}
+.dialog.crash-dialog h2 {
+  font-size: 24px;
+  line-height: 1.25;
+}
+.dialog.crash-dialog p {
+  margin: 0 0 8px;
+  font-size: 16px;
+}
+.dialog.crash-dialog p.crash-run {
+  color: var(--cyan);
+}
+.crash-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 20px;
+}
+.crash-actions .kit-pill {
+  min-height: 48px;
+  font-size: 16px;
+}
+/* The frozen game behind a pop-up whose page part is gone. */
+.crash-picture {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+/* A tank code is one long word. */
+.crash-host .feedback-item-body {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}

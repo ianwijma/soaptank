@@ -18,7 +18,18 @@ export const RIM_HALO_REACH = 3;
 /** The caps the widths grow to on a small screen (so the rim stays a few px wide). */
 export const RIM_HALO_CAP = 14;
 
+/**
+ * The light inside an arena, shared by the same two shaders as the rim, so a crossing never changes it.
+ * `arenaVeil`: the faint pale veil, and in dark water a soft cool light over the whole play area, a
+ * little stronger in the middle, so the tanks, shots and wall do not get lost; none in shallow water.
+ * `share` is how far from the arena's centre, 0 to 1 at the wall; `dark` is `rim.w` below.
+ */
 export const ARENA_RIM_GLSL = `
+vec4 arenaVeil(vec4 veil, float share, float dark) {
+    float pool = clamp(dark, 0.0, 1.0) * (0.11 + 0.09 * (1.0 - clamp(share, 0.0, 1.0)));
+    return veil + vec4(vec3(0.20, 0.44, 0.70) * pool, pool);
+}
+
 vec4 arenaRim(float inside, float ang, float px, float wave, vec4 rim) {
     float cov = clamp(inside * px + 0.5, 0.0, 1.0);
     float uneven = 0.7 + 0.3 * sin(ang * 3.0 + rim.x * 0.011) * sin(ang * 5.0 - rim.x * 0.007 + 1.0);

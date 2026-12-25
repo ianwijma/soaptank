@@ -3,8 +3,6 @@
 // seeker carrier. Pure numbers in the film layer's pixels and 60 Hz frame units (like `wobble.ts`),
 // no Pixi and no DOM; `pop-layer.ts` draws them. Render only: nothing here reads or writes the rules.
 
-import type { GunRings } from '../tank-film-hook';
-
 /** Slots of droplets and tiny bubbles together (a ring: the oldest are overwritten). */
 export const MAX_FX = 768;
 /** The most loose guns at once. */
@@ -91,7 +89,6 @@ export interface LooseGun {
   /** 0 player, 1 enemy. */
   side: number;
   age: number;
-  rings: GunRings | undefined;
 }
 
 export class PopFx {

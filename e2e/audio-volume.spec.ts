@@ -1,9 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { waitForMainMenu } from './helpers/main-menu';
 import { watchAudio, audioState, loudness, resetLoudness } from './helpers/audio';
-import { useDropLook } from './helpers/photoreal';
-
-test.beforeEach(({ page }) => useDropLook(page));
 
 /** Press an end of a slider's track, so that the pointer has to reach it. */
 async function drag(page: Page, name: string, value: 0 | 100) {
@@ -76,7 +73,8 @@ test('a volume at zero silences its own channel only; a pause change is stored b
     .getByRole('dialog', { name: 'Enemy sources' })
     .getByRole('button', { name: 'PLAY', exact: true })
     .click();
-  await expect(page.locator('.game-canvas canvas')).toBeVisible();
+  // The first test of its slice: the game's first start on a fresh machine can take over 5 s.
+  await expect(page.locator('.game-canvas canvas')).toBeVisible({ timeout: 30000 });
 
   const full = await fire(page, ['music', 'sound']);
   expect(full.music).toBeGreaterThan(0);
