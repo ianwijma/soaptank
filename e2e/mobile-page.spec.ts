@@ -217,17 +217,22 @@ test.describe('upright phone layout', () => {
   const expectSafe = (rect: Rect, label: string) =>
     expect(insideOf(rect, safe, 1), `${label} ${JSON.stringify(rect)}`).toBe(true);
 
-  test('the menu is at the draw size, whole and centred', async ({ page }) => {
+  test('the menu fills the width, whole and centred', async ({ page }) => {
     await emulateInsets(page, phone.insets);
     await openMenu(page);
-    // 136 stage pixels at the draw size 1, not shrunk with the 550 wide box.
-    const play = await boxOf(page, '.menu-play');
-    expect(play.width).toBeCloseTo(136, 0);
-    for (const control of await page.locator('.menu-orb').all())
-      expectSafe((await control.boundingBox())!, (await control.getAttribute('aria-label'))!);
-    const title = await textOf(page, '.menu-title');
+    const play = await boxOf(page, '.foam-play');
+    expect(play.x + play.width / 2).toBeCloseTo(phone.width / 2, 0);
+    // As large as the width allows, and every bubble a good target for a thumb.
+    expect(play.width).toBeGreaterThan(phone.width * 0.4);
+    const bubbles = await page.locator('.foam-button').all();
+    expect(bubbles).toHaveLength(7);
+    for (const control of bubbles) {
+      const box = (await control.boundingBox())!;
+      expectSafe(box, (await control.getAttribute('aria-label'))!);
+      expect(box.width).toBeGreaterThan(70);
+    }
+    const title = await textOf(page, '.foam-title');
     expectSafe(title, 'title');
-    // Larger than the same title shrunk with the box (the font is 57 stage pixels).
     expect(title.height).toBeGreaterThan(50);
     expectSafe(await boxOf(page, '.menu-version'), 'version');
     const stage = await boxOf(page, '.stage-space');
@@ -552,11 +557,15 @@ for (const phone of [
       await openMenu(page);
       const notice = page.locator('.keys-notice');
       await expect(notice).toContainText('NO KEY SET');
-      // The notice's text and button, and the menu's seven buttons (the Enemy sources button of
-      // quick play joined the six: that is one more laid out and clear of the notice).
-      expect(
-        await expectLaidOut(page, phone, '.keys-notice span, .keys-notice button, .menu-orb'),
-      ).toBe(9);
+      // The notice's text and button.
+      expect(await expectLaidOut(page, phone, '.keys-notice span, .keys-notice button')).toBe(2);
+      // The menu's seven bubbles share walls, so only the notice has to be clear of them.
+      const box = await boxOf(page, '.keys-notice');
+      await expect(page.locator('.foam-button')).toHaveCount(7);
+      for (const bubble of await page.locator('.foam-button').all()) {
+        const { y, height } = (await bubble.boundingBox())!;
+        expect(y + height).toBeLessThanOrEqual(box.y + 1);
+      }
       await notice.getByRole('button', { name: 'DISMISS' }).tap();
       await expect(notice).toBeEmpty();
     });

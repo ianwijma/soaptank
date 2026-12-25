@@ -58,14 +58,14 @@ async function findNewVersion(page: Page) {
 }
 
 /**
- * The pairs of menu pieces and notices on screen that overlap: any two buttons, and a notice with
- * anything. The title lettering is not a button.
+ * The notices on screen that overlap a piece of the menu or each other. (The menu's bubbles share
+ * walls: they overlap one another by design.)
  */
 const overlaps = (page: Page) =>
   page.evaluate(() => {
     const pieces = [
-      '.menu-orb',
-      '.menu-title .bubble-lettering',
+      '.foam-button',
+      '.foam-title',
       '.update-notice',
       '.keys-notice',
       '.save-notice',
@@ -73,7 +73,6 @@ const overlaps = (page: Page) =>
       [...document.querySelectorAll(selector)]
         .map((element) => ({
           name: element.getAttribute('aria-label') ?? selector,
-          button: selector === '.menu-orb',
           box: element.getBoundingClientRect(),
           empty: !element.textContent && !element.getAttribute('aria-label') && !element.firstChild,
         }))
@@ -85,7 +84,7 @@ const overlaps = (page: Page) =>
         .slice(index + 1)
         .filter(
           (b) =>
-            (notice(a.name) || notice(b.name) || (a.button && b.button)) &&
+            (notice(a.name) || notice(b.name)) &&
             a.box.left < b.box.right &&
             b.box.left < a.box.right &&
             a.box.top < b.box.bottom &&

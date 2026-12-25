@@ -1,0 +1,288 @@
+'use client';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import type { MainMenuMotion } from '@/game/core/main-menu';
+import type { Look, TankDesign } from '@/game/core/types';
+import {
+  Foam,
+  foamLayer,
+  homeLayout,
+  homeSeats,
+  restingPlaces,
+  type FoamTouch,
+} from '@/game/render/menu-foam';
+import type { StageRuntime } from '@/game/services/stage-runtime';
+import './foam-menu.css';
+import { LegalLinks } from './legal-links';
+import { MainMenu, presentMenuOverlay, type MenuAction } from './main-menu';
+import { TankPreview } from './tank-preview';
+import { Icon } from './ui';
+import { buildVersionLabel } from './version-label';
+
+/** The buttons in the order the keyboard walks them. `word`: what stands on the bubble. */
+const BUTTONS = [
+  { id: 'play_btn', label: 'Play', word: 'Play', icon: 'play' },
+  // (Two short lines and no glyph: its bubble is small, and the plus is Build's.)
+  { id: 'newGame_btn', label: 'New game', word: 'New\ngame', icon: null },
+  { id: 'partsPacks_btn', label: 'My tanks', word: 'My tanks', icon: 'library' },
+  { id: 'enemyCreator_btn', label: 'Enemy tank creator', word: 'Build', icon: 'plus' },
+  { id: 'sources_btn', label: 'Enemy sources', word: 'Enemies', icon: 'sliders' },
+  { id: 'arena_btn', label: 'Test arena', word: 'Arena', icon: 'target' },
+  { id: 'workshop_btn', label: 'Workshop', word: 'Workshop', icon: 'workshop' },
+  { id: 'settings_btn', label: 'Settings', word: 'Settings', icon: 'settings' },
+] as const satisfies readonly {
+  id: MenuAction;
+  label: string;
+  word: string;
+  icon: string | null;
+}[];
+
+/** The card's size of the tank's picture: a card shows a small tank small, whatever its own size. */
+const TANK_SIZE = 96;
+
+/** Home, in the look the player chose. */
+export function HomeMenu({
+  look,
+  tank,
+  ...props
+}: { look: Look } & Parameters<typeof FoamMenu>[0]) {
+  return look === 'new' ? <FoamMenu tank={tank} {...props} /> : <MainMenu {...props} />;
+}
+
+/**
+ * Home in the photoreal look (decision 293): one lump of foam, with a button on each large bubble,
+ * the player's tank inside Play, and small bubbles between them to pop. The foam is drawn with the
+ * reef behind it (`foamLayer`, `MenuReef`); without a live reef every button shows a plain bubble of
+ * its own. The menu's fades and guards are `MainMenuMotion`'s, as in the classic menu.
+ */
+function FoamMenu({
+  stage,
+  motion,
+  covered,
+  main,
+  replaceable,
+  workshopNew,
+  tank,
+  overlayRoot,
+  onAction,
+}: {
+  stage: StageRuntime;
+  motion: MainMenuMotion;
+  covered: boolean;
+  /** See `MainMenu`: what the main button does. */
+  main: 'loading' | 'play' | 'continue';
+  replaceable: boolean;
+  workshopNew: boolean;
+  /** The tank the main button starts with. */
+  tank: TankDesign;
+  overlayRoot: RefObject<HTMLFieldSetElement | null>;
+  onAction: (name: MenuAction) => void;
+}) {
+  const root = useRef<HTMLDivElement>(null),
+    buttons = useRef(new Map<string, HTMLButtonElement>()),
+    offersNew = main === 'continue' || replaceable,
+    [foam] = useState(() => new Foam(homeSeats(offersNew))),
+    [size, setSize] = useState(() => ({ width: window.innerWidth, height: window.innerHeight })),
+    layout = homeLayout(size.width, size.height),
+    places = useMemo(
+      () => restingPlaces(homeSeats(offersNew), layout.scale),
+      [offersNew, layout.scale],
+    ),
+    now = useRef({ covered, layout, places });
+  useEffect(() => {
+    const resize = () => setSize({ width: window.innerWidth, height: window.innerHeight });
+    resize();
+    window.addEventListener('resize', resize);
+    return () => window.removeEventListener('resize', resize);
+  }, []);
+  useLayoutEffect(() => {
+    now.current = { covered, layout, places };
+  });
+  useLayoutEffect(() => foam.seat(homeSeats(offersNew)), [foam, offersNew]);
+  useLayoutEffect(() => {
+    foam.scale = layout.scale;
+    if (motion.parked) foam.clear();
+    else foam.settle();
+  }, [foam, motion, layout.scale]);
+
+  useLayoutEffect(() => {
+    const box = root.current!;
+    let last = 0,
+      parked = motion.parked,
+      pointer: { x: number; y: number } | null = null;
+    const touch = (id: string): FoamTouch => {
+      const node = buttons.current.get(id);
+      if (!node || node.matches('[aria-disabled="true"]')) return undefined;
+      if (node.matches(':active')) return 'pressed';
+      return node.matches(':hover, :focus-visible') ? 'lit' : undefined;
+    };
+    const draw = () => {
+      const { covered, layout, places } = now.current,
+        time = performance.now() / 1000,
+        shut = motion.parked || covered,
+        calm =
+          stage.background.efficient || document.documentElement.dataset.reducedMotion === 'on';
+      if (motion.parked !== parked) {
+        parked = motion.parked;
+        if (parked) foam.clear();
+        else if (calm) foam.settle();
+        else foam.grow();
+        foamLayer.version++;
+      }
+      const alpha = Math.max(0, Math.min(1, motion.controlAlpha)),
+        moved = foam.step(last ? time - last : 0, time, shut ? null : pointer, calm, touch);
+      last = time;
+      const shown = { foam, x: layout.x, y: layout.y, alpha };
+      if (moved || shown.alpha !== foamLayer.shown?.alpha || shown.y !== foamLayer.shown.y)
+        foamLayer.version++;
+      foamLayer.shown = shown;
+      box.dataset.menuAge = String(motion.age);
+      box.dataset.menuParked = String(motion.parked);
+      box.dataset.menuBusy = String(motion.busy);
+      box.dataset.painted = String(foamLayer.painted);
+      const controls = box.querySelector<HTMLElement>('.main-menu-controls')!;
+      controls.inert = shut;
+      controls.style.opacity = String(alpha);
+      box.querySelector<HTMLElement>('.foam-title')!.style.opacity = String(
+        Math.max(0, Math.min(1, motion.titleAlpha)),
+      );
+      for (const cell of foam.cells) {
+        const node = buttons.current.get(cell.seat.id),
+          place = places.get(cell.seat.id);
+        if (!node || !place) continue;
+        // The button stays where it is, so that it is easy to hit; what stands on it moves along.
+        const size = cell.r / (cell.seat.r * foam.scale),
+          at = foam.middle(cell),
+          face = node.firstElementChild as HTMLElement;
+        node.style.visibility = size < 0.4 ? 'hidden' : 'visible';
+        face.style.transform = `translate(${(at.x - place.x).toFixed(1)}px, ${(at.y - place.y).toFixed(1)}px) scale(${size.toFixed(3)})`;
+      }
+      presentMenuOverlay(overlayRoot.current, motion, covered);
+    };
+    draw();
+    const unsubscribe = stage.subscribe({ beforeStep: () => motion.advance(), draw });
+    /** The small bubble at this place of the window: only drawn foam has any to pop. */
+    const sudsAt = (event: PointerEvent) => {
+      const { layout, covered } = now.current;
+      if (covered || motion.parked || !foamLayer.painted) return;
+      if ((event.target as Element).closest('button, a')) return;
+      const cell = foam.at(event.clientX - layout.x, event.clientY - layout.y);
+      return cell?.seat.button ? undefined : cell;
+    };
+    const move = (event: PointerEvent) => {
+      const { layout } = now.current;
+      pointer =
+        event.pointerType === 'touch'
+          ? null
+          : { x: event.clientX - layout.x, y: event.clientY - layout.y };
+      box.style.cursor = sudsAt(event) ? 'pointer' : '';
+    };
+    const leave = () => (pointer = null);
+    const down = (event: PointerEvent) => {
+      const cell = sudsAt(event);
+      if (cell) foam.pop(cell, 2.5 + Math.random() * 2);
+    };
+    box.addEventListener('pointermove', move);
+    box.addEventListener('pointerleave', leave);
+    box.addEventListener('pointerdown', down);
+    return () => {
+      unsubscribe();
+      box.removeEventListener('pointermove', move);
+      box.removeEventListener('pointerleave', leave);
+      box.removeEventListener('pointerdown', down);
+      foamLayer.shown = null;
+      foamLayer.version++;
+    };
+  }, [stage, motion, foam, overlayRoot]);
+
+  const act = (id: MenuAction) => {
+    if (motion.busy || motion.parked || now.current.covered) return;
+    // (Enemy sources waits as well: it must know whether there is a save to ask about.)
+    if (main === 'loading' && (id === 'play_btn' || id === 'sources_btn')) return;
+    onAction(id);
+  };
+  const waits = main === 'loading';
+  return (
+    <>
+      <div ref={root} className="main-menu foam-menu">
+        <div className="foam-space">
+          <h1
+            className="foam-title"
+            style={{ top: layout.title.y, fontSize: layout.title.width * 0.212 }}
+          >
+            soap tank
+          </h1>
+          <div className="main-menu-controls" inert>
+            {BUTTONS.map(({ id, label, word, icon }) => {
+              if (id === 'newGame_btn' && !offersNew) return null;
+              const place = places.get(id)!,
+                d = 2 * layout.scale * homeSeats(offersNew).find((seat) => seat.id === id)!.r,
+                play = id === 'play_btn',
+                resumes = play && main === 'continue',
+                tagged = id === 'workshop_btn' && workshopNew,
+                waiting = waits && (play || id === 'sources_btn');
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  ref={(node) => {
+                    if (node) buttons.current.set(id, node);
+                    else buttons.current.delete(id);
+                  }}
+                  className={`foam-button${play ? ' foam-play' : ''}`}
+                  data-menu-control={id}
+                  aria-label={
+                    resumes ? 'Continue' : play && waits ? 'Looking for a saved run' : label
+                  }
+                  aria-disabled={waiting || undefined}
+                  aria-describedby={tagged ? 'menu-workshop-new' : undefined}
+                  style={{
+                    left: layout.x + place.x - d / 2,
+                    top: layout.y + place.y - d / 2,
+                    width: d,
+                    height: d,
+                    fontSize: Math.max(11, d * 0.125),
+                  }}
+                  onClick={() => act(id)}
+                >
+                  <span className="foam-face">
+                    {play ? (
+                      <span
+                        className="foam-tank"
+                        aria-hidden="true"
+                        style={{ scale: (d * 0.62) / TANK_SIZE }}
+                      >
+                        <TankPreview tank={tank} size={TANK_SIZE} tapPlays={false} />
+                      </span>
+                    ) : icon ? (
+                      <Icon name={icon} size={Math.round(d * 0.27)} />
+                    ) : null}
+                    <span className="foam-word" aria-hidden="true">
+                      {resumes ? 'Continue' : play && waits ? '' : word}
+                    </span>
+                    {tagged ? (
+                      <>
+                        <span
+                          className="menu-new-tag"
+                          aria-hidden="true"
+                          data-testid="menu-new-tag"
+                        >
+                          NEW
+                        </span>
+                        <span id="menu-workshop-new" className="sr-only">
+                          A new weekly pack is out
+                        </span>
+                      </>
+                    ) : null}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+      {/* Outside the menu's box: they stay in the window's corner. */}
+      <span className="menu-version">{buildVersionLabel()}</span>
+      <LegalLinks inert={covered} />
+    </>
+  );
+}

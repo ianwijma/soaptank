@@ -57,7 +57,8 @@ for (const phone of [
       hasTouch: true,
     });
 
-    test('a main menu icon: hold names it, a tap opens it', async ({ page }) => {
+    // (Its name stands on it, so a held finger has nothing to add: decision 293.)
+    test('a main menu bubble: no browser menu on a hold, a tap opens it', async ({ page }) => {
       const errors = watchForPageErrors(page);
       await page.goto('/');
       await passStartScreen(page, { tap: true });
@@ -69,16 +70,18 @@ for (const phone of [
         }),
       );
       const settings = page.getByRole('button', { name: 'Settings', exact: true }),
-        dialog = page.getByRole('dialog', { name: 'Settings' }),
-        caption = page.locator('.menu-rollover-caption');
-      await expect(caption).toHaveText('');
-      await holdAndLift(page, settings, async () => {
-        await expect(caption).toContainText('Settings');
-        // An injected touch never makes this browser ask for its long-press menu, so the test
-        // asks: the page must refuse it while the finger rests.
-        await settings.dispatchEvent('contextmenu');
-      });
-      await expect(caption).toHaveText('');
+        dialog = page.getByRole('dialog', { name: 'Settings' });
+      await expect(settings).toContainText('Settings');
+      await expect(page.getByRole('button', { name: 'Test arena', exact: true })).toContainText(
+        'Arena',
+      );
+      // A finger that rests and then moves away. An injected touch never makes this browser ask for
+      // its long-press menu, so the test asks: the page must refuse it while the finger rests.
+      const touch = await finger(page, settings);
+      await touch.rest();
+      await settings.dispatchEvent('contextmenu');
+      await touch.moveBy(0, -100);
+      await touch.lift();
       await expect(dialog).toHaveCount(0);
       expect(await page.evaluate(() => document.body.dataset.menuAllowed ?? 'never asked')).toBe(
         'false',
@@ -91,18 +94,7 @@ for (const phone of [
       expect(await page.evaluate(() => document.body.dataset.menuAllowed ?? 'never asked')).toBe(
         'false',
       );
-      // A finger that moves away: no hint, and nothing happens.
-      const touch = await finger(page, settings);
-      await touch.moveBy(0, -40);
-      await touch.rest();
-      await expect(caption).toHaveText('');
-      await touch.lift();
       await expect(dialog).toHaveCount(0);
-      // The arena button stays an icon: its name too is a hold away, and a hold stays here.
-      const arena = page.getByRole('button', { name: 'Test arena', exact: true });
-      await holdAndLift(page, arena, () => expect(caption).toContainText('Test Arena'));
-      await expect(page.locator('.game-canvas')).toHaveCount(0);
-      expect(new URL(page.url()).pathname).toBe('/');
       await settings.tap();
       await expect(dialog).toBeVisible();
       expect(errors).toEqual([]);
@@ -208,7 +200,6 @@ test('with a mouse a long press still acts', async ({ page }) => {
   await passStartScreen(page);
   await waitForMainMenu(page);
   await page.getByRole('button', { name: 'Settings', exact: true }).hover();
-  await expect(page.locator('.menu-rollover-caption')).toContainText('Settings');
   await page.mouse.down();
   await page.waitForTimeout(HOLD_MS + 400);
   await page.mouse.up();
