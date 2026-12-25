@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
+import { passStartScreen } from './helpers/start-screen';
 import type { TankDesign } from '../src/game/core/types';
 import { fakeAccountApi, defaultAccount, rememberLogin } from './helpers/account-fake';
 import { builtInTanks } from './helpers/built-in-tanks';
@@ -74,7 +75,7 @@ async function seedSlots(
 
 async function toMenu(page: Page) {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
 }
 /** The cards of this device's own tanks and subscriptions. */
@@ -97,7 +98,7 @@ async function loginFresh(
     discordName: 'Ada Lovelace',
   });
   await page.goto('/');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
   // The fake start address makes the account (just made, or `accountAge` ms old) and sends back.
   api.account = defaultAccount({ createdAt: Date.now() - accountAge });
@@ -116,7 +117,7 @@ test('a device that held two profiles offers the tanks of the one that is left (
   page.on('pageerror', (e) => errors.push(e.message));
   // Slot 2 (not the selected one) is deleted by the first Play, and its tank is not offered.
   await loginFresh(page, 1000, { name: 'Two', tanks: [own('L10000004', 'Delta')] });
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
   await expect(importDialog(page)).toBeVisible();
   await expect(importDialog(page)).toContainText('3 tanks on this device');
@@ -132,7 +133,7 @@ test('a new account is offered the tanks of the profile, named after the Discord
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   const api = await loginFresh(page, 1000);
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
   await expect(importDialog(page)).toBeVisible();
   await expect(importDialog(page)).toContainText('3 tanks on this device');
@@ -170,12 +171,12 @@ test('a new account is offered the tanks of the profile, named after the Discord
 
 test('"Not now" sends nothing, and the offer does not come back on a reload', async ({ page }) => {
   const api = await loginFresh(page, 1000);
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
   await importDialog(page).getByRole('button', { name: 'Not now' }).click();
   await expect(importDialog(page)).toHaveCount(0);
   await page.reload();
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
   await expect(page.locator('.account-pill')).toHaveText('Logged in');
   await expect(importDialog(page)).toHaveCount(0);
@@ -190,7 +191,7 @@ test('"Not now" sends nothing, and the offer does not come back on a reload', as
 
 test('a login into an older account offers nothing', async ({ page }) => {
   await loginFresh(page, 3 * 24 * 3600 * 1000);
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
   await expect(page.locator('.account-pill')).toHaveText('Logged in');
   await expect(importDialog(page)).toHaveCount(0);
@@ -213,7 +214,7 @@ test('a refused tank is listed with the reason and the rest still go', async ({ 
     });
   };
   await page.route(/\/me\/library$/, refuse);
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
   await importDialog(page).getByRole('button', { name: 'Copy 3 tanks' }).click();
   await expect(page.getByTestId('import-result')).toContainText('2 of 3 tanks');

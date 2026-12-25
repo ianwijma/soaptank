@@ -1,4 +1,5 @@
 import { waitForMainMenu } from './helpers/main-menu';
+import { passStartScreen } from './helpers/start-screen';
 import { test, expect } from '@playwright/test';
 import { openEditor, placePart, saveTank } from './helpers/journey/editor';
 
@@ -6,8 +7,7 @@ test('smoke path: menu, local enemy creator, settings, exploration and pause', a
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Build a tank out of bubbles.' })).toBeVisible();
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
   await openEditor(page);
   await placePart(page, 'Small Bubble');
@@ -54,6 +54,6 @@ test('small viewport keeps the complete stage inside the page', async ({ page })
   await page.goto('/');
   await page.screenshot();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
 });

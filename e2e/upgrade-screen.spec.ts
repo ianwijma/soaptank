@@ -1,4 +1,5 @@
 import { builtInTanks } from './helpers/built-in-tanks';
+import { passStartScreen } from './helpers/start-screen';
 import { expect, test } from './helpers/frame-paced-test';
 import { waitForMainMenu } from './helpers/main-menu';
 import { setStageScale, stageScale } from './helpers/stage-scale';
@@ -21,7 +22,7 @@ async function startRun(page: import('@playwright/test').Page, profile: object) 
     profile,
   );
   await page.goto('/');
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
   await setStageScale(page, 1);
   await page.getByRole('button', { name: 'Enemy sources', exact: true }).click();

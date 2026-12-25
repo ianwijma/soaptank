@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { passStartScreen } from './helpers/start-screen';
 import { builtInTanks } from './helpers/built-in-tanks';
 import type { TankDesign, TankPart } from '../src/game/core/types';
 import { watchForPageErrors } from './helpers/journey/app';
@@ -47,8 +48,7 @@ function bigTank(): TankDesign {
 /** The editor's own address; Play on the start screen; Menu; the imported tank. */
 async function openBigTank(page: Page, tank: TankDesign) {
   await page.goto('/editor');
-  await expect(page.getByRole('heading', { name: 'Build a tank out of bubbles.' })).toBeVisible();
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await expect(page.locator('.editor-screen')).toBeVisible();
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
   await waitForMainMenu(page);
@@ -235,7 +235,7 @@ test('the animation is off by default, switched in the top right menu, and remem
 
   // Remembered: a fresh editor on the device starts with it on, and the menu agrees.
   await page.goto('/editor');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await expect(page.locator('.editor-canvas')).toHaveAttribute('data-animation', 'on');
   await openMore(page);
   await expect(animationItem(page)).toHaveAttribute('aria-checked', 'true');
@@ -251,7 +251,7 @@ test('an empty tank shows its ring and the mirror line, and the zoom limits stop
   page,
 }) => {
   await page.goto('/editor');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await expect(page.locator('.editor-canvas')).toBeVisible();
   await expect(page.locator('.editor-canvas')).toHaveAttribute('data-parts', '0');
   await expect(page.locator('.editor-canvas')).toHaveAttribute('data-invalid', '0');

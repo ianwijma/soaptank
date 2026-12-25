@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test';
+import { passStartScreen } from './start-screen';
 import { waitForMainMenu } from './main-menu';
 
 /**
@@ -39,9 +40,7 @@ export async function useRealRenderer(page: Page, options: { unpainted?: boolean
  */
 export async function enterRunFromLanding(page: Page, url: string) {
   await page.goto(url);
-  const landing = page.getByRole('heading', { name: 'Build a tank out of bubbles.' });
-  await expect(landing).toBeVisible();
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await expect(page.locator('.game-canvas canvas')).toBeVisible({ timeout: 30000 });

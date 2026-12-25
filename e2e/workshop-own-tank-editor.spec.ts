@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { passStartScreen } from './helpers/start-screen';
 import type { TankDesign } from '../src/game/core/types';
 import { defaultAccount, fakeAccountApi, rememberLogin } from './helpers/account-fake';
 import { builtInTanks } from './helpers/built-in-tanks';
@@ -70,7 +71,7 @@ async function setUp(page: Page, cards: unknown[], out = false) {
 }
 async function openTank(page: Page, address: string, loggedIn = true) {
   await page.goto(address);
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await expect(page.getByTestId('workshop-tank')).toBeVisible({ timeout: 60000 });
   // The pill names the account (its handle) once the game knows who is logged in.
   if (loggedIn) await expect(page.locator('.account-pill')).toHaveText('ada');
@@ -150,7 +151,7 @@ test('a reload of the editor opens the same working copy, still v3', async ({ pa
   await openInEditor(page);
   const parts = await readEditorParts(page);
   await page.reload();
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await expect(page.locator('.editor-screen')).toBeVisible({ timeout: 60000 });
   await waitForEditorView(page);
   await expect(header(page).locator('.editor-rename')).toHaveText('Foam Fortress');
@@ -180,7 +181,7 @@ for (const [label, address, expected] of [
     await renameTank(page, 'Unsaved Rename');
     await expect(header(page).locator('.editor-rename')).toHaveText('Unsaved Rename');
     await page.reload();
-    await page.getByRole('button', { name: 'Play' }).click();
+    await passStartScreen(page);
     await expect(page.locator('.editor-screen')).toBeVisible({ timeout: 60000 });
     await waitForEditorView(page);
     expect(path(page)).toBe(expected);
@@ -234,7 +235,7 @@ test('while the account is still being checked the button waits instead of copyi
     await route.fallback();
   });
   await page.goto(`/workshop/tank/${three.id}`);
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await expect(page.getByTestId('workshop-tank')).toBeVisible({ timeout: 60000 });
   await action(page, 'edit').click();
   await expect(page.getByText('Checking your account')).toBeVisible();

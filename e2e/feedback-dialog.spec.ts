@@ -1,4 +1,5 @@
 import { gunzipSync } from 'node:zlib';
+import { passStartScreen } from './helpers/start-screen';
 import { expect, test, type Locator, type Page, type Request } from '@playwright/test';
 import { withWorld } from './helpers/wide-window';
 import { readAttachments } from '../server/src/feedback-attachments';
@@ -134,7 +135,7 @@ async function pictureOf(page: Page, bytes: Uint8Array, type: string) {
 
 async function toMenu(page: Page) {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
 }
 

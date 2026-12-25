@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { passStartScreen } from './helpers/start-screen';
 import type { TankDesign } from '../src/game/core/types';
 import { readEditorParts, waitForEditorView } from './helpers/journey/editor';
 import { fakeCards, fakeWorkshop } from './helpers/workshop-fake';
@@ -32,8 +33,7 @@ const drafts = (page: Page): Promise<number> =>
 
 async function openTank(page: Page, address: string) {
   await page.goto(address);
-  await expect(page.getByRole('heading', { name: 'Build a tank out of bubbles.' })).toBeVisible();
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await expect(page.getByTestId('workshop-screen')).toBeVisible({ timeout: 60000 });
   await expect(page.getByTestId('workshop-tank')).toBeVisible();
 }
@@ -68,7 +68,7 @@ test('it opens the version the page shows, not always the newest', async ({ page
   await expect(page.getByTestId('workshop-tank')).toBeVisible();
 
   await page.goto(`/workshop/tank/${three.id}/version/1`);
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await expect(page.getByTestId('workshop-tank')).toBeVisible({ timeout: 60000 });
   await expect(page.locator('.wk-tank-head .editor-version')).toHaveText('v1');
   await openInEditor(page);
@@ -78,7 +78,7 @@ test('it opens the version the page shows, not always the newest', async ({ page
   // The plain address is the newest version: another build.
   await expect(page.getByTestId('workshop-tank')).toBeVisible();
   await page.goto(`/workshop/tank/${three.id}`);
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await expect(page.locator('.wk-tank-head .editor-version')).toHaveText('v3 · latest', {
     timeout: 60000,
   });
@@ -131,7 +131,7 @@ test('a reload of the editor keeps the tank', async ({ page }) => {
 
   // A reload shows the start screen first; Play then opens the editor the address names.
   await page.reload();
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await expect(page.locator('.editor-screen')).toBeVisible({ timeout: 60000 });
   await waitForEditorView(page);
   expect(path(page)).toBe(address);
@@ -152,13 +152,13 @@ test('another tank with the same build is another draft: a reload opens the one 
   await page.goBack();
   await expect(page.getByTestId('workshop-tank')).toBeVisible();
   await page.goto(`/workshop/tank/${three.id}/version/1`);
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await expect(page.getByTestId('workshop-tank')).toBeVisible({ timeout: 60000 });
   await openInEditor(page);
   expect(path(page)).not.toBe(first);
 
   await page.reload();
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await expect(page.locator('.editor-screen')).toBeVisible({ timeout: 60000 });
   await expect(page.getByLabel('Editor tools').locator('.editor-rename')).toHaveText(three.name);
 });
@@ -179,7 +179,7 @@ test('after Save the address names the saved tank: one Back returns, and a reloa
 
   // The saved tank, not a blank one, comes back after a reload.
   await page.reload();
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await expect(page.locator('.editor-screen')).toBeVisible({ timeout: 60000 });
   await waitForEditorView(page);
   await expect(page.getByLabel('Editor tools').locator('.editor-rename')).toHaveText(three.name);

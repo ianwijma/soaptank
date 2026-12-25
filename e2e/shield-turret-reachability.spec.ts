@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { passStartScreen } from './helpers/start-screen';
 import { shieldTurretCaller } from '../tests/fixtures/shield-turret-caller';
 import { waitForMainMenu } from './helpers/main-menu';
 import { leaveEditor, readEditorParts, renameTank } from './helpers/journey/editor';
@@ -9,7 +10,7 @@ test(`valid Shield Turrets editor save enables the optional local-enemy caller`,
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('/');
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
   await page.getByRole('button', { name: 'My tanks', exact: true }).click();
   await page.getByLabel('Import tank design').setInputFiles({

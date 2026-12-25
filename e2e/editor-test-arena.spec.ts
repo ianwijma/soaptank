@@ -1,4 +1,5 @@
 import { builtInTanks } from './helpers/built-in-tanks';
+import { passStartScreen } from './helpers/start-screen';
 import { expect, test, type Page } from '@playwright/test';
 import { ARENA_EDITOR_TEST_ID } from '../src/game/core/arena-setup';
 import type { TankDesign } from '../src/game/core/types';
@@ -45,8 +46,7 @@ async function openLibraryEditor(page: Page, tank: TankDesign, progression: Tank
     { tank, progression },
   );
   await page.goto('/editor');
-  await expect(page.getByRole('heading', { name: 'Build a tank out of bubbles.' })).toBeVisible();
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await expect(page.locator('.editor-screen')).toBeVisible();
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
   await waitForMainMenu(page);
@@ -208,8 +208,7 @@ test('an unfinished or invalid build says what is missing and stays in the edito
 }) => {
   const errors = watchForPageErrors(page);
   await page.goto('/editor');
-  await expect(page.getByRole('heading', { name: 'Build a tank out of bubbles.' })).toBeVisible();
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await expect(page.locator('.editor-screen')).toBeVisible();
   const notice = page.locator('.editor-notice');
 

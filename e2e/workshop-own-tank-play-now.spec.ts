@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { passStartScreen } from './helpers/start-screen';
 import type { TankDesign } from '../src/game/core/types';
 import { withWorld } from './helpers/wide-window';
 import { defaultAccount, fakeAccountApi, rememberLogin } from './helpers/account-fake';
@@ -62,7 +63,7 @@ async function setUp(page: Page, copy: boolean) {
 }
 async function openTank(page: Page) {
   await page.goto(`/workshop/tank/${tank.id}`);
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await expect(page.getByTestId('workshop-tank')).toBeVisible({ timeout: 60000 });
   await expect(page.locator('.account-pill')).toHaveText('ada');
 }
@@ -112,7 +113,7 @@ test('while the account lookup is pending Play now is disabled and busy, then it
     await route.fallback();
   });
   await page.goto(`/workshop/tank/${tank.id}`);
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await expect(page.getByTestId('workshop-tank')).toBeVisible({ timeout: 60000 });
   await expect(play(page)).toBeDisabled();
   await expect(play(page)).toHaveAttribute('aria-busy', 'true');

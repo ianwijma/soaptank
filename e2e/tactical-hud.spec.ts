@@ -1,4 +1,5 @@
 import { waitForMainMenu } from './helpers/main-menu';
+import { passStartScreen } from './helpers/start-screen';
 import { setStageScale } from './helpers/stage-scale';
 import { expect, test } from '@playwright/test';
 import { builtInTanks } from './helpers/built-in-tanks';
@@ -41,7 +42,7 @@ test(`field readouts follow summoning, arrival, pause and draw size`, async ({ p
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('/');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
   await page.getByRole('button', { name: 'Enemy sources', exact: true }).click({ timeout: 60000 });
   await setStageScale(page, 1);

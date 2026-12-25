@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { passStartScreen } from './helpers/start-screen';
 import { builtInTanks } from './helpers/built-in-tanks';
 import type { TankDesign, TankPart } from '../src/game/core/types';
 import { DEFAULT_SETTINGS } from '../src/game/core/constants';
@@ -78,7 +79,7 @@ const canvas = (page: Page) => page.locator('.editor-canvas-draw');
 
 async function openTank(page: Page, design: TankDesign = tank) {
   await page.goto('/editor');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await expect(page.locator('.editor-screen')).toBeVisible();
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
   await waitForMainMenu(page);
@@ -212,7 +213,7 @@ test('the test arena and Play from the editor keep to two GL contexts at rest', 
   await expectFewContexts(page);
   // A fresh page, and the tank from the library again.
   await page.goto('/');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
   await openMyTanks(page);
   await page
@@ -613,7 +614,7 @@ test('a picture maker that never starts leaves cards and parts by name, and heal
     }),
   );
   await page.goto('/');
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
   // A run with the profile's history.
   await page.getByRole('button', { name: 'Enemy sources', exact: true }).click();
@@ -686,7 +687,7 @@ test('a part icon that cannot be copied ends with its name alone, and is tried a
     };
   });
   await page.goto('/editor');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   const list = page.locator('.editor-cards'),
     card = list.locator('.editor-card').first(),
     icon = card.locator('canvas.editor-part-icon');
@@ -709,7 +710,7 @@ test('a part icon that cannot be copied ends with its name alone, and is tried a
 test('an old look keeps the drawn editor, with no sand', async ({ page }) => {
   await page.addInitScript(() => sessionStorage.setItem('soaptank.photoreal', '0'));
   await page.goto('/editor');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await expect(page.locator('.editor-screen')).toBeVisible();
   await expect(page.locator('.editor-sand')).toHaveCount(0);
   await expect(page.locator('.editor-screen')).not.toHaveAttribute('data-sand', '');

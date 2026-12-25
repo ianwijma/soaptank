@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { passStartScreen } from './helpers/start-screen';
 import { builtInTanks } from './helpers/built-in-tanks';
 import { watchForPageErrors } from './helpers/journey/app';
 import { encodeFixtureBothRoles, encodeFixtureBuild } from './helpers/tank-code';
@@ -71,8 +72,7 @@ async function open(page: Page, address: string) {
       localStorage.setItem('soaptank.profile.v1', JSON.stringify(record));
   }, PROFILE);
   await page.goto(address);
-  await expect(page.getByRole('heading', { name: 'Build a tank out of bubbles.' })).toBeVisible();
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await expect(arena(page)).toBeVisible({ timeout: 30000 });
   await expect(page.locator('.game-canvas canvas')).toBeVisible({ timeout: 30000 });
 }
@@ -181,7 +181,7 @@ test('the message is dismissed, and a reload does not bring the refused tank bac
   await notice(page).getByRole('button', { name: 'DISMISS' }).click();
   await expect(notice(page)).toHaveCount(0);
   await page.reload();
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await expect(arena(page)).toBeVisible({ timeout: 30000 });
   await expect(notice(page)).toHaveCount(0);
   expect(arenaAt(page)).toEqual({ path: '/arena', tank: null, enemy: null });

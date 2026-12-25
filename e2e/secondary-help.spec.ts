@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { passStartScreen } from './helpers/start-screen';
 import { openRunSetup, waitForMainMenu } from './helpers/main-menu';
 import { setStageScale } from './helpers/stage-scale';
 import { expect, test } from './helpers/frame-paced-test';
@@ -36,7 +37,7 @@ async function seedProfile(page: Page) {
 /** Starts the continued run and opens the creator on the current tank, through the edit menu. */
 async function openCreatorInRun(page: Page) {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
   // The second time there is a saved run: a new one starts over it.
   await openRunSetup(page);

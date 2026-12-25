@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { passStartScreen } from './helpers/start-screen';
 import { builtInTanks } from './helpers/built-in-tanks';
 import { watchForPageErrors } from './helpers/journey/app';
 import { leaveEditor, openMyTanks } from './helpers/journey/editor';
@@ -32,7 +33,7 @@ async function openLibrary(page: Page) {
       );
   });
   await page.goto('/');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
   await openMyTanks(page);
 }

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { passStartScreen } from './helpers/start-screen';
 import { waitForMainMenu } from './helpers/main-menu';
 
 test('real keyboard events preserve logical aliases, direction priority and Space latches', async ({
@@ -94,7 +95,7 @@ test('with the right button unbound the context menu is still blocked everywhere
   page,
 }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
   await page.getByRole('button', { name: 'Enemy sources', exact: true }).click();
   await page
@@ -117,7 +118,7 @@ test('the right button fires once bound, with no context menu; a conflicting bin
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('/');
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Settings', exact: true });
@@ -194,7 +195,7 @@ test('the map and pause work from mouse buttons', async ({ page }) => {
     ),
   );
   await page.goto('/');
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await passStartScreen(page);
   await page.getByRole('button', { name: 'Enemy sources', exact: true }).click();
   await page
     .getByRole('dialog', { name: 'Enemy sources' })
@@ -224,7 +225,7 @@ test('modifier pause binding resumes through the production dialog with either a
     ),
   );
   await page.goto('/');
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await passStartScreen(page);
   await page.getByRole('button', { name: 'Enemy sources', exact: true }).click();
   await page
     .getByRole('dialog', { name: 'Enemy sources' })

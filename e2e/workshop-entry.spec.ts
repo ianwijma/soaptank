@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { passStartScreen } from './helpers/start-screen';
 import { waitForMainMenu } from './helpers/main-menu';
 import { fakeCards, fakeWorkshop } from './helpers/workshop-fake';
 
@@ -12,7 +13,7 @@ const path = (page: Page) => new URL(page.url()).pathname;
 
 async function toMenu(page: Page) {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
 }
 

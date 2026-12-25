@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { passStartScreen } from './helpers/start-screen';
 import { waitForMainMenu } from './helpers/main-menu';
 import {
   watchAudio,
@@ -15,7 +16,7 @@ test.use({ hasTouch: true });
 test('the first tap on Play starts audio that is built after the tap is over', async ({ page }) => {
   await watchAudio(page, { gesturesOnly: true });
   await page.goto('/');
-  await page.getByRole('button', { name: 'Play', exact: true }).tap();
+  await passStartScreen(page, { tap: true });
   // No further input: the menu appears and its music is heard.
   await waitForMainMenu(page, { creatorGuide: 'keep' });
   await expect.poll(() => musicPlaying(page)).toBe(true);
@@ -27,7 +28,7 @@ test('after an interruption a tap wakes audio, late effects are dropped, new one
 }) => {
   await watchAudio(page, { gesturesOnly: true });
   await page.goto('/');
-  await page.getByRole('button', { name: 'Play', exact: true }).tap();
+  await passStartScreen(page, { tap: true });
   await waitForMainMenu(page);
   await page.getByRole('button', { name: 'Enemy sources', exact: true }).tap();
   await page

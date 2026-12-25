@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { passStartScreen } from './helpers/start-screen';
 import { fakeCards, fakeWorkshop } from './helpers/workshop-fake';
 
 // The workshop's publisher page (step 9, row G7): the handle, the totals, the filters of Browse
@@ -13,8 +14,7 @@ const OWN = { id: 'pub-foam', handle: 'foamwright', banned: false };
 
 async function openWorkshop(page: Page, address: string) {
   await page.goto(address);
-  await expect(page.getByRole('heading', { name: 'Build a tank out of bubbles.' })).toBeVisible();
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await expect(page.getByTestId('workshop-screen')).toBeVisible({ timeout: 60000 });
 }
 const cards = (page: Page) => page.getByTestId('workshop-card');

@@ -1,7 +1,8 @@
 import { waitForMainMenu } from './helpers/main-menu';
+import { passStartScreen } from './helpers/start-screen';
 import { expect, test, type Page } from '@playwright/test';
 async function load(page: Page) {
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
   // After a run the main button reads Continue.
   await expect(page.getByRole('button', { name: /^(Play|Continue)$/ })).toBeVisible({

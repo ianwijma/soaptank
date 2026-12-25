@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
+import { passStartScreen } from './helpers/start-screen';
 import { watchForPageErrors } from './helpers/journey/app';
 import { waitForMainMenu } from './helpers/main-menu';
 import { useRealRenderer } from './helpers/photoreal';
@@ -41,7 +42,7 @@ test('a slow start waits under Preparing; a failing one says so and can be tried
   );
   await page.setViewportSize({ width: 600, height: 400 });
   await page.goto('/');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
   await page.getByRole('button', { name: 'Play', exact: true }).click();
 
@@ -61,7 +62,7 @@ test('a slow start waits under Preparing; a failing one says so and can be tried
 
   // A device that will not give the run its graphics.
   await page.reload();
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
   await page.evaluate(() => ((window as Faults).__noGraphics = true));
   await page.getByRole('button', { name: 'Continue', exact: true }).click();

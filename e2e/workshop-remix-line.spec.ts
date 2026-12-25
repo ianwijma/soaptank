@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { passStartScreen } from './helpers/start-screen';
 import { fakeCards, fakeWorkshop } from './helpers/workshop-fake';
 
 // "Remix of <name>" on the Workshop's cards and tank page (decisions 72, 80, 81): a link to the exact
@@ -31,8 +32,7 @@ const [linked, removed, builtin, plain] = CARDS;
 
 async function openWorkshop(page: Page, address: string) {
   await page.goto(address);
-  await expect(page.getByRole('heading', { name: 'Build a tank out of bubbles.' })).toBeVisible();
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await expect(page.getByTestId('workshop-screen')).toBeVisible({ timeout: 60000 });
 }
 const cardOf = (page: Page, id: string) => page.locator(`[data-tank-id="${id}"]`);

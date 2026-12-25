@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { passStartScreen } from './helpers/start-screen';
 import { builtInTanks as tanks } from './helpers/built-in-tanks';
 import { openGame, watchForPageErrors } from './helpers/journey/app';
 import { waitForMainMenu } from './helpers/main-menu';
@@ -200,7 +201,7 @@ test('Back leaves the arena; Forward and the address open a fresh one', async ({
   expect(await runSave(page)).toBeNull();
   // A page loaded on the address shows the arena once Play was pressed.
   await page.goto('/arena');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await arenaShown(page);
   expect(path(page)).toBe('/arena');
   expect(errors).toEqual([]);
@@ -351,7 +352,7 @@ test('"Try it" in the arena keeps the driven tank when an enemy is tried, and th
 // the player saves it."
 async function reloadArena(page: Page) {
   await page.reload();
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await arenaShown(page);
 }
 const libraryOf = (page: Page) =>
@@ -527,7 +528,7 @@ test('a pasted opponent next to a workshop tank named in the address is kept by 
   const errors = watchForPageErrors(page);
   await withHeldTank(page);
   await page.goto('/arena?tank=held&version=2');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await arenaShown(page);
   expect(await withWorld(page, (world) => world.player.design.name)).toBe('Held tank');
   const foe = tanks.enemy_tanks[0];

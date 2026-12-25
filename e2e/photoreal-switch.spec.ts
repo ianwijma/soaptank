@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { passStartScreen } from './helpers/start-screen';
 import { contextsAtRest, expectFewContexts } from './helpers/contexts';
 import { gamePicture } from './helpers/game-picture';
 import { enterRunFromLanding, useRealPictures, useRealRenderer } from './helpers/photoreal';
@@ -32,7 +33,7 @@ const pictureRequests = (urls: string[]) =>
  */
 async function enterNewRunAgain(page: Page, url: string) {
   await page.goto(url);
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
   await page.getByRole('button', { name: 'New game', exact: true }).click();
   await page
@@ -291,7 +292,7 @@ test('a test run writes no storage and sends no request but reads', async ({ pag
       writes.push(`${request.method()} ${request.url()}`);
   });
   await page.goto('/?photoreal=1');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
   const storage = () => page.evaluate(() => JSON.stringify(Object.entries(localStorage).sort()));
   const before = await storage();

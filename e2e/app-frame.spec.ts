@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { passStartScreen } from './helpers/start-screen';
 import { openGame } from './helpers/journey/app';
 import {
   leaveEditor,
@@ -28,8 +29,7 @@ const marker = (page: Page) => page.evaluate(() => (window as any).frameMarker);
 const path = (page: Page) => new URL(page.url()).pathname;
 
 async function pressPlay(page: Page) {
-  await expect(page.getByRole('heading', { name: 'Build a tank out of bubbles.' })).toBeVisible();
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
 }
 
 /** The browser's Back from the editor: it leaves for the menu, as the Back button does. */

@@ -1,4 +1,5 @@
-import { expect, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { passStartScreen } from '../start-screen';
 import { waitForMainMenu } from '../main-menu';
 
 /** Collect uncaught page errors; a journey ends by expecting none. */
@@ -21,8 +22,7 @@ export async function reloadGame(page: Page) {
 }
 
 async function enterMainMenu(page: Page) {
-  await expect(page.getByRole('heading', { name: 'Build a tank out of bubbles.' })).toBeVisible();
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
 }
 

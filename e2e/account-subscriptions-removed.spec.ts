@@ -1,4 +1,5 @@
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { passStartScreen } from './helpers/start-screen';
 import {
   defaultAccount,
   newFakeApi,
@@ -48,7 +49,7 @@ async function setUp(page: Page, api: FakeApi): Promise<FakeWorkshop> {
 
 async function play(page: Page, address: string) {
   await page.goto(address);
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
 }
 
 /** A second device: its own context (its own storage), the same account server. */

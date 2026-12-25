@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { passStartScreen } from './helpers/start-screen';
 import { builtInTanks } from './helpers/built-in-tanks';
 import { watchForPageErrors } from './helpers/journey/app';
 import { openMyTanks } from './helpers/journey/editor';
@@ -35,8 +36,7 @@ async function openWorkshop(page: Page, address: string) {
   await fakeWorkshop(page, CARDS);
   await fakePacks(page, WEEKS, 10, {});
   await page.goto(address);
-  await expect(page.getByRole('heading', { name: 'Build a tank out of bubbles.' })).toBeVisible();
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await expect(page.getByTestId('workshop-screen')).toBeVisible({ timeout: 60000 });
 }
 const panel = (page: Page, name: string) => page.getByRole('dialog', { name, exact: true });
@@ -155,7 +155,7 @@ async function openLibrary(page: Page) {
     },
   );
   await page.goto('/');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
   await openMyTanks(page);
 }

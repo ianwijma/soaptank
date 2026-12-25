@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { passStartScreen } from './helpers/start-screen';
 import type { TankDesign } from '../src/game/core/types';
 import { marksOfCode, partsIdentityOf } from './helpers/tank-code';
 import { fakeAccountApi, defaultAccount, rememberLogin } from './helpers/account-fake';
@@ -37,7 +38,7 @@ async function openMineInEditor(page: Page, seed: Seed = {}) {
     [JSON.stringify(mine), JSON.stringify(seed.published ?? [])],
   );
   await page.goto('/');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
   await openMyTanks(page);
   await loadTankFromLibrary(page, 'Foam Fortress');
@@ -219,7 +220,7 @@ test('a brand-new tank starts with both roles, and Publish shows the roles saved
   const api = await fakeAccountApi(page, { account: defaultAccount({ handle: 'ann' }) });
   await rememberLogin(page);
   await page.goto('/');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
   await openEditor(page);
   await placePart(page, 'Small Bubble');
