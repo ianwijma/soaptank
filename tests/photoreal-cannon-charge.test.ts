@@ -1,5 +1,8 @@
 import { expect, test } from 'bun:test';
+import { fieldRadius } from '../src/game/core/field-radius';
+import { movementFrom } from '../src/game/core/movement';
 import { STARTER } from '../src/game/data/catalog';
+import { ChargeLayer } from '../src/game/render/photoreal/cannon-charge-layer';
 import type { Tank, TankDesign, TankPart } from '../src/game/core/types';
 import {
   BOIL_AHEAD,
@@ -98,14 +101,14 @@ function realRun() {
   importAvatarFixture(world);
   const tank = world.player,
     gun = tank.guns.find((candidate) => candidate.part.type === CANNON_TYPE)!;
-  const step = (fire = false) => {
+  const step = (fire = false, right = false) => {
     world.field.enemies = [];
-    world.step({ ...emptyInput(), fire, secondary: fire });
+    world.step({ ...emptyInput(), ...movementFrom({ right }), fire, secondary: fire });
   };
   /** Pulls the trigger and runs `steps` more steps. */
-  const trigger = (steps = 0) => {
+  const trigger = (steps = 0, right = false) => {
     gun.counter = 0;
-    step(true);
+    step(true, right);
     expect(picture().length).toBeGreaterThan(0);
     for (let i = 0; i < steps; i++) step();
   };
@@ -201,19 +204,35 @@ test('paused or in the upgrade menu the charge stands still and still ends with 
     }
 });
 
-test('a dropped shot takes its charge with it, and a crossing leaves none behind', () => {
+test('a dropped shot takes its charge with it', () => {
   const dropped = realRun();
   dropped.trigger(5);
   for (const carrier of dropped.world['runtime'].pending)
     dropped.world.effectEngine.discard(carrier);
   dropped.step();
   expect(dropped.gun.charge).toBeUndefined();
+});
 
-  const crossing = realRun();
-  crossing.trigger(5);
-  crossing.tank.x = 100000;
-  for (let i = 0; i < 200; i++) crossing.step();
-  expect(crossing.gun.charge).toBeUndefined();
+test('a charge driven into the next field leaves nothing behind', () => {
+  const { world, tank, gun, step, trigger, picture } = realRun(),
+    from = world.field;
+  // Drive to just inside the edge.
+  for (let i = 0; i < 2000 && Math.hypot(tank.x, tank.y) < fieldRadius(from) - 30; i++)
+    step(false, true);
+  expect(world.field).toBe(from);
+  trigger(0, true);
+  // The crossing begins while the shot is still to come. (The field itself changes when the
+  // journey ends, which by the rules is later than any shot.)
+  let crossedCharging = false;
+  for (let i = 0; i < 100; i++) {
+    step(false, true);
+    if (world.transit && gun.charge?.shot === -1) crossedCharging = true;
+  }
+  expect(crossedCharging).toBe(true);
+  expect(world.transit).toBeNull();
+  expect([world.field.col, world.field.row]).toEqual([from.col + 1, from.row]);
+  expect(gun.charge).toBeUndefined();
+  expect(picture()).toEqual([]);
 });
 
 test('a save taken during a charge holds none of it', () => {
@@ -388,6 +407,48 @@ function withShaderPage<T>(run: () => T): T {
     else delete (globalThis as { document?: unknown }).document;
   }
 }
+
+test('the warm-up draws one shape of no size, once, and only used rows are uploaded', () =>
+  withShaderPage(() => {
+    const layer = new ChargeLayer(),
+      { mesh, geometry, source } = layer as unknown as {
+        mesh: { visible: boolean };
+        geometry: { instanceCount: number };
+        source: { update: (start?: number, end?: number) => void };
+      },
+      uploads: unknown[][] = [];
+    source.update = (...range) => void uploads.push(range);
+    const draw = (built?: Built) => {
+      layer.batch.begin();
+      if (built)
+        layer.batch.addTank(
+          built.tank,
+          IDENTITY,
+          built.circles,
+          built.count,
+          built.circles,
+          MOVING,
+        );
+      layer.end();
+    };
+    draw();
+    expect([mesh.visible, uploads]).toEqual([false, []]);
+    layer.warmUp();
+    draw();
+    expect([mesh.visible, geometry.instanceCount]).toEqual([true, 1]);
+    expect([...layer.batch.data.subarray(0, SHAPE_FLOATS)].every((v) => v === 0)).toBe(true);
+    draw();
+    expect(mesh.visible).toBe(false);
+    expect(uploads).toEqual([[0, SHAPE_FLOATS / 4]]);
+    const built = build([cannon('massive')]);
+    charge(built.tank, 20);
+    draw(built);
+    const used = layer.batch.count;
+    expect(used).toBeGreaterThan(1);
+    expect([mesh.visible, geometry.instanceCount]).toEqual([true, used]);
+    expect(uploads[1]).toEqual([0, (used * SHAPE_FLOATS) / 4]);
+    layer.destroy();
+  }));
 
 test('the film draws the charge of the tanks it is given, in Efficiency Mode too', () => {
   const built = build([cannon('massive')]);
