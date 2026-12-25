@@ -91,7 +91,8 @@ export const panelScaleOf = (device: Device, drawSize = drawSizeOf(device)) =>
 
 /**
  * Runs `fn(world, arg)` in the page on the World of the run on screen. The World is read from the
- * props the game screen was given (no debug global), as `wide-view.spec.ts` does.
+ * props the game screen was given (no debug global), as `wide-view.spec.ts` does. Between two runs
+ * (Restart, a page that is still opening one) it waits a little for the next one.
  */
 export function withWorld<A, R>(
   page: Page,
@@ -99,17 +100,25 @@ export function withWorld<A, R>(
   arg?: A,
 ): Promise<Awaited<R>> {
   return page.evaluate(
-    ({ source, arg }) => {
+    async ({ source, arg }) => {
       type Fiber = { memoizedProps?: { world?: unknown }; return?: Fiber };
-      const host = document.querySelector('.game-canvas');
-      const key = host && Object.keys(host).find((name) => name.startsWith('__reactFiber$'));
-      let fiber = key ? (host as unknown as Record<string, Fiber>)[key] : undefined;
-      for (; fiber; fiber = fiber.return) {
-        const world = fiber.memoizedProps?.world as Record<string, unknown> | undefined;
-        if (world && 'mode' in world)
-          return new Function('world', 'arg', `return (${source})(world, arg)`)(world, arg);
+      const find = () => {
+        const host = document.querySelector('.game-canvas');
+        const key = host && Object.keys(host).find((name) => name.startsWith('__reactFiber$'));
+        let fiber = key ? (host as unknown as Record<string, Fiber>)[key] : undefined;
+        for (; fiber; fiber = fiber.return) {
+          const world = fiber.memoizedProps?.world as Record<string, unknown> | undefined;
+          if (world && 'mode' in world) return world;
+        }
+        return undefined;
+      };
+      let world = find();
+      for (let tries = 0; !world && tries < 100; tries++) {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        world = find();
       }
-      throw new Error('no run on screen');
+      if (!world) throw new Error('no run on screen');
+      return new Function('world', 'arg', `return (${source})(world, arg)`)(world, arg);
     },
     { source: fn.toString(), arg },
   );
