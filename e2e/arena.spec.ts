@@ -936,7 +936,12 @@ for (const [held, width, height] of [
           .locator('.arena-body')
           .evaluate((node) => node.scrollHeight - node.clientHeight - node.scrollTop);
       if ((await hidden()) > 1) {
-        const header = (await button(page, 'ARENA').boundingBox())!;
+        // Its centre: a pill grows and shrinks round it when it is pressed or hovered (`kit.css`).
+        const headerY = async () => {
+          const box = (await button(page, 'ARENA').boundingBox())!;
+          return box.y + box.height / 2;
+        };
+        const header = await headerY();
         const session = await page.context().newCDPSession(page);
         // A finger dragged up inside the panel, again until the end is reached.
         const swipe = async () => {
@@ -950,7 +955,7 @@ for (const [held, width, height] of [
           return hidden();
         };
         await expect.poll(swipe, { timeout: 15000 }).toBeLessThanOrEqual(1);
-        expect((await button(page, 'ARENA').boundingBox())!.y).toBeCloseTo(header.y, 0);
+        expect(await headerY()).toBeCloseTo(header, 0);
       } else expect(held).toBe('upright');
       await panel(page).getByRole('switch', { name: 'Invulnerable' }).tap();
       await expect(panel(page).getByRole('switch', { name: 'Invulnerable' })).toBeChecked();

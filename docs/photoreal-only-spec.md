@@ -480,7 +480,7 @@ Budget: this group under 8 minutes on a runner [value]. If it does not fit, trim
   | `pause-backdrop` | the held-picture check no longer covers the panel's own pixels | the browser's blur differs between screenshots |
   | `damage` | the damaged player equals the full enemy | the sides have different colours; each is compared with itself |
 
-- **For step 13**: `parseFixtureQuery`, `apply-look.ts` and `oldLookRenderer` read or set the look. The two tests above go; `menu-look`'s other test checks `html[data-look]`.
+- **For step 13**: `parseFixtureQuery`, `apply-look.ts` and `oldLookRenderer` read or set the look. The two tests above go; `menu-look`'s other test checks `html[data-look]`. The menu overhaul (decisions 292 to 297) replaces the glass menu and HUD: `menu-look`, `hud-glass` and the `html[data-look='new']` rules change again when its screens arrive, so check what is left of them first.
 - **For step 14**: every projectile kind is drawn by the photoreal shot layer; none falls through to the drop code. `visibleBubbleSprites` (`bubble-sprites.ts`), `tank-look.ts` and `beamStats` go with the sprites. Fixtures no spec opens are still on the drop look: `heavy-shot`, `projectiles`, `hit-effect`, `dewdrop-tanks`, `perf-tanks`; their users are `tools/look-compare.ts` and `tools/bench-tanks.ts`.
 - **Faults found in photoreal and fixed**: a shot with empty art was painted (a flak after its fuse, an ally mine in its blink); a gun's collar stayed when its tank had phased out; the film's time did not follow the render clock.
 
