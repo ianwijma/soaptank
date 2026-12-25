@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { passStartScreen } from './helpers/start-screen';
+import { expectHeld, holdStart, passStartScreen, releaseStart } from './helpers/start-screen';
 import { DRAW_SIZE_STEP, defaultDrawSize } from '../src/game/core/draw-size';
 import { stageResolution } from '../src/game/render/sharpness';
 import { startNewGame } from './helpers/journey/play';
@@ -112,7 +112,7 @@ test.describe('a chosen draw size at 1920x1080', () => {
     });
   }
 
-  test('without a choice the default applies; the start screen goes back to it', async ({
+  test('without a choice the default applies; the loading screen goes back to it', async ({
     page,
   }) => {
     await openSettingsFromStart(page);
@@ -123,14 +123,13 @@ test.describe('a chosen draw size at 1920x1080', () => {
     await expect.poll(() => stageScale(page)).toBeCloseTo(1, 5);
     await page.getByRole('button', { name: 'DONE' }).click();
     await waitForMainMenu(page);
-    // Back at the start screen (a reload, now that the menu has no way back): the default again,
-    // until Play loads the profile and its chosen size.
+    // Loading again: the default, until the game loads the profile and its chosen size.
+    await holdStart(page);
     await page.reload();
-    await expect(page.getByRole('button', { name: 'Play' })).toBeVisible({
-      timeout: PLAY_READY_MS,
-    });
+    await expectHeld(page);
     await expect.poll(() => stageScale(page)).toBeCloseTo(2, 5);
     expect(await inlineSize(page)).toBe('');
+    await releaseStart(page);
     await passStartScreen(page);
     await expect.poll(() => stageScale(page)).toBeCloseTo(1, 5);
   });
@@ -307,7 +306,7 @@ for (const device of devices) {
       expect(rect.y + rect.height).toBeLessThanOrEqual(device.height + 1);
     });
 
-    test('the first paint of the start screen is already centred at that scale', async ({
+    test('the first paint of the loading screen is already centred at that scale', async ({
       page,
     }) => {
       // The stage's box on the first animation frame that can see it, before any script of the
@@ -334,9 +333,7 @@ for (const device of devices) {
       expect(Math.abs(first.width / STAGE.width - expectedScale)).toBeLessThan(0.01);
     });
 
-    test('a pointer lands where it points, on the start screen and in the menu', async ({
-      page,
-    }) => {
+    test('a pointer lands where it points in the menu', async ({ page }) => {
       const point = async (target: ReturnType<Page['locator']>) => {
         const box = (await target.boundingBox())!;
         const x = box.x + box.width / 2,
@@ -345,7 +342,6 @@ for (const device of devices) {
         else await page.mouse.click(x, y);
       };
       await page.goto('/');
-      await point(page.getByRole('button', { name: 'Play' }));
       await waitForMainMenu(page);
       // The menu maps the pointer through the stage's scale: its Enemy sources button (Play starts
       // a run at once now) opens the sources.
@@ -364,12 +360,12 @@ for (const device of devices) {
           write.call(this, name, value);
         };
       });
+      await holdStart(page);
       await page.goto('/');
-      await expect(page.getByRole('button', { name: 'Play' })).toBeVisible({
-        timeout: PLAY_READY_MS,
-      });
+      await expectHeld(page);
       const before = await stageRect(page);
       await page.evaluate(() => ((window as any).quota = true));
+      await releaseStart(page);
       await passStartScreen(page);
       await waitForMainMenu(page);
       const notice = page.locator('.save-notice');

@@ -6,7 +6,7 @@ import { enterRunFromLanding, useRealRenderer } from './helpers/photoreal';
 
 // The control of `shipped/test-look-absent.spec.ts`: this group does run on the test build, so the
 // marker that must be missing from a shipped build is a real one.
-test('the browser tests run on the test build: Play shows with no photoreal file loaded', async ({
+test('the browser tests run on the test build: home shows with no photoreal file loaded', async ({
   page,
 }) => {
   const files: string[] = [];

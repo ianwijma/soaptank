@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { builtInTanks } from './helpers/built-in-tanks';
 import type { TankDesign } from '../src/game/core/types';
 import { waitForMainMenu } from './helpers/main-menu';
+import { expectHeld, holdStart, releaseStart } from './helpers/start-screen';
 import {
   chooseVolume,
   closeSettings,
@@ -11,9 +12,9 @@ import {
 import { expectTankInLibrary, openMyTanks } from './helpers/journey/editor';
 
 // One profile per browser (decision 170): there is no profile selector, the menu has no Profiles
-// button, and the first Play after the change keeps the active profile and deletes the others from
+// button, and the first start after the change keeps the active profile and deletes the others from
 // the device, once. These specs replace `profile-selector.spec.ts` (see the plan's "Tests retired or
-// rewritten"): what is still true of Play (the profile that was started is the one that opens, the
+// rewritten"): what is still true of the start (the profile that was started is the one that opens, the
 // stamp the browser will not write, a dialog that keeps Tab) moved here; the selector's own
 // behaviour left with the selector. The storage rules of slots are in `tests/profile-slots.test.ts`
 // and the migration's in `tests/one-profile.test.ts`.
@@ -30,7 +31,6 @@ const localTank = {
   name: 'AAA Local Tank',
 };
 
-const playButton = (page: Page) => page.getByRole('button', { name: 'Play', exact: true });
 const stored = (page: Page, slot: number) =>
   page.evaluate((key) => localStorage.getItem(key), SLOT_KEY(slot));
 const item = (page: Page, key: string) => page.evaluate((name) => localStorage.getItem(name), key);
@@ -56,19 +56,21 @@ const profile = (extra: object) =>
     ...extra,
   });
 
+/** Everything is loaded, and the profile not read yet: that is when the player gets to the page. */
 async function openGame(page: Page) {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
+  await holdStart(page);
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Build a tank out of bubbles.' })).toBeVisible();
+  await expectHeld(page);
   return errors;
 }
 async function play(page: Page) {
-  await playButton(page).click();
+  await releaseStart(page);
   await waitForMainMenu(page);
 }
 
-test('a fresh browser has nothing to choose: Play is one click and makes the one profile', async ({
+test('a fresh browser has nothing to choose: the game opens and makes the one profile', async ({
   page,
 }) => {
   const errors = await openGame(page);
@@ -77,26 +79,23 @@ test('a fresh browser has nothing to choose: Play is one click and makes the one
   await expect(
     page.getByRole('button', { name: /Upload|Download|Rename|Duplicate|Delete/ }),
   ).toHaveCount(0);
-  // Play shows when every file and the artwork are in (software graphics make that slow).
-  await expect(playButton(page)).toBeVisible({ timeout: 60000 });
-  // Play stands inside the start screen (the loading screen covers the window): nothing of the
-  // foot, Play included, sticks out of it.
+  // A tab nobody has looked at yet reads and writes no profile.
+  await page.waitForTimeout(500);
+  await expect(page.locator('.asset-gate')).toBeVisible();
+  expect(await stored(page, 1)).toBeNull();
+  // Nothing of the loading screen's foot sticks out of it (it covers the window).
   const fit = await page.evaluate(() => {
     const gate = document.querySelector<HTMLElement>('.asset-gate')!.getBoundingClientRect();
     const foot = document.querySelector<HTMLElement>('.loading-foot')!.getBoundingClientRect();
-    const play = document.querySelector<HTMLElement>('.play-button')!.getBoundingClientRect();
     return {
       gate: [gate.left, gate.top, gate.right, gate.bottom],
       foot: [foot.left, foot.top, foot.right, foot.bottom],
-      play: [play.left, play.top, play.right, play.bottom],
     };
   });
-  for (const box of [fit.foot, fit.play]) {
-    expect(box[0]).toBeGreaterThanOrEqual(fit.gate[0]! - 0.5);
-    expect(box[1]).toBeGreaterThanOrEqual(fit.gate[1]! - 0.5);
-    expect(box[2]).toBeLessThanOrEqual(fit.gate[2]! + 0.5);
-    expect(box[3]).toBeLessThanOrEqual(fit.gate[3]! + 0.5);
-  }
+  expect(fit.foot[0]).toBeGreaterThanOrEqual(fit.gate[0]! - 0.5);
+  expect(fit.foot[1]).toBeGreaterThanOrEqual(fit.gate[1]! - 0.5);
+  expect(fit.foot[2]).toBeLessThanOrEqual(fit.gate[2]! + 0.5);
+  expect(fit.foot[3]).toBeLessThanOrEqual(fit.gate[3]! + 0.5);
   await play(page);
   expect(JSON.parse((await stored(page, 1))!)).toMatchObject({ version: 13, name: 'Player' });
   expect(await item(page, SELECTED)).toBe('1');
@@ -114,7 +113,7 @@ test('the menu has no Profiles button, and the Workshop button stands where it m
   expect(errors).toEqual([]);
 });
 
-test('two profiles on the device: Play keeps the selected one, whole, and deletes the other from the device', async ({
+test('two profiles on the device: the game keeps the selected one, whole, and deletes the other from the device', async ({
   page,
 }) => {
   await seed(page, {
@@ -159,11 +158,11 @@ test('the migration runs once: a profile that turns up later is left alone', asy
   const errors = await openGame(page);
   await play(page);
   expect(await item(page, MARKER)).toBe('1');
-  // An older tab of the game writes another profile into slot 4; the next Play does not touch it.
+  // An older tab of the game writes another profile into slot 4; the next start does not touch it.
   const late = profile({ id: 'dee', name: 'Dee' });
   await page.evaluate(([key, text]) => localStorage.setItem(key, text), [SLOT_KEY(4), late]);
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Build a tank out of bubbles.' })).toBeVisible();
+  await expectHeld(page);
   await play(page);
   expect(await stored(page, 4)).toBe(late);
   expect(JSON.parse((await stored(page, 1))!).id).toBe('ann');
@@ -192,11 +191,11 @@ test('anything unexpected in the stored data: nothing is deleted, and the profil
   expect(errors).toEqual([]);
 });
 
-test('Play opens the profile that was started when it was pressed, whatever the shared selection says later', async ({
+test('the game keeps the profile it started, whatever the shared selection says later', async ({
   page,
 }) => {
   // Two profiles and a slot that cannot be loaded: the migration does nothing, so both stay and
-  // Play is on the selected one (slot 1) without writing the selection.
+  // the game opens on the selected one (slot 1) without writing the selection.
   await seed(page, {
     [SLOT_KEY(1)]: profile({ id: 'ann', name: 'Ann', tanks: [localTank] }),
     [SLOT_KEY(2)]: profile({ id: 'bob', name: 'Bob' }),
@@ -204,8 +203,9 @@ test('Play opens the profile that was started when it was pressed, whatever the 
     [SELECTED]: '1',
   });
   const errors = await openGame(page);
-  // Another tab selects slot 2 right after this tab's Play was pressed, while the artwork loads.
-  await playButton(page).click();
+  // Another tab selects slot 2 right after this one started.
+  await releaseStart(page);
+  await expect(page.locator('.asset-gate')).toHaveCount(0);
   await page.evaluate(([key]) => localStorage.setItem(key, '2'), [SELECTED]);
   await waitForMainMenu(page);
   expect(await item(page, SELECTED)).toBe('2'); // the other tab's selection stands
@@ -224,10 +224,10 @@ test('Play opens the profile that was started when it was pressed, whatever the 
   expect(errors).toEqual([]);
 });
 
-test('Play never opens a profile that replaced the one it was pressed on', async ({ page }) => {
+test('the game never opens a profile that replaced the one it started', async ({ page }) => {
   await seed(page, { [SLOT_KEY(1)]: profile({ id: 'ann', name: 'Ann', tanks: [localTank] }) });
   const bob = profile({ id: 'bob', name: 'Bob' });
-  // While the artwork loads, another tab deletes Ann and imports Bob into the same slot.
+  // In the middle of the start, another tab deletes Ann and imports Bob into the same slot.
   await page.addInitScript(
     ([selected, key, replacement]) => {
       const write = Storage.prototype.setItem;
@@ -240,18 +240,24 @@ test('Play never opens a profile that replaced the one it was pressed on', async
   );
   const errors = await openGame(page);
   await page.evaluate(() => ((window as any).otherTab = true));
-  await playButton(page).click();
-  // The player is back at Play with one line, and nothing of Bob was opened, stamped or saved.
+  await releaseStart(page);
+  // One line and Try again, and nothing of Bob was opened, stamped or saved.
   await expect(page.locator('.asset-gate .loading-foot').getByRole('alert')).toHaveText(
-    'The profile changed in another tab. Press Play again.',
+    'The profile changed in another tab.',
   );
-  await expect(playButton(page)).toBeVisible();
+  const tryAgain = page.getByRole('button', { name: 'Try again', exact: true });
+  await expect(tryAgain).toBeVisible();
   await expect(page.locator('.save-notice')).not.toContainText('CHANGES MAY NOT BE SAVED');
   expect(await stored(page, 1)).toBe(bob);
+  // The player's own press opens what is there now.
+  await page.evaluate(() => ((window as any).otherTab = false));
+  await tryAgain.click();
+  await waitForMainMenu(page);
+  expect(JSON.parse((await stored(page, 1))!)).toMatchObject({ id: 'bob' });
   expect(errors).toEqual([]);
 });
 
-test('Play starts a profile that loads even when the browser will not write the stamp', async ({
+test('the game starts a profile that loads even when the browser will not write the stamp', async ({
   page,
 }) => {
   await seed(page, { [SLOT_KEY(1)]: profile({ id: 'ann', name: 'Ann', tanks: [localTank] }) });

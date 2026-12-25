@@ -160,7 +160,7 @@ function write(slot: number, profile: Profile): boolean {
 }
 
 const NOT_EMPTY = 'That slot is no longer empty.';
-/** Shown by the start screen when the slot Play was pressed on holds another profile by now. */
+/** The slot that was started holds another profile by now (the loading screen has its own words for it). */
 export const PROFILE_CHANGED = 'That profile changed. Choose again.';
 const SLOT_CHANGED = 'That slot changed, so nothing was deleted.';
 const SLOT_CHANGED_RENAME = 'That slot changed, so nothing was renamed.';

@@ -101,7 +101,7 @@ async function fakeWorkshop(
   });
   return seen;
 }
-async function pressPlay(page: Page) {
+async function gameOpens(page: Page) {
   await passStartScreen(page);
 }
 const where = (page: Page) => {
@@ -122,13 +122,13 @@ test('a subscribed tank opens in the editor from the profile, and a reload retur
   const seen = await fakeWorkshop(page, {});
   await withProfile(page);
   await page.goto('/editor?tank=held');
-  await pressPlay(page);
+  await gameOpens(page);
   await expect(page.locator('.editor-screen')).toBeVisible();
   await expect(shownName(page)).toHaveText('Held tank');
   expect(where(page)).toEqual({ path: '/editor', tank: 'held', version: null });
   await expect(notice(page)).toHaveCount(0);
   await page.reload();
-  await pressPlay(page);
+  await gameOpens(page);
   await expect(shownName(page)).toHaveText('Held tank');
   expect(where(page).tank).toBe('held');
   expect(seen).toEqual([]);
@@ -142,7 +142,7 @@ test('after Save the address names the new library tank, and a reload opens it',
   await fakeWorkshop(page, {});
   await withProfile(page);
   await page.goto('/editor?tank=held');
-  await pressPlay(page);
+  await gameOpens(page);
   await expect(shownName(page)).toHaveText('Held tank');
   await shownName(page).click();
   await page.getByLabel('Editor tools').getByRole('textbox', { name: 'Tank name' }).fill('My copy');
@@ -154,7 +154,7 @@ test('after Save the address names the new library tank, and a reload opens it',
   expect(where(page).path).toBe('/editor');
   expect(where(page).version).toBeNull();
   await page.reload();
-  await pressPlay(page);
+  await gameOpens(page);
   await expect(shownName(page)).toHaveText('My copy');
   expect(errors).toEqual([]);
 });
@@ -165,7 +165,7 @@ test('an own published tank opens as the library tank, with no call to the works
   const seen = await fakeWorkshop(page, {});
   await withProfile(page);
   await page.goto('/editor?tank=mine');
-  await pressPlay(page);
+  await gameOpens(page);
   await expect(page.locator('.editor-screen')).toBeVisible();
   await expect(shownName(page)).toHaveText('Own published');
   expect(where(page)).toEqual({ path: '/editor', tank: 'mine', version: null });
@@ -180,7 +180,7 @@ test('an own published tank opened with a version is linked, so a Save keeps the
   const seen = await fakeWorkshop(page, { mine: { code: PLAYER_CODE, latest: 3 } });
   await withProfile(page);
   await page.goto('/editor?tank=mine&version=2');
-  await pressPlay(page);
+  await gameOpens(page);
   await expect(page.locator('.editor-screen')).toBeVisible();
   await expect(shownName(page)).toHaveText('Remote mine');
   // Linked to the published tank (the next version is 4), not an unlinked copy.
@@ -207,7 +207,7 @@ test('the arena asks the workshop for a version the player does not hold, once, 
   const seen = await fakeWorkshop(page, { remote: { code: PLAYER_CODE, latest: 4 } });
   await withProfile(page);
   await page.goto('/arena?tank=remote&version=2');
-  await pressPlay(page);
+  await gameOpens(page);
   await expect(page.getByRole('region', { name: 'Test arena' })).toBeVisible();
   expect(where(page)).toEqual({ path: '/arena', tank: 'remote', version: '2' });
   await expect(notice(page)).toHaveCount(0);
@@ -226,7 +226,7 @@ test('an enemy tank named as `tank=` is refused with a message, and the arena op
   await fakeWorkshop(page, { foe: { code: ENEMY_CODE, latest: 1 } });
   await withProfile(page);
   await page.goto('/arena?tank=foe');
-  await pressPlay(page);
+  await gameOpens(page);
   await expect(page.getByRole('region', { name: 'Test arena' })).toBeVisible();
   await expect(notice(page)).toContainText('enemy tank and cannot be driven');
   expect(where(page)).toEqual({ path: '/arena', tank: null, version: null });
@@ -253,7 +253,7 @@ test('`enemy=<id>` in the arena address stands that tank in the field, and a rel
   const seen = await fakeWorkshop(page, { foe: { code: ENEMY_CODE, latest: 3 } });
   await withProfile(page);
   await page.goto('/arena?enemy=foe&enemy-version=2');
-  await pressPlay(page);
+  await gameOpens(page);
   await expect(arenaRegion(page)).toBeVisible();
   await expect(arenaRegion(page).getByRole('combobox')).toContainText('Remote foe');
   expect(arenaAt(page)).toEqual({
@@ -266,7 +266,7 @@ test('`enemy=<id>` in the arena address stands that tank in the field, and a rel
   await expect(notice(page)).toHaveCount(0);
   expect(seen).toEqual(['/tanks/foe/versions/2']);
   await page.reload();
-  await pressPlay(page);
+  await gameOpens(page);
   await expect(arenaRegion(page).getByRole('combobox')).toContainText('Remote foe');
   expect(arenaAt(page).enemy).toBe('foe');
   expect(errors).toEqual([]);
@@ -282,7 +282,7 @@ test('`tank=` and `enemy=` together: one is driven and the other is fought, and 
   });
   await withProfile(page);
   await page.goto('/arena?tank=remote&version=4&enemy=foe');
-  await pressPlay(page);
+  await gameOpens(page);
   await expect(arenaRegion(page)).toBeVisible();
   await expect(arenaRegion(page)).toContainText('Remote foe');
   expect(arenaAt(page)).toEqual({
@@ -305,7 +305,7 @@ test('an enemy the workshop does not have says so, and the arena opens on the ta
   await fakeWorkshop(page, { remote: { code: PLAYER_CODE, latest: 1 } });
   await withProfile(page);
   await page.goto('/arena?tank=remote&enemy=gone');
-  await pressPlay(page);
+  await gameOpens(page);
   await expect(arenaRegion(page)).toBeVisible();
   await expect(notice(page)).toContainText('This tank is not in the workshop');
   // What could not be had is no longer named; the rest is.
@@ -326,7 +326,7 @@ test('Restart in the arena starts the field over and the address stops naming th
   await fakeWorkshop(page, { foe: { code: ENEMY_CODE, latest: 1 } });
   await withProfile(page);
   await page.goto('/arena?enemy=foe');
-  await pressPlay(page);
+  await gameOpens(page);
   await expect(arenaRegion(page)).toBeVisible();
   expect(arenaAt(page).enemy).toBe('foe');
   await arenaRegion(page).getByRole('button', { name: 'Restart' }).click();
@@ -342,7 +342,7 @@ test('trying a pasted tank in the arena keeps the opponent in the field and in t
   await fakeWorkshop(page, { foe: { code: ENEMY_CODE, latest: 1 } });
   await withProfile(page);
   await page.goto('/arena?enemy=foe');
-  await pressPlay(page);
+  await gameOpens(page);
   await expect(arenaRegion(page)).toBeVisible();
   await arenaRegion(page).getByRole('button', { name: 'Enter tank code' }).click();
   const window = page.getByRole('dialog', { name: 'Enter tank code', exact: true });
@@ -360,7 +360,7 @@ test('an `enemy=` that is not a workshop id is read as none', async ({ page }) =
   const seen = await fakeWorkshop(page, {});
   await withProfile(page);
   await page.goto('/arena?enemy=not%20an%20id&enemy=again');
-  await pressPlay(page);
+  await gameOpens(page);
   await expect(arenaRegion(page)).toBeVisible();
   // It names no tank: the workshop is not asked and nothing says a tank is missing.
   await expect(notice(page)).toHaveCount(0);
@@ -372,7 +372,7 @@ test('a tank the workshop does not have says so and opens a new tank', async ({ 
   await fakeWorkshop(page, {});
   await withProfile(page);
   await page.goto('/editor?tank=removed');
-  await pressPlay(page);
+  await gameOpens(page);
   await expect(page.locator('.editor-screen')).toBeVisible();
   await expect.poll(() => where(page).tank).toBeNull();
   await expect(notice(page)).toContainText('This tank is not in the workshop');
@@ -388,7 +388,7 @@ test('a workshop that cannot be reached says so, offers no way to it, and the ga
   await page.route(API_HOST, (route) => route.abort('connectionrefused'));
   await withProfile(page);
   await page.goto('/editor?tank=elsewhere');
-  await pressPlay(page);
+  await gameOpens(page);
   await expect(page.locator('.editor-screen')).toBeVisible();
   await expect.poll(() => where(page).tank).toBeNull();
   await expect(notice(page)).toContainText('the workshop cannot be reached');
@@ -400,7 +400,7 @@ test('with the workshop unreachable, held tanks still open', async ({ page }) =>
   await page.route(API_HOST, (route) => route.abort('connectionrefused'));
   await withProfile(page);
   await page.goto('/arena?tank=held');
-  await pressPlay(page);
+  await gameOpens(page);
   await expect(page.getByRole('region', { name: 'Test arena' })).toBeVisible();
   expect(where(page).tank).toBe('held');
   await expect(notice(page)).toHaveCount(0);
@@ -415,7 +415,7 @@ test('while a tank is fetched the address keeps the link, and the open adds no h
   await withProfile(page);
   await page.goto('/editor?tank=remote');
   const before = await historyLength(page);
-  await pressPlay(page);
+  await gameOpens(page);
   // The answer is still on its way: the address is the link, not the menu's.
   await page.waitForTimeout(400);
   expect(where(page)).toEqual({ path: '/editor', tank: 'remote', version: null });
@@ -430,7 +430,7 @@ test('Back while a tank is fetched leaves the open, and the answer does not open
   await fakeWorkshop(page, { remote: { code: PLAYER_CODE, latest: 1 } }, 1200);
   await withProfile(page);
   await page.goto('/');
-  await pressPlay(page);
+  await gameOpens(page);
   await expect(page.getByRole('button', { name: 'My tanks' })).toBeVisible();
   // An entry for the link ahead of the menu, which Forward then goes to.
   await page.evaluate(() => {
@@ -451,7 +451,7 @@ test('a link that forges a workshop key is not read as one', async ({ page }) =>
   const seen = await fakeWorkshop(page, {});
   await withProfile(page);
   await page.goto('/editor?tank=local:%00workshop:abc@x');
-  await pressPlay(page);
+  await gameOpens(page);
   await expect(page.locator('.editor-screen')).toBeVisible();
   // It names no tank: a new one opens, and the workshop is not asked.
   await expect(notice(page)).toHaveCount(0);

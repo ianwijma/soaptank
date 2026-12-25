@@ -129,7 +129,7 @@ test('a reload of the editor keeps the tank', async ({ page }) => {
   const address = path(page);
   expect(address).toMatch(/^\/editor\?tank=local:W/);
 
-  // A reload shows the start screen first; Play then opens the editor the address names.
+  // A reload opens the editor the address names.
   await page.reload();
   await passStartScreen(page);
   await expect(page.locator('.editor-screen')).toBeVisible({ timeout: 60000 });

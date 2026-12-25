@@ -487,7 +487,7 @@ p {
   text-shadow: 0 0 9px #fff7;
 }
 /*
- * The loading screen (decisions 277 to 279, 278 for the look): the start screen covers the whole
+ * The loading screen (decisions 277 to 279, 278 for the look): it covers the whole
  * window, in stage pixels (as the flashes do), with the reef behind it, the app icon in front and
  * the words, the button and the bar at the bottom. `--u` is one screen pixel in stage pixels, so
  * the sizes stay the same on a phone (stage 1x) and on a desktop window (stage 2x).
@@ -624,28 +624,9 @@ p {
   padding: 0 calc(max(var(--safe-right), var(--safe-left)) / var(--stage-fit, 1) + 24 * var(--u));
   text-align: center;
 }
-.play-button {
-  min-height: calc(48 * var(--u));
-  padding: 0 calc(36 * var(--u));
-  border-radius: 999px;
-  background: #eafcff;
-  color: #06303f;
-  font: inherit;
-  font-size: calc(17 * var(--u));
-  font-weight: 700;
-  letter-spacing: 0.3px;
-  box-shadow: 0 calc(4 * var(--u)) calc(18 * var(--u)) rgb(0 16 26 / 0.45);
-}
-/* The page's hover colour for a button is white: on these pale buttons the words keep their dark colour. */
-.play-button:hover:not(:disabled),
+/* The page's hover colour for a button is white: on this pale button the words keep their dark colour. */
 .try-again-button:hover:not(:disabled) {
   color: #06303f;
-}
-.play-button:hover:not(:disabled) {
-  background: #fff;
-}
-.play-button span {
-  padding-left: calc(8 * var(--u));
 }
 /* The loading screen's states (core/loading-state.ts): waiting for a connection, and "cannot start". */
 .loading-screen {
@@ -2990,27 +2971,45 @@ html[data-reduced-motion='on'] *:after {
   }
 }
 
-/* The start screen's links to the terms and privacy pages, at the bottom, above the home indicator. */
-.gate-legal {
+/*
+ * The links to the terms and privacy pages. On the loading screen at the bottom, above the home
+ * indicator; on home in the top right corner, under the version, clear of the notices at the bottom.
+ */
+.terms-links {
+  --u: calc(1px / var(--stage-fit, 1));
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: calc(var(--safe-bottom) / var(--stage-fit, 1) + 8 * var(--u, 1px));
   z-index: 1;
   display: flex;
-  justify-content: center;
-  gap: calc(18 * var(--u, 1px));
-  font-size: calc(12 * var(--u, 1px));
-  letter-spacing: 1px;
+  font-size: calc(12 * var(--u));
+  letter-spacing: calc(1 * var(--u));
 }
-.gate-legal a {
+.asset-gate .terms-links {
+  left: 0;
+  right: 0;
+  bottom: calc(var(--safe-bottom) / var(--stage-fit, 1) + 8 * var(--u));
+  justify-content: center;
+  gap: calc(18 * var(--u));
+}
+/* (Its place is the version label's, `.menu-version`, one line lower.) */
+.main-menu ~ .terms-links {
+  right: calc(
+    14px - 8 * var(--u) + var(--safe-right) / var(--stage-fit) -
+      (var(--view-width) - var(--visible-width) - var(--view-left))
+  );
+  top: calc(15px + 10 * var(--u) + var(--safe-top) / var(--stage-fit) - var(--view-top));
+}
+.terms-links a {
   display: inline-flex;
   align-items: center;
-  min-height: calc(44 * var(--u, 1px));
-  padding: 0 calc(8 * var(--u, 1px));
+  min-height: calc(44 * var(--u));
+  padding: 0 calc(8 * var(--u));
   color: #d3edf3;
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+/* Dark on the light water. */
+.main-menu ~ .terms-links a {
+  color: #06303f;
 }
 
 /*

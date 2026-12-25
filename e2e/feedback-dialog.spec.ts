@@ -727,8 +727,11 @@ test('a stalled site key answer does not lock the dialog: Send ends in Unavailab
 });
 
 test('a late "no site key" answer while typing moves the focus to Copy text', async ({ page }) => {
+  // The answer comes when the player has typed, however slow the machine is.
+  let answer!: () => void;
+  const typed = new Promise<void>((resolve) => (answer = resolve));
   await page.route('**/feedback-config', async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 1500));
+    await typed;
     await route.fulfill({ json: { turnstileSiteKey: null } });
   });
   const dialog = await openFromMenu(page);
@@ -736,6 +739,7 @@ test('a late "no site key" answer while typing moves the focus to Copy text', as
   await message.click();
   await page.keyboard.type('Half a sentence');
   await expect(message).toBeFocused();
+  answer();
   await expectUnavailable(page, 'Half a sentence');
 });
 

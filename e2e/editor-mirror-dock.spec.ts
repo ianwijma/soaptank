@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { passStartScreen } from './helpers/start-screen';
 import { watchForPageErrors } from './helpers/journey/app';
 
-/** Load the editor's own address, and press Play on the start screen. */
+/** Load the editor's own address. */
 async function openNewEditor(page: Page) {
   await page.goto('/editor');
   await passStartScreen(page);

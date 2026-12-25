@@ -14,9 +14,9 @@ const VOLUME_RAMP_SECONDS = 0.03;
 /** One music voice: its volume stays while a finished source is replaced. */
 type Music = { buffer: AudioBuffer; gain: GainNode; source: AudioBufferSourceNode | null };
 /**
- * The one AudioContext of the page. A browser starts it only inside a user gesture, and the first
- * gesture (Play) comes before the sounds are built, so it lives apart from the `AudioManager` and
- * the first `unlock` makes it.
+ * The one AudioContext of the page. A browser starts it only inside a user gesture, which can come
+ * before the sounds are built (a tap on the loading screen) or after (the first press on the menu),
+ * so it lives apart from the `AudioManager`, and whichever is first makes it.
  */
 export class AudioOutput {
   private made: AudioContext | null = null;

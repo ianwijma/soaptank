@@ -185,7 +185,7 @@ test('the words are the table of the spec', () => {
     noConnection: 'No connection. Loading goes on when you are back online.',
     filesFailing: 'Some files do not load. Still trying.',
     cannotStart: 'The game cannot start.',
-    ready: 'Ready. Press Play.',
+    ready: 'Ready.',
     tryAgain: 'Try again',
     report: 'Report a problem',
   });

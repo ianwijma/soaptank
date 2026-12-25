@@ -77,7 +77,7 @@ async function openCodeInEditor(page: Page, code: string) {
   await expect(page.locator('.editor-screen')).toBeVisible({ timeout: 60000 });
   await waitForEditorView(page);
 }
-/** A real reload; the start screen's Play then opens the editor the address names. */
+/** A real reload; the page then opens the editor the address names. */
 async function reload(page: Page) {
   await page.reload();
   await passStartScreen(page);
