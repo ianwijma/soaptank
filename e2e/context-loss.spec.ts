@@ -293,13 +293,17 @@ test(`the picture behind the pause panel comes back with the graphics context`, 
   await watchContext(page);
   // A pause holds the flashes of its moment: the one that opens a run fades first.
   await page.waitForTimeout(3500);
+  // Taken in play: a paused world runs no frames to draw it in.
+  const bare = await pictureWithoutTank(page);
   await page.getByRole('button', { name: 'Pause game' }).click();
   const paused = page.getByRole('dialog', { name: 'Paused', exact: true });
   await expect(paused).toBeVisible();
   await pageFrames(page, 5);
   const before = await gamePicture(page),
-    frames = await playedFrames(page);
-  expect((await look(page, before)).varied, 'the game is on the canvas').toBeGreaterThan(SHOWN);
+    frames = await playedFrames(page),
+    shown = await look(page, before, before, bare);
+  expect(shown.varied, 'the game is on the canvas').toBeGreaterThan(SHOWN);
+  expect(shown.tank, 'the tank is in the picture').toBeGreaterThan(100);
 
   await loseContext(page, true);
   await expect(page.locator('.frozen-picture'), 'the last picture stands in').toHaveCount(1);
@@ -310,10 +314,9 @@ test(`the picture behind the pause panel comes back with the graphics context`, 
   await comeBack(page);
   await expect(page.locator('.frozen-picture')).toHaveCount(0, { timeout: 30000 });
   // (The light on the sand moves with the page's clock, so it is the same picture but for that.)
-  expect(
-    (await look(page, await gamePicture(page), before)).changed,
-    'the same picture is back',
-  ).toBeLessThan(SAME);
+  const restored = await look(page, await gamePicture(page), before, bare);
+  expect(restored.changed, 'the same picture is back').toBeLessThan(SAME);
+  expect(restored.tank, 'the tank is back in it').toBeGreaterThan(shown.tank / 2);
   expect(await playedFrames(page), 'the paused run is as it was').toEqual(frames);
 
   await paused.getByRole('button', { name: 'PLAY', exact: true }).click();
