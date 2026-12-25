@@ -32,8 +32,12 @@ async function watchContexts(page: Page) {
       // (A canvas of no size is Pixi asking the GPU its limits; it never draws.)
       seen.mostAlive = Math.max(
         seen.mostAlive,
+        // (The UI kit's own is counted by `helpers/contexts.ts`.)
         seen.contexts.filter(
-          (gl) => !gl.isContextLost() && (gl.canvas as HTMLCanvasElement).width > 0,
+          (gl) =>
+            !gl.isContextLost() &&
+            (gl.canvas as HTMLCanvasElement).width > 0 &&
+            (gl.canvas as HTMLCanvasElement).dataset.kitSheet === undefined,
         ).length,
       );
       requestAnimationFrame(frame);

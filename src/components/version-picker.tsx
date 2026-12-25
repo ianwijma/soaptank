@@ -141,7 +141,7 @@ export function VersionPicker({
       behavior: 'smooth',
     });
   return (
-    <Dialog title={subscription.name} onClose={onClose} className="version-picker">
+    <Dialog title={subscription.name} onClose={onClose} className="version-picker" split>
       <p className="vp-sub">
         by {subscription.handle ?? 'deleted user'} · subscribed · read-only · {columns.length}{' '}
         {columns.length === 1 ? 'version' : 'versions'}

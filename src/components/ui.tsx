@@ -189,6 +189,24 @@ export function useBusyFocus(root: RefObject<HTMLElement | null>, busy: boolean)
       control.focus({ preventScroll: true });
   }, [root, busy]);
 }
+/** The scroll keys of a page, for a dialog's body. */
+function scrollBody(box: HTMLElement | null, event: React.KeyboardEvent) {
+  const body = box?.querySelector<HTMLElement>('.dialog-body');
+  if (!body || event.defaultPrevented) return;
+  const page = body.clientHeight * 0.9,
+    by = {
+      ArrowDown: 40,
+      ArrowUp: -40,
+      PageDown: page,
+      PageUp: -page,
+      ' ': event.shiftKey ? -page : page,
+      End: body.scrollHeight,
+      Home: -body.scrollHeight,
+    }[event.key];
+  if (by === undefined) return;
+  event.preventDefault();
+  body.scrollBy({ top: by });
+}
 const FloatingPanel = (props: React.ComponentProps<'div'>) => <Panel floating {...props} />;
 /** The part of a `split` dialog that scrolls when the window is short. */
 export function DialogBody({ className = '', ...props }: React.ComponentProps<'div'>) {
@@ -280,6 +298,8 @@ export function Dialog({
             if (code === closeKey && onShortcutClose) onShortcutClose();
             else onClose();
           }
+          // The focus starts on the box, and it is the body in it that scrolls.
+          if (e.target === ref.current) scrollBody(ref.current, e);
           if (e.key === 'Tab') {
             const nodes = Array.from(
               ref.current?.querySelectorAll<HTMLElement>(
