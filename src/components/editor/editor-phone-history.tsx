@@ -1,4 +1,5 @@
 'use client';
+import { Pill } from '../kit/kit';
 import { Icon } from '../ui';
 
 /**
@@ -18,24 +19,12 @@ export function EditorPhoneHistory({
 }) {
   return (
     <div className="editor-phone-history" role="group" aria-label="History">
-      <button
-        type="button"
-        className="editor-orb"
-        aria-label="Undo"
-        disabled={!canUndo}
-        onClick={onUndo}
-      >
+      <Pill data-round aria-label="Undo" disabled={!canUndo} onClick={onUndo}>
         <Icon name="undo" size={22} />
-      </button>
-      <button
-        type="button"
-        className="editor-orb"
-        aria-label="Redo"
-        disabled={!canRedo}
-        onClick={onRedo}
-      >
+      </Pill>
+      <Pill data-round aria-label="Redo" disabled={!canRedo} onClick={onRedo}>
         <Icon name="redo" size={22} />
-      </button>
+      </Pill>
     </div>
   );
 }

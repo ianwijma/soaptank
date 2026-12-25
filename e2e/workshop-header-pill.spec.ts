@@ -128,7 +128,7 @@ for (const size of [
         pill: rect('.wk-top .account-pill'),
         tabs: rect('.wk-top .wk-tabs'),
         title: rect('.wk-top .wk-title'),
-        back: rect('.wk-top > .editor-pill'),
+        back: rect('.wk-top > .kit-pill'),
         scroll: document.documentElement.scrollWidth,
       };
     });

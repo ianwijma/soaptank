@@ -1,5 +1,13 @@
 'use client';
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentProps,
+} from 'react';
 import { actionProblem, failureNotice } from '@/game/core/moderation-text';
 import {
   discordIdProblem,
@@ -11,6 +19,7 @@ import {
 import { stamp, timeAgo } from '@/game/core/moderation-queue';
 import { ModerationError } from '@/game/services/moderation-client';
 import { ownerCalls } from '@/game/services/moderation-calls';
+import { Field, Panel, Pill } from '../kit/kit';
 import { useModeration } from './moderation-context';
 import { UserPage } from './user-page';
 import { OpenUserContext, UserPill } from './user-pill';
@@ -91,6 +100,15 @@ function Failed({ failure, again }: { failure: string; again: () => void }) {
   );
 }
 
+/** One part of the tab: a named section on its own panel. */
+function Block(props: ComponentProps<'section'>) {
+  return (
+    <Panel className="mod-block-panel">
+      <section {...props} className="mod-block" />
+    </Panel>
+  );
+}
+
 // ---- The moderators ----------------------------------------------------------------------------
 
 function ModeratorsSection() {
@@ -120,11 +138,7 @@ function ModeratorsSection() {
 
   const rows = state.data ?? [];
   return (
-    <section
-      className="mod-block"
-      aria-labelledby="owner-moderators"
-      data-testid="owner-moderators"
-    >
+    <Block aria-labelledby="owner-moderators" data-testid="owner-moderators">
       <h2 className="mod-eyebrow" id="owner-moderators">
         Moderators · {rows.length}
       </h2>
@@ -155,19 +169,18 @@ function ModeratorsSection() {
                 ? 'Appointed earlier'
                 : `Appointed ${stamp(row.appointedAt)}`}
             </span>
-            <button
-              type="button"
-              className="editor-pill mod-small mod-push"
+            <Pill
+              className="mod-small mod-push"
               data-testid="owner-remove-moderator"
               disabled={working !== null}
               onClick={() => remove(row)}
             >
               Remove as moderator
-            </button>
+            </Pill>
           </li>
         ))}
       </ul>
-    </section>
+    </Block>
   );
 }
 
@@ -210,7 +223,7 @@ function FindSection({ onFound }: { onFound: (userId: string) => void }) {
   }
 
   return (
-    <section className="mod-block" aria-labelledby="owner-find" data-testid="owner-find">
+    <Block aria-labelledby="owner-find" data-testid="owner-find">
       <h2 className="mod-eyebrow" id="owner-find">
         Find an account
       </h2>
@@ -219,38 +232,35 @@ function FindSection({ onFound }: { onFound: (userId: string) => void }) {
         appointed as a moderator, have a removed tank restored, or be erased.
       </p>
       <form className="mod-row" onSubmit={find} noValidate>
-        <label className="editor-search mod-reason mod-find" htmlFor={field}>
-          <input
-            id={field}
-            inputMode="numeric"
-            autoComplete="off"
-            spellCheck={false}
-            value={typed}
-            placeholder="Discord id, digits only"
-            aria-label="Discord id"
-            aria-invalid={problem !== null}
-            disabled={busy}
-            onChange={(event) => {
-              setTyped(event.target.value);
-              setProblem(null);
-            }}
-          />
+        <label className="mod-find" htmlFor={field}>
+          <Field>
+            <input
+              id={field}
+              inputMode="numeric"
+              autoComplete="off"
+              spellCheck={false}
+              value={typed}
+              placeholder="Discord id, digits only"
+              aria-label="Discord id"
+              aria-invalid={problem !== null}
+              disabled={busy}
+              onChange={(event) => {
+                setTyped(event.target.value);
+                setProblem(null);
+              }}
+            />
+          </Field>
         </label>
-        <button
-          type="submit"
-          className="editor-pill primary"
-          disabled={busy}
-          data-testid="owner-find-go"
-        >
+        <Pill tone="sun" type="submit" disabled={busy} data-testid="owner-find-go">
           {busy ? 'Looking…' : 'Find account'}
-        </button>
+        </Pill>
       </form>
       {problem ? (
         <p className="mod-problem" role="alert" data-testid="owner-find-problem">
           {problem}
         </p>
       ) : null}
-    </section>
+    </Block>
   );
 }
 
@@ -262,7 +272,7 @@ function SettingsSection() {
   const [state, again] = useLoad(() => calls.settings());
   const rows = state.data ?? [];
   return (
-    <section className="mod-block" aria-labelledby="owner-settings" data-testid="owner-settings">
+    <Block aria-labelledby="owner-settings" data-testid="owner-settings">
       <h2 className="mod-eyebrow" id="owner-settings">
         Server settings
       </h2>
@@ -272,7 +282,7 @@ function SettingsSection() {
           <SettingRow key={setting.name} setting={setting} onSaved={again} />
         ))}
       </ul>
-    </section>
+    </Block>
   );
 }
 
@@ -338,7 +348,7 @@ function SettingRow({ setting, onSaved }: { setting: ServerSetting; onSaved: () 
           </small>
         </label>
         <span className="mod-row">
-          <span className="editor-search mod-reason mod-number">
+          <Field className="mod-number">
             <input
               id={field}
               inputMode="numeric"
@@ -353,15 +363,14 @@ function SettingRow({ setting, onSaved }: { setting: ServerSetting; onSaved: () 
                 setNote(null);
               }}
             />
-          </span>
-          <button
+          </Field>
+          <Pill
             type="submit"
-            className="editor-pill primary"
             disabled={busy || typed.trim() === String(current)}
             data-testid="setting-save"
           >
             {busy ? 'Saving…' : 'Save'}
-          </button>
+          </Pill>
         </span>
       </form>
       {problem ? (

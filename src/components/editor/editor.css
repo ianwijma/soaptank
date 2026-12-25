@@ -1,10 +1,10 @@
 /*
  * The new tank editor (step 9, workstream E). It fills the window beside the stage, so its sizes
- * are real pixels, not the stage's 550x450 box. Same look as the game's other screens
- * (docs: mockups/style-notes): the teal scene stays behind, dark-teal panels with 7px rows, round
- * glass controls, glow only on orbs; touch targets of 44px.
+ * are real pixels, not the stage's 550x450 box. The docks, bars and controls are parts of the UI
+ * kit (decision 294); what is here places them. Touch targets of 44px.
  */
 .editor-screen {
+  --kit-tap: 44px;
   position: absolute;
   inset: 0;
   z-index: 10;
@@ -12,8 +12,9 @@
   grid-template-columns: minmax(230px, 290px) minmax(0, 1fr) 250px;
   grid-template-rows: auto minmax(0, 1fr) auto;
   gap: 10px;
-  padding: calc(10px + var(--safe-top)) calc(12px + var(--safe-right))
-    calc(10px + var(--safe-bottom)) calc(12px + var(--safe-left));
+  /* 14px: a kit part paints that far past its box, and the screen must not scroll for it. */
+  padding: calc(14px + var(--safe-top)) calc(14px + var(--safe-right))
+    calc(14px + var(--safe-bottom)) calc(14px + var(--safe-left));
   color: var(--ink);
   font-size: 14px;
 }
@@ -42,33 +43,8 @@
 .editor-screen[data-sand] {
   background: none;
 }
-.editor-screen[data-sand] .editor-pill,
-.editor-screen[data-sand] .editor-orb,
-.editor-screen[data-sand] .editor-remix-banner {
-  background: #0c3f52e6;
-}
-/* What lies on the sand (the controls, the docks and sheets): its dark fill stands out on the light
-   patches, a light edge on the darker ones (both 3:1). */
-.editor-screen[data-sand]
-  :is(.editor-pill, .editor-orb, .editor-name, .editor-zoom, .editor-mirror),
-.editor-screen[data-sand]
-  :is(.editor-dock, .editor-stats, .editor-phone-meters, .editor-phone-sheet, .editor-phone-bar),
-.editor-screen[data-sand] .editor-remix-banner,
 .editor-screen[data-sand] .editor-minimap {
   border-color: #d9f6ff;
-}
-.editor-screen[data-sand] .editor-pill:hover:not(:disabled),
-.editor-screen[data-sand] .editor-orb:hover:not(:disabled) {
-  background: #17607af2;
-}
-.editor-screen[data-sand] .editor-pill.primary,
-.editor-screen[data-sand] .editor-orb.primary {
-  background: #1b6b80f2;
-}
-
-/* The faint note of an empty dock is under 4.5:1 on a panel that the light sand shows through. */
-.editor-screen[data-sand] .editor-empty {
-  color: #b9e5ef;
 }
 
 /* --- Top bar ---------------------------------------------------------------------------------- */
@@ -82,62 +58,25 @@
 .editor-top-space {
   flex: 1 1 0;
 }
-.editor-pill,
-.editor-orb {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 44px;
-  border: 1px solid #c7f4ff33;
-  background: #a2d8e933;
-  box-shadow: inset 0 0 12px #c9fdff22;
-  color: #e9fbff;
-  white-space: nowrap;
-}
-.editor-pill {
-  padding: 0 18px;
-  border-radius: 22px;
-}
-.editor-orb {
-  width: 44px;
-  border-radius: 50%;
-}
 /* Six pills share the bar (Play, row F7, is the sixth): a little closer, so a 1200 px window keeps
    them on one row. */
 .editor-top {
   column-gap: 8px;
 }
-.editor-top > .editor-pill {
+.editor-top > .kit-pill:not([data-round]) {
   padding: 0 14px;
 }
-.editor-top > .editor-pill.primary {
-  padding: 0 18px;
+.editor-screen .kit-pill {
+  flex-shrink: 0;
 }
-.editor-pill:hover:not(:disabled),
-.editor-orb:hover:not(:disabled) {
-  background: #c9faff50;
-  box-shadow:
-    0 0 14px #c9faff33,
-    inset 0 0 12px #c9fdff33;
-}
-.editor-pill.primary {
-  background: radial-gradient(ellipse at 45% 50%, #b6e6ed88, #8bd6e655 60%, #9cecff33);
-  font-weight: bold;
-  letter-spacing: 1px;
-  padding: 0 24px;
-}
-.editor-name {
+.editor-screen .editor-name.kit-panel {
   display: flex;
   flex-direction: column;
   gap: 3px;
   min-width: 190px;
-  max-width: 340px;
-  padding: 6px 8px 6px 18px;
-  border-radius: 22px;
-  background: #0c3f52d9;
-  border: 1px solid #c7f4ff3b;
-  box-shadow: 0 8px 40px #06273d40;
+  max-width: 360px;
+  padding: 6px 16px 8px 18px;
+  border-radius: 24px;
 }
 .editor-name-line {
   display: flex;
@@ -153,22 +92,13 @@
   font-size: 17px;
   color: #fff;
 }
-.editor-save {
+.editor-screen .editor-save.kit-pill {
   flex: none;
-  min-height: 28px;
+  min-height: 30px;
   padding: 0 14px;
-  border-radius: 14px;
-  background: #a2d8e933;
   font-size: 12px;
-  font-weight: bold;
-  letter-spacing: 1px;
-}
-.editor-save:hover:not(:disabled) {
-  background: #c9faff50;
 }
 /* A Save (or a Publish, decision 210) that is refused stays pressable, so that the press can say why. */
-.editor-save[aria-disabled='true'],
-.editor-pill[aria-disabled='true'],
 .editor-overflow-item[aria-disabled='true'] {
   opacity: 0.55;
 }
@@ -192,18 +122,23 @@
 .editor-rename:hover {
   border-bottom-color: #d2fbff;
 }
-.editor-rename-input {
+/* The field's bubble lies past its box: the name's line does not clip while it is edited. */
+.editor-name-line strong:has(input) {
+  overflow: visible;
+}
+.editor-screen .editor-rename-field.kit-field {
+  display: block;
+}
+.editor-rename-field:focus-within {
+  outline: 2px solid #d2fbff;
+  outline-offset: 2px;
+}
+.editor-screen .editor-rename-field > input {
   box-sizing: border-box;
   width: 100%;
   min-height: 32px;
-  padding: 0 8px;
-  border: 1px solid #d2fbff;
-  border-radius: 10px;
-  background: #071f2c;
-  color: #fff;
+  padding: 0 10px;
   font: inherit;
-}
-.editor-rename-input:focus {
   outline: none;
 }
 .editor-name-sub {
@@ -236,11 +171,9 @@
   min-height: 24px;
   cursor: pointer;
 }
-.editor-roles input {
-  width: 14px;
-  height: 14px;
-  margin: 0;
-  accent-color: #8ff0a4;
+.editor-screen .editor-roles .kit-tick {
+  width: 16px;
+  height: 16px;
 }
 .editor-version {
   padding: 1px 9px;
@@ -267,7 +200,7 @@
 }
 
 /* What the last press could not do, over the top of the canvas, under the top bar. */
-.editor-notice {
+.editor-screen .editor-notice.kit-panel {
   position: absolute;
   z-index: 5;
   top: calc(72px + var(--safe-top));
@@ -276,44 +209,21 @@
   display: flex;
   align-items: center;
   gap: 10px;
+  width: max-content;
   max-width: min(520px, calc(100% - 24px));
-  margin: 0;
   padding: 8px 8px 8px 18px;
-  border-radius: 22px;
-  background: #5a2a24e6;
-  border: 1px solid #ffb49b66;
-  box-shadow: 0 8px 40px #06273d40;
-  color: #ffe3da;
-}
-.editor-notice button {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  margin: -8px 0;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: inherit;
-}
-.editor-notice button:hover {
-  background: #ffffff22;
+  border-radius: 30px;
+  color: #ffd3c5;
 }
 
 /* The banner of a remix of a built-in (decision 73): a line under the top bar's buttons. */
-.editor-remix-banner {
+.editor-screen .editor-remix-banner.kit-panel {
   display: flex;
   flex: 1 0 100%;
   align-items: center;
   gap: 8px;
-  margin: 0;
-  padding: 7px 14px;
-  border: 1px solid #c7f4ff3b;
-  border-radius: 20px;
-  background: #a2d8e92e;
-  color: #e9fbff;
+  padding: 8px 16px;
+  border-radius: 22px;
   font-size: 13px;
 }
 .editor-remix-banner svg {
@@ -329,44 +239,45 @@
 }
 
 /* --- Docks ------------------------------------------------------------------------------------ */
+/* The docks and the stats bar are kit panels inside their landmarks, which only place them. */
 .editor-dock,
 .editor-stats {
-  background: #0c3f52d9;
-  border: 1px solid #c7f4ff3b;
-  border-radius: 13px;
-  box-shadow: 0 8px 40px #06273d40;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
 }
-.editor-dock {
+.editor-screen .editor-dock-panel.kit-panel {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  padding: 14px 12px;
+}
+.editor-screen .editor-dock-scroll {
   display: flex;
   flex-direction: column;
   gap: 10px;
   min-height: 0;
-  padding: 12px;
+  margin: 0 -4px;
+  padding: 0 4px;
+  overflow-x: hidden;
 }
+.editor-dock-scroll > * {
+  flex-shrink: 0;
+}
+/* Sideways nothing scrolls: the chips' canvases lie a little past their boxes. */
 .editor-dock-body {
   flex: 1 1 auto;
   min-height: 0;
-  overflow-y: auto;
+  margin: -4px;
+  padding: 4px;
+  overflow: hidden auto;
 }
 .editor-tabs {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 8px;
-}
-.editor-tab {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 44px;
-  border-radius: 22px;
-  background: #a2d8e91f;
-  color: #b9e5ef;
-}
-.editor-tab[aria-selected='true'] {
-  background: #a2d8e955;
-  color: #fff;
-  box-shadow: inset 0 0 12px #c9fdff22;
 }
 .editor-count {
   min-width: 26px;
@@ -375,6 +286,38 @@
   background: #06273d99;
   font-size: 12px;
   text-align: center;
+}
+.editor-screen .editor-count {
+  background: #06273de0;
+  color: #effbfb;
+}
+/* The search fields: a kit tube with its glass. */
+.editor-find {
+  display: block;
+}
+.editor-screen .editor-find-field.kit-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 22px;
+  color: #b9d6d8;
+}
+.editor-find-field:focus-within {
+  outline: 2px solid #d2fbff;
+  outline-offset: 2px;
+}
+.editor-screen .editor-find-field > input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0;
+  font: inherit;
+  outline: none;
+}
+.editor-screen .editor-pills .kit-chip {
+  flex: 1 1 auto;
+  font-size: 13px;
 }
 .editor-empty {
   margin: 0;
@@ -410,72 +353,24 @@
   font-size: 12px;
   color: #9ccad6;
 }
-.editor-search {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 44px;
-  padding: 0 14px;
-  border-radius: 22px;
-  border: 1px solid #88bed344;
-  background: #071f2c;
-  color: #9ccad6;
-}
-.editor-search input {
-  flex: 1 1 auto;
-  min-width: 0;
-  height: 40px;
-  border: 0;
-  background: transparent;
-  color: var(--ink);
-  font: inherit;
-  outline: none;
-}
-.editor-search:focus-within {
-  outline: 2px solid #d2fbff;
-  outline-offset: 3px;
-}
 .editor-pills {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
 }
-.editor-chip {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  flex: 1 1 auto;
-  min-height: 44px;
-  padding: 0 12px;
-  border-radius: 22px;
-  background: #a2d8e91f;
-  color: #b9e5ef;
-  font-size: 13px;
-}
-.editor-chip[aria-pressed='true'] {
-  background: #a2d8e955;
-  color: #fff;
-  font-weight: bold;
-  box-shadow: inset 0 0 12px #c9fdff22;
-}
-.editor-chip:hover:not(:disabled) {
-  background: #a2d8e940;
-}
 .editor-cards {
   flex: 1 1 auto;
   min-height: 140px;
   margin: 0;
-  padding: 6px;
-  overflow-y: auto;
+  padding: 2px 4px;
+  overflow: hidden auto;
   list-style: none;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
   grid-auto-rows: min-content;
   gap: 6px;
-  border: 3px solid #b1cfd799;
-  border-radius: 9px;
-  background: #002e4077;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(200 225 232 / 0.4) transparent;
 }
 .editor-cards-empty {
   grid-column: 1 / -1;
@@ -488,33 +383,34 @@
   width: 100%;
   min-height: 92px;
   padding: 6px 4px;
-  border-radius: 7px;
-  background: #006699;
-  border: 1px solid #003366;
-  color: #fff;
+  /* Cards and rows are too many to be kit parts: plain CSS in the kit's colours. They are dark, so
+     that a see-through bubble's rim is read at 3:1 and every word at 4.5:1. */
+  border-radius: 18px;
+  background: #06202a;
+  border: 1px solid rgb(189 219 230 / 0.4);
+  color: #effbfb;
   font-size: 11px;
   text-align: center;
   cursor: pointer;
 }
 .editor-card:hover:not([aria-disabled='true'], [aria-pressed='true']) {
-  background: #0a7ab5;
-}
-.editor-card[aria-pressed='true'] {
-  /* The creator's orange, a little darker so the white text keeps 4.5:1. */
-  background: #a85400;
-  border-color: #ffd29a;
+  background: #0d2c3d;
+  border-color: #bddbe6;
 }
 .editor-card[aria-disabled='true'] {
-  background: #00496e;
-  color: #9ccad6;
+  background: #02131f;
+  border-style: dashed;
+  color: #b9d6d8;
   cursor: not-allowed;
 }
 .editor-card[aria-disabled='true'] .editor-part-icon {
-  opacity: 0.45;
+  opacity: 0.7;
 }
-.editor-card[aria-disabled='true'][aria-pressed='true'] {
-  background: #a85400;
-  color: #fff;
+/* The chosen one: warm, inside the kit's sun. */
+.editor-card[aria-pressed='true'] {
+  background: #3a2b0c;
+  border-color: #ffdc85;
+  box-shadow: inset 0 0 0 1px #ffdc85;
 }
 .editor-card-name {
   font-weight: bold;
@@ -526,7 +422,15 @@
   white-space: nowrap;
 }
 .editor-card[aria-disabled='true'] .editor-card-cost {
-  color: #789ca5;
+  color: #8fb1b8;
+}
+/* The list of cards scrolls inside its hollow. */
+.editor-screen .editor-cards-well {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 152px;
+  padding: 6px 2px;
 }
 .editor-card-note {
   font-size: 10px;
@@ -606,29 +510,23 @@
 .editor-placed-mode span {
   flex: 1 1 auto;
 }
-.editor-placed-mode button {
-  min-height: 44px;
+.editor-screen .editor-placed-mode .kit-pill {
   padding: 0 14px;
-  border-radius: 22px;
-  background: #a2d8e933;
-  color: #e9fbff;
   font-size: 12px;
-  font-weight: bold;
 }
-.editor-placed-frame {
-  position: relative;
+.editor-screen .editor-placed-frame {
   flex: 1 1 auto;
   min-height: 132px;
   display: flex;
+  padding: 6px 2px;
 }
 .editor-placed-scroll {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
-  padding: 6px;
-  border: 3px solid #b1cfd799;
-  border-radius: 9px;
-  background: #002e4077;
+  padding: 2px 4px;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(200 225 232 / 0.4) transparent;
 }
 .editor-placed-more {
   position: absolute;
@@ -658,19 +556,19 @@
   align-items: stretch;
   height: 44px;
   flex: none;
-  border: 1px solid #c7f4ff26;
-  border-radius: 7px;
-  background: #06273d99;
-  color: #e1f5f7;
+  border: 1px solid rgb(189 219 230 / 0.3);
+  border-radius: 22px;
+  background: #06202a;
+  color: #effbfb;
 }
 .editor-row:hover:not([data-selected]) {
-  background: #0a4a6599;
+  background: #0d2c3d;
 }
+/* As on the cards. */
 .editor-row[data-selected] {
-  /* The creator's orange for the selected row, as on the cards. */
-  background: #a85400;
-  border-color: #ffd29a;
-  color: #fff;
+  background: #3a2b0c;
+  border-color: #ffdc85;
+  box-shadow: inset 0 0 0 1px #ffdc85;
 }
 .editor-row[data-dragging] {
   opacity: 0.45;
@@ -715,7 +613,7 @@
   align-items: center;
   gap: 6px;
   padding: 0 8px 0 0;
-  border-radius: 0 6px 6px 0;
+  border-radius: 0 20px 20px 0;
   background: transparent;
   color: inherit;
   font-size: 13px;
@@ -776,26 +674,29 @@
   line-height: 1.35;
   color: #9ccad6;
 }
-.editor-row-menu {
+/* A popover, so that it lies over the panels; its own frame is taken off for the bubble's. */
+.editor-screen .editor-row-menu.kit-panel {
   position: fixed;
-  z-index: 60;
+  inset: auto;
   display: flex;
   flex-direction: column;
+  width: max-content;
   min-width: 200px;
-  padding: 6px;
-  border-radius: 10px;
-  background: #12232df5;
-  border: 1px solid #b6e8f433;
-  box-shadow: 0 10px 35px #00131f66;
-  color: #e1f5f7;
+  margin: 0;
+  padding: 14px 10px;
+  border: 0;
+  border-radius: 24px;
+  overflow: visible;
 }
-.editor-row-menu[data-sheet] {
-  left: 0;
-  right: 0;
-  bottom: 0;
-  top: auto;
-  padding: 8px 12px calc(12px + var(--safe-bottom));
-  border-radius: 13px 13px 0 0;
+.editor-screen .editor-row-menu.kit-panel[data-kit-skin] {
+  background: none;
+}
+.editor-screen .editor-row-menu.kit-panel[data-sheet] {
+  right: 10px;
+  bottom: calc(10px + var(--safe-bottom));
+  left: 10px;
+  width: auto;
+  padding: 10px 14px 14px;
 }
 .editor-row-menu-head {
   margin: 0;
@@ -807,8 +708,8 @@
 }
 .editor-row-menu-item {
   min-height: 44px;
-  padding: 0 12px;
-  border-radius: 7px;
+  padding: 0 14px;
+  border-radius: 22px;
   background: transparent;
   color: inherit;
   font-size: 14px;
@@ -821,7 +722,7 @@
 .editor-row-menu-item[data-action='delete'] {
   margin-top: 4px;
   border-top: 1px solid #b6e8f422;
-  border-radius: 0 0 7px 7px;
+  border-radius: 0 0 22px 22px;
   color: #ffb49b;
 }
 .editor-row-menu-item:disabled {
@@ -855,32 +756,24 @@
 .editor-canvas-draw:active {
   cursor: grabbing;
 }
-.editor-zoom {
+/* The tools over the canvas: small panels, not blurred (the tank under them is redrawn each frame). */
+.editor-screen :is(.editor-zoom, .editor-mirror).kit-panel {
   position: absolute;
-  left: 12px;
-  top: 12px;
   display: flex;
   align-items: center;
-  gap: 2px;
-  padding: 4px;
-  border-radius: 28px;
-  background: #0c3f52d9;
-  border: 1px solid #c7f4ff3b;
-  box-shadow: 0 8px 40px #06273d40;
+  gap: 4px;
+  padding: 5px;
+  border-radius: 30px;
+  backdrop-filter: none;
 }
-.editor-zoom button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
+.editor-screen .editor-zoom.kit-panel {
+  left: 12px;
+  top: 12px;
+  gap: 2px;
+}
+.editor-screen .editor-zoom .kit-pill {
   font-size: 24px;
   line-height: 1;
-  color: #d9f4fa;
-}
-.editor-zoom button:hover:not(:disabled) {
-  background: #a2d8e933;
 }
 .editor-zoom output {
   min-width: 60px;
@@ -917,39 +810,16 @@
 }
 
 /* --- Mirror dock: round icon buttons over the canvas, names only as a tip ---------------------- */
-.editor-mirror {
-  position: absolute;
+.editor-screen .editor-mirror.kit-panel {
   left: 50%;
   bottom: 14px;
+  width: max-content;
   transform: translateX(-50%);
-  display: flex;
-  gap: 4px;
-  padding: 4px;
-  border-radius: 28px;
-  background: #0c3f52d9;
-  border: 1px solid #c7f4ff3b;
-  box-shadow: 0 8px 40px #06273d40;
 }
 .editor-mirror button {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  background: #a2d8e922;
-  color: #d9f3f8;
   touch-action: manipulation;
   -webkit-touch-callout: none;
   user-select: none;
-}
-.editor-mirror button:hover {
-  background: #a2d8e944;
-}
-.editor-mirror button[aria-pressed='true'] {
-  background: #c9faff55;
-  color: #fff;
-  box-shadow: 0 0 12px #c9faff33;
 }
 .editor-mirror-mixed {
   display: inline-flex;
@@ -973,6 +843,7 @@
   color: #fff;
   font-size: 11px;
   font-style: normal;
+  font-weight: normal;
   letter-spacing: 0.2px;
   white-space: nowrap;
 }
@@ -1001,9 +872,6 @@
 }
 
 /* --- Right dock: the selected part --------------------------------------------------------------- */
-.editor-right-dock {
-  overflow-y: auto;
-}
 .editor-selected {
   display: flex;
   align-items: center;
@@ -1043,42 +911,39 @@
   gap: 8px;
   min-width: 0;
   min-height: 44px;
-  padding: 0 10px;
-  border-radius: 13px;
-  background: #071f2c;
-  border: 1px solid #88bed344;
-  color: #b9e5ef;
+  color: #b9d6d8;
 }
-.editor-xy label:focus-within,
-.editor-slider-row .editor-field:focus-within {
-  border-color: #d2fbff;
-}
-.editor-field {
+.editor-screen .editor-field.kit-field {
   display: flex;
   align-items: center;
   flex: 1 1 auto;
   min-width: 0;
+  min-height: 36px;
   gap: 2px;
+  padding: 0 10px;
 }
-.editor-field input {
+.editor-screen .editor-xy .editor-field {
+  min-height: 44px;
+  border-radius: 22px;
+}
+.editor-field:focus-within {
+  outline: 2px solid #d2fbff;
+  outline-offset: 2px;
+}
+.editor-screen .editor-field > input {
   flex: 1 1 0;
   width: 100%;
   min-width: 0;
+  min-height: 32px;
   padding: 0;
-  border: 0;
-  background: transparent;
   text-align: right;
   font: inherit;
   font-weight: bold;
-  color: #fff;
-}
-.editor-field input:focus {
   outline: none;
 }
-.editor-field input::placeholder {
+.editor-screen .editor-field > input::placeholder {
   font-weight: normal;
   font-style: italic;
-  color: #789ca5;
 }
 /* The nudge pad: four arrows round a centre that shows the step; the key line under it. */
 .editor-nudge {
@@ -1087,31 +952,18 @@
   align-items: center;
   gap: 8px;
 }
-.editor-nudge-pad {
+.editor-screen .editor-nudge-pad {
   display: grid;
   grid-template-columns: repeat(3, 44px);
   grid-template-rows: repeat(3, 44px);
   gap: 4px;
   padding: 8px;
   border-radius: 28px;
-  background: #06273d55;
-  border: 1px solid #c7f4ff26;
 }
 .editor-nudge-pad button {
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  background: #a2d8e933;
-  color: #e9fbff;
   touch-action: manipulation;
   user-select: none;
   -webkit-touch-callout: none;
-}
-.editor-nudge-pad button:hover {
-  background: #c9faff50;
-}
-.editor-nudge-pad button:active {
-  background: #c9faff66;
 }
 .editor-nudge-up {
   grid-area: 1 / 2;
@@ -1128,13 +980,6 @@
 .editor-nudge-pad .editor-nudge-step {
   grid-area: 2 / 2;
   font-size: 14px;
-  font-weight: bold;
-  color: #fff;
-}
-/* A held Ctrl or Shift lights the centre in the orange of a selected row. */
-.editor-nudge-pad[data-held] .editor-nudge-step {
-  background: #c76605;
-  box-shadow: 0 0 14px #c7660588;
 }
 .editor-nudge-keys {
   display: flex;
@@ -1152,9 +997,8 @@
   border: 1px solid transparent;
 }
 .editor-nudge-keys span[data-lit] {
-  border-color: #c76605;
-  background: #c7660555;
-  color: #fff;
+  border-color: #ffdc85;
+  color: #ffdc85;
 }
 .editor-nudge-keys kbd {
   padding: 0 3px;
@@ -1181,24 +1025,15 @@
 }
 .editor-slider-row input[type='range'] {
   min-width: 0;
-  accent-color: #9aeeff;
+  accent-color: #bddbe6;
 }
 .editor-slider-row input[data-mixed] {
   opacity: 0.55;
 }
-.editor-slider-row .editor-field {
-  min-height: 36px;
-  padding: 0 8px;
-  border-radius: 10px;
-  background: #071f2c;
-  border: 1px solid #88bed344;
-}
 /* The part's details under the controls (decision 158): damage, complexity, description. */
-.editor-part-details {
-  padding: 10px;
-  border-radius: 10px;
-  background: #071f2c;
-  border: 1px solid #88bed333;
+.editor-screen .editor-part-details {
+  padding: 12px 14px;
+  border-radius: 22px;
 }
 .editor-part-details dl {
   display: flex;
@@ -1257,11 +1092,14 @@
 /* --- Stats bar -------------------------------------------------------------------------------- */
 .editor-stats {
   grid-column: 1 / -1;
+}
+.editor-screen .editor-stats-panel.kit-panel {
   display: grid;
   grid-template-columns: minmax(170px, 1fr) minmax(170px, 1fr) minmax(0, 3fr);
   gap: 22px;
   align-items: end;
-  padding: 12px 18px;
+  padding: 12px 26px;
+  border-radius: 30px;
 }
 .editor-meter-head {
   display: flex;
@@ -1303,7 +1141,7 @@
 }
 .editor-facts dt {
   font-size: 12px;
-  color: #9ccad6;
+  color: #b9d6d8;
 }
 .editor-facts dd {
   margin: 2px 0 0;
@@ -1339,7 +1177,7 @@
   .editor-minimap {
     display: none;
   }
-  .editor-stats {
+  .editor-screen .editor-stats-panel.kit-panel {
     grid-template-columns: minmax(0, 1fr);
     gap: 10px;
   }
@@ -1365,7 +1203,7 @@
   grid-row: 3;
   min-height: 176px;
 }
-.editor-screen[data-phone] > .editor-phone-sheet {
+.editor-screen[data-phone] > .editor-phone-frame {
   grid-row: 4;
 }
 .editor-screen[data-phone] > .editor-phone-bar {
@@ -1375,7 +1213,7 @@
   flex-wrap: nowrap;
   gap: 8px;
 }
-.editor-top-phone .editor-name {
+.editor-screen .editor-top-phone .editor-name {
   flex: 1 1 0;
   min-width: 0;
   max-width: none;
@@ -1393,35 +1231,29 @@
 .editor-top-phone .editor-draft-more {
   display: none;
 }
-.editor-orb.primary {
-  background: radial-gradient(ellipse at 45% 50%, #b6e6ed88, #8bd6e655 60%, #9cecff33);
-}
 .editor-overflow {
   position: relative;
   flex: none;
 }
-.editor-overflow-menu {
+.editor-screen .editor-overflow-menu.kit-panel {
   position: absolute;
   z-index: 40;
   top: calc(100% + 8px);
   right: 0;
   display: flex;
   flex-direction: column;
+  width: max-content;
   min-width: 210px;
-  padding: 6px;
-  border-radius: 10px;
-  background: #12232df5;
-  border: 1px solid #b6e8f433;
-  box-shadow: 0 10px 35px #00131f66;
-  color: #e1f5f7;
+  padding: 14px 10px;
+  border-radius: 24px;
 }
 .editor-overflow-item {
   display: flex;
   align-items: center;
   gap: 10px;
   min-height: 44px;
-  padding: 0 12px;
-  border-radius: 7px;
+  padding: 0 14px;
+  border-radius: 22px;
   background: transparent;
   color: inherit;
   font-size: 14px;
@@ -1442,15 +1274,12 @@
   font-weight: bold;
   color: #8ff0a4;
 }
-.editor-phone-meters {
+.editor-screen .editor-phone-meters.kit-panel {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 16px;
-  padding: 8px 14px 10px;
-  background: #0c3f52d9;
-  border: 1px solid #c7f4ff3b;
-  border-radius: 13px;
-  box-shadow: 0 8px 40px #06273d40;
+  padding: 8px 18px 10px;
+  border-radius: 26px;
 }
 .editor-phone-meters .editor-meter-head {
   margin-bottom: 4px;
@@ -1483,25 +1312,45 @@
   padding: 2px 0;
   font-size: 12px;
 }
-.editor-phone-sheet {
+/* The sheet is a kit panel round the section that scrolls. */
+.editor-screen .editor-phone-frame.kit-panel {
+  display: flex;
+  flex-direction: column;
   height: clamp(200px, 40dvh, 460px);
-  overflow-y: auto;
-  padding: 12px;
-  background: #0c3f52f2;
-  border: 1px solid #c7f4ff3b;
-  border-radius: 13px;
-  box-shadow: 0 8px 40px #06273d40;
+  padding: 18px 8px 14px;
+  border-radius: 30px;
+}
+.editor-screen .editor-phone-frame.kit-panel[hidden] {
+  display: none;
+}
+.editor-phone-sheet {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 0 8px;
+  overflow: hidden auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(200 225 232 / 0.4) transparent;
 }
 .editor-phone-panel {
   height: 100%;
 }
-/* The selected part's dock sits in the sheet, which is its panel. */
-.editor-phone-sheet .editor-dock {
+/* The selected part's dock sits in the sheet, which is its panel: its own bubble is taken off. */
+.editor-screen .editor-phone-sheet .editor-dock-panel.kit-panel {
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+.editor-phone-sheet .editor-dock-panel > .kit-canvas {
+  display: none;
+}
+.editor-screen .editor-phone-sheet .editor-dock-scroll {
+  margin: 0;
   padding: 0;
   overflow: visible;
-  background: none;
-  border: 0;
-  box-shadow: none;
+}
+.editor-phone-sheet .editor-dock-scroll > * {
+  flex-shrink: 0;
 }
 /* A part's details lead the sheet (below the part's own header in Edit): the sheet is a few rows
    high and scrolls, and what the part is should not wait below the controls or the cards. */
@@ -1526,10 +1375,11 @@
 /* The categories scroll sideways instead of wrapping into rows that eat the sheet. */
 .editor-phone-sheet .editor-pills {
   flex-wrap: nowrap;
-  overflow-x: auto;
-  padding-bottom: 2px;
+  margin: -4px;
+  padding: 4px;
+  overflow: auto hidden;
 }
-.editor-phone-sheet .editor-chip {
+.editor-screen .editor-phone-sheet .editor-pills .kit-chip {
   flex: none;
 }
 .editor-phone-stats {
@@ -1552,39 +1402,26 @@
 }
 .editor-phone-stats .editor-facts dt {
   font-size: 14px;
-  color: #b9e5ef;
+  color: #b9d6d8;
 }
 .editor-phone-stats .editor-facts dd {
   margin: 0;
   font-size: 16px;
 }
-.editor-phone-bar {
+.editor-screen .editor-phone-bar.kit-panel {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 4px;
   padding: 6px;
-  background: #0c3f52f2;
-  border: 1px solid #c7f4ff3b;
-  border-radius: 13px;
-  box-shadow: 0 8px 40px #06273d40;
+  border-radius: 32px;
 }
-.editor-phone-tab {
-  position: relative;
-  display: flex;
+.editor-screen .editor-phone-tab.kit-chip {
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
   gap: 2px;
+  min-width: 0;
   min-height: 52px;
-  border-radius: 10px;
-  background: transparent;
-  color: #b9e5ef;
+  padding: 0;
   font-size: 12px;
-}
-.editor-phone-tab[aria-selected='true'] {
-  background: #a2d8e955;
-  color: #fff;
-  box-shadow: inset 0 0 12px #c9fdff22;
 }
 .editor-phone-tab .editor-count {
   position: absolute;
@@ -1593,42 +1430,4 @@
   min-width: 0;
   padding: 0 6px;
   font-size: 11px;
-}
-
-/* --- Part cards and rows of the New look ---------------------------------------------------------
-   The photoreal bubbles are see-through: on the old blue they were hardly seen, so their tiles are
-   navy (the panels' input colour), where a rim is read at 3:1 and every word at 4.5:1. Hover is
-   lighter, the chosen one dark orange inside an orange edge, one that cannot be placed darker with a
-   dashed edge. */
-.editor-screen[data-sand] .editor-card {
-  background: #071f2c;
-  border-color: #2f6a86;
-}
-.editor-screen[data-sand] .editor-card:hover:not([aria-disabled='true'], [aria-pressed='true']) {
-  background: #0d2c3d;
-  border-color: #9fe3f5;
-}
-.editor-screen[data-sand] .editor-card[aria-disabled='true'] {
-  background: #02131f;
-  border-style: dashed;
-  border-color: #4a7387;
-}
-.editor-screen[data-sand] .editor-card[aria-disabled='true'] .editor-part-icon {
-  opacity: 0.7;
-}
-.editor-screen[data-sand] .editor-card[aria-pressed='true'] {
-  background: #3d1f00;
-  border-color: #ffb45c;
-  box-shadow: inset 0 0 0 1px #ffb45c;
-}
-.editor-screen[data-sand] .editor-row {
-  background: #071f2c;
-}
-.editor-screen[data-sand] .editor-row:hover:not([data-selected]) {
-  background: #0d2c3d;
-}
-.editor-screen[data-sand] .editor-row[data-selected] {
-  background: #3d1f00;
-  border-color: #ffb45c;
-  box-shadow: inset 0 0 0 1px #ffb45c;
 }

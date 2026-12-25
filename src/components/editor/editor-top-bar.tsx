@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useTapAway } from '../use-tap-away';
 import { publishedVersionLabel } from '@/game/core/published';
+import { Panel, Pill } from '../kit/kit';
 import { Icon } from '../ui';
 import { EditorName, RoleChecks, type RoleBoxes, type SaveState } from './editor-save';
 
@@ -176,10 +177,9 @@ function OverflowMenu({
   );
   return (
     <div className="editor-overflow" ref={holder} onKeyDown={onKeyDown}>
-      <button
+      <Pill
         ref={trigger}
-        type="button"
-        className="editor-orb"
+        data-round
         aria-label="More"
         aria-haspopup="menu"
         aria-expanded={open}
@@ -190,9 +190,9 @@ function OverflowMenu({
           <circle cx="12" cy="12" r="2" />
           <circle cx="19" cy="12" r="2" />
         </svg>
-      </button>
+      </Pill>
       {open ? (
-        <div className="editor-overflow-menu" role="menu" aria-label="More">
+        <Panel className="editor-overflow-menu" role="menu" aria-label="More">
           {save ? (
             <button
               type="button"
@@ -235,7 +235,7 @@ function OverflowMenu({
             </span>
             Animation
           </button>
-        </div>
+        </Panel>
       ) : null}
     </div>
   );
@@ -327,25 +327,20 @@ export function EditorTopBar({
   if (phone)
     return (
       <header className="editor-top editor-top-phone" aria-label="Editor tools">
-        <button type="button" className="editor-orb" aria-label={backLabel} onClick={onBack}>
+        <Pill data-round aria-label={backLabel} onClick={onBack}>
           <Icon name="back" size={22} />
-        </button>
+        </Pill>
         <EditorName name={name} onRename={onRename}>
           <NameSub draft={draft} saved={saved} version={version} changed={changed} />
         </EditorName>
         {run ? null : (
           <>
-            <button
-              type="button"
-              className="editor-orb primary"
-              aria-label="Test in arena"
-              onClick={onTest}
-            >
+            <Pill tone="sun" data-round aria-label="Test in arena" onClick={onTest}>
               <Icon name="target" size={22} />
-            </button>
-            <button type="button" className="editor-orb" aria-label="Play" onClick={onPlay}>
+            </Pill>
+            <Pill data-round aria-label="Play" onClick={onPlay}>
               <Icon name="play" size={22} />
-            </button>
+            </Pill>
           </>
         )}
         <OverflowMenu
@@ -363,16 +358,15 @@ export function EditorTopBar({
     );
   return (
     <header className="editor-top" aria-label="Editor tools">
-      <button type="button" className="editor-pill" onClick={onBack}>
+      <Pill onClick={onBack}>
         <Icon name="back" size={20} />
         {backLabel}
-      </button>
+      </Pill>
       <EditorName
         name={name}
         onRename={onRename}
         action={
-          <button
-            type="button"
+          <Pill
             className="editor-save"
             disabled={save.state === 'saved'}
             // A refused Save stays pressable: the press says why (a touch screen has no tooltip).
@@ -381,44 +375,30 @@ export function EditorTopBar({
             onClick={save.onSave}
           >
             {saveLabel(save)}
-          </button>
+          </Pill>
         }
       >
         <NameSub draft={draft} saved={saved} version={version} changed={changed} />
         {roles && !run ? <RoleChecks roles={roles} /> : null}
       </EditorName>
-      <button
-        type="button"
-        className="editor-orb"
-        aria-label="Undo"
-        disabled={!canUndo}
-        onClick={onUndo}
-      >
+      <Pill data-round aria-label="Undo" disabled={!canUndo} onClick={onUndo}>
         <Icon name="undo" size={22} />
-      </button>
-      <button
-        type="button"
-        className="editor-orb"
-        aria-label="Redo"
-        disabled={!canRedo}
-        onClick={onRedo}
-      >
+      </Pill>
+      <Pill data-round aria-label="Redo" disabled={!canRedo} onClick={onRedo}>
         <Icon name="redo" size={22} />
-      </button>
+      </Pill>
       <span className="editor-top-space" />
       {run ? null : (
         <>
-          <button type="button" className="editor-pill" onClick={onEnterCode}>
+          <Pill onClick={onEnterCode}>
             <Icon name="code" size={20} />
             Enter tank code
-          </button>
-          <button type="button" className="editor-pill" onClick={onShare}>
+          </Pill>
+          <Pill onClick={onShare}>
             <Icon name="share" size={20} />
             Share
-          </button>
-          <button
-            type="button"
-            className="editor-pill"
+          </Pill>
+          <Pill
             data-testid="editor-publish"
             disabled={!onPublish}
             aria-disabled={publishBlock ? true : undefined}
@@ -427,15 +407,15 @@ export function EditorTopBar({
           >
             <Icon name="publish" size={20} />
             Publish
-          </button>
-          <button type="button" className="editor-pill primary" onClick={onTest}>
+          </Pill>
+          <Pill tone="sun" onClick={onTest}>
             <Icon name="target" size={20} />
             Test in arena
-          </button>
-          <button type="button" className="editor-pill" onClick={onPlay}>
+          </Pill>
+          <Pill onClick={onPlay}>
             <Icon name="play" size={20} />
             Play
-          </button>
+          </Pill>
         </>
       )}
       <OverflowMenu run={run} animation={animation} />

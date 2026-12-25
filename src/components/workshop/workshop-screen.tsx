@@ -8,6 +8,7 @@ import type { AccountSession } from '@/game/services/account-session';
 import { ownPlace } from '@/game/core/workshop-publisher';
 import { AccountPill, useAccountState } from '../account-layer';
 import { BubbleText, Icon } from '../ui';
+import { Chip, Pill } from '../kit/kit';
 import '../editor/editor.css';
 import { newerWeek } from '@/game/core/pack-install';
 import { BrowsePage } from './browse-page';
@@ -108,41 +109,30 @@ export function WorkshopScreen({
   return (
     <div className="workshop-screen" data-testid="workshop-screen" data-place={place.page}>
       <header className="wk-top">
-        <button type="button" className="editor-pill" onClick={onBack}>
+        <Pill onClick={onBack}>
           <Icon name="back" size={20} />
           {backLabel}
-        </button>
+        </Pill>
         <h1 className="wk-title">
           <BubbleText size={30}>Workshop</BubbleText>
         </h1>
         <nav className="wk-tabs" aria-label="Workshop">
-          <button
-            type="button"
-            className="editor-chip wk-tab"
-            aria-pressed={place.page === 'browse'}
+          <Chip
+            className="wk-tab"
+            on={place.page === 'browse'}
             onClick={() => onPlace(BROWSE_PLACE)}
           >
             Browse
-          </button>
-          <button
-            type="button"
-            className="editor-chip wk-tab"
-            aria-pressed={place.page === 'packs'}
-            onClick={() => onPlace(PACKS_PLACE)}
-          >
+          </Chip>
+          <Chip className="wk-tab" on={place.page === 'packs'} onClick={() => onPlace(PACKS_PLACE)}>
             Weekly pack
             {newWeek ? <span className="wk-pill wk-pill-new">New</span> : null}
-          </button>
+          </Chip>
         </nav>
-        <button
-          type="button"
-          className="editor-pill wk-code"
-          aria-label="Enter tank code"
-          onClick={() => setEntering(true)}
-        >
+        <Pill className="wk-code" aria-label="Enter tank code" onClick={() => setEntering(true)}>
           <Icon name="code" size={20} />
           <span className="wk-code-label">Enter tank code</span>
-        </button>
+        </Pill>
         <AccountPill
           session={account}
           onOpen={openAccount}

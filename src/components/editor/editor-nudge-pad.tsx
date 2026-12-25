@@ -2,6 +2,7 @@
 import { useEffect, useRef, type MouseEvent, type PointerEvent } from 'react';
 import { shownStep } from '@/game/simulation/editor-keys';
 import { type NudgeStep, nudgeStep } from '@/game/simulation/editor-transform';
+import { Pill, Well } from '../kit/kit';
 
 /** How long an arrow is held before it repeats, and how often it repeats then. */
 export const NUDGE_REPEAT_DELAY_MS = 400;
@@ -117,8 +118,8 @@ export function EditorNudgePad({
     latest.current.onEnd();
   }
   const arrow = (which: Arrow) => (
-    <button
-      type="button"
+    <Pill
+      data-round
       className={`editor-nudge-${which}`}
       aria-label={LABEL[which]}
       // The press keeps the focus where it is (a slider being used is not let go mid-hold).
@@ -142,16 +143,17 @@ export function EditorNudgePad({
       >
         <path d={CHEVRON[which]} />
       </svg>
-    </button>
+    </Pill>
   );
 
   return (
     <div className="editor-nudge" role="group" aria-label="Nudge">
-      <div className="editor-nudge-pad" data-held={modified ? '' : undefined}>
+      <Well className="editor-nudge-pad" data-held={modified ? '' : undefined}>
         {arrow('up')}
         {arrow('left')}
-        <button
-          type="button"
+        <Pill
+          data-round
+          tone={modified ? 'sun' : 'water'}
           className="editor-nudge-step"
           aria-label={`Nudge step ${shown}, press to change`}
           // Touch and the keyboard cycle the step; a mouse has Ctrl and Shift (decision 49: no
@@ -162,10 +164,10 @@ export function EditorNudgePad({
           }}
         >
           {shown}
-        </button>
+        </Pill>
         {arrow('right')}
         {arrow('down')}
-      </div>
+      </Well>
       <p className="editor-nudge-keys">
         <span data-lit={held.ctrl && !held.shift ? '' : undefined}>
           <kbd>Ctrl</kbd> 10

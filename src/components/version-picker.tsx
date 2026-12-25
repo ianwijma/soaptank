@@ -6,6 +6,7 @@ import { PICKER_ROWS, pickerBanner, pickerCells, pickerColumns } from '@/game/co
 import type { WorkshopTank } from '@/game/core/workshop-api';
 import { loadPickerVersions } from '@/game/services/version-picker-data';
 import { subscriptionDesign } from '@/game/services/workshop-library';
+import { Pill } from './kit/kit';
 import { TankPreview, usePictureHold } from './tank-preview';
 import { Dialog, Icon } from './ui';
 import './version-picker.css';
@@ -153,13 +154,14 @@ export function VersionPicker({
       ) : null}
       <div className="vp-body">
         {edges.left ? (
-          <button
+          <Pill
             className="vp-arrow vp-arrow-left"
+            data-round
             aria-label="Scroll to newer versions"
             onClick={() => scrollBy(-1)}
           >
             <Icon name="back" size={18} />
-          </button>
+          </Pill>
         ) : null}
         <div className="vp-scroll" ref={scroller} onScroll={measure}>
           <table className="vp-table">
@@ -245,13 +247,14 @@ export function VersionPicker({
           </table>
         </div>
         {edges.right ? (
-          <button
+          <Pill
             className="vp-arrow vp-arrow-right"
+            data-round
             aria-label="Scroll to older versions"
             onClick={() => scrollBy(1)}
           >
             <Icon name="back" size={18} />
-          </button>
+          </Pill>
         ) : null}
       </div>
       {problem ? (
@@ -264,9 +267,9 @@ export function VersionPicker({
           Click a picture to switch to that version. Nothing changes until you do.
           {loading ? ' Loading versions…' : ''}
         </span>
-        <button className="vp-pill" onClick={onClose}>
+        <Pill className="vp-pill" onClick={onClose}>
           Close
-        </button>
+        </Pill>
       </div>
     </Dialog>
   );

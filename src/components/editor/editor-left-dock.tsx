@@ -1,5 +1,6 @@
 'use client';
 import { useRef, useState, type ComponentProps, type KeyboardEvent } from 'react';
+import { Chip, Panel } from '../kit/kit';
 import { EditorAvailable } from './editor-available';
 import { EditorPlaced } from './editor-placed';
 
@@ -46,39 +47,39 @@ export function EditorLeftDock({
   }
   return (
     <aside className="editor-dock editor-left-dock" aria-label="Parts">
-      <div className="editor-tabs" role="tablist" aria-label="Parts" onKeyDown={onKeyDown}>
-        {TABS.map(([id, label]) => (
-          <button
-            key={id}
-            ref={(element) => {
-              buttons.current[id] = element;
-            }}
-            type="button"
-            role="tab"
-            id={`editor-tab-${id}`}
-            aria-selected={tab === id}
-            aria-controls={`editor-panel-${id}`}
-            tabIndex={tab === id ? 0 : -1}
-            className="editor-tab"
-            onClick={() => setTab(id)}
-          >
-            {label}
-            {id === 'placed' ? <span className="editor-count">{placed.parts.length}</span> : null}
-          </button>
-        ))}
-      </div>
-      {TABS.map(([id]) => (
-        <div
-          key={id}
-          role="tabpanel"
-          id={`editor-panel-${id}`}
-          aria-labelledby={`editor-tab-${id}`}
-          className="editor-dock-body"
-          hidden={tab !== id}
-        >
-          {id === 'available' ? <EditorAvailable {...available} /> : <EditorPlaced {...placed} />}
+      <Panel className="editor-dock-panel">
+        <div className="editor-tabs" role="tablist" aria-label="Parts" onKeyDown={onKeyDown}>
+          {TABS.map(([id, label]) => (
+            <Chip
+              key={id}
+              ref={(element) => {
+                buttons.current[id] = element;
+              }}
+              role="tab"
+              id={`editor-tab-${id}`}
+              on={tab === id}
+              aria-controls={`editor-panel-${id}`}
+              tabIndex={tab === id ? 0 : -1}
+              onClick={() => setTab(id)}
+            >
+              {label}
+              {id === 'placed' ? <span className="editor-count">{placed.parts.length}</span> : null}
+            </Chip>
+          ))}
         </div>
-      ))}
+        {TABS.map(([id]) => (
+          <div
+            key={id}
+            role="tabpanel"
+            id={`editor-panel-${id}`}
+            aria-labelledby={`editor-tab-${id}`}
+            className="editor-dock-body"
+            hidden={tab !== id}
+          >
+            {id === 'available' ? <EditorAvailable {...available} /> : <EditorPlaced {...placed} />}
+          </div>
+        ))}
+      </Panel>
     </aside>
   );
 }

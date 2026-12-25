@@ -12,6 +12,7 @@ import {
 import type { TankDesign } from '@/game/core/types';
 import { TierRow } from './workshop/filter-band';
 import { WorkshopTankCard } from './workshop/tank-card';
+import { Chip, Pill } from './kit/kit';
 import { Dialog, Icon } from './ui';
 import './editor/editor.css';
 import './workshop/workshop.css';
@@ -61,9 +62,9 @@ export function RemixPicker({
       <div data-testid="remix-picker" className="remix-picker-body">
         <header className="remix-picker-head">
           <h2>REMIX A BUILT-IN</h2>
-          <button type="button" className="editor-pill" aria-label="Close" onClick={onClose}>
+          <Pill data-round aria-label="Close" onClick={onClose}>
             <Icon name="close" size={18} />
-          </button>
+          </Pill>
         </header>
         <p className="remix-picker-lead">
           Pick a tank to open a copy in the editor. It joins My tanks only when you save.
@@ -72,20 +73,14 @@ export function RemixPicker({
           <span className="editor-eyebrow">Group</span>
           <div className="remix-picker-groups" role="group" aria-label="Group">
             {BUILTIN_GROUPS.map((g) => (
-              <button
-                key={g}
-                type="button"
-                className="editor-chip"
-                aria-pressed={group === g}
-                onClick={() => setGroup(g)}
-              >
+              <Chip key={g} on={group === g} onClick={() => setGroup(g)}>
                 {GROUP_LABEL[g]} <small>{cards[g].length}</small>
-              </button>
+              </Chip>
             ))}
           </div>
           <TierRow tier={tier} onTier={setTier} />
         </div>
-        <div className="remix-picker-list">
+        <div className="remix-picker-list kit-scroll">
           <p className="library-none" role="status">
             {visible.length === 0 ? `No ${GROUP_LABEL[group]} tank of tier ${tier}.` : ''}
           </p>

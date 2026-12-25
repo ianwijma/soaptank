@@ -1,5 +1,6 @@
 import { partDetails } from '@/game/core/editor-part-details';
 import { partById } from '@/game/data/catalog';
+import { Well } from '../kit/kit';
 
 /**
  * The details of a part in the right dock (decision 158): damage, description and what it adds to
@@ -11,7 +12,7 @@ export function EditorPartDetails({ type }: { type: number }) {
   if (!part) return null;
   const { damage, summary, flavor, complexity } = partDetails(part);
   return (
-    <section className="editor-part-details" aria-label={`${part.name} details`}>
+    <Well as="section" className="editor-part-details" aria-label={`${part.name} details`}>
       <dl>
         {damage ? (
           <div>
@@ -33,6 +34,6 @@ export function EditorPartDetails({ type }: { type: number }) {
           </div>
         ) : null}
       </dl>
-    </section>
+    </Well>
   );
 }

@@ -7,6 +7,7 @@ import {
   TYPE_CHOICES,
 } from '@/game/core/workshop-browse';
 import { cleanSearch, type WorkshopFilters } from '@/game/core/workshop-address';
+import { Chip, Field, Panel } from '../kit/kit';
 
 /**
  * The tier row: "All" first (decision 107), then the tiers. The Browse band and My tanks (decision
@@ -24,16 +25,15 @@ export function TierRow({
       <span className="editor-eyebrow">Tier</span>
       <div className="wk-tiers" role="group" aria-label="Tier">
         {TIER_CHOICES.map((choice) => (
-          <button
+          <Chip
             key={choice}
-            type="button"
-            className="editor-chip wk-tier"
-            aria-pressed={tier === choice}
+            className="wk-tier"
+            on={tier === choice}
             aria-label={choice === 'all' ? 'All tiers' : `Tier ${choice}`}
             onClick={() => onTier(choice)}
           >
             {choice === 'all' ? 'All' : choice}
-          </button>
+          </Chip>
         ))}
       </div>
     </>
@@ -82,72 +82,72 @@ export function FilterBand({
   }, [text, search]);
   return (
     <section className="wk-band" aria-label="Filters">
-      <div className="wk-band-row">
-        <TierRow tier={tier} onTier={(choice) => onFilters({ ...filters, tier: choice })} />
-        <span className="editor-eyebrow">Type</span>
-        <div className="editor-pills wk-types" role="group" aria-label="Type">
-          {TYPE_CHOICES.map((choice) => (
-            <button
-              key={choice.label}
-              type="button"
-              className="editor-chip"
-              aria-pressed={filters.type === choice.value}
-              onClick={() =>
-                onFilters({ ...filters, tier: filters.tier ?? tier, type: choice.value })
-              }
-            >
-              {choice.label}
-            </button>
-          ))}
+      <Panel>
+        <div className="wk-band-row">
+          <TierRow tier={tier} onTier={(choice) => onFilters({ ...filters, tier: choice })} />
+          <span className="editor-eyebrow">Type</span>
+          <div className="wk-types" role="group" aria-label="Type">
+            {TYPE_CHOICES.map((choice) => (
+              <Chip
+                key={choice.label}
+                on={filters.type === choice.value}
+                onClick={() =>
+                  onFilters({ ...filters, tier: filters.tier ?? tier, type: choice.value })
+                }
+              >
+                {choice.label}
+              </Chip>
+            ))}
+          </div>
         </div>
-      </div>
-      <div className="wk-band-row">
-        {search ? (
-          <label className="editor-search wk-search">
-            <svg
-              width="18"
-              height="18"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              aria-hidden="true"
-            >
-              <circle cx="11" cy="11" r="7" />
-              <path d="M20 20l-4-4" />
-            </svg>
-            <input
-              type="search"
-              value={text}
-              maxLength={64}
-              placeholder="Search tanks and publishers"
-              aria-label="Search tanks and publishers"
-              autoComplete="off"
-              onChange={(event) => {
-                typed.current = event.target.value;
-                setText(event.target.value);
-              }}
-            />
-          </label>
-        ) : null}
-        <span className="editor-eyebrow">Sort</span>
-        <div className="editor-pills wk-sorts" role="group" aria-label="Sort">
-          {SORT_CHOICES.map((choice) => (
-            <button
-              key={choice.value}
-              type="button"
-              className="editor-chip"
-              aria-pressed={filters.sort === choice.value}
-              onClick={() =>
-                onFilters({ ...filters, tier: filters.tier ?? tier, sort: choice.value })
-              }
-            >
-              {choice.label}
-            </button>
-          ))}
+        <div className="wk-band-row">
+          {search ? (
+            <label className="wk-search">
+              <Field>
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  aria-hidden="true"
+                >
+                  <circle cx="11" cy="11" r="7" />
+                  <path d="M20 20l-4-4" />
+                </svg>
+                <input
+                  type="search"
+                  value={text}
+                  maxLength={64}
+                  placeholder="Search tanks and publishers"
+                  aria-label="Search tanks and publishers"
+                  autoComplete="off"
+                  onChange={(event) => {
+                    typed.current = event.target.value;
+                    setText(event.target.value);
+                  }}
+                />
+              </Field>
+            </label>
+          ) : null}
+          <span className="editor-eyebrow">Sort</span>
+          <div className="wk-sorts" role="group" aria-label="Sort">
+            {SORT_CHOICES.map((choice) => (
+              <Chip
+                key={choice.value}
+                on={filters.sort === choice.value}
+                onClick={() =>
+                  onFilters({ ...filters, tier: filters.tier ?? tier, sort: choice.value })
+                }
+              >
+                {choice.label}
+              </Chip>
+            ))}
+          </div>
         </div>
-      </div>
+      </Panel>
     </section>
   );
 }

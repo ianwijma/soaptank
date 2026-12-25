@@ -10,6 +10,7 @@ import {
   type NudgeStep,
 } from '@/game/simulation/editor-transform';
 import { partById } from '@/game/data/catalog';
+import { Field, Panel } from '../kit/kit';
 import { EditorNudgePad } from './editor-nudge-pad';
 import { EditorPartDetails } from './editor-part-details';
 
@@ -54,7 +55,7 @@ function WholeField({
     setDraft(shown);
   }
   return (
-    <span className={`editor-field ${className ?? ''}`}>
+    <Field className={`editor-field ${className ?? ''}`}>
       <input
         type="text"
         inputMode="numeric"
@@ -74,7 +75,7 @@ function WholeField({
         }}
       />
       {unit ? <span aria-hidden="true">{unit}</span> : null}
-    </span>
+    </Field>
   );
 }
 
@@ -127,6 +128,17 @@ function SliderRow({
   );
 }
 
+/** The dock as a kit panel; what does not fit scrolls inside it. */
+function Dock({ children }: { children: ReactNode }) {
+  return (
+    <aside className="editor-dock editor-right-dock" aria-label="Selected part">
+      <Panel className="editor-dock-panel">
+        <div className="kit-scroll editor-dock-scroll">{children}</div>
+      </Panel>
+    </aside>
+  );
+}
+
 /**
  * The right dock (E1): what the selection is and where it stands. X and Y are whole numbers in
  * hundredths (12.35 is 1235), rotation is a slider and whole degrees, scale a slider and whole
@@ -176,7 +188,7 @@ export function EditorRightDock({
     const picked = armed === undefined ? undefined : partById(armed);
     if (picked)
       return (
-        <aside className="editor-dock editor-right-dock" aria-label="Selected part">
+        <Dock>
           <header className="editor-selected">
             <div>
               <strong>{picked.name}</strong>
@@ -188,17 +200,17 @@ export function EditorRightDock({
             </div>
           </header>
           <EditorPartDetails type={picked.id} />
-        </aside>
+        </Dock>
       );
     return (
-      <aside className="editor-dock editor-right-dock" aria-label="Selected part">
+      <Dock>
         <p className="editor-empty">Select a part to see it here.</p>
-      </aside>
+      </Dock>
     );
   }
   const { readout, one } = summary;
   return (
-    <aside className="editor-dock editor-right-dock" aria-label="Selected part">
+    <Dock>
       <header className="editor-selected">
         {one ? (
           <>
@@ -289,6 +301,6 @@ export function EditorRightDock({
         </p>
       ) : null}
       {one ? <EditorPartDetails type={one.type} /> : null}
-    </aside>
+    </Dock>
   );
 }

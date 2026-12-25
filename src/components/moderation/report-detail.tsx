@@ -13,8 +13,10 @@ import { cardWeaponLines, usesText } from '@/game/core/workshop-card';
 import { ModerationError } from '@/game/services/moderation-client';
 import { queueCalls } from '@/game/services/moderation-calls';
 import { workshop } from '@/game/services/workshop-client';
+import { Chip, Pill, Well } from '../kit/kit';
 import { TankPreview } from '../tank-preview';
 import { useCardDesign } from '../workshop/use-card-design';
+import { Area } from './area';
 import { LogColumn } from './log-column';
 import { useModeration } from './moderation-context';
 import { ReasonDialog } from './reason-dialog';
@@ -165,11 +167,11 @@ export function ReportDetail({
 
   if (status === 'failed' && !view)
     return (
-      <section className="mod-area" data-testid="moderation-detail">
-        <div className="mod-detail">
-          <button type="button" className="editor-pill mod-back" onClick={onBack}>
+      <Area data-testid="moderation-detail">
+        <div className="mod-detail kit-scroll">
+          <Pill className="mod-back" onClick={onBack}>
             Back to the inbox
-          </button>
+          </Pill>
           <p className="mod-problem" role="alert">
             {failure}.{' '}
             <button type="button" className="mod-link" onClick={() => setReload((n) => n + 1)}>
@@ -177,17 +179,17 @@ export function ReportDetail({
             </button>
           </p>
         </div>
-      </section>
+      </Area>
     );
   if (!view || !shown)
     return (
-      <section className="mod-area" data-testid="moderation-detail">
-        <div className="mod-detail">
+      <Area data-testid="moderation-detail">
+        <div className="mod-detail kit-scroll">
           <p className="mod-quiet" role="status">
             Loading the tank…
           </p>
         </div>
-      </section>
+      </Area>
     );
 
   const { tank } = view;
@@ -202,160 +204,159 @@ export function ReportDetail({
     .join(' and ');
 
   return (
-    <section className="mod-area" data-testid="moderation-detail" data-tank-id={tank.id}>
-      <div className="mod-detail">
-        <button type="button" className="editor-pill mod-back" onClick={onBack}>
-          Back to the inbox
-        </button>
-        <p className="mod-eyebrow">Everything about this tank</p>
-        <header className="mod-head">
-          <h2 data-testid="detail-name">{tank.name}</h2>
-          <p className="mod-head-line">
-            <span className="mod-publisher" data-testid="detail-publisher">
-              published by <UserPill person={tank.publisher} />
-            </span>
-            <span className="mod-quiet">
-              v{view.tank.latestVersion} · Tier {shown.tier}
-            </span>
-          </p>
-        </header>
-
-        <div className="mod-tank">
-          <div className="mod-picture">
-            {design ? (
-              <TankPreview tank={design} size={PICTURE_SIZE} />
-            ) : (
-              <span
-                className="mod-blank"
-                role={design === null ? 'img' : undefined}
-                aria-label={design === null ? 'This tank cannot be drawn' : undefined}
-              >
-                {design === null ? '?' : ''}
+    <>
+      <Area data-testid="moderation-detail" data-tank-id={tank.id}>
+        <div className="mod-detail kit-scroll">
+          <Pill className="mod-back" onClick={onBack}>
+            Back to the inbox
+          </Pill>
+          <p className="mod-eyebrow">Everything about this tank</p>
+          <header className="mod-head">
+            <h2 data-testid="detail-name">{tank.name}</h2>
+            <p className="mod-head-line">
+              <span className="mod-publisher" data-testid="detail-publisher">
+                published by <UserPill person={tank.publisher} />
               </span>
-            )}
-            <a
-              className="editor-pill mod-open"
-              href={`/workshop/tank/${encodeURIComponent(tank.id)}${shown.version === tank.latestVersion ? '' : `/version/${shown.version}`}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              data-testid="detail-open"
-            >
-              Open
-            </a>
-          </div>
-          <dl className="mod-facts">
-            <div>
-              <dt>Tier</dt>
-              <dd>{shown.tier}</dd>
-            </div>
-            <div>
-              <dt>Marked for</dt>
-              <dd>{roles || '—'}</dd>
-            </div>
-            <div>
-              <dt>Usable from</dt>
-              <dd data-testid="fact-level">
-                {publicFacts === null
-                  ? '—'
-                  : publicFacts.fromLevel === null
-                    ? 'enemies only'
-                    : `level ${publicFacts.fromLevel}`}
-              </dd>
-            </div>
-            <div>
-              <dt>Uses overall</dt>
-              <dd data-testid="fact-uses">
-                {publicFacts === null ? '—' : usesText(publicFacts.uses.total)}
-              </dd>
-            </div>
-            <div>
-              <dt>Last 30 days</dt>
-              <dd>{publicFacts === null ? '—' : usesText(publicFacts.uses.recent)}</dd>
-            </div>
-            {weapons
-              ? weapons.slice(0, 2).map((line) => (
-                  <div key={line.label}>
-                    <dt>{line.label}</dt>
-                    <dd>{line.text}</dd>
-                  </div>
-                ))
-              : null}
-          </dl>
-        </div>
+              <span className="mod-quiet">
+                v{view.tank.latestVersion} · Tier {shown.tier}
+              </span>
+            </p>
+          </header>
 
-        {view.versions.length > 1 ? (
-          <div className="mod-versions editor-pills" role="group" aria-label="Version shown">
-            {[...view.versions].reverse().map((v) => (
-              <button
-                key={v.version}
-                type="button"
-                className="editor-chip mod-version"
-                aria-pressed={v.version === shown.version}
-                onClick={() => setPicked(v.version)}
+          <div className="mod-tank">
+            <Well className="mod-picture">
+              {design ? (
+                <TankPreview tank={design} size={PICTURE_SIZE} />
+              ) : (
+                <span
+                  className="mod-blank"
+                  role={design === null ? 'img' : undefined}
+                  aria-label={design === null ? 'This tank cannot be drawn' : undefined}
+                >
+                  {design === null ? '?' : ''}
+                </span>
+              )}
+              <Pill
+                as="a"
+                className="mod-open"
+                href={`/workshop/tank/${encodeURIComponent(tank.id)}${shown.version === tank.latestVersion ? '' : `/version/${shown.version}`}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="detail-open"
               >
-                v{v.version}
-              </button>
-            ))}
+                Open
+              </Pill>
+            </Well>
+            <Well as="dl" className="mod-facts">
+              <div>
+                <dt>Tier</dt>
+                <dd>{shown.tier}</dd>
+              </div>
+              <div>
+                <dt>Marked for</dt>
+                <dd>{roles || '—'}</dd>
+              </div>
+              <div>
+                <dt>Usable from</dt>
+                <dd data-testid="fact-level">
+                  {publicFacts === null
+                    ? '—'
+                    : publicFacts.fromLevel === null
+                      ? 'enemies only'
+                      : `level ${publicFacts.fromLevel}`}
+                </dd>
+              </div>
+              <div>
+                <dt>Uses overall</dt>
+                <dd data-testid="fact-uses">
+                  {publicFacts === null ? '—' : usesText(publicFacts.uses.total)}
+                </dd>
+              </div>
+              <div>
+                <dt>Last 30 days</dt>
+                <dd>{publicFacts === null ? '—' : usesText(publicFacts.uses.recent)}</dd>
+              </div>
+              {weapons
+                ? weapons.slice(0, 2).map((line) => (
+                    <div key={line.label}>
+                      <dt>{line.label}</dt>
+                      <dd>{line.text}</dd>
+                    </div>
+                  ))
+                : null}
+            </Well>
           </div>
-        ) : null}
-        {shown.changeNote ? <p className="mod-quiet">Change note: “{shown.changeNote}”</p> : null}
 
-        <h3 className="mod-eyebrow" data-testid="detail-reports-title">
-          {reportsText}. A report alone removes nothing.
-        </h3>
-        <ul className="mod-reports">
-          {view.openReports.map((report) => (
-            <ReportRow key={report.id} report={report} now={now} />
-          ))}
-        </ul>
+          {view.versions.length > 1 ? (
+            <div className="mod-versions" role="group" aria-label="Version shown">
+              {[...view.versions].reverse().map((v) => (
+                <Chip
+                  key={v.version}
+                  className="mod-version"
+                  on={v.version === shown.version}
+                  onClick={() => setPicked(v.version)}
+                >
+                  v{v.version}
+                </Chip>
+              ))}
+            </div>
+          ) : null}
+          {shown.changeNote ? <p className="mod-quiet">Change note: “{shown.changeNote}”</p> : null}
 
-        {shownProblem ? (
-          <p className="mod-problem" role="alert" data-testid="detail-problem">
-            {shownProblem}
-          </p>
-        ) : null}
-        <div className="mod-actions">
-          <button
-            type="button"
-            className="editor-pill"
-            data-testid="action-remove"
-            disabled={working || view.openReports.length === 0}
-            onClick={() => setAsking('remove')}
-          >
-            Remove tank
-          </button>
-          <button
-            type="button"
-            className="editor-pill"
-            data-testid="action-dismiss"
-            disabled={working || view.openReports.length === 0}
-            onClick={async () => {
-              setWorking(true);
-              setProblem(
-                await run(() => calls.dismiss(tank.id), `Dismissed the reports on ${tank.name}.`),
-              );
-              setWorking(false);
-            }}
-          >
-            Dismiss reports
-          </button>
-          <button
-            type="button"
-            className="editor-pill"
-            data-testid="action-ban"
-            disabled={working || tank.publisher.handle === null}
-            title={tank.publisher.handle === null ? 'This account was deleted.' : undefined}
-            onClick={() => setAsking('ban')}
-          >
-            Ban {publisher}
-          </button>
+          <h3 className="mod-eyebrow" data-testid="detail-reports-title">
+            {reportsText}. A report alone removes nothing.
+          </h3>
+          <ul className="mod-reports">
+            {view.openReports.map((report) => (
+              <ReportRow key={report.id} report={report} now={now} />
+            ))}
+          </ul>
+
+          {shownProblem ? (
+            <p className="mod-problem" role="alert" data-testid="detail-problem">
+              {shownProblem}
+            </p>
+          ) : null}
+          <div className="mod-actions">
+            <Pill
+              tone="danger"
+              data-testid="action-remove"
+              disabled={working || view.openReports.length === 0}
+              onClick={() => setAsking('remove')}
+            >
+              Remove tank
+            </Pill>
+            <Pill
+              data-testid="action-dismiss"
+              disabled={working || view.openReports.length === 0}
+              onClick={async () => {
+                setWorking(true);
+                setProblem(
+                  await run(() => calls.dismiss(tank.id), `Dismissed the reports on ${tank.name}.`),
+                );
+                setWorking(false);
+              }}
+            >
+              Dismiss reports
+            </Pill>
+            <Pill
+              tone="danger"
+              data-testid="action-ban"
+              disabled={working || tank.publisher.handle === null}
+              title={tank.publisher.handle === null ? 'This account was deleted.' : undefined}
+              onClick={() => setAsking('ban')}
+            >
+              Ban {publisher}
+            </Pill>
+          </div>
         </div>
-      </div>
 
-      <LogColumn tankId={tank.id} publisherId={tank.publisher.id} reloadKey={reload} />
+        <LogColumn tankId={tank.id} publisherId={tank.publisher.id} reloadKey={reload} />
+      </Area>
 
       {asking === 'remove' ? (
         <ReasonDialog
+          danger
           title={`Remove ${tank.name}`}
           intro={`The tank leaves the workshop and its ${reportsText} are confirmed. Write why.`}
           confirmLabel="Remove tank"
@@ -369,6 +370,7 @@ export function ReportDetail({
       ) : null}
       {asking === 'ban' ? (
         <ReasonDialog
+          danger
           title={`Ban ${publisher}`}
           intro={`${publisher} can no longer publish or report. Playing and browsing stay. Write why.`}
           confirmLabel={`Ban ${publisher}`}
@@ -383,7 +385,7 @@ export function ReportDetail({
           }}
         />
       ) : null}
-    </section>
+    </>
   );
 }
 

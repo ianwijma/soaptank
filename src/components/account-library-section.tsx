@@ -1,4 +1,5 @@
 'use client';
+import { Panel, Pill } from './kit/kit';
 import type { LibrarySyncView } from './use-library-sync';
 
 /**
@@ -44,7 +45,7 @@ export function LibrarySyncSection({
 }) {
   const trouble = view.status === 'offline' || view.status === 'logged-out';
   return (
-    <>
+    <Panel className="account-panel">
       <h3 className="saved-heading">ACCOUNT</h3>
       <p
         className="library-notice account-library-note"
@@ -53,17 +54,13 @@ export function LibrarySyncSection({
         data-sync={view.status}
       >
         {syncWords(view)}{' '}
-        {trouble && view.status === 'offline' ? (
-          <button type="button" className="library-pill" onClick={onSyncNow}>
-            Try again
-          </button>
-        ) : null}
+        {trouble && view.status === 'offline' ? <Pill onClick={onSyncNow}>Try again</Pill> : null}
       </p>
       {view.notes.map((note) => (
         <p key={note} className="library-notice account-library-note" role="status">
           {note}
         </p>
       ))}
-    </>
+    </Panel>
   );
 }

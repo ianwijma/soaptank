@@ -34,7 +34,10 @@ test('the mirror dock has four icon buttons and the mirror lines follow the mode
     await expect(button.locator('svg')).toHaveCount(1);
   expect(
     await dock(page).evaluate((node) =>
-      [...node.querySelectorAll('button')].map((b) => b.firstElementChild?.tagName),
+      [...node.querySelectorAll('button')].map(
+        // The kit paints a button's bubble on a canvas behind what is in it.
+        (b) => b.querySelector(':scope > :not(.kit-canvas)')?.tagName,
+      ),
     ),
   ).toEqual(['svg', 'svg', 'svg', 'svg']);
 

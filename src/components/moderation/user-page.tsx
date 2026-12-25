@@ -12,6 +12,8 @@ import {
 } from '@/game/core/moderation-user';
 import { ModerationError } from '@/game/services/moderation-client';
 import { ownerCalls, queueCalls, userCalls } from '@/game/services/moderation-calls';
+import { Pill } from '../kit/kit';
+import { Area } from './area';
 import { LogColumn } from './log-column';
 import { useModeration } from './moderation-context';
 import { PeriodDialog } from './period-dialog';
@@ -116,15 +118,15 @@ export function UserPage({
   );
 
   const back = (
-    <button type="button" className="editor-pill mod-back-user" onClick={onBack}>
+    <Pill className="mod-back-user" onClick={onBack}>
       Back
-    </button>
+    </Pill>
   );
 
   if (!view)
     return (
-      <section className="mod-area" data-testid="moderation-user">
-        <div className="mod-detail">
+      <Area data-testid="moderation-user">
+        <div className="mod-detail kit-scroll">
           {back}
           {status === 'failed' ? (
             <p className="mod-problem" role="alert" data-testid="user-failed">
@@ -141,7 +143,7 @@ export function UserPage({
             </p>
           )}
         </div>
-      </section>
+      </Area>
     );
 
   const { account } = view;
@@ -173,281 +175,274 @@ export function UserPage({
   }
 
   return (
-    <section className="mod-area" data-testid="moderation-user" data-user-id={account.id}>
-      <div className="mod-detail">
-        {back}
-        <p className="mod-eyebrow">Everything about this user</p>
-        <header className="mod-head">
-          <h2 data-testid="user-name">{name}</h2>
-          <p className="mod-head-line">
-            <span className="mod-quiet">
-              {account.deleted ? 'Account deleted' : `Joined ${stamp(account.createdAt)}`}
-              {account.role === 'moderator' ? ' · moderator' : ''}
-            </span>
-          </p>
-        </header>
+    <>
+      <Area data-testid="moderation-user" data-user-id={account.id}>
+        <div className="mod-detail kit-scroll">
+          {back}
+          <p className="mod-eyebrow">Everything about this user</p>
+          <header className="mod-head">
+            <h2 data-testid="user-name">{name}</h2>
+            <p className="mod-head-line">
+              <span className="mod-quiet">
+                {account.deleted ? 'Account deleted' : `Joined ${stamp(account.createdAt)}`}
+                {account.role === 'moderator' ? ' · moderator' : ''}
+              </span>
+            </p>
+          </header>
 
-        <ul className="mod-chips" aria-label="History" data-testid="user-chips">
-          {chips.map((chip) => (
-            <li
-              key={chip.key}
-              className="editor-chip mod-chip"
-              data-tone={chip.tone}
-              data-testid={`chip-${chip.key}`}
+          <ul className="mod-chips" aria-label="History" data-testid="user-chips">
+            {chips.map((chip) => (
+              <li
+                key={chip.key}
+                className="mod-chip"
+                data-tone={chip.tone}
+                data-testid={`chip-${chip.key}`}
+              >
+                {chip.text}
+              </li>
+            ))}
+          </ul>
+
+          {view.ban ? (
+            <p className="mod-state" data-tone="danger" data-testid="user-ban">
+              Banned {timeAgo(now, view.ban.givenAt)}
+              {view.ban.givenBy ? (
+                <>
+                  {' '}
+                  by <b>{personName(view.ban.givenBy)}</b>
+                </>
+              ) : null}
+              {view.ban.reason ? <>: “{view.ban.reason}”</> : '.'}
+            </p>
+          ) : null}
+          {blocked ? (
+            <p className="mod-state" data-tone="warn" data-testid="user-blocked">
+              May not report since {timeAgo(now, account.reportBlockedAt ?? now)}.
+            </p>
+          ) : null}
+
+          {note ? (
+            <p className="mod-flash" role="status" data-testid="user-note">
+              {note}
+            </p>
+          ) : null}
+          {shownProblem ? (
+            <p className="mod-problem" role="alert" data-testid="user-problem">
+              {shownProblem}
+            </p>
+          ) : null}
+
+          <div className="mod-actions mod-actions-user">
+            <Pill
+              data-testid="action-dismiss-all"
+              disabled={working || view.reports.counts.open === 0}
+              onClick={dismissAll}
             >
-              {chip.text}
-            </li>
-          ))}
-        </ul>
-
-        {view.ban ? (
-          <p className="mod-state" data-tone="danger" data-testid="user-ban">
-            Banned {timeAgo(now, view.ban.givenAt)}
-            {view.ban.givenBy ? (
-              <>
-                {' '}
-                by <b>{personName(view.ban.givenBy)}</b>
-              </>
-            ) : null}
-            {view.ban.reason ? <>: “{view.ban.reason}”</> : '.'}
-          </p>
-        ) : null}
-        {blocked ? (
-          <p className="mod-state" data-tone="warn" data-testid="user-blocked">
-            May not report since {timeAgo(now, account.reportBlockedAt ?? now)}.
-          </p>
-        ) : null}
-
-        {note ? (
-          <p className="mod-flash" role="status" data-testid="user-note">
-            {note}
-          </p>
-        ) : null}
-        {shownProblem ? (
-          <p className="mod-problem" role="alert" data-testid="user-problem">
-            {shownProblem}
-          </p>
-        ) : null}
-
-        <div className="mod-actions mod-actions-user">
-          <button
-            type="button"
-            className="editor-pill"
-            data-testid="action-dismiss-all"
-            disabled={working || view.reports.counts.open === 0}
-            onClick={dismissAll}
-          >
-            Dismiss all open reports
-            {view.reports.counts.open > 0 ? ` (${view.reports.counts.open})` : ''}
-          </button>
-          <button
-            type="button"
-            className="editor-pill"
-            data-testid={blocked ? 'action-unblock' : 'action-block'}
-            disabled={working || (account.deleted && !blocked)}
-            onClick={() => setAsking({ kind: blocked ? 'unblock' : 'block' })}
-          >
-            {blocked ? 'Let them report again' : 'Block reports'}
-          </button>
-          {banned ? (
-            <button
-              type="button"
-              className="editor-pill"
-              data-testid="action-unban"
-              disabled={working}
-              onClick={() => setAsking({ kind: 'unban' })}
+              Dismiss all open reports
+              {view.reports.counts.open > 0 ? ` (${view.reports.counts.open})` : ''}
+            </Pill>
+            <Pill
+              data-testid={blocked ? 'action-unblock' : 'action-block'}
+              disabled={working || (account.deleted && !blocked)}
+              onClick={() => setAsking({ kind: blocked ? 'unblock' : 'block' })}
             >
-              Unban {name}
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="editor-pill"
-              data-testid="action-ban-user"
-              disabled={working || account.deleted}
-              title={account.deleted ? 'This account was deleted.' : undefined}
-              onClick={() => setAsking({ kind: 'ban' })}
-            >
-              Ban {name}
-            </button>
-          )}
-        </div>
-
-        {owner ? (
-          <div className="mod-actions mod-actions-user" data-testid="owner-actions">
-            {account.role === 'moderator' ? (
-              <>
-                <button
-                  type="button"
-                  className="editor-pill"
-                  data-testid="action-remove-moderator"
-                  disabled={working}
-                  onClick={() =>
-                    ownerAction(
-                      () => ownerOnly.removeModerator(account.id),
-                      `${name} is not a moderator any more.`,
-                    )
-                  }
-                >
-                  Remove as moderator
-                </button>
-              </>
+              {blocked ? 'Let them report again' : 'Block reports'}
+            </Pill>
+            {banned ? (
+              <Pill
+                data-testid="action-unban"
+                disabled={working}
+                onClick={() => setAsking({ kind: 'unban' })}
+              >
+                Unban {name}
+              </Pill>
             ) : (
-              <button
-                type="button"
-                className="editor-pill"
-                data-testid="action-appoint"
+              <Pill
+                tone="danger"
+                data-testid="action-ban-user"
                 disabled={working || account.deleted}
                 title={account.deleted ? 'This account was deleted.' : undefined}
-                onClick={() =>
-                  ownerAction(() => ownerOnly.appoint(account.id), `${name} is a moderator now.`)
-                }
+                onClick={() => setAsking({ kind: 'ban' })}
               >
-                Appoint as moderator
-              </button>
+                Ban {name}
+              </Pill>
             )}
-            {/* Any account: a moderator who was removed is the one whose work needs undoing most. */}
-            <button
-              type="button"
-              className="editor-pill"
-              data-testid="action-undo-period"
-              disabled={working}
-              onClick={() => setAsking({ kind: 'undo-period' })}
-            >
-              {account.role === 'moderator' ? 'Undo their period…' : 'Undo what they did…'}
-            </button>
-            <button
-              type="button"
-              className="editor-pill mod-danger"
-              data-testid="action-erase"
-              disabled={working}
-              onClick={() => setAsking({ kind: 'erase' })}
-            >
-              Erase this account…
-            </button>
           </div>
-        ) : null}
 
-        <h3 className="mod-eyebrow" data-testid="user-removed-title">
-          Removed tanks · {view.chips.removedTanks}
-        </h3>
-        {view.removedTanks.length < view.chips.removedTanks ? (
-          <p className="mod-quiet" data-testid="user-removed-cut">
-            Showing the newest {view.removedTanks.length}.
-          </p>
-        ) : null}
-        {view.removedTanks.length === 0 ? (
-          <p className="mod-quiet" data-testid="user-removed-empty">
-            None of their tanks was removed.
-          </p>
-        ) : (
-          <ul className="mod-reports">
-            {view.removedTanks.map((tank) => (
-              <li
-                key={tank.entryId}
-                className="mod-report mod-report-block"
-                data-testid="user-removed"
-              >
-                <span className="mod-report-who">{tank.name ?? 'A tank that is gone'}</span>
-                <span className="mod-quiet">
-                  removed by {personName(tank.removedBy)}, {timeAgo(now, tank.removedAt)}
-                </span>
-                {tank.reason ? <span className="mod-report-note">“{tank.reason}”</span> : null}
-                {owner ? (
-                  <button
-                    type="button"
-                    className="editor-pill mod-small"
-                    data-testid="action-restore"
+          {owner ? (
+            <div className="mod-actions mod-actions-user" data-testid="owner-actions">
+              {account.role === 'moderator' ? (
+                <>
+                  <Pill
+                    data-testid="action-remove-moderator"
                     disabled={working}
                     onClick={() =>
                       ownerAction(
-                        () => ownerOnly.restoreTank(tank.tankId),
-                        `Restored ${tank.name ?? 'the tank'}.`,
+                        () => ownerOnly.removeModerator(account.id),
+                        `${name} is not a moderator any more.`,
                       )
                     }
                   >
-                    Restore this tank
-                  </button>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        )}
+                    Remove as moderator
+                  </Pill>
+                </>
+              ) : (
+                <Pill
+                  data-testid="action-appoint"
+                  disabled={working || account.deleted}
+                  title={account.deleted ? 'This account was deleted.' : undefined}
+                  onClick={() =>
+                    ownerAction(() => ownerOnly.appoint(account.id), `${name} is a moderator now.`)
+                  }
+                >
+                  Appoint as moderator
+                </Pill>
+              )}
+              {/* Any account: a moderator who was removed is the one whose work needs undoing most. */}
+              <Pill
+                data-testid="action-undo-period"
+                disabled={working}
+                onClick={() => setAsking({ kind: 'undo-period' })}
+              >
+                {account.role === 'moderator' ? 'Undo their period…' : 'Undo what they did…'}
+              </Pill>
+              <Pill
+                tone="danger"
+                data-testid="action-erase"
+                disabled={working}
+                onClick={() => setAsking({ kind: 'erase' })}
+              >
+                Erase this account…
+              </Pill>
+            </div>
+          ) : null}
 
-        <h3 className="mod-eyebrow" data-testid="user-reports-title">
-          Reports they filed · {view.reports.counts.total}
-          {view.reports.counts.total > 0
-            ? ` (${view.reports.counts.open} open, ${view.reports.counts.confirmed} confirmed, ${view.reports.counts.dismissed} dismissed)`
-            : ''}
-        </h3>
-        {view.reports.items.length > 0 && view.reports.items.length < view.reports.counts.total ? (
-          <p className="mod-quiet" data-testid="user-reports-cut">
-            Showing the newest {view.reports.items.length}.
-          </p>
-        ) : null}
-        {view.reports.items.length === 0 ? (
-          <p className="mod-quiet" data-testid="user-reports-empty">
-            They filed no reports you may see.
-          </p>
-        ) : (
-          <ul className="mod-reports">
-            {view.reports.items.map((report) => (
-              <li key={report.id} className="mod-report" data-testid="user-report">
-                <span className="mod-report-who">{report.tank.name}</span>
-                <span className="mod-quiet">
-                  by <UserPill person={report.tank.publisher} />
-                </span>
-                <span className="mod-reason-pill">{reasonLabel(report.reason)}</span>
-                <span className="mod-outcome" data-outcome={outcomeOf(report)}>
-                  {OUTCOME_LABEL[outcomeOf(report)]}
-                </span>
-                <time className="mod-quiet" dateTime={new Date(report.filedAt).toISOString()}>
-                  {timeAgo(now, report.filedAt)}
-                </time>
-              </li>
-            ))}
-          </ul>
-        )}
-
-        {view.bans.length > 0 ? (
-          <>
-            <h3 className="mod-eyebrow">Bans</h3>
+          <h3 className="mod-eyebrow" data-testid="user-removed-title">
+            Removed tanks · {view.chips.removedTanks}
+          </h3>
+          {view.removedTanks.length < view.chips.removedTanks ? (
+            <p className="mod-quiet" data-testid="user-removed-cut">
+              Showing the newest {view.removedTanks.length}.
+            </p>
+          ) : null}
+          {view.removedTanks.length === 0 ? (
+            <p className="mod-quiet" data-testid="user-removed-empty">
+              None of their tanks was removed.
+            </p>
+          ) : (
             <ul className="mod-reports">
-              {view.bans.map((ban) => (
-                <li key={ban.id} className="mod-report mod-report-block" data-testid="user-ban-row">
-                  <span className="mod-report-who">
-                    {ban.endedAt === null ? 'In force' : 'Ended'} · given {stamp(ban.givenAt)}
-                    {ban.givenBy ? ` by ${personName(ban.givenBy)}` : ''}
+              {view.removedTanks.map((tank) => (
+                <li
+                  key={tank.entryId}
+                  className="mod-report mod-report-block"
+                  data-testid="user-removed"
+                >
+                  <span className="mod-report-who">{tank.name ?? 'A tank that is gone'}</span>
+                  <span className="mod-quiet">
+                    removed by {personName(tank.removedBy)}, {timeAgo(now, tank.removedAt)}
                   </span>
-                  {ban.endedAt !== null ? (
-                    <span className="mod-quiet">
-                      ended {stamp(ban.endedAt)}
-                      {ban.endedBy ? ` by ${personName(ban.endedBy)}` : ''}
-                    </span>
-                  ) : null}
-                  {ban.reason ? <span className="mod-report-note">“{ban.reason}”</span> : null}
+                  {tank.reason ? <span className="mod-report-note">“{tank.reason}”</span> : null}
                   {owner ? (
-                    <button
-                      type="button"
-                      className="editor-pill mod-small"
-                      data-testid="action-remove-ban"
+                    <Pill
+                      className="mod-small"
+                      data-testid="action-restore"
                       disabled={working}
-                      onClick={() => setAsking({ kind: 'remove-ban', ban })}
+                      onClick={() =>
+                        ownerAction(
+                          () => ownerOnly.restoreTank(tank.tankId),
+                          `Restored ${tank.name ?? 'the tank'}.`,
+                        )
+                      }
                     >
-                      Remove this ban
-                    </button>
+                      Restore this tank
+                    </Pill>
                   ) : null}
                 </li>
               ))}
             </ul>
-          </>
-        ) : null}
-      </div>
+          )}
 
-      <LogColumn publisherId={account.id} reloadKey={reload} />
+          <h3 className="mod-eyebrow" data-testid="user-reports-title">
+            Reports they filed · {view.reports.counts.total}
+            {view.reports.counts.total > 0
+              ? ` (${view.reports.counts.open} open, ${view.reports.counts.confirmed} confirmed, ${view.reports.counts.dismissed} dismissed)`
+              : ''}
+          </h3>
+          {view.reports.items.length > 0 &&
+          view.reports.items.length < view.reports.counts.total ? (
+            <p className="mod-quiet" data-testid="user-reports-cut">
+              Showing the newest {view.reports.items.length}.
+            </p>
+          ) : null}
+          {view.reports.items.length === 0 ? (
+            <p className="mod-quiet" data-testid="user-reports-empty">
+              They filed no reports you may see.
+            </p>
+          ) : (
+            <ul className="mod-reports">
+              {view.reports.items.map((report) => (
+                <li key={report.id} className="mod-report" data-testid="user-report">
+                  <span className="mod-report-who">{report.tank.name}</span>
+                  <span className="mod-quiet">
+                    by <UserPill person={report.tank.publisher} />
+                  </span>
+                  <span className="mod-reason-pill">{reasonLabel(report.reason)}</span>
+                  <span className="mod-outcome" data-outcome={outcomeOf(report)}>
+                    {OUTCOME_LABEL[outcomeOf(report)]}
+                  </span>
+                  <time className="mod-quiet" dateTime={new Date(report.filedAt).toISOString()}>
+                    {timeAgo(now, report.filedAt)}
+                  </time>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {view.bans.length > 0 ? (
+            <>
+              <h3 className="mod-eyebrow">Bans</h3>
+              <ul className="mod-reports">
+                {view.bans.map((ban) => (
+                  <li
+                    key={ban.id}
+                    className="mod-report mod-report-block"
+                    data-testid="user-ban-row"
+                  >
+                    <span className="mod-report-who">
+                      {ban.endedAt === null ? 'In force' : 'Ended'} · given {stamp(ban.givenAt)}
+                      {ban.givenBy ? ` by ${personName(ban.givenBy)}` : ''}
+                    </span>
+                    {ban.endedAt !== null ? (
+                      <span className="mod-quiet">
+                        ended {stamp(ban.endedAt)}
+                        {ban.endedBy ? ` by ${personName(ban.endedBy)}` : ''}
+                      </span>
+                    ) : null}
+                    {ban.reason ? <span className="mod-report-note">“{ban.reason}”</span> : null}
+                    {owner ? (
+                      <Pill
+                        tone="danger"
+                        className="mod-small"
+                        data-testid="action-remove-ban"
+                        disabled={working}
+                        onClick={() => setAsking({ kind: 'remove-ban', ban })}
+                      >
+                        Remove this ban
+                      </Pill>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : null}
+        </div>
+
+        <LogColumn publisherId={account.id} reloadKey={reload} />
+      </Area>
 
       {asking?.kind === 'ban' ? (
         <ReasonDialog
+          danger
           title={`Ban ${name}`}
           intro={`${name} can no longer publish or report. Playing and browsing stay. Write why.`}
           confirmLabel={`Ban ${name}`}
@@ -546,6 +541,7 @@ export function UserPage({
       {asking?.kind === 'remove-ban' ? (
         <ReasonDialog
           optional
+          danger
           title="Remove this ban"
           intro="A ban that was not justified disappears from the profile and from the chips. The log keeps its lines."
           confirmLabel="Remove ban"
@@ -558,6 +554,6 @@ export function UserPage({
           }}
         />
       ) : null}
-    </section>
+    </>
   );
 }
