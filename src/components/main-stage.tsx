@@ -2,6 +2,7 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import type { StageRuntime } from '@/game/services/stage-runtime';
 import type { WindowViewSource } from '@/game/services/window-view';
+import { crashStore } from '@/game/services/crash';
 import { DrawLimiter } from '@/game/services/draw-limiter';
 import {
   coverRect,
@@ -85,12 +86,19 @@ export function MainStage({
     const tick = (now: number) => {
       // Steps and the stage clock run on every animation frame; only the drawing is limited.
       const draw = limiter.shouldDraw(now);
-      runtime.advance(now - last, draw);
-      last = now;
-      if (draw) {
-        if (DEV_TOOLS_ENABLED) getPerfMonitor().frame(now);
-        presentTransform();
-        paintFlashes();
+      try {
+        runtime.advance(now - last, draw);
+        last = now;
+        if (draw) {
+          if (DEV_TOOLS_ENABLED) getPerfMonitor().frame(now);
+          presentTransform();
+          paintFlashes();
+        }
+      } catch (error) {
+        // The loop stays stopped: the next frame is not asked for, and the player is told.
+        console.error('the game loop stopped', error);
+        crashStore.report({ kind: 'loop', error });
+        return;
       }
       frame = requestAnimationFrame(tick);
     };

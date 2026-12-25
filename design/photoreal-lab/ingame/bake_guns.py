@@ -1,8 +1,8 @@
 """Photoreal test: bake one gun model per weapon part (decisions 252, 253) seen from above.
 
 Run (from the repo root):
-  blender -b -noaudio --python design/photoreal-lab/ingame/bake_guns.py -- public/photoreal [work_dir] [samples] [ids]
-  ids: optional comma list of part IDs to render only those (no packing), for checking a family.
+  blender -b -noaudio --python design/photoreal-lab/ingame/bake_guns.py -- [work_dir] [samples] [ids]
+  ids: optional comma list of part IDs to render only those, for checking a family.
 
 Every one of the 75 gun parts gets its own model. The 10 families (single cannon, heavy cannon,
 machine gun, twin, spread, beam, burst, launcher, bay, utility) stay the base shape, so the kind
@@ -17,13 +17,12 @@ part's centre) sits 1.0 unit from the left edge and 1.0 unit from the top; a fra
 at least 120 for the sheet), two renders per part:
   <id>.png         the whole gun, accents in a neutral light paint;
   <id>-accent.png  the accent paint alone (everything else held out): the layer a side colour tints.
-meta.json holds per part its family, muzzles and atlas size. Then `pack_guns.py` packs.
+meta.json holds per part its family, muzzles and atlas size.
 """
 
 import json
 import math
 import os
-import subprocess
 import sys
 import tempfile
 
@@ -39,10 +38,9 @@ from parts_lib import Rx, Rz, Sc, Tr  # noqa: E402
 
 MAIN = __name__ == "__main__"  # also imported as the model library (gun_proof.py)
 args = sys.argv[sys.argv.index("--") + 1 :] if MAIN and "--" in sys.argv else []
-OUT = args[0] if args else "public/photoreal"
-WORK = args[1] if len(args) > 1 else None
-SAMPLES = int(args[2]) if len(args) > 2 else 96
-ONLY = [int(v) for v in args[3].split(",")] if len(args) > 3 else None
+WORK = args[0] if args else None
+SAMPLES = int(args[1]) if len(args) > 1 else 96
+ONLY = [int(v) for v in args[2].split(",")] if len(args) > 2 else None
 
 BACK, FRONT, SIDE = 1.0, 1.8, 1.0  # frame extent in units: behind, in front of and beside the pivot
 # Atlas px per unit = part radius x scale x DEVICE: a phone draws 1 CSS px per stage px
@@ -1552,8 +1550,6 @@ def main():
             meta[str(pid)] = dict(family=family, scale=SCALE.get(pid, 1.0), **bake(pid))
             with open(meta_path, "w") as f:
                 json.dump(meta, f, indent=1)
-    if not ONLY:
-        subprocess.run(["python3", "-I", os.path.join(HERE, "pack_guns.py"), WORK, OUT], check=True)
 
 
 if MAIN:

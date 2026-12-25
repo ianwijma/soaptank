@@ -13,7 +13,6 @@ import {
   FILM_Y,
   type FilmMatrix,
   type FilmTank,
-  type GunRings,
   type TankFilmHook,
 } from '../tank-film-hook';
 import { gradientTexture } from './pickup-glow';
@@ -132,15 +131,9 @@ export function withPinataGlow(inner: TankFilmHook, glow: PinataGlow): TankFilmH
       glow.begin();
       inner.beginFrame();
     },
-    drawTank(
-      tank: FilmTank,
-      matrix: FilmMatrix,
-      circles: Float64Array,
-      count: number,
-      rings?: GunRings,
-    ) {
+    drawTank(tank: FilmTank, matrix: FilmMatrix, circles: Float64Array, count: number) {
       if (tank.pinata === true) glow.add(matrix, circles, count);
-      inner.drawTank(tank, matrix, circles, count, rings);
+      inner.drawTank(tank, matrix, circles, count);
     },
     endFrame() {
       glow.end();

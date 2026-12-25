@@ -36,6 +36,12 @@ interface Reading {
 }
 const REST: Reading = { left: null, right: null, buttons: new Set() };
 
+/** The buttons the settings bind to the four directions: they steer, and do nothing else. */
+const movementButtons = (settings: Settings) =>
+  (['h1', 'h2', 'h3', 'h4'] as const).flatMap(
+    (action) => padButton(settings[padSetting(action)]) ?? [],
+  );
+
 export interface GamepadOptions {
   /** The pads the browser knows of; by default `navigator.getGamepads()`. */
   pads?: () => ArrayLike<Gamepad | null>;
@@ -46,6 +52,8 @@ export interface GamepadOptions {
    * else in a menu (decided by the maintainer on 2026-12-04).
    */
   closePause?: () => void;
+  /** True while the pause button does nothing either: the crash pop-up is up. */
+  silenced?: () => boolean;
 }
 
 /** None where there is no Gamepad API, or the page may not use it. */
@@ -110,6 +118,10 @@ class StickUse {
     this.reach = reach;
     return used;
   }
+  /** Takes where the stick is now as where it was last used. */
+  settle(stick: Vec | null) {
+    this.from = stick;
+  }
 }
 
 /**
@@ -124,8 +136,21 @@ export class GamepadDevice implements InputDevice {
   private last = REST;
   /** Held through a release: it counts as resting until it has been let go. */
   private muted = new Set<'left' | 'right' | number>();
+  /**
+   * Sticks pushed and buttons pressed in frames without a step, and held ever since: the next
+   * `poll` counts a stick or a movement button among them as used.
+   */
+  private unpolled = new Set<'left' | 'right' | number>();
+  /**
+   * Sticks, left and right, pushed out of rest in a frame without a step: until the next `poll`
+   * they are pushed only while beyond the push zone, so a wobble that is over does not steer.
+   */
+  private fresh = [false, false];
   /** The primary fire button was held at the latest poll. */
   private firing = false;
+  /** What steps slow motion left out saw, for the next real one: new presses, and fire let go. */
+  private later: DeviceAction[] = [];
+  private letGo = false;
   private pad: number | null = null;
   /** The sticks, left and right, that are out of rest, muted or not. */
   private pushed = [false, false];
@@ -135,13 +160,20 @@ export class GamepadDevice implements InputDevice {
   private pads: () => ArrayLike<Gamepad | null>;
   private blocked: () => boolean;
   private closePause: () => void;
+  private silenced: () => boolean;
   constructor(
     private emit: (action: DeviceAction) => void,
-    { pads = browserPads, blocked = () => false, closePause = () => {} }: GamepadOptions = {},
+    {
+      pads = browserPads,
+      blocked = () => false,
+      closePause = () => {},
+      silenced = () => false,
+    }: GamepadOptions = {},
   ) {
     this.pads = pads;
     this.blocked = blocked;
     this.closePause = closePause;
+    this.silenced = silenced;
     // Focus loss clears input; the keyboard device asks for the pause.
     const signal = this.abort.signal;
     window.addEventListener('blur', () => this.release(), { signal });
@@ -156,7 +188,8 @@ export class GamepadDevice implements InputDevice {
   private read(pad: Gamepad): Reading {
     const stick = (side: 0 | 1) => {
       const at = { x: pad.axes[side * 2] ?? 0, y: pad.axes[side * 2 + 1] ?? 0 };
-      this.pushed[side] = length(at) > (this.pushed[side] ? STICK_DEAD_ZONE : STICK_PUSH_ZONE);
+      const held = this.pushed[side] && !this.fresh[side];
+      this.pushed[side] = length(at) > (held ? STICK_DEAD_ZONE : STICK_PUSH_ZONE);
       return this.pushed[side] ? at : null;
     };
     const buttons = pressedButtons(pad),
@@ -173,9 +206,13 @@ export class GamepadDevice implements InputDevice {
   private disconnect() {
     const firing = this.firing;
     this.firing = false;
+    this.later = [];
+    this.letGo = false;
     this.pad = null;
     this.last = REST;
     this.muted.clear();
+    this.unpolled.clear();
+    this.fresh = [false, false];
     this.pushed = [false, false];
     this.leftUse.used(null);
     this.rightUse.used(null);
@@ -191,15 +228,44 @@ export class GamepadDevice implements InputDevice {
     // Both sticks are looked at in every reading, so each knows where it was.
     const sticks = [this.leftUse.used(now.left), this.rightUse.used(now.right)];
     this.last = now;
-    return { now, before, pushed: sticks.includes(true) };
+    for (const control of this.unpolled)
+      if (!(typeof control === 'number' ? now.buttons.has(control) : now[control]))
+        this.unpolled.delete(control);
+    return { now, before, sticks };
   }
-  watch() {
-    this.take();
-    // No step fires during these frames: a pad gone now has no fire for a disconnect to stop.
-    this.firing = false;
+  watch(pause?: Settings, keep = false) {
+    const { now, before, sticks } = this.take();
+    if (sticks[0]) this.unpolled.add('left');
+    if (sticks[1]) this.unpolled.add('right');
+    if (now.left && !before.left) this.fresh[0] = true;
+    if (now.right && !before.right) this.fresh[1] = true;
+    for (const button of now.buttons) if (!before.buttons.has(button)) this.unpolled.add(button);
+    const button = (action: Hotkey) => (pause ? padButton(pause[padSetting(action)]) : null);
+    const pressed = (action: Hotkey) => {
+      const index = button(action);
+      return index !== null && now.buttons.has(index) && !before.buttons.has(index);
+    };
+    if (keep && pause) {
+      // The run goes on at the next real step: what happened now is for it.
+      if (pressed('h6')) this.later.push('lock');
+      if (pressed('h9')) this.later.push('map');
+      const fire = button('h7');
+      if (this.firing && fire !== null && !now.buttons.has(fire)) this.letGo = true;
+    } else {
+      // No step fires during these frames: a pad gone now has no fire for a disconnect to stop.
+      this.firing = false;
+      this.later = [];
+      this.letGo = false;
+    }
+    if (pressed('h5')) this.act(['pause']);
+  }
+  /** The actions of the buttons pressed anew; over a dialog only pause, which closes the menu. */
+  private act(actions: readonly DeviceAction[]) {
+    if (!this.blocked()) for (const action of actions) this.emit(action);
+    else if (actions.includes('pause') && !this.silenced()) this.closePause();
   }
   poll(settings: Settings, view: ViewGeometry = viewGeometry()): DeviceInput {
-    const { now, before, pushed } = this.take();
+    const { now, before, sticks } = this.take();
     // Read from the buttons themselves, so that one held while the bindings change is no press.
     const has = (reading: Reading, action: Hotkey) => {
       const button = padButton(settings[padSetting(action)]);
@@ -207,7 +273,23 @@ export class GamepadDevice implements InputDevice {
     };
     const held = (action: Hotkey) => has(now, action),
       pressed = (action: Hotkey) => held(action) && !has(before, action);
-    const used = pushed || HOTKEYS.some(([action]) => pressed(action));
+    // A stick, moved now or in a frame without a step, takes over only while it is beyond the push
+    // zone at the step itself. A push that is over is forgotten, so that where the stick settled is
+    // no use at a later step either.
+    const there = (side: 'left' | 'right', moved: boolean) => {
+      const stick = now[side];
+      if (!stick || !(moved || this.unpolled.has(side))) return false;
+      if (length(stick) > STICK_PUSH_ZONE) return true;
+      (side === 'left' ? this.leftUse : this.rightUse).settle(stick);
+      return false;
+    };
+    const taken = [there('left', sticks[0]), there('right', sticks[1])];
+    const used =
+      HOTKEYS.some(([action]) => pressed(action)) ||
+      taken.includes(true) ||
+      movementButtons(settings).some((button) => this.unpolled.has(button));
+    this.unpolled.clear();
+    this.fresh = [false, false];
     this.firing = held('h7');
     const input: DeviceInput = {
       ...this.movement(now.left, held),
@@ -220,18 +302,21 @@ export class GamepadDevice implements InputDevice {
     if (now.right) input.teleport = teleportPoint(view, now.right);
     // The actions leave last: a pause releases this device while it is still being polled.
     // The page is asked about dialogs only when a button was pressed.
-    const actions = (
-      [
-        ['h6', 'lock'],
-        ['h9', 'map'],
-        ['h5', 'pause'],
-      ] as const
-    ).flatMap(([key, action]) => (pressed(key) ? [action] : []));
-    if (actions.length) {
-      if (!this.blocked()) for (const action of actions) this.emit(action);
-      else if (actions.includes('pause')) this.closePause();
-    }
-    if (has(before, 'h7') && !held('h7')) this.emit('release-fire');
+    const actions = [
+      ...this.later,
+      ...(
+        [
+          ['h6', 'lock'],
+          ['h9', 'map'],
+          ['h5', 'pause'],
+        ] as const
+      ).flatMap(([key, action]) => (pressed(key) ? [action] : [])),
+    ];
+    const letGo = this.letGo || (has(before, 'h7') && !held('h7'));
+    this.later = [];
+    this.letGo = false;
+    if (actions.length) this.act(actions);
+    if (letGo) this.emit('release-fire');
     return input;
   }
   /**
@@ -261,12 +346,22 @@ export class GamepadDevice implements InputDevice {
       y: view.box.cy + stick.y * scale,
     });
   }
-  release(stopFire = true) {
-    if (this.last.left) this.muted.add('left');
-    if (this.last.right) this.muted.add('right');
-    for (const button of this.last.buttons) this.muted.add(button);
-    this.last = REST;
+  release(stopFire = true, hold?: Settings) {
+    // A hold of the run keeps what only steers: the sticks, and the movement buttons, as a key
+    // held on the keyboard steers again with its repeat.
+    const { left, right, buttons } = this.last,
+      steering = new Set(hold ? movementButtons(hold).filter((button) => buttons.has(button)) : []);
+    if (!hold) {
+      if (left) this.muted.add('left');
+      if (right) this.muted.add('right');
+      this.unpolled.clear();
+      this.fresh = [false, false];
+    }
+    for (const button of buttons) if (!steering.has(button)) this.muted.add(button);
+    this.last = hold ? { left, right, buttons: steering } : REST;
     this.firing = false;
+    this.later = [];
+    this.letGo = false;
     if (stopFire) this.emit('release-fire');
   }
   dispose() {

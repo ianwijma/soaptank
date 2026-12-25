@@ -211,12 +211,15 @@ export function Dialog({
   busy = false,
   closeButton = true,
   split = false,
+  describedBy,
 }: {
   /**
    * The children bring their own `DialogBody`, so that what follows it (the buttons) stays in view.
    * Without it all of the content scrolls.
    */
   split?: boolean;
+  /** The id of the text a screen reader reads after the title. */
+  describedBy?: string;
   /** The heading's × button. Without it, Escape still closes when `onClose` is given. */
   closeButton?: boolean;
   title: string;
@@ -260,6 +263,7 @@ export function Dialog({
         role={active ? 'dialog' : undefined}
         aria-modal={active || undefined}
         aria-label={title}
+        aria-describedby={describedBy}
         className={`dialog ${className}`}
         // A pause bound to a mouse button resumes like the key does. Never the left button, which
         // works the dialog's controls.

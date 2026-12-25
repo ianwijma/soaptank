@@ -1,7 +1,7 @@
 // The Core gun's collar (decision 175): the gun sits inside its bubble and the barrel comes out
-// through a sealed collar, a small wet ring on the bubble's rim where the barrel leaves. Both film
-// routes draw it the same way, as a sprite from the bubble atlas over the film, so a gun's bubble
-// is a weapon part's bubble: `FILM_TYPE` 2000 and up in the tank's circle list.
+// through a sealed collar, a small wet ring on the bubble's rim where the barrel leaves. It is a
+// sprite from the bubble atlas over the film, so a gun's bubble is a weapon part's bubble:
+// `FILM_TYPE` 2000 and up in the tank's circle list.
 //
 // Where the barrel leaves: the rules fire a gun along the tank's angle plus the gun's angle (plus
 // the centre barrel's offset of a spread), whatever its emitter points are (decision 234). The
@@ -10,7 +10,6 @@
 
 import { Container, Sprite } from 'pixi.js';
 import { WEAPONS } from '../../data/weapons';
-import { DEWDROP_SIZE_CLASSES, sizeClassFor } from '../dewdrop-atlas';
 import {
   FILM_ALPHA,
   FILM_ANGLE,
@@ -22,7 +21,6 @@ import {
   FILM_X,
   FILM_Y,
   type FilmMatrix,
-  type GunRings,
 } from '../tank-film-hook';
 import { filmClass, type FilmAtlas } from './film-atlas';
 
@@ -214,68 +212,6 @@ export class GunArtFilter {
     this.result.circles = this.buffer;
     this.result.count = kept;
     return this.result;
-  }
-}
-
-/**
- * The gold rings of the gun bubbles (decision 161, today's weapon art), one sprite per gun bubble
- * from the weapon set of the Dewdrop atlas (one texture source, so they batch). They sit under the
- * film in the film layer: the film then tints the ring like any other bubble, but the gun keeps
- * its gold at full strength whatever bubble of the body lies under it.
- */
-export class GunRingLayer {
-  readonly root = new Container();
-  private readonly pool: Sprite[] = [];
-  private used = 0;
-
-  constructor(private resolution: () => number) {}
-
-  begin() {
-    this.used = 0;
-  }
-
-  /** `covered`: the weapon parts a live gun or its sprite stands in for (no ring for those). */
-  addTank(
-    rings: GunRings | undefined,
-    matrix: FilmMatrix,
-    circles: Float64Array,
-    count: number,
-    covered?: ReadonlySet<number> | null,
-  ) {
-    if (!rings) return;
-    const scale = Math.sqrt(Math.abs(matrix.a * matrix.d - matrix.b * matrix.c));
-    for (let i = 0; i < count; i++) {
-      const o = i * FILM_STRIDE;
-      if (circles[o + FILM_TYPE]! < FILM_FIRST_GUN_TYPE) continue;
-      if (covered?.has(circles[o + FILM_PART]!)) continue;
-      const r = circles[o + FILM_R]! * scale,
-        sizeClass = sizeClassFor(r * this.resolution()),
-        texture = rings.body[sizeClass];
-      if (!texture) continue;
-      const x = circles[o + FILM_X]!,
-        y = circles[o + FILM_Y]!,
-        sprite = (this.pool[this.used] ??= this.newSprite());
-      this.used++;
-      sprite.texture = texture;
-      sprite.position.set(
-        matrix.a * x + matrix.c * y + matrix.tx,
-        matrix.b * x + matrix.d * y + matrix.ty,
-      );
-      sprite.scale.set(r / DEWDROP_SIZE_CLASSES[sizeClass]!);
-      sprite.alpha = circles[o + FILM_ALPHA]!;
-      sprite.visible = true;
-    }
-  }
-
-  end() {
-    for (let i = this.used; i < this.pool.length; i++) this.pool[i]!.visible = false;
-  }
-
-  private newSprite() {
-    const sprite = new Sprite();
-    sprite.anchor.set(0.5);
-    this.root.addChild(sprite);
-    return sprite;
   }
 }
 

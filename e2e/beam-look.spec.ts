@@ -19,7 +19,7 @@ async function shown(page: Page, query: string) {
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto(`http://127.0.0.1:3102/?fixture=beam-look&${query}`);
   await page.getByRole('button', { name: 'Start', exact: true }).click();
-  const status = page.getByRole('status');
+  const status = page.locator('#status');
   await expect(status).toContainText('Ready', { timeout: 60000 });
   const proof = JSON.parse((await status.getAttribute('data-beam-look'))!) as Shown;
   expect(errors).toEqual([]);

@@ -98,11 +98,15 @@ export class GameInput {
     return input;
   }
   /** A frame without a step: see `InputDevice.watch`. */
-  watch() {
-    this.devices.watch();
+  watch(pauseActs = false, keep = false) {
+    this.devices.watch(pauseActs ? this.settings() : undefined, keep);
   }
   clear(stopFire = true) {
     this.devices.release(stopFire);
+  }
+  /** The run is held, for a repair of the picture: see `InputDevice.release`. */
+  hold() {
+    this.devices.release(true, this.settings());
   }
   dispose() {
     this.devices.dispose();

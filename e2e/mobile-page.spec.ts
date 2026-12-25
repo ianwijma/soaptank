@@ -1,22 +1,19 @@
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
 import type { Insets, Rect } from '../src/game/core/hud-layout';
-import { useClassicLook, watchForPageErrors } from './helpers/journey/app';
+import { watchForPageErrors } from './helpers/journey/app';
 import { waitForMainMenu } from './helpers/main-menu';
+import { useRealRenderer } from './helpers/photoreal';
 import {
   beginRun,
   boxOf,
   expectNear,
   gameScaleOf,
-  grown,
   insideOf,
   layoutOf,
   paintedHud,
   waitForHud,
   withWorld,
 } from './helpers/wide-window';
-
-// The minimap's outline is 5 wide, so its paint reaches this far past its rectangle.
-const MAP_STROKE = 2.5;
 
 // The page on a phone (docs/v2-plan.md, section 6, workstream B, "Mobile page behavior"): it fills
 // the whole screen, keeps content out of the safe-area insets, and no gesture on the stage scrolls
@@ -121,6 +118,7 @@ for (const phone of PHONES) {
 
     test('menu and game keep clear of the safe area', async ({ page }) => {
       const errors = watchForPageErrors(page);
+      await useRealRenderer(page, { unpainted: true });
       await emulateInsets(page, phone.insets);
       await page.goto('/');
       await expect(page.locator('meta[name="viewport"]')).toHaveAttribute(
@@ -241,6 +239,7 @@ test.describe('upright phone layout', () => {
 
   test('in play and in pause nothing is clipped or covered', async ({ page }) => {
     const errors = watchForPageErrors(page);
+    await useRealRenderer(page, { unpainted: true });
     await emulateInsets(page, phone.insets);
     await beginRun(page);
     const hud = await waitForHud(page),
@@ -626,12 +625,11 @@ test.describe('tablet', () => {
     const tablet = { name: 'tablet', width: 1180, height: 820, phone: false },
       { rects } = layoutOf(tablet),
       scale = gameScaleOf(tablet);
-    // The minimap's painted outline (MAP_STROKE) is the classic look's.
-    await useClassicLook(page);
+    await useRealRenderer(page, { unpainted: true });
     await beginRun(page);
     const without = await waitForHud(page);
     // The layout of a window with no insets.
-    expectNear(without.minimap, grown(rects.minimap, MAP_STROKE), 'minimap');
+    expectNear(without.minimap, rects.minimap, 'minimap');
     expectNear(without.bars, rects.bars, 'bars');
     expect((await boxOf(page, '.pause-hit')).x).toBeCloseTo(rects.pause.x * scale, 0);
 

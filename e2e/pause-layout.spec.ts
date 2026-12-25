@@ -33,7 +33,7 @@ test(`pause retains authored raster extents, caption geometry and the 50% dim ov
   await page.goto('http://127.0.0.1:3102/?look=classic');
   await page.getByLabel('Fixture').selectOption('pause-flow');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
-  await expect(page.getByRole('status')).toContainText('Ready', { timeout: 60000 });
+  await expect(page.locator('#status')).toContainText('Ready', { timeout: 60000 });
   const stage = page.locator('#stage');
   const dialog = page.getByRole('dialog', { name: 'Paused', exact: true });
   const shadePaint = async () => {

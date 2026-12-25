@@ -16,8 +16,8 @@ import type { ProjectileKind } from '../../core/types';
 
 /** Floats per instance (three texels). */
 export const SPECIAL_FLOATS = 12;
-/** Most instances in one frame; a shot that does not fit keeps today's look. */
-export const MAX_SPECIAL = 1024;
+/** Most instances in one frame; a shot that does not fit is not drawn (`shot-pack.ts`). */
+export const MAX_SPECIAL = 2048;
 /** Most samples of one whip that are drawn. */
 export const MAX_WHIP_SAMPLES = 40;
 

@@ -134,6 +134,9 @@ import {
 import { importOffer, type ImportItem } from '@/game/core/account-login';
 import { account as accountApi } from '@/game/services/account-client';
 import { RunKeeper, runSaves, type RunSaves } from '@/game/services/run-saves';
+import { crashStore, runSaving } from '@/game/services/crash';
+import { installGameLog, logLine } from '@/game/services/game-log';
+import { encodeTankCode } from '@/game/services/tank-code';
 import { findSavedRun, savesForNewRun, type SavedRun } from '@/game/services/continue-run';
 import { restoreCheckpoint } from '@/game/simulation/checkpoint-restore';
 import {
@@ -141,7 +144,7 @@ import {
   isPhotorealDepth,
   photorealWanted,
 } from '@/game/core/photoreal-switch';
-import { photorealFailed, photorealSwitch } from '@/game/services/photoreal-store';
+import { photorealSwitch } from '@/game/services/photoreal-store';
 import {
   adoptInRunSave,
   gatedProfileUpdate,
@@ -424,6 +427,7 @@ export default function GameShell() {
   // The errors a report carries are caught from the start, once per page (plan, section 5).
   useEffect(() => {
     installErrorCapture();
+    installGameLog();
   }, []);
   const account = useMemo(() => accountSession(), []);
   const accountView = useAccountState(account);
@@ -476,11 +480,19 @@ export default function GameShell() {
   /** Opens the Feedback dialog from the menu or the pause panel; a run stays paused under it. */
   const openFeedback = (performance?: { message: string; file: Blob }) => {
     if (!profile) return;
-    // The picture first, in this very task (docs/feedback-plan.md, section 7): the game's picture
-    // as it stands, behind pause the one held at the moment of pausing, never the dialog over it.
-    // A lost graphics context leaves the game's canvas blank: no picture rather than the
-    // background alone passed off as the game's (decision 130: `failed`).
-    const presented = stage.presentPicture();
+    const files = gameFiles();
+    setFeedback({ details: gameDetails(), files, performance });
+  };
+  /**
+   * The picture, the save and the run of a report. The picture first, in this very task
+   * (docs/feedback-plan.md, section 7): the game's picture as it stands, behind pause the one held
+   * at the moment of pausing, never the dialog over it. A lost graphics context leaves the game's
+   * canvas blank: no picture rather than the background alone passed off as the game's (decision
+   * 130: `failed`), unless the report may take the frozen copy that lies over it (a crash).
+   */
+  const gameFiles = (frozen = false) => {
+    const presented =
+      (frozen && !!stageSpace.current?.querySelector('.frozen-picture')) || stage.presentPicture();
     const picture = !presented
       ? ({ leftOut: 'failed' } as const)
       : stageSpace.current
@@ -489,22 +501,26 @@ export default function GameShell() {
     const slot = getSelectedSlot();
     // The save and the run checkpoint, zipped while the player writes (section 6). A file left
     // out keeps its reason for the game details (decision 130).
-    const files = collectFeedbackFiles({
+    return collectFeedbackFiles({
       picture,
-      profile: { text: profileToFile(profile) },
+      profile: profile ? { text: profileToFile(profile) } : { leftOut: 'none' },
       run: slot === null ? { leftOut: 'none' } : readRunSave(slot),
     });
+  };
+  /** The game details of a report, as they are now. */
+  const gameDetails = (): FeedbackDetailsInput => {
+    const slot = getSelectedSlot();
     const browser = browserFeedbackDetails();
     const running = inPlay ? world : null;
-    const details: FeedbackDetailsInput = {
+    return {
       build: buildInfo(),
       page: {
         address: browser.address,
-        area: running ? (running.arena ? 'arena' : 'game') : 'menu',
+        area: running ? (running.arena ? 'arena' : 'game') : pack ? 'menu' : 'start',
       },
       device: browser.device,
       screen: browser.screen,
-      settings: feedbackSettings(profile.settings),
+      settings: profile ? feedbackSettings(profile.settings) : undefined,
       run: running
         ? {
             mode: running.mode,
@@ -517,11 +533,10 @@ export default function GameShell() {
             paused: running.mode === 'paused',
           }
         : undefined,
-      profile: { slot: slot ?? undefined, formatVersion: profile.version },
+      profile: profile ? { slot: slot ?? undefined, formatVersion: profile.version } : undefined,
       // The last console errors and unhandled errors, as they are now (plan, section 5).
       errors: capturedErrors(),
     };
-    setFeedback({ details, files, performance });
   };
   /**
    * Opens the report form from the start screen's "Report a problem" (decision 280). The game has
@@ -619,6 +634,29 @@ export default function GameShell() {
   const slot = useRef<number | null>(null),
     keeper = useRef<RunKeeper | null>(null);
   useEffect(() => (world ? keeper.current?.watch(stage) : undefined), [world, stage]);
+  // What the crash pop-up asks of the game's page part (`services/crash`), as it is by then.
+  const crashReads = useRef({ gameFiles, gameDetails, world: inPlay ? world : null });
+  useLayoutEffect(() => {
+    crashReads.current = { gameFiles, gameDetails, world: inPlay ? world : null };
+  });
+  useLayoutEffect(
+    () =>
+      crashStore.shell({
+        stepRunning: () => stage.inRule,
+        ...runSaving(() => keeper.current),
+        facts: () => {
+          const { gameDetails, world } = crashReads.current;
+          return {
+            details: gameDetails(),
+            randomState: world?.keptDraws.rng,
+            tankCode: world ? encodeTankCode(world.player.design) : undefined,
+          };
+        },
+        files: () => crashReads.current.gameFiles(true),
+      }),
+    [stage],
+  );
+  useEffect(() => logLine(`screen: ${screen}`), [screen]);
   // A run that has ended is not kept: the framed world would hold its whole arena cache.
   useEffect(() => {
     if (!world) setFramedWorld(null);
@@ -1223,7 +1261,7 @@ export default function GameShell() {
       // A test run of the photoreal switch writes nothing, so the saved run stays as it is.
       const saves = found.status === 'older-backup' || testMode ? null : runSaves;
       setRunUnsaved(!saves && !testMode);
-      enterRun(next, saves);
+      enterRun(next, saves, true);
     } else {
       // The save is gone, or cannot be continued any more: the menu shows what is there now.
       setSavedRun(found.status);
@@ -1246,7 +1284,7 @@ export default function GameShell() {
     setSourcesDraft(profile?.enemySources ?? null);
     setOverlay('sources');
   }
-  function enterRun(next: World, saves: RunSaves | null) {
+  function enterRun(next: World, saves: RunSaves | null, continued = false) {
     if (!profile) return;
     // The browser draws effects from the sim's render-only FX records (decision 149).
     next.fxEnabled = true;
@@ -1254,7 +1292,7 @@ export default function GameShell() {
     keeper.current =
       slot.current === null || !saves || next.testRun
         ? null
-        : new RunKeeper(next, slot.current, profile.id, saves);
+        : new RunKeeper(next, slot.current, profile.id, saves, continued);
     // The highest level only goes up: a fresh run replaces the history and never lowers it.
     // A run started from the editor is a try-out of a tank that is not saved: the levels it reaches
     // do not enter the profile, which would then name a tank the library does not have.
@@ -2804,6 +2842,9 @@ export default function GameShell() {
                   isUpgradeOpen={() => upgradeRef.current !== null}
                   closePause={() => pauseControls.current?.closeByPad()}
                   onChange={refresh}
+                  // A run whose picture is broken is saved at once: it may never go on.
+                  onHold={() => keeper.current?.holdSave()}
+                  onReport={openLoadingReport}
                   onReady={() => {
                     if (startingWorld.current !== world) return;
                     startingWorld.current = null;
@@ -2814,7 +2855,7 @@ export default function GameShell() {
                     setFramedWorld(world);
                   }}
                 />
-                {photorealWanted(photoreal.mode, profile.settings.look, photorealFailed()) &&
+                {photorealWanted(photoreal.mode, profile.settings.look) &&
                 framedWorld !== world ? null : (
                   <GameHud
                     world={world}

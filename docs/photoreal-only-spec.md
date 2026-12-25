@@ -1,6 +1,6 @@
 # Spec: photoreal is the only look
 
-Ian's answers are decisions **275 to 290** in `docs/decisions.md`. Where this spec differs, the decisions win.
+Ian's answers are decisions **275 to 291** in `docs/decisions.md`. Where this spec differs, the decisions win.
 
 Line numbers and counts were read at `cb0b6cc1` (PR #455). Later commits moved some lines a little.
 Already done, not part of this work: releasing the chooser renderer no longer breaks the game (`a68227da`, PR #455), and a chooser failure never marks the game as failed (`a7664d6c`).
@@ -251,7 +251,7 @@ Exactly three places may open the pop-up:
 
 Never a trigger:
 - `error` and `unhandledrejection` events of the window. They are only noted. So a failed request or a broken button does not open it.
-- Choosers, portrait, editor pictures and icons. Their drawing gets its own small boundary and its own catch: the box shows its loader, the maker is made again, the game goes on.
+- Choosers, portrait, editor pictures and icons. Their drawing gets its own small boundary and its own catch: the box shows its loader, the maker is made again, the game goes on. After five tries with growing pauses the loader goes (a part's tile then shows its name alone); the picture is tried again when it comes back into view or its screen is opened again.
 
 ### Behaviour
 
@@ -338,7 +338,7 @@ Limit: **2 live contexts at rest, never more than 3** (decision 297; it was neve
 
 `P/thumbnail.ts` becomes a general maker: a design or live pose, a size, a scale, a centre and zoom, drawn into a 2D canvas the caller owns. Users: choosers, portrait, editor canvas, part icons.
 - Order of work: the visible live picture (portrait or editor) first, then icons and cards in view, then the rest.
-- Lost or failed maker: throw it away, make a new one, ask again, with growing pauses up to 30 s. Boxes keep their loader meanwhile. No "failed for ever" list and no `broken` state.
+- Lost or failed maker: throw it away, make a new one, ask again, with growing pauses. Boxes keep their loader meanwhile. After 5 failures in a row nothing more is tried and the boxes stand without a loader, until a new occasion: a screen or window with pictures opened (also over one that is open), the page shown again, back online, or the game repaired. A failure while the game's own picture is being repaired does not count.
 - Interrupted by a release (page hidden) is not a failure: the picture is asked again when the page is back.
 - Released when the page hides, and 10 s after no screen needs it.
 
@@ -392,19 +392,27 @@ All users of `TankPreview` follow this change: upgrade panel, tank code dialog, 
 
 ## 7. Test renderer (288)
 
-**Built early, in PR 1** (the full loading made three CI slices run into their limit): the test build itself and its **start**. `R/look/index.ts` gives the start screen its device check, its file loading and whether it shows the reef and icon; `tools/test-look/index.ts` takes its place. The game, the pictures and the fixture page still draw as before in the test build, and a photoreal file loads when it is first asked for. The blue circles below, the renderer and the picture maker behind `R/look`, are still step 10. The rest of this section is the whole plan; where it is built, it is as written, except: the swap is webpack's `NormalModuleReplacementPlugin`, and the flag is also refused together with `BUILD_COMMIT` (any image) and `VERCEL`.
+**Built early, in PR 1** (the full loading made three CI slices run into their limit): the test build itself and its **start**. `R/look/index.ts` gives the start screen its device check, its file loading and whether it shows the reef and icon; `tools/test-look/index.ts` takes its place. **Built in PR 3**: the picture maker (`importPictureMaker`). **Built in step 10**: the game renderer (`importGameRenderer`, `tools/test-look/renderer.ts`).
 
-**What it draws**: a flat background and one plain blue circle per bubble, on a 2D canvas. No WebGL, no files, no animation of its own. Chooser, portrait and editor pictures are blue circles too. The HTML HUD is real.
+**Which one a page gets in the test build** (hooks for an init script; they exist in the test build only):
+
+| Part | Default | The other one |
+| --- | --- | --- |
+| Pictures | blue circles | `useRealPictures` (`window.__soaptankRealPictures`) |
+| Game | blue circles | `useRealRenderer` (`window.__soaptankRealRenderer`): the photoreal game. With `{ unpainted: true }` the whole renderer runs but WebGL fills no triangle, so it is fast in any window: only for specs that read what it publishes (`data-hud-*`, `data-art-*`, the canvas size), never a pixel |
+| Fixture page | the real renderer | step 12 |
+
+**What it draws**: a flat background and one plain blue circle per bubble (tanks and XP bubbles), on a 2D canvas. No WebGL, no files, no animation of its own. Chooser, portrait and editor pictures are blue circles too. The HTML HUD is real. Not drawn: shots, effects, walls, the fields' lettering, and the HUD parts that live on the canvas (minimap, bars, health rings). So `data-hud-*` and `data-art-*` are not on its canvas; `data-test-look` is. `data-captions` and `data-avatar` on `.game-canvas` work as with the real one.
 
 **How it stays out of players' reach**
-- One entry point, `R/look/index.ts`, gives the game renderer, the picture maker, the device check and the file loader. All code imports from there.
-- `SOAPTANK_TEST_LOOK=1 next build` replaces that one module with `tools/test-look/index.ts` (webpack alias in `next.config.ts`) and builds into `.next-test`.
+- One entry point, `R/look/index.ts`, gives the game renderer, the picture maker, the device check and the file loader. The game imports them from there, only as `@/game/render/look`.
+- `SOAPTANK_TEST_LOOK=1 next build` replaces that one module with `tools/test-look/index.ts` (webpack's `NormalModuleReplacementPlugin` in `next.config.ts`) and builds into `.next-test`.
 - There is **no** address parameter, storage key or setting for it. In the normal build the code does not exist.
-- `next.config.ts` stops with an error when the flag comes together with `BUILD_RELEASE` or `BUILD_PREVIEW_PR`. The Dockerfile copies `.next`, never `.next-test`.
-- A CI check searches the shipped build for a marker text of the test renderer and fails when it finds it.
-- The fixture page is its own bundle (`tools/visual-fixtures.ts`), so it takes the test renderer by the same swap.
+- `next.config.ts` stops with an error when the flag comes together with `BUILD_RELEASE`, `BUILD_PREVIEW_PR`, `BUILD_COMMIT` (any image) or `VERCEL`. The Dockerfile copies `.next`, never `.next-test`, and `.dockerignore` leaves `.next-test` out.
+- `e2e/shipped/test-look-absent.spec.ts` searches the shipped build, all of `.next/standalone` included, for the marker text and fails when it finds it. Until step 10 it did not look at `.next/standalone/.next-test`, where Next copied a test build left in the checkout (`sw.js/route.ts` names that folder); `next.config.ts` now leaves it out.
+- The fixture page is its own bundle (`tools/visual-fixtures.ts`, `Bun.build`), so webpack's swap does not reach it. Its fixtures import `GameRenderer` directly, and many read its Pixi parts (`root`, `app.stage`). Step 12 must swap it there, or let a fixture read the world.
 
-**Same surface as `GameRenderer`**: a shared TypeScript interface, so the two cannot drift apart (`init`, `draw`, `frame`, `present`, `destroy`, `setView`, `setHudLayout`, `setRenderScale`, `cameraLag`, `motion`, `pictureLost`, `captionsShown`, `avatarShown`, canvas). `draw` must still empty `world.drainFx()`, as the real one does.
+**Same surface as `GameRenderer`**: the interface `StageRenderer` (`R/picture-renderer.ts`), which both classes implement, so the two cannot drift apart. `draw` still empties `world.drainFx()`, as the real one does.
 
 **Two test groups**
 
@@ -438,6 +446,12 @@ Budget: this group under 8 minutes on a runner [value]. If it does not fit, trim
 - Rough text search: about 30 of the fixture specs and 16 of the real-game specs look at pixels. No spec compares stored screenshots. 29 of 378 unit test files mention a look, the drop code or the HUD skin.
 - The switch reaches many specs through four helpers: `helpers/photoreal.ts`, `helpers/journey/app.ts`, `helpers/wide-window.ts`, `helpers/run-edit.ts`.
 - The slices were cut again in `e138b4d2` (longest 625 s, limit 900 s). CI time won by the test renderer is **unknown until measured**: record slice times before and after, then cut again.
+
+**As built in step 11**
+- Real-game specs that still use an old look on purpose, because the choice is still there: `settings-look`, three "Look Classic" and two `?photoreal=0` tests in `photoreal-switch`, one Classic test in `tank-cards` (go with step 13); the "an old look keeps" tests in `editor-canvas` and `editor-picture` (go with step 14).
+- `data-art-density` is always empty in photoreal: the player's tank has no artwork pictures there. The bucket (`data-art-bucket`) and `data-art-extra` still work and are what the specs check.
+- The minimap's glass paints exactly its rectangle. Classic had an outline 2.5 wide round it (`MAP_STROKE`), which `hud-layout.spec.ts` (step 12) still expects.
+- The photoreal layer wraps the draw calls of its context (`P/draw-counter.ts`) and puts back what it found when it is attached again: a spec that counts draws must patch `WebGL2RenderingContext.prototype` before the game starts.
 
 **Old pixel checks**: a spec that checks a rule through Classic pixels reads the world state instead, or becomes a unit test. A spec that only checks Classic or drop art is deleted together with that art. List every deleted spec in the PR.
 
@@ -577,8 +591,8 @@ Built before PR 2 (steps 7 to 9, then 4 to 6). Step 7 needed only one piece of s
 
 | Step | Files | Needs | Tests | Done when |
 | --- | --- | --- | --- | --- |
-| **10. Test build** (the build, its start, the two groups and the marker check are done in PR 1; the blue-circle renderer and picture maker are left) | `R/look/index.ts`, `tools/test-look/`, `next.config.ts`, `sw.js/route.ts` (it reads a fixed `.next` path), `playwright.config.ts`, `package.json`, `ci.yml` | 5, 9 | unit: refuses release and preview; marker check on the shipped build | both groups run in CI, 19 jobs |
-| **11. Real-game specs** | about 48 spec files, `e2e/helpers/*`, `e2e/shipped/` | 10 | CI | `useDropLook` and `useClassicLook` are gone; the two skipped tests of #457 are back or replaced |
+| **10. Test build** (the build, its start, the two groups and the marker check came in PR 1, the picture maker in PR 3; this step adds the renderer, opt-in) | `R/look/index.ts`, `R/picture-renderer.ts`, `tools/test-look/`, `C/game-viewport.tsx`, `next.config.ts`, `e2e/helpers/photoreal.ts` | 5, 9 | unit: refuses release and preview, `test-look-renderer.test.ts`; browser: `test-look.spec.ts`, the first test of `continue-run.spec.ts`; marker check on the shipped build | both groups run in CI, 19 jobs |
+| **11. Real-game specs** | about 48 spec files, `e2e/helpers/*`, `e2e/shipped/`, `tools/test-look/index.ts` | 10 | CI | the test renderer is the default of the test build; `useDropLook` and `useClassicLook` are gone; the two skipped tests of #457 are back or replaced |
 | **12. Fixture specs** (two coder runs: with and without pixel checks) | about 59 spec files, `tools/fixtures/*`, `visual-fixtures.ts` | 10 | CI | no `look=` left; deleted specs are listed |
 
 ### PR 5: Old looks out (last)
@@ -602,7 +616,7 @@ Side by side: 2b and 3 after 2a, one after the other where they share `loading-s
 
 ### `docs/decisions.md`
 
-Decisions 275 to 288 are in. In step 15, mark the older rows:
+Decisions 275 to 291 are in. In step 15, mark the older rows:
 
 | Decision | Change |
 | --- | --- |

@@ -3,17 +3,24 @@
 // own bubble's size, and the frame the tank arrived on, so the next arena's film can ring on after
 // the transit is gone. No wall clock: steps come from `transit.age` and `world.stats.frames`, and
 // the draw's `alpha` blends within a step.
+//
+// Every crossing gets the journey. With the `journey` option the rules plan it and say where it
+// starts; an ordinary crossing (every player's run) has neither, so its start and length are worked
+// out here from the pace the rules move the tank at. The rules themselves are never changed.
 
 import { fieldBaseRadius } from '../../core/field-radius';
 import type { Field, Tank } from '../../core/types';
 import type { Transit } from '../../simulation/world';
 import {
+  crossingProgress,
+  crossingSteps,
   journeyShapes,
   ownBubbleRadius,
   plainShapes,
   TINY_TAIL_STEPS,
   type JourneyCircle,
   type JourneyShapes,
+  type JourneyTransit,
   type JourneyVec,
 } from './journey-state';
 import { variationFor, type JourneyVariation } from './journey-variation';
@@ -21,7 +28,6 @@ import { wallPressState } from './press';
 
 /** What the tracker reads of the world (a `World` fits; a test can fake it). */
 export interface JourneyWorld {
-  readonly journey: boolean;
   readonly mode: string;
   readonly player: Pick<Tank, 'radius' | 'dead'>;
   readonly transit: Pick<
@@ -50,6 +56,9 @@ export interface JourneyDraw {
   alpha: number;
   /** The fields the journey draws itself: the arena film leaves them out. */
   hidden: Field[];
+  /** The fields that `a` and `b` are the walls of (their light: `ArenaLight`). */
+  fieldA: Field;
+  fieldB: Field | null;
   /** Steps since the transit began (fractional), for the readout and the capture. */
   age: number;
   planned: number;
@@ -62,10 +71,10 @@ interface Run {
   variation: JourneyVariation;
   rb: number;
   depth: number;
-  planned: number;
-  entrySlope: number;
-  start: JourneyVec;
-  target: JourneyVec;
+  /** The way of the tank, fixed at the crossing's first draw. */
+  way: JourneyTransit;
+  /** The frame the crossing began on. */
+  jumpFrame: number;
   /** Arena B's centre from arena A's, in layer px, as of the last transit draw. */
   toB: JourneyVec;
   scaleA: number;
@@ -77,6 +86,8 @@ interface Run {
   arrivedFrame: number | null;
   /** The motion package's press at the jump, which the neck continues. */
   press: JourneyPress | null;
+  /** The neck to arena A has broken: the tank is in its own bubble. */
+  loose: boolean;
 }
 
 const circle = (place: JourneyPlacement): JourneyCircle => ({
@@ -97,6 +108,30 @@ interface JourneyPress {
   amount: number;
   angle: number;
   width: number;
+}
+
+/**
+ * The tank's way of this crossing. An ordinary crossing keeps no start: it is where the tank must
+ * have been for the share of the way it has covered by now (`at`, from arena A's centre, `age` steps in).
+ */
+function wayOf(
+  transit: NonNullable<JourneyWorld['transit']>,
+  at: JourneyVec,
+  age: number,
+): JourneyTransit {
+  const { start, target, plannedSteps, entrySlope } = transit;
+  if (plannedSteps !== undefined && start)
+    return { start, target, planned: plannedSteps, entrySlope: entrySlope ?? 0 };
+  const rest = 1 - crossingProgress(age);
+  const x = (target.x - at.x) / rest,
+    y = (target.y - at.y) / rest;
+  return {
+    start: { x: target.x - x, y: target.y - y },
+    target,
+    planned: crossingSteps(Math.hypot(x, y)),
+    entrySlope: 0,
+    ordinary: true,
+  };
 }
 
 export class JourneyTrack {
@@ -129,7 +164,7 @@ export class JourneyTrack {
     const place = (field: Field) => places.find((p) => p.field === field);
     const transit = world.transit;
     const tankRadius = world.player.radius * avatar.scale;
-    if (transit && world.journey && transit.plannedSteps !== undefined && transit.start) {
+    if (transit) {
       const pa = place(world.currentWrapper),
         pb = place(transit.next);
       if (!pa || !pb) {
@@ -138,8 +173,11 @@ export class JourneyTrack {
       }
       const a = circle(pa),
         b = circle(pb);
+      const age = Math.max(0, transit.age - 1 + alpha);
       if (!this.run || this.run.transit !== transit) {
         const jumpFrame = world.stats.frames - transit.age;
+        // A crossing thrown into another one on the way: the tank is loose already.
+        const loose = this.run?.loose === true && this.run.arrivedFrame === null;
         this.run = {
           transit,
           a: pa.field,
@@ -153,10 +191,8 @@ export class JourneyTrack {
           }),
           rb: ownBubbleRadius(tankRadius),
           depth: Math.floor(Math.hypot(pa.field.col, pa.field.row)),
-          planned: transit.plannedSteps,
-          entrySlope: transit.entrySlope ?? 0,
-          start: transit.start,
-          target: transit.target,
+          way: { ...wayOf(transit, { x: avatar.x - a.x, y: avatar.y - a.y }, age), loose },
+          jumpFrame,
           toB: { x: b.x - a.x, y: b.y - a.y },
           scaleA: pa.transform.scale,
           scaleB: pb.transform.scale,
@@ -165,6 +201,7 @@ export class JourneyTrack {
           rB: b.r,
           arrivedFrame: null,
           press: this.press,
+          loose,
         };
       }
       const run = this.run;
@@ -174,18 +211,12 @@ export class JourneyTrack {
       run.alpha = pa.transform.alpha ?? 1;
       run.rA = a.r;
       run.rB = b.r;
-      const age = Math.max(0, transit.age - 1 + alpha);
       const shapes = journeyShapes({
         a,
         b,
         tank: avatar,
         rb: run.rb,
-        transit: {
-          start: run.start,
-          target: run.target,
-          planned: run.planned,
-          entrySlope: run.entrySlope,
-        },
+        transit: run.way,
         press: run.press,
         age,
         sinceArrival: 0,
@@ -194,6 +225,7 @@ export class JourneyTrack {
         variation: run.variation,
         efficient,
       });
+      run.loose ||= shapes.events !== null && age >= shapes.events.pinch;
       return {
         shapes,
         a,
@@ -203,38 +235,40 @@ export class JourneyTrack {
         scaleB: run.scaleB,
         alpha: run.alpha,
         hidden: [pa.field, pb.field],
+        fieldA: pa.field,
+        fieldB: pb.field,
         age,
-        planned: run.planned,
+        planned: run.way.planned,
       };
     }
     // The transit is over: the next arena's film rings on, in its own coordinates, with arena A as a
     // virtual place where it would be.
     const run = this.run;
-    if (run && !transit) {
+    if (run) {
       const pb = place(run.b);
       if (!pb || world.currentWrapper !== run.b) {
         this.run = null;
       } else {
         run.arrivedFrame ??= world.stats.frames;
-        const age = run.planned - 1 + (world.stats.frames - run.arrivedFrame) + alpha;
-        const sinceArrival = Math.max(0, age - run.planned);
+        // An ordinary crossing may arrive a step beside its worked-out length: its age runs on.
+        const arrived = run.way.ordinary ? run.arrivedFrame - run.jumpFrame : run.way.planned;
+        const age = arrived - 1 + (world.stats.frames - run.arrivedFrame) + alpha;
+        const sinceArrival = Math.max(0, age - arrived);
         if (sinceArrival >= TINY_TAIL_STEPS) {
           this.run = null;
           return null;
         }
         const b = circle(pb);
         const a: JourneyCircle = { x: b.x - run.toB.x, y: b.y - run.toB.y, r: run.rA };
+        // The tank may turn back at once: the next crossing starts from this press, not an old one.
+        this.press = readPress();
         const shapes = journeyShapes({
           a,
           b,
           tank: avatar,
           rb: run.rb,
-          transit: {
-            start: run.start,
-            target: run.target,
-            planned: run.planned,
-            entrySlope: run.entrySlope,
-          },
+          transit: run.way,
+          press: this.press,
           age,
           sinceArrival,
           arrived: true,
@@ -253,13 +287,12 @@ export class JourneyTrack {
           scaleB: pb.transform.scale,
           alpha: pb.transform.alpha ?? 1,
           hidden: shapes.tail ? [] : [pb.field],
+          fieldA: run.a,
+          fieldB: pb.field,
           age,
-          planned: run.planned,
+          planned: run.way.planned,
         };
       }
-    } else if (run && transit) {
-      // Another kind of crossing began: the old run is not ours any more.
-      this.run = null;
     }
     // Press: before the transit, on the edge of the arena the player is in, where it can be crossed.
     const pa = place(world.currentWrapper);
@@ -277,13 +310,15 @@ export class JourneyTrack {
         scaleB: other?.transform.scale ?? 1,
         alpha: pa.transform.alpha ?? 1,
         hidden: other ? [pa.field, other.field] : [pa.field],
+        fieldA: pa.field,
+        fieldB: other?.field ?? null,
         age: 0,
         planned: 0,
       };
     }
     // Before the rules start the jump the journey layer is off: the arena film draws the motion
     // package's squash and bulge. The last of that press is kept for the takeover.
-    this.press = world.journey && !transit ? readPress() : null;
+    this.press = readPress();
     return null;
   }
 }

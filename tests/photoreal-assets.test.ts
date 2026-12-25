@@ -56,14 +56,11 @@ test('the baked pictures are all there', () => {
       'bubbles.json',
       'bubbles.webp',
       'gun-models.json',
-      'guns.json',
-      'guns.webp',
       'reef-pieces.json',
       ...reefPieces.pieces.map((piece) => piece.file),
     ].sort(),
   );
   expect(size('arena-film.webp')).toEqual({ width: 1024, height: 64 });
-  expect(size('guns.webp').width).toBe(2048);
 });
 
 test('the reef pieces: whole, small to large, within 3 MB and 64 MB of graphics memory', () => {
@@ -174,8 +171,7 @@ test('the whole test holds at most 512 MB of graphics memory', () => {
     const { width, height } = size(file);
     return width * height * 4 * (mipmaps ? 4 / 3 : 1);
   };
-  let bytes =
-    texture('arena-film.webp', false) + texture('bubbles.webp', true) + texture('guns.webp', true);
+  let bytes = texture('arena-film.webp', false) + texture('bubbles.webp', true);
   for (const piece of reefPieces.pieces) bytes += texture(piece.file, true);
   // the reef's picture: a 3x phone at 1290 x 2796 pixels, at full resolution
   bytes += 1290 * 2796 * 4;
@@ -205,59 +201,6 @@ test('the bubble atlas frame map fits its picture and has every frame', () => {
     expect(frame.x + frame.w).toBeLessThanOrEqual(width);
     expect(frame.y + frame.h).toBeLessThanOrEqual(height);
     expect(2 * frame.r).toBeLessThanOrEqual(Math.min(frame.w, frame.h));
-  }
-});
-
-test('the gun sprite atlas has its own frame and accent per weapon part, within 1.5 MB', () => {
-  type Frame = {
-    x: number;
-    y: number;
-    w: number;
-    h: number;
-    r: number;
-    pivot: [number, number];
-    muzzles: [number, number][];
-  };
-  const map = JSON.parse(readFileSync(join(DIR, 'guns.json'), 'utf8')) as {
-    image: string;
-    size: [number, number];
-    extent: { back: number; front: number; side: number };
-    guns: string[];
-    frames: Record<string, Frame>;
-    parts: Record<string, { gun: string; scale: number; tint: string }>;
-    none: number[];
-  };
-  expect(map.image).toBe('guns.webp');
-  const { width, height } = size('guns.webp');
-  expect(map.size).toEqual([width, height]);
-  expect(statSync(join(DIR, 'guns.webp')).size).toBeLessThanOrEqual(1.5 * MB);
-  // one frame per weapon part, named by its ID, none shared
-  expect([...map.guns].sort()).toEqual(weaponParts.map(String).sort());
-  for (const [id, part] of Object.entries(map.parts)) expect(part.gun).toBe(id);
-  const { back, front, side } = map.extent;
-  for (const gun of map.guns) {
-    for (const name of [gun, `${gun}-accent`]) {
-      const frame = map.frames[name]!;
-      expect(frame.x + frame.w).toBeLessThanOrEqual(width);
-      expect(frame.y + frame.h).toBeLessThanOrEqual(height);
-      expect(frame.w).toBe(Math.round((back + front) * frame.r));
-      expect(frame.h).toBe(Math.round(2 * side * frame.r));
-      expect(frame.pivot).toEqual([Math.round(back * frame.r), Math.round(side * frame.r)]);
-      expect(frame.muzzles.length).toBeGreaterThan(0);
-      for (const [forward, across] of frame.muzzles) {
-        expect(Math.abs(forward)).toBeLessThanOrEqual(front);
-        expect(Math.abs(across)).toBeLessThanOrEqual(side);
-      }
-    }
-  }
-  // every part from 2000 up has a gun or is a behaviour mark without one
-  expect(Object.keys(map.parts).length).toBe(75);
-  expect(map.none).toEqual(NO_GUN);
-  expect(Object.keys(map.parts).sort()).toEqual(weaponParts.map(String).sort());
-  for (const part of Object.values(map.parts)) {
-    expect(map.guns).toContain(part.gun);
-    expect(part.scale).toBeGreaterThan(0);
-    expect(part.tint === 'side' || /^#[0-9a-f]{6}$/.test(part.tint)).toBe(true);
   }
 });
 

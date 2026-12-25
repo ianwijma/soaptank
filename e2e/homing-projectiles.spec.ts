@@ -6,7 +6,7 @@ test(`homing keeps independent movement, delayed aim and close contact`, async (
   await page.goto('http://127.0.0.1:3102/?look=classic');
   await page.getByLabel('Fixture').selectOption('homing-projectiles');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
-  const status = page.getByRole('status');
+  const status = page.locator('#status');
   await expect(status).toContainText('Ready', { timeout: 60000 });
   const proof = JSON.parse((await status.getAttribute('data-homing-projectiles'))!);
   expect(proof.initialMotion).toEqual({ x: 3, y: 0 });

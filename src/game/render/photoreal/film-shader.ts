@@ -18,7 +18,7 @@ import {
   Texture,
   type TextureSource,
 } from 'pixi.js';
-import type { FilmMatrix, FilmTank, GunRings, TankFilmHook } from '../tank-film-hook';
+import type { FilmMatrix, FilmTank, TankFilmHook } from '../tank-film-hook';
 import {
   FILM_FLOATS,
   FILM_TEXELS,
@@ -32,7 +32,7 @@ import {
   type NeighbourCache,
 } from './film-data';
 import { FILM_FRAGMENT, FILM_VERTEX } from './film-shader-source';
-import { CollarLayer, GunAnchors, GunArtFilter, GunRingLayer } from './collars';
+import { CollarLayer, GunAnchors, GunArtFilter } from './collars';
 import type { FilmAtlas } from './film-atlas';
 import { FilmMotion } from './film-motion';
 import { wallPress } from './press';
@@ -44,8 +44,22 @@ import { renderTimeMs } from '../render-clock';
 const START_CAPACITY = 128;
 
 /**
+ * What the film lenses: the reef's own picture through its `filmBackdrop` getter. When there is no
+ * getter, it gives nothing or the reef is hidden, the film gets `neutral` (a 1x1 picture) and the
+ * lens is off, so the bubbles still draw, just without refraction.
+ */
+export function pickBackdrop<T>(
+  reef: { filmBackdrop?: T | null; root: { visible: boolean } },
+  neutral: T,
+): { picture: T; lens: boolean } {
+  const picture = typeof reef.filmBackdrop === 'undefined' ? null : reef.filmBackdrop;
+  if (picture && reef.root.visible) return { picture, lens: true };
+  return { picture: neutral, lens: false };
+}
+
+/**
  * Compiles and links the film shader once on `gl`, the way the driver will, and says whether it
- * works. A phone whose driver refuses it then falls back to route A instead of drawing nothing.
+ * works. Without it there is no photoreal layer.
  */
 export function filmShaderWorks(gl: WebGL2RenderingContext): { ok: boolean; log: string } {
   const compile = (type: number, source: string) => {
@@ -101,7 +115,6 @@ export class ShaderFilm implements TankFilmHook {
   /** The film layer's contents: the instanced bubbles, then the gun collars. */
   readonly root = new Container();
   private readonly collars: CollarLayer;
-  private readonly rings: GunRingLayer;
   /** The gun bubbles of this frame, kept apart until the end so they come after every body. */
   private guns = new Float32Array(0);
   private gunCount = 0;
@@ -127,15 +140,10 @@ export class ShaderFilm implements TankFilmHook {
   /** The guns drawn under the film (`gun-live.ts`); the renderer module owns and frees it. */
   private readonly live: GunLive;
 
-  constructor(
-    private readonly resolution: () => number,
-    motion = new FilmMotion(),
-    live = new GunLive('ring'),
-  ) {
+  constructor(resolution: () => number, motion = new FilmMotion(), live = new GunLive()) {
     this.motion = motion;
     this.live = live;
     this.collars = new CollarLayer(resolution);
-    this.rings = new GunRingLayer(resolution);
     this.source = this.newSource();
     this.shader = new Shader({
       glProgram: GlProgram.from({
@@ -156,15 +164,9 @@ export class ShaderFilm implements TankFilmHook {
     });
     this.mesh = new Mesh({ geometry: this.geometry, shader: this.shader });
     this.mesh.visible = false;
-    // The rings, the film, then the live guns over the film (a part with a gun model has no ring, and
-    // the body's veil and lens must not tint the steel), the collars on top.
-    this.root.addChild(
-      this.rings.root,
-      this.mesh,
-      this.live.root,
-      this.popLayer.root,
-      this.collars.root,
-    );
+    // The film, then the live guns over it (the body's veil and lens must not tint the steel), the
+    // collars on top.
+    this.root.addChild(this.mesh, this.live.root, this.popLayer.root, this.collars.root);
   }
 
   /** The bubble of each weapon part that carries its gun stays the same (decision 235). */
@@ -173,7 +175,7 @@ export class ShaderFilm implements TankFilmHook {
   private readonly gunArt = new GunArtFilter(this.artAnchors);
 
   /** The droplets, tiny bubbles and loose guns of the pops (package 6). */
-  private readonly popLayer: PopShaderLayer = new PopShaderLayer(() => this.resolution());
+  private readonly popLayer: PopShaderLayer = new PopShaderLayer();
   private popLight = 1;
 
   /** The graphics memory of the film's data texture, in bytes (rgba32float). */
@@ -237,9 +239,7 @@ export class ShaderFilm implements TankFilmHook {
     this.gunCount = 0;
     this.motion.beginFrame();
     this.collars.begin();
-    this.rings.begin();
     this.live.begin();
-    this.popLayer.begin();
   }
 
   noteHit(tank: FilmTank, partIndex: number, angleRad: number, now: number) {
@@ -250,23 +250,17 @@ export class ShaderFilm implements TankFilmHook {
     this.motion.impulse(uid, partIndex, dx, dy, swell);
   }
 
-  drawTank(
-    tank: FilmTank,
-    matrix: FilmMatrix,
-    circles: Float64Array,
-    count: number,
-    gunRings?: GunRings,
-  ) {
+  drawTank(tank: FilmTank, matrix: FilmMatrix, circles: Float64Array, count: number) {
     // Where a gun model is drawn, the old gun art's small bubbles of its part are left out (drawing
     // only); the part's biggest bubble and every other part's bubbles stay.
     this.artAnchors.use(tank);
     this.anchors.use(tank);
-    const art = this.gunArt.apply(circles, count, (type) => this.live.modelDrawn(type));
+    const art = this.gunArt.apply(circles, count, (type) => this.live.hasModel(type));
     circles = art.circles;
     count = art.count;
     // Popping (package 6): the list with the popping and regrowing bubbles in it. `all` counts them
     // and the ghosts of gun bubbles; the gun layers get the first `count` (the guns that are there).
-    const popped = this.motion.popTank(tank, matrix, circles, count, renderTimeMs(), gunRings);
+    const popped = this.motion.popTank(tank, matrix, circles, count, renderTimeMs());
     circles = popped.circles;
     const all = popped.count;
     count = popped.shown;
@@ -290,8 +284,7 @@ export class ShaderFilm implements TankFilmHook {
     circles = shaped.circles;
     const shapes = shaped.shapes;
     const tint = tintOf(tank);
-    // A gun with a model (live or its sprite) stands in for its ring; its bubble keeps no veil inside.
-    const covered = this.live.addTank(tank, matrix, circles, count, unshaped, this.anchors);
+    this.live.addTank(tank, matrix, circles, count, unshaped, this.anchors);
     // Body bubbles go straight into the texture; gun bubbles wait in `guns` and are appended after
     // the last body at the end of the frame, so a gun is drawn above every body (instance order).
     this.reserve(this.count + cache.bodies);
@@ -307,7 +300,6 @@ export class ShaderFilm implements TankFilmHook {
       false,
       MAX_FILM_BUBBLES - this.gunCount,
       shapes,
-      null,
       popped.pop,
     );
     if (cache.guns > 0) {
@@ -329,17 +321,14 @@ export class ShaderFilm implements TankFilmHook {
         true,
         MAX_FILM_BUBBLES - this.count,
         shapes,
-        covered,
         popped.pop,
       );
     }
     this.collars.addTank(this.atlas, matrix, circles, count, this.anchors);
-    this.rings.addTank(gunRings, matrix, circles, count, covered);
   }
 
   endFrame() {
     this.collars.end();
-    this.rings.end();
     // The pops' droplets and loose guns (a loose gun is a live gun drawn before the live layer ends).
     this.popLayer.end(this.motion.pops.fx, this.popLight, this.live);
     this.live.end();

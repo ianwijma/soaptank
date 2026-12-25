@@ -27,7 +27,7 @@ test('the browser and the server calculate identical stats for every example bui
   await page.goto('http://127.0.0.1:3102');
   await page.getByLabel('Fixture').selectOption('server-stats');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
-  const status = page.getByRole('status');
+  const status = page.locator('#status');
   await expect(status).toContainText('Ready', { timeout: 120000 });
   const chrome: StatReportRow[] = JSON.parse((await status.getAttribute('data-server-stats'))!);
 

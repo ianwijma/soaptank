@@ -19,14 +19,14 @@ import type { Projectile, ProjectileKind, Status } from '../../core/types';
 
 export type { SpecialExtras } from './special-pack';
 
-/** Most shots drawn in one frame; one beyond this keeps its own look. */
-export const MAX_SHOTS = MAX_TRACKED;
+/** Most shots drawn in one frame; one beyond this is not drawn (never in another look). */
+export const MAX_SHOTS = 2 * MAX_TRACKED;
 /** Floats per body instance (two texels): x, y, unit, angle | side, band, look, alpha. */
 export const SHOT_FLOATS = 8;
 /** Floats per wake instance (one texel): x, y, radius, alpha. */
 export const WAKE_FLOATS = 4;
-/** Most wake instances in one frame. */
-export const MAX_WAKE = MAX_SHOTS * WAKE_POINTS;
+/** Most wake instances in one frame: only the tracked shots have a wake. */
+export const MAX_WAKE = MAX_TRACKED * WAKE_POINTS;
 /** The frame counter of the beam's bubbles wraps here (a float counts 65536 exactly). */
 export const FRAME_WRAP = 65536;
 /** The look numbers the shader reads. */
@@ -106,6 +106,15 @@ export class ShotBatch {
    */
   frame = 0;
 
+  private warned = false;
+
+  /** A shot with a steel look that does not fit: its picture is left out, and said once. */
+  private skip(): true {
+    if (!this.warned) console.warn('photoreal: too many shots at once, some are not drawn');
+    this.warned = true;
+    return true;
+  }
+
   begin() {
     this.frame = (this.frame + 1) % FRAME_WRAP;
     this.bodies = 0;
@@ -120,8 +129,8 @@ export class ShotBatch {
   }
 
   /**
-   * Adds one shot. True when the batch took it (the shot has a steel look and there is room),
-   * false when the shot keeps its own look. The shot is read, never changed.
+   * Adds one shot. True when the batch took it (the shot has a steel look; with no room it takes
+   * it and draws nothing), false when the shot keeps its own look. The shot is read, never changed.
    */
   add(
     place: ShotPlace,
@@ -133,11 +142,12 @@ export class ShotBatch {
     const look = shotLook(b.kind);
     if (look === 'today') return false;
     if (look === 'special') {
-      if (!this.special.add(place, b, moved, extras)) return false;
+      // A special kind is refused only when it does not fit.
+      if (!this.special.add(place, b, moved, extras)) return this.skip();
       this.light = light;
       return true;
     }
-    if (this.bodies >= MAX_SHOTS) return false;
+    if (this.bodies >= MAX_SHOTS) return this.skip();
     this.light = light;
     const fx = moved ? moved.x : b.x,
       fy = moved ? moved.y : b.y,

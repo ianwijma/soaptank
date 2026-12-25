@@ -90,6 +90,9 @@ export interface DeviceCheckFacts {
   renderer: string;
 }
 
+/** What the device check read when the game opened, for a report from a run that will not start. */
+export const deviceRead: { facts: DeviceCheckFacts | null } = { facts: null };
+
 export const deviceStartError = (result: DeviceCheckFacts): StartError => ({
   kind: 'device',
   error: null,

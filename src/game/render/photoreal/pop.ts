@@ -29,7 +29,6 @@ import {
   FILM_Y,
   type FilmMatrix,
   type FilmTank,
-  type GunRings,
 } from '../tank-film-hook';
 import { bubbleSeed, tintOf } from './film-data';
 import { fixedGunRadius } from './gun-rest';
@@ -258,7 +257,6 @@ export class PopSystem {
     now: number,
     mode: PopMode,
     hit: ((part: number) => number) | null = null,
-    rings?: GunRings,
   ): Popped {
     this.pushCount = 0;
     let st = this.states.get(tank.uid);
@@ -346,7 +344,6 @@ export class PopSystem {
             now,
             mode,
             hit,
-            rings,
             circles,
             count,
             keys,
@@ -500,7 +497,6 @@ export class PopSystem {
     now: number,
     mode: PopMode,
     hit: ((part: number) => number) | null,
-    rings: GunRings | undefined,
     circles: Float64Array,
     count: number,
     keys: Int32Array,
@@ -570,7 +566,6 @@ export class PopSystem {
           ) * scale,
         type,
         side: tank.side === 'enemy' ? 1 : 0,
-        rings,
       });
     }
     // The neighbours are pushed away from the popped centre, harder for a bigger bubble.

@@ -21,12 +21,13 @@ import {
   type WebGLRenderer,
 } from 'pixi.js';
 import { NO_FIELD_LIGHT } from '../../core/world-light';
+import { loseCanvasContext, requireContext } from '../context-probe';
 import type { FilmTank } from '../tank-film-hook';
 import { THUMBNAIL_RENDERER_RESOLUTION } from '../sharpness';
 import { loadFilmAtlas, type FilmAtlas } from './film-atlas';
 import { FilmMotion, motionRules } from './film-motion';
 import { filmShaderWorks, ShaderFilm } from './film-shader';
-import { GunLive } from './gun-live';
+import { GunLive, gunShaderWorks } from './gun-live';
 import { ShieldLayer } from './shield-layer';
 import {
   DeviceFailureError,
@@ -52,11 +53,44 @@ interface Kept {
   layout: string;
 }
 
-/** Makes the renderer, or throws when this browser cannot draw the photoreal film. */
-export async function createPictureMaker(): Promise<PictureMaker> {
+/** What the maker takes from outside, so a test can stand in for it. */
+export interface MakerParts {
+  canvas(): HTMLCanvasElement;
+  atlas(): Promise<FilmAtlas>;
+  renderer: typeof autoDetectRenderer;
+}
+
+const parts: MakerParts = {
+  canvas: () => document.createElement('canvas'),
+  atlas: loadFilmAtlas,
+  renderer: autoDetectRenderer,
+};
+
+/**
+ * Makes the renderer, or throws when this browser cannot draw the photoreal film, or when `signal`
+ * says that nobody wants it any more. On that signal its context is lost in the same step, also
+ * one that is still to be made, and the rest is taken down as soon as it arrives.
+ */
+export async function createPictureMaker(
+  signal?: AbortSignal,
+  make: MakerParts = parts,
+): Promise<PictureMaker> {
+  signal?.throwIfAborted();
+  // The files first: they need no context, so none is held while they are on their way.
+  const atlas = await make.atlas();
+  if (signal?.aborted) {
+    atlas.destroy();
+    signal.throwIfAborted();
+  }
+  // Our own canvas, so that its context can be taken away at any moment.
+  const canvas = make.canvas();
+  const lose = () => loseCanvasContext(canvas);
+  signal?.addEventListener('abort', lose, { once: true });
   let renderer: WebGLRenderer;
   try {
-    renderer = (await autoDetectRenderer({
+    requireContext();
+    renderer = (await make.renderer({
+      canvas,
       width: 64,
       height: 64,
       backgroundAlpha: 0,
@@ -69,10 +103,13 @@ export async function createPictureMaker(): Promise<PictureMaker> {
       preserveDrawingBuffer: false,
     })) as WebGLRenderer;
   } catch (error) {
+    // A start that fails half way gives its context back.
+    lose();
+    atlas.destroy();
+    signal?.throwIfAborted();
     throw new DeviceFailureError(`no GL context: ${String(error)}`);
   }
-  let atlas: FilmAtlas | null = null,
-    film: ShaderFilm | null = null,
+  let film: ShaderFilm | null = null,
     guns: GunLive | null = null,
     target: RenderTexture | null = null,
     solid: Mesh<Geometry, Shader> | null = null,
@@ -91,36 +128,42 @@ export async function createPictureMaker(): Promise<PictureMaker> {
     try {
       film?.destroy();
       guns?.destroy();
-      atlas?.destroy();
+      atlas.destroy();
       shields?.destroy();
       reef?.destroy();
       stage.destroy({ children: true });
       solid?.destroy();
       solidRoot.destroy();
       target?.destroy(true);
-      renderer.gl.getExtension('WEBGL_lose_context')?.loseContext();
+    } catch {
+      // Whatever is left goes with the context.
+    }
+    // Also when something above could not be destroyed.
+    lose();
+    try {
       // Not `destroy(true)`: that also empties Pixi's global pools (batch textures and the like),
       // which the game's own renderer on the same page shares; its next draw would then throw.
       renderer.destroy({ removeView: true });
     } catch {
-      // Whatever is left goes with the context.
+      // Its context is gone already.
     }
   };
   try {
+    signal?.throwIfAborted();
     if (renderer.context.webGLVersion !== 2) throw new DeviceFailureError('no WebGL2');
     const gl = renderer.gl as WebGL2RenderingContext,
       shader = filmShaderWorks(gl);
     if (!shader.ok) throw new Error(`film shader failed: ${shader.log}`);
+    const gunShader = gunShaderWorks(gl);
+    if (!gunShader.ok) throw new Error(`gun shader failed: ${gunShader.log}`);
     renderer.canvas.addEventListener('webglcontextlost', (event) => {
       event.preventDefault();
       lost = true;
     });
-    atlas = await loadFilmAtlas();
     // Steady: no wobble, no dent, no ripple, as with reduced motion.
     const motion = new FilmMotion();
     motion.setRules(motionRules(true, true));
-    // Always the live guns (the sprites when its shader does not link): never a ring.
-    guns = new GunLive('live', gl, renderer, SPARE_GUN_BYTES);
+    guns = new GunLive(renderer, SPARE_GUN_BYTES);
     film = new ShaderFilm(() => renderer.resolution, motion, guns);
     film.setAtlas(atlas);
     stage.addChild(film.root);

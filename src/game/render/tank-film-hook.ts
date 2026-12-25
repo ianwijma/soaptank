@@ -4,8 +4,6 @@
 // gives it (`PhotorealHandle.film`) and puts it on each `TankView`; without the switch there is no
 // hook and the tank views draw exactly as before.
 
-import type { Texture } from 'pixi.js';
-
 /** The numbers per bubble in the circle list a tank view hands over. */
 export const FILM_STRIDE = 7;
 /** Offsets inside one bubble's numbers. */
@@ -24,15 +22,6 @@ export const FILM_ALPHA = 6;
 
 /** First part type of the weapons: the bubble of such a part holds a gun. */
 export const FILM_FIRST_GUN_TYPE = 2000;
-
-/**
- * Today's gold ring of the weapon bubbles (decision 161): the body textures of the weapon set of
- * the Dewdrop atlas by size class, baked for the world light now. The film draws them under the
- * gun bubbles' film, so the gun reads as it does without the film.
- */
-export interface GunRings {
-  body: Record<number, Texture>;
-}
 
 /** What the film needs to know of a tank. */
 export interface FilmTank {
@@ -97,13 +86,7 @@ export interface TankFilmHook {
    * view's own and is reused: copy what is kept); `matrix` takes the tank's space into the film
    * layer's (it holds the tank's position, scale and rotation).
    */
-  drawTank(
-    tank: FilmTank,
-    matrix: FilmMatrix,
-    circles: Float64Array,
-    count: number,
-    rings?: GunRings,
-  ): void;
+  drawTank(tank: FilmTank, matrix: FilmMatrix, circles: Float64Array, count: number): void;
   endFrame(): void;
   /**
    * Package 5: the part `partIndex` of `tank` was struck by a shot that travelled `angleRad` (in

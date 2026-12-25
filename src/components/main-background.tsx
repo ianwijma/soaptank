@@ -28,7 +28,8 @@ export function MainBackground({
       view.draw(stage.background, stage.cameraLag(alpha));
     };
     draw();
-    const unsubscribe = stage.subscribe({ draw });
+    // Not painted while the run is held; a new window size still is, or the canvas stayed empty.
+    const unsubscribe = stage.subscribe({ backdrop: draw });
     // The particles are born and die over the new area, and the picture is drawn at once: no frame
     // shows the old size in the new window.
     const unsubscribeView = views?.subscribe((next) => {

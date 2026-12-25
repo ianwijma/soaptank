@@ -4,6 +4,7 @@ import { openGame, watchForPageErrors } from './helpers/journey/app';
 import { waitForMainMenu } from './helpers/main-menu';
 import { encodeFixtureBothRoles, encodeFixtureBuild } from './helpers/tank-code';
 import { SHIELDED, touch } from './helpers/touch';
+import { useRealRenderer } from './helpers/photoreal';
 import { boxOf, waitForHud, withWorld } from './helpers/wide-window';
 
 // The test arena (docs/v2-plan.md, workstream F): an area of the one game frame at `/arena`.
@@ -885,6 +886,7 @@ test('the panel starts under the weapon panel of a tank with many weapons', asyn
       ),
     heavy,
   );
+  await useRealRenderer(page, { unpainted: true });
   await openGame(page);
   await enter(page);
   expect(await withWorld(page, (world) => world.player.design.id)).toBe(heavy.id);
