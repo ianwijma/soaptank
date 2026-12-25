@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Request } from '@playwright/test';
+import { passStartScreen } from './helpers/start-screen';
 import { readAttachments } from '../server/src/feedback-attachments';
 import { waitForMainMenu } from './helpers/main-menu';
 import { enterRunFromLanding, useRealRenderer } from './helpers/photoreal';
@@ -81,7 +82,7 @@ async function running(page: Page) {
 
 /** From the reloaded page: start screen, Play, menu, Continue. */
 async function continueRun(page: Page) {
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(page.getByLabel('Tank health')).toBeAttached({ timeout: 30000 });
@@ -442,7 +443,7 @@ test('a broken chooser picture and a failed request open no pop-up', async ({ pa
 
   // A part icon that fails in the editor: its loader, no pop-up, and the editor goes on.
   await page.goto('/editor');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   const icons = page.locator('.editor-cards canvas.editor-part-icon');
   await expect(icons.first()).toHaveAttribute('data-picture', 'ready', { timeout: 60000 });
   await page.evaluate(() => {

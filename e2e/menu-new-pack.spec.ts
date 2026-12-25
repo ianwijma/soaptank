@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { passStartScreen } from './helpers/start-screen';
 import { builtInTanks } from './helpers/built-in-tanks';
 import { waitForMainMenu } from './helpers/main-menu';
 import { encodeFixtureBuild } from './helpers/tank-code';
@@ -21,7 +22,7 @@ const workshop = (page: Page) => page.getByRole('button', { name: 'Workshop', ex
 
 async function toMenu(page: Page) {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
 }
 
@@ -82,7 +83,7 @@ test('a pack newer than the one the player opened is advertised, and opening the
   // It stays cleared after a reload.
   const askedBeforeReload = packs.calls.length;
   await page.reload();
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
   // The menu asks again after the reload (the player has opened the packs page); the answer has
   // come back before the tag is read.

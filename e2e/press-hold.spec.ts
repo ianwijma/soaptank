@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { passStartScreen } from './helpers/start-screen';
 import { HOLD_MS, HOLD_SLOP } from '../src/game/core/press-hold';
 import { watchForPageErrors } from './helpers/journey/app';
 import { waitForMainMenu } from './helpers/main-menu';
@@ -59,7 +60,7 @@ for (const phone of [
     test('a main menu icon: hold names it, a tap opens it', async ({ page }) => {
       const errors = watchForPageErrors(page);
       await page.goto('/');
-      await page.getByRole('button', { name: 'Play' }).tap();
+      await passStartScreen(page, { tap: true });
       await waitForMainMenu(page);
       // The page's own handlers see whether the browser's long-press menu was allowed.
       await page.evaluate(() =>
@@ -109,7 +110,7 @@ for (const phone of [
 
     test('a quick tap that shakes a little still acts', async ({ page }) => {
       await page.goto('/');
-      await page.getByRole('button', { name: 'Play' }).tap();
+      await passStartScreen(page, { tap: true });
       await waitForMainMenu(page);
       // Past the hold's slop, within what the browser still takes for a tap.
       const touch = await finger(page, page.getByRole('button', { name: 'Settings', exact: true }));
@@ -204,7 +205,7 @@ test.describe('a finger on the field', () => {
 
 test('with a mouse a long press still acts', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
   await page.getByRole('button', { name: 'Settings', exact: true }).hover();
   await expect(page.locator('.menu-rollover-caption')).toContainText('Settings');

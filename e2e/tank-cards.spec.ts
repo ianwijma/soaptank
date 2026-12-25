@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { passStartScreen } from './helpers/start-screen';
 import { builtInTanks } from './helpers/built-in-tanks';
 import type { TankDesign } from '../src/game/core/types';
 import { waitForMainMenu } from './helpers/main-menu';
@@ -64,7 +65,7 @@ test('library cards draw when they scroll into view, all on one canvas', async (
     (window as unknown as { __cards: () => number }).__cards = () => pictured.size;
   }, library);
   await page.goto('/');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
   await openMyTanks(page);
   const cards = page.locator('.saved-tanks article'),
@@ -140,7 +141,7 @@ test('a Classic player never gets a photoreal picture, not for one frame', async
     library.slice(0, 6),
   );
   await page.goto('/library');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   const first = page.locator('.saved-tanks article canvas.tank-preview').first();
   await expect(first).toHaveAttribute('data-picture', 'ready');
   expect(await page.locator('html').getAttribute('data-look')).toBe('classic');
@@ -172,7 +173,7 @@ async function openSmallLibrary(page: import('@playwright/test').Page, count = 6
     library.slice(0, count),
   );
   await page.goto('/');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
   await openMyTanks(page);
   const holder = (i: number) =>

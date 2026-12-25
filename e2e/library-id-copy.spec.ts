@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { passStartScreen } from './helpers/start-screen';
 import type { TankDesign } from '../src/game/core/types';
 import { builtInTanks } from './helpers/built-in-tanks';
 import { leaveEditor, openMyTanks, renameTank } from './helpers/journey/editor';
@@ -42,7 +43,7 @@ async function openMenu(page: Page, tanks: TankDesign[]) {
     );
   }, JSON.stringify(tanks));
   await page.goto('/');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
 }
 const stored = (page: Page): Promise<{ tanks: TankDesign[] }> =>
@@ -112,7 +113,7 @@ test('a pasted tank tried in the arena stays named by the address once copied to
   expect((await stored(page)).tanks.map((tank) => tank.id)).toEqual(['L10000100']);
   await expect.poll(() => path(page)).toBe('/arena?tank=local:L10000100');
   await page.reload();
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await expect(page.getByRole('region', { name: 'Test arena' })).toBeVisible({ timeout: 60000 });
   expect(path(page)).toBe('/arena?tank=local:L10000100');
 });

@@ -1,4 +1,5 @@
 import { builtInTanks } from './helpers/built-in-tanks';
+import { passStartScreen } from './helpers/start-screen';
 import { expect, test, type Page } from '@playwright/test';
 import type { TankDesign } from '../src/game/core/types';
 import { openMyTanks } from './helpers/journey/editor';
@@ -43,8 +44,7 @@ async function openLibraryEditor(page: Page, tank: TankDesign) {
     { tank },
   );
   await page.goto('/editor');
-  await expect(page.getByRole('heading', { name: 'Build a tank out of bubbles.' })).toBeVisible();
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await expect(page.locator('.editor-screen')).toBeVisible();
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
   await waitForMainMenu(page);
@@ -147,8 +147,7 @@ test('a build that cannot be played says what is missing and stays in the editor
 }) => {
   const errors = watchForPageErrors(page);
   await page.goto('/editor');
-  await expect(page.getByRole('heading', { name: 'Build a tank out of bubbles.' })).toBeVisible();
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await expect(page.locator('.editor-screen')).toBeVisible();
   const notice = page.locator('.editor-notice');
   const press = () => page.getByRole('button', { name: 'Play', exact: true }).click();

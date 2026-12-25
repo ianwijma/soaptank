@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { passStartScreen } from './helpers/start-screen';
 import { openMyTanks } from './helpers/journey/editor';
 import { waitForMainMenu } from './helpers/main-menu';
 import { withBothRoleMarks } from './helpers/tank-code';
@@ -18,8 +19,7 @@ const path = (page: Page) => new URL(page.url()).pathname + new URL(page.url()).
 
 async function openTank(page: Page, address: string) {
   await page.goto(address);
-  await expect(page.getByRole('heading', { name: 'Build a tank out of bubbles.' })).toBeVisible();
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await expect(page.getByTestId('workshop-screen')).toBeVisible({ timeout: 60000 });
 }
 const action = (page: Page, id: string) => page.locator(`.wk-action[data-action="${id}"]`);

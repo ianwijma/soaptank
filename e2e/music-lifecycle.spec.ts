@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { passStartScreen } from './helpers/start-screen';
 import { waitForMainMenu } from './helpers/main-menu';
 import { leaveEditor, openEditor } from './helpers/journey/editor';
 import { watchAudio, musicState } from './helpers/audio';
@@ -11,7 +12,7 @@ test(`music distinguishes new menus from retained settings and creator visits`, 
   page.on('pageerror', (error) => errors.push(error.message));
   await watchAudio(page);
   await page.goto('/');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
   await expect.poll(async () => (await musicState(page))[0]?.volume).toBe(0.8);
   const first = (await musicState(page))[0];
@@ -41,7 +42,7 @@ test('music completes actual media playback and restarts at its starting volume'
 }) => {
   await watchAudio(page);
   await page.goto('/');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
   await expect.poll(async () => (await musicState(page))[0]?.duration).toBeGreaterThan(0);
   await expect
@@ -58,7 +59,7 @@ test('muted game entry does not replace the menu track remembered by paused Sett
 }) => {
   await watchAudio(page);
   await page.goto('/');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
   await expect.poll(async () => (await musicState(page))[0]?.volume).toBe(0.8);
   const menu = (await musicState(page))[0];

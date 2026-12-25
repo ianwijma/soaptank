@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { passStartScreen } from './helpers/start-screen';
 import type { TankDesign } from '../src/game/core/types';
 import { fakeAccountApi, defaultAccount, rememberLogin } from './helpers/account-fake';
 import { builtInTanks } from './helpers/built-in-tanks';
@@ -36,7 +37,7 @@ async function openMenu(page: Page, published: { id: string; localId: string; ve
     [JSON.stringify(mine), JSON.stringify(published)],
   );
   await page.goto('/');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
 }
 const version = (page: Page) => page.getByLabel('Editor tools').locator('.editor-version');

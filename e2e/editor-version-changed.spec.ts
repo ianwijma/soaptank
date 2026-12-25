@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { passStartScreen } from './helpers/start-screen';
 import type { TankDesign } from '../src/game/core/types';
 import { fakeAccountApi, defaultAccount, rememberLogin } from './helpers/account-fake';
 import { builtInTanks } from './helpers/built-in-tanks';
@@ -45,7 +46,7 @@ async function openMenu(page: Page) {
     [JSON.stringify(mine), JSON.stringify([link])],
   );
   await page.goto('/');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
 }
 const version = (page: Page) => page.getByLabel('Editor tools').locator('.editor-version');
@@ -138,7 +139,7 @@ test('a tank published without an identity (an older link) never shows "changed"
     [JSON.stringify(mine)],
   );
   await page.goto('/');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
   await openMyTanks(page);
   await loadTankFromLibrary(page, 'Foam Fortress');

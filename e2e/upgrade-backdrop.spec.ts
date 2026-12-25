@@ -1,4 +1,5 @@
 import { expect, test } from './helpers/frame-paced-test';
+import { passStartScreen } from './helpers/start-screen';
 import { readFileSync } from 'node:fs';
 import { builtInTanks } from './helpers/built-in-tanks';
 import { waitForMainMenu } from './helpers/main-menu';
@@ -43,7 +44,7 @@ test(`upgrade menu keeps the live game canvas visible under a dim layer and bloc
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('/');
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
   await setStageScale(page, 1);
   await page.getByRole('button', { name: 'Enemy sources', exact: true }).click();

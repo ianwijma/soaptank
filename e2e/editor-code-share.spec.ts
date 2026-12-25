@@ -1,4 +1,5 @@
 import { builtInTanks } from './helpers/built-in-tanks';
+import { passStartScreen } from './helpers/start-screen';
 import { expect, test, type Page } from '@playwright/test';
 import type { TankDesign } from '../src/game/core/types';
 import { watchForPageErrors } from './helpers/journey/app';
@@ -16,8 +17,7 @@ const pasted: TankDesign & { sourceCode: string } = builtInTanks.avatar_defaults
 /** Load the editor's own address, and press Play on the start screen. */
 async function openNewEditor(page: Page) {
   await page.goto('/editor');
-  await expect(page.getByRole('heading', { name: 'Build a tank out of bubbles.' })).toBeVisible();
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await expect(page.locator('.editor-screen')).toBeVisible();
 }
 

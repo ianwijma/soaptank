@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { passStartScreen } from './helpers/start-screen';
 import { builtInTanks } from './helpers/built-in-tanks';
 import { watchForPageErrors } from './helpers/journey/app';
 import { withWorld } from './helpers/wide-window';
@@ -45,7 +46,7 @@ const profile = (tanks: unknown[]) => ({
   subscriptions: [],
 });
 async function play(page: Page) {
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await expect(arena(page)).toBeVisible({ timeout: 30000 });
   await expect(page.locator('.game-canvas canvas')).toBeVisible({ timeout: 30000 });
 }

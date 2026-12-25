@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { passStartScreen } from './helpers/start-screen';
 import { fakeCards, fakePacks, fakeWorkshop, fridays } from './helpers/workshop-fake';
 
 // The weekly pack's bar at the foot of Browse (step 9, row G5e; mockup `browse.png` variant A): it
@@ -11,8 +12,7 @@ const path = (page: Page) => new URL(page.url()).pathname + new URL(page.url()).
 
 async function openWorkshop(page: Page, address: string) {
   await page.goto(address);
-  await expect(page.getByRole('heading', { name: 'Build a tank out of bubbles.' })).toBeVisible();
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await expect(page.getByTestId('workshop-screen')).toBeVisible({ timeout: 60000 });
 }
 

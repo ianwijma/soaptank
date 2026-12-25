@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test';
+import { passStartScreen } from './helpers/start-screen';
 import { openGame, reloadGame, watchForPageErrors } from './helpers/journey/app';
 import { quitToMainMenu, startNewGame } from './helpers/journey/play';
 import { waitForMainMenu } from './helpers/main-menu';
@@ -254,7 +255,7 @@ test('on the main menu a new version is offered, and reload takes it', async ({ 
   expect(await marked(page)).toBe(false);
   await expectStored(page, 1);
   expect(await storedVersions(page)).not.toEqual(first);
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
   await expect(notice(page)).toHaveCount(0);
   expect(errors).toEqual([]);

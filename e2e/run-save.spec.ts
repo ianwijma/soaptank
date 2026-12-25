@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { passStartScreen } from './helpers/start-screen';
 import { waitForMainMenu } from './helpers/main-menu';
 
 /**
@@ -35,7 +36,7 @@ test('a run is saved to IndexedDB when it is paused', async ({ page }) => {
   await page.goto('/');
   // Looking before the game saved anything must not get in its way.
   expect(await page.evaluate(async () => (await indexedDB.databases()).length)).toBe(0);
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
   expect((await stored(page)).save).toBeNull();
   await page.getByRole('button', { name: 'Enemy sources', exact: true }).click();

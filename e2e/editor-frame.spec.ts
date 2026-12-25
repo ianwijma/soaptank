@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { passStartScreen } from './helpers/start-screen';
 import { backToMainMenu, openGame, watchForPageErrors } from './helpers/journey/app';
 import { openEditor, openMyTanks, placePart, saveTank } from './helpers/journey/editor';
 import { waitForMainMenu } from './helpers/main-menu';
@@ -6,8 +7,7 @@ import { waitForMainMenu } from './helpers/main-menu';
 /** Load the editor's own address, and press Play on the start screen. */
 async function openNewEditor(page: Page) {
   await page.goto('/editor');
-  await expect(page.getByRole('heading', { name: 'Build a tank out of bubbles.' })).toBeVisible();
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await expect(page.locator('.editor-screen')).toBeVisible();
 }
 

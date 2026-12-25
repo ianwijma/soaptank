@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { passStartScreen } from './helpers/start-screen';
 import { openGame, watchForPageErrors } from './helpers/journey/app';
 import { chooseUpgrade, playUntilUpgradeOffered, startNewGame } from './helpers/journey/play';
 import { chooseSetting, closeSettings, openSettings } from './helpers/journey/settings';
@@ -47,7 +48,7 @@ async function startGuardedRun(page: Page) {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('/');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible({
     timeout: 60000,

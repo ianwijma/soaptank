@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { passStartScreen } from './helpers/start-screen';
 import { builtInTanks } from './helpers/built-in-tanks';
 import { encodeFixtureBuild } from './helpers/tank-code';
 import { waitForMainMenu } from './helpers/main-menu';
@@ -42,7 +43,7 @@ const stored = (page: Page) =>
   page.evaluate(() => JSON.parse(localStorage.getItem('soaptank.profile.v1')!));
 async function play(page: Page) {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
 }
 
@@ -91,7 +92,7 @@ test('a subscribed tank the workshop no longer has stays as the player’s own t
   // Not again: the next start finds the tank already the player's own, and the other subscription
   // still there, so it asks again and says nothing.
   await page.goto('/');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
   await expect.poll(() => seen.length).toBeGreaterThan(2);
   await page.waitForTimeout(500);
@@ -163,7 +164,7 @@ test('a player with no subscribed tank asks the workshop nothing at start', asyn
     return route.abort('connectionrefused');
   });
   await page.goto('/');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
   await page.waitForTimeout(1000);
   expect(seen).toEqual([]);

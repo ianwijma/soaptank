@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { passStartScreen } from './helpers/start-screen';
 import { DRAW_SIZE_STEP, defaultDrawSize } from '../src/game/core/draw-size';
 import { stageResolution } from '../src/game/render/sharpness';
 import { startNewGame } from './helpers/journey/play';
@@ -72,7 +73,7 @@ test.describe('a chosen draw size at 1920x1080', () => {
       .evaluate((element) => (element as HTMLElement).style.getPropertyValue('--draw-size'));
   const openSettingsFromStart = async (page: Page) => {
     await page.goto('/');
-    await page.getByRole('button', { name: 'Play' }).click();
+    await passStartScreen(page);
     await waitForMainMenu(page);
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await expect(slider(page)).toBeVisible();
@@ -130,7 +131,7 @@ test.describe('a chosen draw size at 1920x1080', () => {
     });
     await expect.poll(() => stageScale(page)).toBeCloseTo(2, 5);
     expect(await inlineSize(page)).toBe('');
-    await page.getByRole('button', { name: 'Play' }).click();
+    await passStartScreen(page);
     await expect.poll(() => stageScale(page)).toBeCloseTo(1, 5);
   });
 
@@ -369,7 +370,7 @@ for (const device of devices) {
       });
       const before = await stageRect(page);
       await page.evaluate(() => ((window as any).quota = true));
-      await page.getByRole('button', { name: 'Play' }).click();
+      await passStartScreen(page);
       await waitForMainMenu(page);
       const notice = page.locator('.save-notice');
       await expect(notice).toContainText('CHANGES MAY NOT BE SAVED');

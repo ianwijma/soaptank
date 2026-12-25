@@ -1,4 +1,5 @@
 import { builtInTanks } from './helpers/built-in-tanks';
+import { passStartScreen } from './helpers/start-screen';
 import { expect, test, type Page } from '@playwright/test';
 import type { TankDesign } from '../src/game/core/types';
 import { watchForPageErrors } from './helpers/journey/app';
@@ -34,7 +35,7 @@ async function openMenu(page: Page) {
     );
   });
   await page.goto('/');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
 }
 const stored = (page: Page): Promise<{ tanks: TankDesign[] }> =>
@@ -79,7 +80,7 @@ async function openCodeInEditor(page: Page, code: string) {
 /** A real reload; the start screen's Play then opens the editor the address names. */
 async function reload(page: Page) {
   await page.reload();
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await expect(page.locator('.editor-screen')).toBeVisible({ timeout: 60000 });
   await waitForEditorView(page);
 }
@@ -160,7 +161,7 @@ test('a pasted tank and a workshop tank with the same build are two drafts, each
   await fakeWorkshop(page, cards);
   // The workshop tank's page opens it as a draft of its own (decision 179) ...
   await page.goto(`/workshop/tank/${card.id}`);
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await expect(page.getByTestId('workshop-tank')).toBeVisible({ timeout: 60000 });
   await page.locator('.wk-action[data-action="edit"]').click();
   await expect(page.locator('.editor-screen')).toBeVisible({ timeout: 60000 });
@@ -186,7 +187,7 @@ test('a pasted tank and a workshop tank with the same build are two drafts, each
 
   // The workshop tank's draft is still held, under its own address.
   await page.goto(workshopAddress);
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await expect(page.locator('.editor-screen')).toBeVisible({ timeout: 60000 });
   await waitForEditorView(page);
   await expect(rename(page)).toHaveText(card.name);

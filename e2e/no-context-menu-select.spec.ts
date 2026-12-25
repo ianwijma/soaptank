@@ -1,4 +1,5 @@
 import { waitForMainMenu } from './helpers/main-menu';
+import { passStartScreen } from './helpers/start-screen';
 import { openMyTanks } from './helpers/journey/editor';
 import { expect, test } from './helpers/frame-paced-test';
 
@@ -6,7 +7,7 @@ test('right-click opens no browser menu, game text cannot be selected, inputs st
   page,
 }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
   await openMyTanks(page);
   // Window listeners run after the document's, so this sees the final state of the event.

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { passStartScreen } from './helpers/start-screen';
 import { builtInTanks } from './helpers/built-in-tanks';
 import { encodeFixtureBuild } from './helpers/tank-code';
 import { watchForPageErrors } from './helpers/journey/app';
@@ -53,7 +54,7 @@ async function openLibrary(page: Page, changed: Record<string, number>) {
     },
   );
   await page.goto('/');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
   await openMyTanks(page);
   await expect(page.getByTestId('workshop-card')).toHaveCount(4);

@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
+import { passStartScreen } from './helpers/start-screen';
 import { builtInTanks } from './helpers/built-in-tanks';
 import { encodeFixtureBuild } from './helpers/tank-code';
 import { openGame, watchForPageErrors } from './helpers/journey/app';
@@ -204,7 +205,7 @@ test('a tank taken on an upgrade screen counts for the run, once', async ({ page
     progression: [starter],
   });
   await page.goto('/');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
   await setStageScale(page, 1);
   await page.getByRole('button', { name: 'Enemy sources', exact: true }).click();

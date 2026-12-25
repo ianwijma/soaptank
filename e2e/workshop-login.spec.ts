@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { passStartScreen } from './helpers/start-screen';
 import { defaultAccount, fakeAccountApi, rememberLogin } from './helpers/account-fake';
 import { waitForMainMenu } from './helpers/main-menu';
 import { fakeCards, fakeWorkshop } from './helpers/workshop-fake';
@@ -27,12 +28,12 @@ const pill = (page: Page) => page.locator('.account-pill');
 
 async function toMenu(page: Page, address = '/') {
   await page.goto(address);
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
 }
 async function toWorkshop(page: Page, address: string) {
   await page.goto(address);
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await expect(page.getByTestId('workshop-screen')).toBeVisible({ timeout: 60000 });
 }
 async function report(page: Page) {
@@ -57,7 +58,7 @@ test('logged in at the menu, a player reports a tank in the workshop with the se
     .getByRole('button', { name: 'Log in with Discord' })
     .click();
   // The fake Discord sends the browser back to the game, which asks who is logged in.
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await waitForMainMenu(page);
   await expect(pill(page)).toHaveText('Logged in');
   await page.getByRole('button', { name: 'Workshop', exact: true }).click();
@@ -81,7 +82,7 @@ test('logged out, Report says where to log in and the page of a publisher is the
   expect(fake.reports).toEqual([]);
   // Nobody logged in is nobody's page: the public one, no eye, no handle change.
   await page.goto(`/workshop/user/${ME}`);
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await expect(page.getByTestId('publisher-handle')).toHaveText('ada');
   await expect(page.getByTestId('hide-tank')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Change handle' })).toHaveCount(0);
@@ -158,7 +159,7 @@ test('a banned account sees its page without the eye or the handle, and cannot r
   await expect(page.getByTestId('hide-tank')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Change handle' })).toHaveCount(0);
   await page.goto(`/workshop/tank/${THEIRS[0].id}`);
-  await page.getByRole('button', { name: 'Play' }).click();
+  await passStartScreen(page);
   await expect(page.getByRole('heading', { name: THEIRS[0].name })).toBeVisible();
   await expect(await report(page)).toHaveAttribute('data-outcome', 'refused');
   expect(fake.reports).toEqual([]);
