@@ -253,6 +253,10 @@ export interface PictureMaker {
   paintSand?(target: PictureTarget, request: SandRequest): PaintResult;
   /** The weapon types that made the last `paint` answer `failed` or `waiting`. */
   lostGuns?(): readonly number[];
+  /** Those of them whose load failed. */
+  failedGuns?(): readonly number[];
+  /** Calls `listener` with each weapon type whose gun has loaded from now on. */
+  onGunLoad?(listener: (type: number) => void): void;
   /** `holder` is done: its guns may be freed. Optional: the light maker has none. */
   drop?(holder: number): void;
   /** Frees the GL context and everything made on it. */

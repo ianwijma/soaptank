@@ -580,19 +580,27 @@ test('a release by a block or a hidden page uses up no try', async () => {
 
 /** A maker that fails the guns in `broken` unless a paint leaves them out, as the real one does. */
 function guns() {
+  // `broken` guns fail at once, `hanging` ones never answer until `arrive`.
   const broken = new Set<number>(),
+    hanging = new Set<number>(),
     painted: number[][] = [];
-  let lost: number[] = [];
+  let lost: number[] = [],
+    failed: number[] = [],
+    loaded = (_type: number) => {};
   const pictures = fixture();
   const maker: PictureMaker = {
     paint(_, request) {
-      const without = request.without ?? [];
-      lost = request.circles.weapons.filter((type) => broken.has(type) && !without.includes(type));
-      if (lost.length) return 'failed';
-      painted.push([...without]);
+      const asked = request.circles.weapons.filter((type) => !request.without?.includes(type));
+      failed = asked.filter((type) => broken.has(type));
+      lost = asked.filter((type) => broken.has(type) || hanging.has(type));
+      if (failed.length) return 'failed';
+      if (lost.length) return 'waiting';
+      painted.push([...(request.without ?? [])].sort());
       return 'ready';
     },
     lostGuns: () => lost,
+    failedGuns: () => failed,
+    onGunLoad: (listener) => void (loaded = listener),
     release() {},
   };
   const made = new PhotorealPictures(async () => maker, {
@@ -600,7 +608,24 @@ function guns() {
     now: pictures.clock.now,
     frame: tick,
   });
-  return { pictures: made, clock: pictures.clock, broken, painted };
+  const arrive = async (type: number) => {
+    hanging.delete(type);
+    loaded(type);
+    await settle();
+  };
+  /** Moves the clock in steps of a second. */
+  const pass = async (seconds: number) => {
+    for (let i = 0; i < seconds; i++) await pictures.clock.advance(1000);
+  };
+  return {
+    pictures: made,
+    clock: pictures.clock,
+    broken,
+    hanging,
+    painted,
+    arrive,
+    pass,
+  };
 }
 
 const armed = (weapons: number[]) =>
@@ -696,6 +721,63 @@ test('a gun that never arrives is given up like a failed one, after five waits',
   expect(painted.at(-1)).toEqual([2001]);
   expect(live.gaveUp()).toBe(false);
   live.release();
+});
+
+test('of two guns given up, the one that recovers is drawn while the other still fails', async () => {
+  const f = guns();
+  f.broken.add(2001).add(2002);
+  const shown = await screen(f, [2001, 2002]);
+  await f.pass(8);
+  expect(f.painted.at(-1)).toEqual([2001, 2002]);
+  f.broken.delete(2002);
+  f.pictures.retry();
+  await settle();
+  await f.pass(8);
+  expect(f.painted.at(-1)).toEqual([2001]);
+  shown.live.release();
+});
+
+test('a gun still loading is not given up with one that fails, only after its own waits', async () => {
+  const f = guns();
+  f.broken.add(2001);
+  f.hanging.add(2002);
+  const shown = await screen(f, [2001, 2002]);
+  await f.pass(15);
+  expect(f.painted.filter((without) => without.includes(2002))).toEqual([]);
+  await f.pass(30);
+  expect(f.painted.at(-1)).toEqual([2001, 2002]);
+  shown.live.release();
+});
+
+test('after a new occasion a gun that only waits repaints nothing until something changes', async () => {
+  const f = guns();
+  f.hanging.add(2001);
+  const shown = await screen(f, [2001]);
+  await f.pass(40);
+  const draws = f.painted.length;
+  let told = 0;
+  shown.live.subscribe(() => told++);
+  f.pictures.retry();
+  await settle();
+  await f.pass(40);
+  // The occasion itself paints it once; nothing changes after that.
+  expect([f.painted.length - draws, told]).toEqual([1, 1]);
+  shown.live.release();
+});
+
+test('a gun that loads after it was given up is drawn at once, and no other picture is told', async () => {
+  const f = guns();
+  f.hanging.add(2001);
+  const shown = await screen(f, [2001]),
+    other = await screen(f, [2002]);
+  await f.pass(40);
+  expect(f.painted.at(-1)).toEqual([2001]);
+  let told = 0;
+  other.live.subscribe(() => told++);
+  await f.arrive(2001);
+  expect([f.painted.at(-1), told, f.clock.pending()]).toEqual([[], 0, 0]);
+  shown.live.release();
+  other.live.release();
 });
 
 test('a live picture with a gun failure that names no gun gives up with nothing drawn', async () => {

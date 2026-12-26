@@ -351,6 +351,8 @@ export async function createPictureMaker(
       return copy(into);
     },
     lostGuns: () => gunsNow.lostGuns,
+    failedGuns: () => gunsNow.failedGuns,
+    onGunLoad: (listener) => void (gunsNow.onLoad = listener),
     drop(holder) {
       if (!released) gunsNow.releaseHold(holder);
     },

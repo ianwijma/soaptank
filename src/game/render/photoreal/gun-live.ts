@@ -377,6 +377,7 @@ export class GunLive {
     this.cache = new GunCache<GunAsset>((id) => this.load(id), {
       has: (id) => this.models.has(id),
       budgetBytes,
+      onLoad: (type) => this.onLoad?.(type),
     });
     if (typeof fetch === 'function' && renderer) this.loadManifest();
   }
@@ -410,6 +411,7 @@ export class GunLive {
    */
   status(partTypes: Iterable<number>): 'ready' | 'waiting' | 'failed' {
     this.lost = [];
+    this.failed = [];
     if (!this.manifestSettled) return 'waiting';
     if (this.manifestFailed) {
       this.loadManifest();
@@ -424,6 +426,7 @@ export class GunLive {
       if (this.cache.state(type) === 'failed') {
         this.cache.retry(type);
         this.lost.push(type);
+        this.failed.push(type);
         failed = true;
       } else if (!asset || !this.ready.has(asset)) {
         this.lost.push(type);
@@ -435,6 +438,14 @@ export class GunLive {
 
   private lost: number[] = [];
   private skipped: ReadonlySet<number> = new Set();
+  private failed: number[] = [];
+  /** Called with each weapon whose model has loaded (the picture maker's). */
+  onLoad: ((partType: number) => void) | null = null;
+
+  /** Those of `lostGuns` whose load failed; the others are still to come. */
+  get failedGuns(): readonly number[] {
+    return this.failed;
+  }
 
   /** The weapons that made the last `status` not `ready` (none when the table did). */
   get lostGuns(): readonly number[] {

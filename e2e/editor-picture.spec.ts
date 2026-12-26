@@ -672,6 +672,27 @@ test('a picture maker that never starts leaves cards and parts by name, and heal
   await expect(page.locator('.game-canvas canvas')).toBeVisible({ timeout: 90000 });
   await page.locator('.game-canvas').focus();
   await visitAdjacentFieldAndReturn(page);
+  // The maker the menu's picture was drawn with lives 10 s more: broken before that, it would
+  // still draw the cards.
+  await expect
+    .poll(
+      () =>
+        page.evaluate(
+          () =>
+            (window as unknown as { __seen: { contexts: WebGL2RenderingContext[] } }).__seen.contexts
+              .filter((gl) => {
+                const sheet = gl.canvas as HTMLCanvasElement;
+                return (
+                  !gl.isContextLost() &&
+                  !sheet.isConnected &&
+                  sheet.width > 0 &&
+                  sheet.dataset.kitSheet === undefined
+                );
+              }).length,
+        ),
+      { timeout: 30000 },
+    )
+    .toBe(0);
   await broken(page, true);
 
   const edit = page.getByRole('button', { name: 'Edit your tank', exact: true }),
