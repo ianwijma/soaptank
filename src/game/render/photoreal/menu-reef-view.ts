@@ -1,6 +1,6 @@
 import { autoDetectRenderer, Container, type WebGLRenderer } from 'pixi.js';
-import { NO_FIELD_LIGHT } from '../../core/world-light';
 import { fieldBaseRadius } from '../../core/field-radius';
+import { MENU_PLACES } from '../menu-camera';
 import type { ShownFoam } from '../menu-foam';
 import { menuReefPlace } from '../menu-reef';
 import type { Field } from '../../core/types';
@@ -10,7 +10,8 @@ import { MenuFoamView } from './menu-foam-view';
 import { loadReefSteps, ReefView } from './reef';
 
 /** An ordinary field, for the open sand in the middle. */
-const FIELD = { boss: false } as Field;
+const FIELD = { boss: false } as Field,
+  SPOTS = Object.values(MENU_PLACES);
 
 /** The live reef behind the menus, on a canvas and a graphics context of its own. */
 export interface MenuReef {
@@ -18,11 +19,13 @@ export interface MenuReef {
   /** The browser took the context: the canvas is empty, and a new reef has to be made. */
   readonly lost: boolean;
   /**
-   * Draws the window's part of the reef (`menuReefPlace`), `sway` CSS pixels off its place. With
-   * `still` the light stands still, `efficient` also draws it coarser. `show` brings it on the canvas.
+   * Draws the reef where the menus' camera is (`MenuCamera.at`; home is `menuReefPlace`), `sway` CSS
+   * pixels off it. With `still` the light stands still, `efficient` also draws it coarser. `show`
+   * brings it on the canvas.
    */
   draw(
     size: { width: number; height: number; pixelRatio: number },
+    camera: { x: number; y: number; light: number },
     sway: { x: number; y: number },
     still: boolean,
     efficient: boolean,
@@ -107,36 +110,36 @@ export async function createMenuReef(signal: AbortSignal): Promise<MenuReef> {
     get lost() {
       return lost || renderer.gl.isContextLost();
     },
-    draw({ width, height, pixelRatio }, sway, still, efficient) {
+    draw({ width, height, pixelRatio }, camera, sway, still, efficient) {
       const place = menuReefPlace(width, height);
       scale = place.scale;
       ratio = pixelRatio;
       // In reef pixels, so the stage needs no scale of its own: the reef takes its sharpness from the
       // scale of the last picture, and a still reef has only one.
       renderer.resize(place.width, place.height, pixelRatio * place.scale);
-      const x = sway.x / place.scale,
-        y = sway.y / place.scale;
+      const x = camera.x * place.width + sway.x / place.scale,
+        y = camera.y * place.height + sway.y / place.scale;
       reef.update(
         { rootX: 0, rootY: 0, width: Math.ceil(place.width), height: Math.ceil(place.height) },
         { x: place.origin.x - x, y: place.origin.y - y },
-        NO_FIELD_LIGHT,
+        camera.light,
         efficient,
-        [
-          {
-            field: FIELD,
-            transform: {
-              x: place.arena.x - x,
-              y: place.arena.y - y,
-              scale: place.arena.radius / fieldBaseRadius(FIELD),
-            },
+        // Every screen has open sand of its own; the reef takes the nearest two.
+        SPOTS.map((spot) => ({
+          field: FIELD,
+          transform: {
+            x: place.arena.x + spot.x * place.width - x,
+            y: place.arena.y + spot.y * place.height - y,
+            scale: (place.arena.radius * spot.clear) / fieldBaseRadius(FIELD),
           },
-        ],
+        })),
         still,
       );
     },
     show(foam, seconds) {
       bubbles.update(foam, scale, ratio, seconds);
       loose?.update(foam?.loose ?? null, foam?.alpha ?? 0, scale, seconds);
+      loose?.root.position.set((foam?.away.x ?? 0) / scale, (foam?.away.y ?? 0) / scale);
       renderer.render({ container: stage });
     },
     release,

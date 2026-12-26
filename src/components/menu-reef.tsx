@@ -1,6 +1,7 @@
 'use client';
 import { useLayoutEffect, useRef } from 'react';
 import { importMenuReef } from '@/game/render/look';
+import { menuCamera, type MenuPlace } from '@/game/render/menu-camera';
 import { foamLayer } from '@/game/render/menu-foam';
 import { menuReefSway, reefTooSlow, softwareGraphics, TIMED_FRAMES } from '@/game/render/menu-reef';
 import { menuReefPixelRatio } from '@/game/render/sharpness';
@@ -16,8 +17,25 @@ const RETRY_MS = 3000,
 let tooSlow = false;
 
 /**
+ * Puts the screens that fill the window (`data-menu-place`) where the camera sees them: during a flight
+ * they come in from their own side of the reef. (Home moves itself, with its foam: `FoamMenu`.)
+ */
+export function placeMenuScreens() {
+  const now = performance.now(),
+    flying = menuCamera.left(now) > 0;
+  for (const node of document.querySelectorAll<HTMLElement>('[data-menu-place]')) {
+    const { x, y } = menuCamera.offset(node.dataset.menuPlace as MenuPlace, now, {
+        width: window.innerWidth,
+        height: window.innerHeight,
+      }),
+      to = flying ? `${x.toFixed(1)}px ${y.toFixed(1)}px` : '';
+    if (node.style.translate !== to) node.style.translate = to;
+  }
+}
+
+/**
  * The reef behind the menus: the loading screen's still picture, and over it the same reef live, with
- * its moving light, a slow drift and a lean toward the pointer. The live one is made while `live`,
+ * its moving light, a slow drift and a lean toward the pointer; `menuCamera` flies over it. The live one is made while `live`,
  * and gives its graphics context back in the very step that `live` ends, before a game asks for one
  * (decision 297), and while the page is hidden. Whatever goes wrong with it, the picture is left.
  *
@@ -48,6 +66,10 @@ export function MenuReef({ stage, live }: { stage: StageRuntime; live: boolean }
       reef?.release();
       reef = null;
       foamLayer.painted = foamLayer.still = false;
+      // Nothing to fly over any more.
+      menuCamera.flies = false;
+      menuCamera.settle();
+      placeMenuScreens();
     };
     const failed = () => {
       drop();
@@ -101,9 +123,14 @@ export function MenuReef({ stage, live }: { stage: StageRuntime; live: boolean }
           pixelRatio: menuReefPixelRatio(),
         },
         // A still reef is drawn again only when something about the picture changes.
-        key = still ? `${size.width} ${size.height} ${size.pixelRatio} ${efficient}` : '',
+        key = still
+          ? `${size.width} ${size.height} ${size.pixelRatio} ${efficient} ${menuCamera.place}`
+          : '',
         now = performance.now();
       foamLayer.still = still;
+      menuCamera.flies = !still;
+      if (still) menuCamera.settle();
+      placeMenuScreens();
       if (still && key === drawn) {
         // The foam over it may move: a touched or popped bubble.
         if (foamLayer.version !== foamVersion) show();
@@ -122,11 +149,14 @@ export function MenuReef({ stage, live }: { stage: StageRuntime; live: boolean }
         lean.x += (pointer.x - lean.x) * follow;
         lean.y += (pointer.y - lean.y) * follow;
       }
-      reef.draw(size, menuReefSway(seconds, lean), still, efficient);
+      reef.draw(size, menuCamera.at(now), menuReefSway(seconds, lean), still, efficient);
       show();
       drawn = key;
-      // Why it stands still, for the tests and for a look with the browser's tools.
-      if (reef.canvas.dataset.still !== why) reef.canvas.dataset.still = why;
+      // Why it stands still and where it is, for the tests and for a look with the browser's tools.
+      const { dataset } = reef.canvas,
+        place = menuCamera.left(now) ? 'flying' : menuCamera.place;
+      if (dataset.still !== why) dataset.still = why;
+      if (dataset.place !== place) dataset.place = place;
     };
     const move = (event: PointerEvent) => {
       // A finger is not a pointer that hovers: the reef would jump with every tap.
