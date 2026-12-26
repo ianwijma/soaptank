@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { AudioManager, AudioOutput } from '../src/game/services/audio';
 import { DEFAULT_SETTINGS } from '../src/game/core/constants';
-import { SYNTH_RATE, synthAudio } from '../src/game/services/synth-audio';
+import { SYNTH_RATE, synthAudio, synthPop } from '../src/game/services/synth-audio';
 import { StageRuntime } from '../src/game/services/stage-runtime';
 
 class FakeBuffer {
@@ -166,6 +166,33 @@ test('each game event keeps its sound and volume', () => {
   );
   expect(context.sources.every((source) => source.buffer!.sampleRate === SYNTH_RATE)).toBe(true);
   manager.dispose();
+});
+
+test('a bubble of the menu pops with a short sound, unless the sound is off or not running', () => {
+  const { manager, context } = setup();
+  manager.playPop(40);
+  expect(context.sources).toHaveLength(1);
+  expect(context.sources[0]!.playing).toBe(true);
+  context.sources[0]!.onended!();
+  context.state = 'suspended';
+  manager.playPop(40);
+  expect(context.sources).toHaveLength(1);
+  context.state = 'running';
+  manager.setVolumes(0, 0);
+  manager.playPop(40);
+  expect(context.sources).toHaveLength(1);
+  manager.setVolumes(0.5, 0);
+  // A fast player never fills more than the ten voices of the effects.
+  for (let i = 0; i < 20; i++) manager.playPop(10 + i);
+  expect(context.sources).toHaveLength(11);
+  // Short, quiet, and it starts and ends without a click.
+  for (const radius of [3, 40, 150]) {
+    const samples = synthPop(radius);
+    expect(samples.length / SYNTH_RATE).toBeCloseTo(0.07, 2);
+    expect(Math.max(...samples.map(Math.abs))).toBeLessThan(0.14);
+    expect(Math.abs(samples[0]!)).toBe(0);
+    expect(Math.abs(samples.at(-1)!)).toBeLessThan(0.001);
+  }
 });
 
 test('each volume scales its own channel, playing or not, and leaves the rest alone', () => {

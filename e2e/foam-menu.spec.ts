@@ -76,6 +76,28 @@ test('every button is there the moment the menu is, before its bubble has grown'
   expect(await page.evaluate(() => (window as any).reachable)).toBe(7);
 });
 
+test('the name is there for a screen reader, bursts where it is pressed and comes back', async ({
+  page,
+}) => {
+  await openHome(page);
+  await expect(page.getByRole('heading', { name: 'soap tank', level: 1 })).toBeAttached();
+  const canvas = page.locator('.foam-title canvas'),
+    // The largest bubble of the "k" (`foam-title.ts`), in the picture's own box of 940 by 270.
+    at = { x: (843 + 20) / 940, y: (128 + 20) / 270 };
+  /** How opaque the picture is there: suds, or only what is left of the shade. */
+  const cover = () =>
+    canvas.evaluate((node: HTMLCanvasElement, at) => {
+      const [x, y] = [Math.round(at.x * node.width), Math.round(at.y * node.height)];
+      return node.getContext('2d')!.getImageData(x, y, 1, 1).data[3]!;
+    }, at);
+  await expect.poll(cover).toBe(255);
+  const box = (await canvas.boundingBox())!;
+  await page.mouse.click(box.x + at.x * box.width, box.y + at.y * box.height);
+  await expect.poll(cover, { intervals: [50] }).toBeLessThan(200);
+  await expect.poll(cover, { timeout: 15000 }).toBe(255);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
 test('a second press while the menu fades does nothing', async ({ page }) => {
   await openHome(page);
   await page.evaluate(() => {

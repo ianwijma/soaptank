@@ -2809,6 +2809,7 @@ export default function GameShell() {
                 replaceable={savedRun === 'unusable' || savedRun === 'newer'}
                 workshopNew={newPack}
                 overlayRoot={menuOverlay}
+                onPop={(radius) => audio?.playPop(radius)}
                 onAction={(name) => {
                   if (menuMotion.busy || resuming.current) return;
                   if (name === 'play_btn') {

@@ -1,5 +1,20 @@
 export const SYNTH_RATE = 22050;
 
+/** A soap bubble that bursts on the menu: a short chirp upward, lower for a larger one (its radius). */
+export function synthPop(radius: number): Float32Array<ArrayBuffer> {
+  const duration = 0.07,
+    from = Math.min(1100, Math.max(180, 52000 / (radius + 40))),
+    to = 1500,
+    samples = new Float32Array(Math.floor(duration * SYNTH_RATE));
+  let phase = 0;
+  for (let i = 0; i < samples.length; i++) {
+    const k = i / samples.length;
+    phase += (2 * Math.PI * from * (to / from) ** k) / SYNTH_RATE;
+    samples[i] = Math.sin(phase) * 0.13 * Math.exp(-6 * k) * Math.min(1, i / 40) * (1 - k);
+  }
+  return samples;
+}
+
 /** Generates mono PCM samples for the sound effects and placeholder music; no files, network or audio library required. */
 export function synthAudio(id: number): Float32Array<ArrayBuffer> {
   const music = id === 567 || id === 568;

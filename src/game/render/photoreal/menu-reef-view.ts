@@ -5,6 +5,7 @@ import type { ShownFoam } from '../menu-foam';
 import { menuReefPlace } from '../menu-reef';
 import type { Field } from '../../core/types';
 import { loseCanvasContext, requireContext } from '../context-probe';
+import { LooseBubblesView } from './loose-bubbles-view';
 import { MenuFoamView } from './menu-foam-view';
 import { loadReefSteps, ReefView } from './reef';
 
@@ -62,9 +63,10 @@ export async function createMenuReef(signal: AbortSignal): Promise<MenuReef> {
   }
   const stage = new Container(),
     reef = new ReefView(renderer),
-    bubbles = new MenuFoamView();
+    bubbles = new MenuFoamView(),
+    loose = new LooseBubblesView(renderer);
   reef.setKeys(pictures);
-  stage.addChild(reef.root, bubbles.root);
+  stage.addChild(reef.root, bubbles.root, loose.root);
   let lost = false,
     released = false,
     scale = 1,
@@ -78,6 +80,7 @@ export async function createMenuReef(signal: AbortSignal): Promise<MenuReef> {
       // (The pictures go with it.)
       reef.destroy();
       bubbles.destroy();
+      loose.destroy();
       stage.destroy();
     } catch {
       // Whatever is left goes with the context.
@@ -128,6 +131,7 @@ export async function createMenuReef(signal: AbortSignal): Promise<MenuReef> {
     },
     show(foam, seconds) {
       bubbles.update(foam, scale, ratio, seconds);
+      loose.update(foam?.loose ?? null, foam?.alpha ?? 0, scale, seconds);
       renderer.render({ container: stage });
     },
     release,
