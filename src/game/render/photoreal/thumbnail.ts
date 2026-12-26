@@ -298,7 +298,7 @@ export async function createPictureMaker(
       // Nothing is drawn until every gun asked for is in: no ring, no old gun art, ever.
       if (status !== 'ready') return status;
       // (The guns are in: their real size is known.)
-      const request = asked.fit ? fitRequest(asked, (type) => gunsNow.boxOf(type)) : asked,
+      const request = asked.fit ? fitRequest(asked, (...gun) => gunsNow.boxOf(...gun)) : asked,
         { width, height, background } = request;
       // Before the canvas takes the picture's size: the sand is drawn at its own.
       const sand = background === 'none' ? null : sandOf(background);
