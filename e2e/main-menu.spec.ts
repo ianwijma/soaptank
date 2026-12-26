@@ -53,7 +53,8 @@ test(`menu retains intro countdown, parent fades and 31-frame action guard`, asy
   await expect(menu).toHaveAttribute('data-menu-parked', 'false');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await expect(overlay).toHaveAttribute('disabled', '');
-  // A forced click on DONE is ignored while the overlay is disabled.
+  // A forced click is ignored while the overlay is disabled, as in the dialogs of the game's own menu.
+  // (There the settings are not in the overlay: `settings-screen.spec.ts` closes them at once.)
   await page.locator('.settings-screen [aria-label="DONE"]').click({ force: true });
   await expect(overlay.locator('.settings-screen')).toBeVisible();
   await advance(20);
@@ -80,15 +81,14 @@ test(`menu retains intro countdown, parent fades and 31-frame action guard`, asy
   await advance(5);
   await advance(5);
   await advance(1);
-  // (By keyboard: the fixtures have no styles of the UI kit, whose parts then never stand still.)
-  await page.getByRole('button', { name: 'Picture', exact: true }).press('Enter');
+  await page.getByRole('button', { name: 'Picture', exact: true }).click();
   const efficiency = page.getByRole('switch', { name: 'Efficiency mode', exact: true });
-  await efficiency.press('Enter');
+  await efficiency.click();
   await expect(efficiency).toBeChecked();
   const frozenBackground = await bitmap();
   await advance(100);
   expect(await bitmap()).toBe(frozenBackground);
-  await efficiency.press('Enter');
+  await efficiency.click();
   await advance(20);
   expect(await bitmap()).not.toBe(frozenBackground);
   expect(errors).toEqual([]);

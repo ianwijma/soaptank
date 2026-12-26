@@ -121,7 +121,8 @@ html .settings-window .stage-dialog.settings-screen {
   width: 3em;
   text-align: right;
 }
-.settings-hint {
+/* (Over the dialogs' own `.dialog p`, here and for the refusal.) */
+.settings-lines .settings-hint {
   margin: 0;
   color: var(--kit-soft);
   font-size: 13px;
@@ -169,12 +170,12 @@ html .settings-window .stage-dialog.settings-screen {
   margin-top: 4px;
 }
 /* Over the foot of the panel, wherever its list is scrolled to: nothing moves for it. */
-.settings-refusal {
+.settings-lines .settings-refusal {
   position: absolute;
   inset: auto 20px 14px;
   margin: 0;
 }
-.settings-refusal:not(:empty) {
+.settings-lines .settings-refusal:not(:empty) {
   padding: 8px 14px;
   border-radius: 16px;
   background: rgb(74 24 36 / 0.95);

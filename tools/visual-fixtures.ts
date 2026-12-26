@@ -8,14 +8,19 @@ const build = await Bun.build({
 });
 if (!build.success) throw new AggregateError(build.logs, 'Could not build visual fixtures');
 const bundle = await build.outputs[0].text();
+// The page's own styles, and those of the UI kit (whose parts never stop growing without them).
 const cssBuild = await Bun.build({
-  entrypoints: ['src/app/globals.css'],
+  entrypoints: [
+    'src/app/globals.css',
+    'src/components/kit/kit.css',
+    'src/components/settings-screen.css',
+  ],
   target: 'browser',
   minify: true,
 });
 if (!cssBuild.success)
   throw new AggregateError(cssBuild.logs, 'Could not build shared game styles');
-const css = await cssBuild.outputs[0].text();
+const css = (await Promise.all(cssBuild.outputs.map((file) => file.text()))).join('\n');
 // The empty icon stops the browser asking for /favicon.ico: the 404 reached the console of whichever
 // fixture test came first in a browser, and failed it.
 const html = `<!doctype html><html lang="en"><meta charset="utf-8"><title>Soap Tank visual fixtures</title><link rel="icon" href="data:,">

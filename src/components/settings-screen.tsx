@@ -90,7 +90,8 @@ function Picture({ settings, onChange }: Part) {
 function Controls({ settings, onChange }: Part) {
   const choice = useBindingChoice({ active: true, bindings: settings, onBind: onChange }),
     { waiting, refusal } = choice,
-    hint = useId();
+    hint = useId(),
+    codeId = ({ action, pad }: BindingBox) => `${hint}${action}${pad ? 'pad' : 'key'}`;
   const change = (next: Partial<Settings>) => {
     choice.stop();
     onChange({ ...settings, ...next });
@@ -108,10 +109,13 @@ function Controls({ settings, onChange }: Part) {
         data-unset={!code || undefined}
         aria-pressed={waits}
         aria-label={`Change ${name.toLowerCase()} ${at.pad ? 'gamepad button' : 'key'}`}
-        aria-describedby={hint}
+        // The name says what it changes; what it is now, and how to change it, are read after it.
+        aria-describedby={`${codeId(at)} ${hint}`}
         onClick={() => choice.select(at)}
       >
-        <span className="settings-code">{code ? hotkeyLabel(code) : 'NOT SET'}</span>
+        <span id={codeId(at)} className="settings-code">
+          {code ? hotkeyLabel(code) : 'NOT SET'}
+        </span>
       </Well>
     );
   };
@@ -178,6 +182,9 @@ export function SettingsScreen({
   onAccount: () => void;
 }) {
   const [group, setGroup] = useState<Group>('sound'),
+    // Counts the times another window was opened over it. The group starts anew then: a box that still
+    // waits for a key would take what is typed there.
+    [covers, setCovers] = useState(0),
     Shown = PARTS[group];
   return (
     <div className="settings-window" data-menu-place="settings">
@@ -189,7 +196,13 @@ export function SettingsScreen({
           <span className="settings-name" aria-hidden="true">
             SETTINGS
           </span>
-          <Pill className="settings-account" onClick={onAccount}>
+          <Pill
+            className="settings-account"
+            onClick={() => {
+              setCovers(covers + 1);
+              onAccount();
+            }}
+          >
             Account
           </Pill>
         </header>
@@ -203,7 +216,7 @@ export function SettingsScreen({
           </nav>
           <Panel className="settings-sheet" data-group={group}>
             <h3>{GROUPS.find(({ id }) => id === group)!.name}</h3>
-            <div key={group} className="kit-scroll settings-lines">
+            <div key={`${group} ${covers}`} className="kit-scroll settings-lines">
               <Shown settings={settings} onChange={onChange} />
             </div>
           </Panel>

@@ -81,6 +81,54 @@ test(`the menu's settings are in force at once, and refuse a key that is taken`,
   expect([...(await saved()).h1]).toEqual([...'ShiftLeft']);
   expect(errors).toEqual([]);
 });
+test('Back works while the menu still fades: home turns around, and is of use at once', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await passStartScreen(page);
+  await waitForMainMenu(page);
+  const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
+  // In one task, so well within the half second of the fade.
+  for (let i = 0; i < 2; i++) {
+    const parked = await page.evaluate(async () => {
+      document.querySelector<HTMLElement>('[data-menu-control="settings_btn"]')!.click();
+      await new Promise(requestAnimationFrame);
+      const back = document.querySelector<HTMLElement>('.settings-window [aria-label="DONE"]')!,
+        before = document.querySelector<HTMLElement>('.foam-menu')!.dataset.menuParked;
+      back.click();
+      return before;
+    });
+    expect(parked).toBe('false');
+    await expect(settings).toHaveCount(0);
+    await expect(page.locator('.main-menu-controls')).toHaveCSS('opacity', '1');
+    await expect(page.locator('.foam-menu')).toHaveAttribute('data-menu-parked', 'false');
+  }
+  await page.getByRole('button', { name: 'My tanks', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'MY TANKS' })).toBeVisible();
+});
+test('a box that waits for a key takes nothing that is typed in the Account window', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await passStartScreen(page);
+  await waitForMainMenu(page);
+  await openSettings(page);
+  await openSettingsGroup(page, 'Controls');
+  const dialog = page.getByRole('dialog', { name: 'Settings', exact: true }),
+    fire = dialog.getByRole('button', { name: 'Change fire key' });
+  await fire.click();
+  await expect(fire).toHaveAttribute('aria-pressed', 'true');
+  await expect(fire).toHaveAccessibleDescription(/^LEFT CLICK Select a box/);
+  await dialog.getByRole('button', { name: 'Account', exact: true }).click();
+  const name = page.getByRole('textbox', { name: 'Your name' });
+  await name.fill('');
+  await name.pressSequentially('jk');
+  await expect(name).toHaveValue('jk');
+  await page.keyboard.press('Escape');
+  await expect(name).toHaveCount(0);
+  await expect(fire).toHaveText('LEFT CLICK');
+  await expect(fire).toHaveAttribute('aria-pressed', 'false');
+});
 test('Restore defaults brings every binding and both switches back', async ({ page }) => {
   await page.goto('/');
   await passStartScreen(page);
