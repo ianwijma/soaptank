@@ -305,3 +305,5 @@ Append only. Feedback items refer to `docs/feedback-plan.md` section 12.
 | 299 | The Rocket Launcher (4020) stands still in the photoreal look; its old bubbles pulsed all the time (user, 2026-12-26). | docs/photoreal-only-spec.md |
 | 300 | On phasing tanks (Loki, Silent Killer, Tempest) photoreal guns may stay clearer than the bubbles during the one-second fade; once the tank is phased out everything is gone (user, 2026-12-26). | docs/photoreal-only-spec.md |
 | 301 | The ally mine is always visible in the photoreal look; it does not blink as in the old looks (user, 2026-12-26). | docs/photoreal-only-spec.md |
+| 302 | The Massive Cannon's charge in the photoreal look is "Boiling muzzle", chosen from pictures: the barrel's rings heat up in the side's colour and bubbles boil out of the muzzle until the shot blows them apart. Completes 298 (user, 2026-12-26). | docs/photoreal-only-spec.md |
+| 303 | A pending shot's timer keeps counting during a pause and wraps, so a pause can move the Massive Cannon's shot by up to about half a second (also weapon 2023 and the end of shield 3010); this stays as it is (user, 2026-12-26). | docs/photoreal-only-spec.md |

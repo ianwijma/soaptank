@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { cardKey, PictureCache } from '../src/components/tank-card-renderer';
+import { cardKey } from '../src/components/tank-card-renderer';
 import { lookIdentity } from '../src/game/core/tank-build';
 import { STARTER, AVATARS } from '../src/game/data/catalog';
 import type { TankDesign } from '../src/game/core/types';
@@ -71,23 +71,6 @@ test('the key is made from the look identity of the build, the framing scale and
 test('the built-in avatars have a key each', () => {
   const keys = new Set(AVATARS.map((tank) => cardKey(tank, 110)));
   expect(keys.size).toBe(AVATARS.length);
-});
-
-test('the cache forgets the picture asked for longest ago', () => {
-  const cache = new PictureCache<string>(2);
-  cache.set('a', 'A');
-  cache.set('b', 'B');
-  // Asking for `a` makes `b` the oldest.
-  expect(cache.get('a')).toBe('A');
-  cache.set('c', 'C');
-  expect(cache.has('b')).toBe(false);
-  expect(cache.get('a')).toBe('A');
-  expect(cache.get('c')).toBe('C');
-  expect(cache.size).toBe(2);
-  // Setting a key again does not grow it.
-  cache.set('c', 'C2');
-  expect(cache.size).toBe(2);
-  expect(cache.get('c')).toBe('C2');
 });
 
 // The picture is at least as large as the screen shows it (replaces the retired "the upgrade

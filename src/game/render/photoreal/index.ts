@@ -219,6 +219,7 @@ export function attachPhotoreal(
   // The guns (package 9): live models.
   const gunLive = new GunLive(renderer);
   const shaderFilm = new ShaderFilm(resolution, motion, gunLive);
+  shaderFilm.warmUp();
   // The piñata's green halo lies under the film (decisions 240 and 242); the hook adds it.
   const pinataGlow = new PinataGlow();
   const hook: TankFilmHook = withPinataGlow(shaderFilm, pinataGlow);

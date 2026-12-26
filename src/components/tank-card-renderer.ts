@@ -3,8 +3,8 @@ import type { TankDesign } from '@/game/core/types';
 import { previewScale } from '@/game/render/tank-shapes';
 
 /*
- * What the tank pictures and the editor's animation share: the key of a picture, a cache of
- * pictures and the card's clock. The pictures themselves are made by `photoreal-pictures.ts`.
+ * What the tank pictures and the editor's animation share: the key of a picture and the card's
+ * clock. The pictures themselves are made by `photoreal-pictures.ts`.
  */
 
 /**
@@ -16,31 +16,6 @@ import { previewScale } from '@/game/render/tank-shapes';
  */
 export function cardKey(design: Pick<TankDesign, 'parts'>, size: number): string {
   return `${lookIdentity(design.parts)}/${previewScale(design, size)}@${size}`;
-}
-
-/** A cache that forgets the picture asked for longest ago once it holds `limit` of them. */
-export class PictureCache<V> {
-  private readonly entries = new Map<string, V>();
-  constructor(readonly limit: number) {}
-  get size() {
-    return this.entries.size;
-  }
-  has(key: string) {
-    return this.entries.has(key);
-  }
-  get(key: string): V | undefined {
-    const value = this.entries.get(key);
-    if (value === undefined) return undefined;
-    // Asked for now: it moves to the end of the order.
-    this.entries.delete(key);
-    this.entries.set(key, value);
-    return value;
-  }
-  set(key: string, value: V) {
-    this.entries.delete(key);
-    this.entries.set(key, value);
-    while (this.entries.size > this.limit) this.entries.delete(this.entries.keys().next().value!);
-  }
 }
 
 /** The art runs at 30 frames a second. */

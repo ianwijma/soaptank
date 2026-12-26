@@ -1,6 +1,6 @@
 # Spec: photoreal is the only look
 
-Ian's answers are decisions **275 to 291**, and **298 to 301** (step 12), in `docs/decisions.md`. Where this spec differs, the decisions win.
+Ian's answers are decisions **275 to 291**, and **298 to 303** (step 12 and the cannon's charge), in `docs/decisions.md`. Where this spec differs, the decisions win.
 
 Line numbers and counts were read at `cb0b6cc1` (PR #455). Later commits moved some lines a little.
 Already done, not part of this work: releasing the chooser renderer no longer breaks the game (`a68227da`, PR #455), and a chooser failure never marks the game as failed (`a7664d6c`).
@@ -465,7 +465,7 @@ Budget: this group under 8 minutes on a runner [value]. If it does not fit, trim
 
   | Spec | What went | Why |
   | --- | --- | --- |
-  | `mounted-art` | the count of pink charge pixels | photoreal draws no charge yet (decision 298: it gets one, in its own pull request, with its own check here); until then the check is that both guns stay put through every charge |
+  | `mounted-art` | the count of pink charge pixels | photoreal's charge (decisions 298 and 302) is checked instead: what differs from the same frame at rest is visible, grows, has the side's colour and is gone afterwards; both guns still stay put |
   | `part-motion` | part 4020 must change its picture | it stands still in photoreal (decision 299); its bubbles' circles are checked instead |
   | `part-motion`, `body-motion` | a weapon at half alpha keeps 0.5 of its paint, now 0.75 | gun and bubble are two layers; accepted (decision 300) |
   | `artwork` | the live guns' gold against orange | photoreal's guns carry the side's colour, which is checked instead |
@@ -473,7 +473,7 @@ Budget: this group under 8 minutes on a runner [value]. If it does not fit, trim
   | `pause-backdrop` | the held-picture check no longer covers the panel's own pixels | the browser's blur differs between screenshots |
   | `damage` | the damaged player equals the full enemy | the sides have different colours; each is compared with itself |
 
-- **Still to build**, in its own pull request: the Massive Cannon's charge in photoreal (decision 298). Until then no picture shows the charge.
+- **The Massive Cannon's charge** (decisions 298 and 302, "Boiling muzzle"): `cannon-charge-pack.ts` and `cannon-charge-layer.ts`. The barrel's three rings heat up and bubbles boil out of the muzzle until the shot blows them apart. All charging cannons share one instanced draw call (at most 37 small quads each, 48 cannons), read from the circles the gun is drawn from, so it turns, fades and goes with the part. It follows the pending shot through a small record on the gun (`simulation/shot-charges.ts`, drawing only, not saved), which moves only on steps that can fire the shot: a paused game, an open menu or a repair hold stands still, and the burst comes with the shot. The pending shot's own clock also runs while paused and wraps there, so after a pause the shot may come sooner or later than before it, which stays so (decision 303); the boil never shrinks meanwhile. Reduced motion and Efficiency Mode hold the boil still, and reduced motion also leaves out the blowing apart. Cards and editor pictures show the gun at rest.
 - **Faults found in photoreal and fixed**: the Massive Cannon (3008) jumped 26 or 46 px forward in about half of its charges, and the Sapper Drone (4012) could jump as well, because their art adds or takes away bubbles and the gun sat on the biggest one; now it stays on the part's own bubble. A flak was still painted after its fuse; a gun's collar stayed when its tank had phased out; the film's time did not follow the render clock.
 - **Not a fault**: the ally mine is always visible, where the old looks let it blink (decision 301). It goes off in either half of the blink.
 
@@ -517,7 +517,7 @@ Done. No field is new.
 | Drop tank sprites and flat shield | `R/tank-view.ts` | |
 | Gold ring set | `R/dewdrop-weapon.ts` | only the deleted tank sprites used it |
 | Old portrait, drawn part icon, mini-map dots | `R/old-portrait.ts`, the editor | |
-| Drawn chooser pictures, `paintShapes` | the `TankCardRenderer` class in `C/tank-card-renderer.ts`, the old branches of `C/tank-preview.tsx` | |
+| Drawn chooser pictures, `paintShapes` | the `TankCardRenderer` and `PictureCache` classes in `C/tank-card-renderer.ts`, the old branches of `C/tank-preview.tsx` | |
 | Classic background gradient and its data | `R/main-background-view.ts`, `src/game/data/main-background.json` | the water stays |
 | Look comparison tool | `tools/look-compare.ts`, its test and `look:compare` in `package.json` | |
 | Fixtures of the drop look | `field-disc`, `under-avatar-paint`, `heavy-shot`, `projectiles`, `hit-effect`, `dewdrop-tanks`, `dewdrop-atlas` | `perf-tanks` and `bench:tanks` measure the photoreal tank views only |
@@ -547,7 +547,7 @@ Done. No field is new.
 | `R/fx/*` | hit, degrade, pop and heavy-burst effects run in photoreal too |
 | `R/water-background.ts` | the menu background |
 | `R/tank-shapes.ts` | hit tests, photoreal pictures, asset pack, world poses |
-| From `tank-card-renderer.ts`: `cardKey`, card clock | `C/photoreal-pictures.ts`, `C/tank-preview.tsx`, editor animation. `PictureCache` is still there, but only its test uses it |
+| From `tank-card-renderer.ts`: `cardKey`, card clock | `C/photoreal-pictures.ts`, `C/tank-preview.tsx`, editor animation |
 | `AssetPack`, `art-buckets.ts`, `art-textures.ts`, `symbol-view.ts`, `glow-filter.ts`, `color-filter.ts` | parts that are not bubbles, and the bubble walk itself. Some may turn out unused later [inferred]; do not delete in this job |
 | Minimap, HUD, tactical HUD, edit slider, captions | same views in every look |
 | Feedback screenshot | `renderer.present()` reads the game canvas |
@@ -651,7 +651,7 @@ Side by side: 2b and 3 after 2a, one after the other where they share `loading-s
 
 ### `docs/decisions.md`
 
-Done. Decisions 275 to 291 and 298 to 301 are in, and the older rows are marked:
+Done. Decisions 275 to 291 and 298 to 303 are in, and the older rows are marked:
 
 | Decision | Mark |
 | --- | --- |
