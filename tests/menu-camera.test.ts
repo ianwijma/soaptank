@@ -1,5 +1,12 @@
 import { expect, test } from 'bun:test';
-import { glide, MENU_PLACES, MenuCamera, type MenuPlace } from '../src/game/render/menu-camera';
+import {
+  glide,
+  homeAway,
+  MENU_PLACES,
+  MenuCamera,
+  spotNearness,
+  type MenuPlace,
+} from '../src/game/render/menu-camera';
 
 // The camera that flies between the menu screens (decision 296).
 
@@ -47,6 +54,28 @@ test('it flies from where it is, also when it is sent elsewhere on the way', () 
   // It is there: asking for the same place again starts nothing.
   camera.go('home', 9000);
   expect(camera.left(9000)).toBe(0);
+});
+
+test('home goes out with the camera, stays where nothing flies, and never comes back over another screen', () => {
+  const camera = new MenuCamera(),
+    away = (left: boolean, now: number) => homeAway(camera, left, now, WINDOW).x;
+  camera.go('tanks', 0);
+  expect(away(false, 0)).toBe(0);
+  camera.go('home', 0);
+  camera.flies = true;
+  camera.go('tanks', 0);
+  expect(away(true, 400)).toBeGreaterThan(0);
+  // The reef is lost on the way.
+  camera.flies = false;
+  camera.settle();
+  expect(away(true, 401)).toBeGreaterThan(WINDOW.width);
+});
+
+test('at rest only the own open sand counts', () => {
+  for (const a of NAMES)
+    for (const b of NAMES)
+      expect(spotNearness(MENU_PLACES[a], MENU_PLACES[b])).toBe(a === b ? 1 : 0);
+  expect(spotNearness(MENU_PLACES.home, { x: -0.5, y: 0 })).toBeCloseTo(0.5);
 });
 
 test('without a moving reef, or when that goes, it is there at once', () => {

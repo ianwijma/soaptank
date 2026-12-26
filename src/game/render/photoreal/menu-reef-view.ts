@@ -1,6 +1,6 @@
 import { autoDetectRenderer, Container, type WebGLRenderer } from 'pixi.js';
 import { fieldBaseRadius } from '../../core/field-radius';
-import { MENU_PLACES } from '../menu-camera';
+import { MENU_PLACES, spotNearness } from '../menu-camera';
 import type { ShownFoam } from '../menu-foam';
 import { menuReefPlace } from '../menu-reef';
 import type { Field } from '../../core/types';
@@ -30,8 +30,11 @@ export interface MenuReef {
     still: boolean,
     efficient: boolean,
   ): void;
-  /** Lays the menu's foam over the reef as it was last drawn, and shows both. */
-  show(foam: ShownFoam | null, seconds: number): void;
+  /**
+   * Lays the menu's foam over the reef as it was last drawn, `away` CSS pixels off its place, and
+   * shows both.
+   */
+  show(foam: ShownFoam | null, away: { x: number; y: number }, seconds: number): void;
   /** Gives the context back at once. */
   release(): void;
 }
@@ -124,22 +127,31 @@ export async function createMenuReef(signal: AbortSignal): Promise<MenuReef> {
         { x: place.origin.x - x, y: place.origin.y - y },
         camera.light,
         efficient,
-        // Every screen has open sand of its own; the reef takes the nearest two.
-        SPOTS.map((spot) => ({
-          field: FIELD,
-          transform: {
-            x: place.arena.x + spot.x * place.width - x,
-            y: place.arena.y + spot.y * place.height - y,
-            scale: (place.arena.radius * spot.clear) / fieldBaseRadius(FIELD),
-          },
-        })),
+        // Every screen has open sand of its own, which counts only as far as the camera is near it:
+        // at rest there is one, so home looks just like the still picture.
+        SPOTS.map((spot) => ({ spot, near: spotNearness(spot, camera) }))
+          .filter(({ near }) => near > 0)
+          .map(({ spot, near }) => ({
+            field: FIELD,
+            transform: {
+              x: place.arena.x + spot.x * place.width - x,
+              y: place.arena.y + spot.y * place.height - y,
+              scale: (place.arena.radius * spot.clear) / fieldBaseRadius(FIELD),
+              alpha: near,
+            },
+          })),
         still,
       );
     },
-    show(foam, seconds) {
-      bubbles.update(foam, scale, ratio, seconds);
+    show(foam, away, seconds) {
+      bubbles.update(
+        foam && { ...foam, x: foam.x + away.x, y: foam.y + away.y },
+        scale,
+        ratio,
+        seconds,
+      );
       loose?.update(foam?.loose ?? null, foam?.alpha ?? 0, scale, seconds);
-      loose?.root.position.set((foam?.away.x ?? 0) / scale, (foam?.away.y ?? 0) / scale);
+      loose?.root.position.set(away.x / scale, away.y / scale);
       renderer.render({ container: stage });
     },
     release,

@@ -1,7 +1,7 @@
 'use client';
 import { useLayoutEffect, useRef } from 'react';
 import { importMenuReef } from '@/game/render/look';
-import { menuCamera, type MenuPlace } from '@/game/render/menu-camera';
+import { homeAway, MENU_PLACES, menuCamera, type MenuPlace } from '@/game/render/menu-camera';
 import { foamLayer } from '@/game/render/menu-foam';
 import { menuReefSway, reefTooSlow, softwareGraphics, TIMED_FRAMES } from '@/game/render/menu-reef';
 import { menuReefPixelRatio } from '@/game/render/sharpness';
@@ -15,6 +15,8 @@ const RETRY_MS = 3000,
   TRIES = 3;
 /** This device is too slow for a moving reef: it stays still until the page is loaded again. */
 let tooSlow = false;
+/** A flight has moved screens, which are not back in their place yet. */
+let displaced = false;
 
 /**
  * Puts the screens that fill the window (`data-menu-place`) where the camera sees them: during a flight
@@ -23,6 +25,8 @@ let tooSlow = false;
 export function placeMenuScreens() {
   const now = performance.now(),
     flying = menuCamera.left(now) > 0;
+  if (!flying && !displaced) return;
+  displaced = flying;
   for (const node of document.querySelectorAll<HTMLElement>('[data-menu-place]')) {
     const { x, y } = menuCamera.offset(node.dataset.menuPlace as MenuPlace, now, {
         width: window.innerWidth,
@@ -102,7 +106,15 @@ export function MenuReef({ stage, live }: { stage: StageRuntime; live: boolean }
     }
     const show = () => {
       foamVersion = foamLayer.version;
-      reef!.show(foamLayer.shown, seconds);
+      const { shown } = foamLayer;
+      reef!.show(
+        shown,
+        homeAway(menuCamera, shown?.left ?? false, performance.now(), {
+          width: window.innerWidth,
+          height: window.innerHeight,
+        }),
+        seconds,
+      );
       foamLayer.painted = true;
     };
     const draw = () => {
@@ -123,9 +135,7 @@ export function MenuReef({ stage, live }: { stage: StageRuntime; live: boolean }
           pixelRatio: menuReefPixelRatio(),
         },
         // A still reef is drawn again only when something about the picture changes.
-        key = still
-          ? `${size.width} ${size.height} ${size.pixelRatio} ${efficient} ${menuCamera.place}`
-          : '',
+        key = still ? `${size.width} ${size.height} ${size.pixelRatio} ${efficient}` : '',
         now = performance.now();
       foamLayer.still = still;
       menuCamera.flies = !still;
@@ -149,12 +159,14 @@ export function MenuReef({ stage, live }: { stage: StageRuntime; live: boolean }
         lean.x += (pointer.x - lean.x) * follow;
         lean.y += (pointer.y - lean.y) * follow;
       }
-      reef.draw(size, menuCamera.at(now), menuReefSway(seconds, lean), still, efficient);
+      // A still reef is the one picture behind every screen, as the still picture itself is.
+      const camera = still ? MENU_PLACES.home : menuCamera.at(now);
+      reef.draw(size, camera, menuReefSway(seconds, lean), still, efficient);
       show();
       drawn = key;
       // Why it stands still and where it is, for the tests and for a look with the browser's tools.
       const { dataset } = reef.canvas,
-        place = menuCamera.left(now) ? 'flying' : menuCamera.place;
+        place = still ? 'home' : menuCamera.left(now) ? 'flying' : menuCamera.place;
       if (dataset.still !== why) dataset.still = why;
       if (dataset.place !== place) dataset.place = place;
     };

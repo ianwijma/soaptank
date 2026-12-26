@@ -4,7 +4,7 @@ import type { MainMenuMotion } from '@/game/core/main-menu';
 import type { Look, TankDesign } from '@/game/core/types';
 import { FoamTitle } from '@/game/render/foam-title';
 import { homeObstacles, LooseBubbles } from '@/game/render/loose-bubbles';
-import { menuCamera } from '@/game/render/menu-camera';
+import { homeAway, menuCamera } from '@/game/render/menu-camera';
 import {
   Foam,
   foamLayer,
@@ -52,17 +52,11 @@ let nameBlown = false;
 const quiet = (stage: StageRuntime) =>
   stage.background.efficient || document.documentElement.dataset.reducedMotion === 'on';
 
-/**
- * How far home is from the window while the camera flies there or away, CSS pixels. Where it does not
- * fly home stays, and only fades.
- */
-const homeAway = () =>
-  menuCamera.flies
-    ? menuCamera.offset('home', performance.now(), {
-        width: window.innerWidth,
-        height: window.innerHeight,
-      })
-    : { x: 0, y: 0 };
+const awayNow = (left = false) =>
+  homeAway(menuCamera, left, performance.now(), {
+    width: window.innerWidth,
+    height: window.innerHeight,
+  });
 
 /** Home, in the look the player chose. */
 export function HomeMenu({
@@ -136,7 +130,7 @@ function FoamMenu({
       () => restingPlaces(homeSeats(offersNew), layout.scale),
       [offersNew, layout.scale],
     ),
-    now = useRef({ covered, layout, places });
+    now = useRef({ covered, left, layout, places });
   useEffect(() => {
     const resize = () => setSize({ width: window.innerWidth, height: window.innerHeight });
     resize();
@@ -144,7 +138,7 @@ function FoamMenu({
     return () => window.removeEventListener('resize', resize);
   }, []);
   useLayoutEffect(() => {
-    now.current = { covered, layout, places };
+    now.current = { covered, left, layout, places };
     popped.current = onPop;
   });
   useEffect(() => void (nameBlown = true), []);
@@ -215,8 +209,10 @@ function FoamMenu({
         title.step(Math.min(seconds, 0.1)),
       );
       // While the camera flies, home stays behind in the reef: the drawn bubbles and the page's own.
-      const away = homeAway(),
-        shown = { foam, x: layout.x + away.x, y: layout.y + away.y, alpha, loose, away },
+      // (The reef's renderer asks the camera itself, in the same frame.)
+      const { left } = now.current,
+        away = awayNow(left),
+        shown = { foam, x: layout.x, y: layout.y, alpha, loose, left },
         was = foamLayer.shown,
         space = box.querySelector<HTMLElement>('.foam-space')!,
         shift =
@@ -260,7 +256,7 @@ function FoamMenu({
      */
     const poppable = (event: PointerEvent): (() => void) | undefined => {
       const { layout, covered } = now.current,
-        away = homeAway(),
+        away = awayNow(),
         x = event.clientX - away.x,
         y = event.clientY - away.y;
       if (covered || motion.parked) return;
@@ -327,7 +323,7 @@ function FoamMenu({
    */
   const pressed = (event: { clientX: number; clientY: number }, id: MenuAction): MenuAction => {
     // (At rest, as the buttons are, also while the bubbles still grow.)
-    const away = homeAway(),
+    const away = awayNow(),
       owner = restingAt(
         homeSeats(offersNew),
         layout.scale,

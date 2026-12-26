@@ -507,11 +507,12 @@ export default function GameShell() {
     menuCamera.go(menuPlace, performance.now());
     placeMenuScreens();
   }, [menuPlace]);
-  // Home stays on until the camera has left it behind.
-  const [leavingHome, setLeavingHome] = useState(false);
+  // Home stays on until the camera has left it behind, with what it knew of the saved run: that is
+  // forgotten in the step that leaves home, and its buttons would change on their way out.
+  const [leavingHome, setLeavingHome] = useState<SavedRun['status'] | 'unknown' | null>(null);
   useEffect(() => {
-    if (!leavingHome) return;
-    const gone = setTimeout(() => setLeavingHome(false), menuCamera.left(performance.now()));
+    if (leavingHome === null) return;
+    const gone = setTimeout(() => setLeavingHome(null), menuCamera.left(performance.now()));
     return () => clearTimeout(gone);
   }, [leavingHome]);
   /** Opens the Feedback dialog from the menu or the pause panel; a run stays paused under it. */
@@ -1101,7 +1102,9 @@ export default function GameShell() {
       setMusicRequest({ mode: 'menu' });
     }
     setLeavingHome(
-      screen === 'menu' && (next === 'library' || next === 'workshop') && menuCamera.flies,
+      screen === 'menu' && (next === 'library' || next === 'workshop') && menuCamera.flies
+        ? savedRun
+        : null,
     );
     setScreen(next);
   }
@@ -2740,8 +2743,8 @@ export default function GameShell() {
     menuPacks.list.status === 'ready' && unseenWeek(menuPacks.list.value, packsSeen) !== null;
   // Continue also takes up a save of an older version, as far as the plan's fallback goes, and
   // the backup behind a newer one.
-  const continues =
-    savedRun === 'continue' || savedRun === 'outdated' || savedRun === 'older-backup';
+  const homeRun = leavingHome ?? savedRun,
+    continues = homeRun === 'continue' || homeRun === 'outdated' || homeRun === 'older-backup';
   // A run is never left unsaved without a word: the menu says what a run from Play would do, and
   // a run that is not saved says so while it goes on. This notice is also the only warning before
   // Continue replaces a save of another version.
@@ -2819,7 +2822,7 @@ export default function GameShell() {
                 onStuck={setStartStuck}
               />
             ) : null}
-            {pack && profile && (screen === 'menu' || leavingHome) ? (
+            {pack && profile && (screen === 'menu' || leavingHome !== null) ? (
               <HomeMenu
                 left={screen !== 'menu'}
                 look={profile.settings.look}
@@ -2835,8 +2838,8 @@ export default function GameShell() {
                   importItems !== null ||
                   feedback !== null
                 }
-                main={savedRun === 'unknown' ? 'loading' : continues ? 'continue' : 'play'}
-                replaceable={savedRun === 'unusable' || savedRun === 'newer'}
+                main={homeRun === 'unknown' ? 'loading' : continues ? 'continue' : 'play'}
+                replaceable={homeRun === 'unusable' || homeRun === 'newer'}
                 workshopNew={newPack}
                 overlayRoot={menuOverlay}
                 onPop={(radius) => audio?.playPop(radius)}

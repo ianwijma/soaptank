@@ -259,10 +259,10 @@ export interface ShownFoam {
   y: number;
   /** How much of it shows, 0 to 1. */
   alpha: number;
-  /** What drifts and bursts round it, */
+  /** What drifts and bursts round it. */
   loose: LooseBubbles;
-  /** and how far that is from its place while the camera flies (`x` and `y` have it in them). */
-  away: { x: number; y: number };
+  /** Another screen is on already: home is only seen going (`homeAway`). */
+  left: boolean;
 }
 export const foamLayer: {
   shown: ShownFoam | null;

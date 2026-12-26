@@ -116,7 +116,7 @@ export class MenuFoamView {
 
   /** `unit`: how thick its lines are (device pixels); left out, as the lump's own size asks. */
   update(
-    shown: Omit<ShownFoam, 'loose' | 'away'> | null,
+    shown: Omit<ShownFoam, 'loose' | 'left'> | null,
     scale: number,
     pixelRatio: number,
     seconds: number,

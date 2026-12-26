@@ -139,6 +139,8 @@ test('the camera flies to My tanks and back, and the screens end where they belo
   expect(await left('.library-screen')).toBeLessThan(-100);
   expect(await left('.foam-space')).toBeGreaterThan(20);
   await expect(page.locator('.foam-menu')).toHaveAttribute('inert', '');
+  // With its words still on it.
+  await expect(page.locator('.foam-play .foam-word')).toHaveText('Play');
   await run(at('tanks'), 100);
   await page.clock.runFor(100);
   expect(await left('.library-screen')).toBe(0);
@@ -152,6 +154,23 @@ test('the camera flies to My tanks and back, and the screens end where they belo
   await run(menuIn, 200);
   await page.clock.runFor(100);
   expect(await left('.foam-space')).toBe(0);
+  // The reef is lost halfway: My tanks is there at once, and home is not left lying over it.
+  await page.locator('[data-menu-control="partsPacks_btn"]').evaluate((node: HTMLElement) => {
+    node.click();
+  });
+  await run(at('flying'));
+  await page.clock.runFor(200);
+  await live(page).evaluate((canvas: HTMLCanvasElement) =>
+    canvas.getContext('webgl2')!.getExtension('WEBGL_lose_context')!.loseContext(),
+  );
+  await run(async () => (await live(page).count()) === 0, 20);
+  await page.clock.runFor(32);
+  expect(await left('.library-screen')).toBe(0);
+  expect(
+    await page
+      .locator('.foam-space')
+      .evaluateAll((all) => all.map((node) => node.getBoundingClientRect().left >= innerWidth)),
+  ).not.toContain(false);
   expect(errors).toEqual([]);
 });
 

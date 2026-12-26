@@ -83,5 +83,23 @@ export class MenuCamera {
   }
 }
 
+/** How much a spot's open sand counts, 0 to 1, from where the camera is: 0 from a window away. */
+export const spotNearness = (spot: { x: number; y: number }, camera: { x: number; y: number }) =>
+  Math.max(0, 1 - Math.hypot(spot.x - camera.x, spot.y - camera.y));
+
 /** The one camera of the menus: the shell sends it, `MenuReef` says whether it may fly. */
 export const menuCamera = new MenuCamera();
+
+/**
+ * How far home is from its place while the camera flies there or away, CSS pixels. Where nothing flies
+ * home stays, and only fades; but once it is `left` for another screen it is out of the window, also
+ * when the reef it flew over is suddenly gone.
+ */
+export function homeAway(
+  camera: MenuCamera,
+  left: boolean,
+  now: number,
+  size: { width: number; height: number },
+) {
+  return camera.flies || left ? camera.offset('home', now, size) : { x: 0, y: 0 };
+}
