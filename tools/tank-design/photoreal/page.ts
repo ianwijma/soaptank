@@ -195,6 +195,9 @@ async function paint(job: PaintJob) {
       ? {
           originX: base.originX + (cssWidth - CARD) / 2,
           originY: base.originY + (cssHeight - CARD) / 2,
+          // A card is framed on the bubbles alone, so it can cut a long barrel off. Only then is
+          // the tank drawn a little smaller here than on its card.
+          fit: true,
         }
       : { scale: pxPerUnit / resolution, originX: cssWidth / 2, originY: cssHeight / 2 }),
     time: job.time,
