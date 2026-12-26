@@ -1,14 +1,12 @@
 import { expect, test } from 'bun:test';
 import { DEFAULT_SETTINGS } from '../src/game/core/constants';
 import {
-  SETTINGS_SCREEN,
   SETTING_ROWS,
   HOTKEYS,
   bindHotkey,
   bindPadButton,
   changeSetting,
   heardVolumes,
-  leaveBindings,
   padSetting,
   refusedBinding,
   unsetKeysNotice,
@@ -91,23 +89,6 @@ test('a stored profile keeps only pad buttons that exist, each on one action', (
   expect(unsetKeysNotice({ ...DEFAULT_SETTINGS, g5: '', g7: '' })).toBe('');
 });
 
-test('leaving the hot keys without saving discards every binding change', () => {
-  const draft = { ...DEFAULT_SETTINGS, h1: 'ArrowUp', h7: 'Mouse2', h9: '', g7: 'Pad0', g9: '' };
-  expect(leaveBindings(DEFAULT_SETTINGS, draft, false)).toBe(DEFAULT_SETTINGS);
-  // Saving takes the bindings, the two switches and nothing else from the draft.
-  const saved = { ...DEFAULT_SETTINGS, drawSize: 1.5, musicVolume: 0 };
-  expect(leaveBindings(saved, { ...draft, swapSticks: true, aimAssist: false }, true)).toEqual({
-    ...saved,
-    swapSticks: true,
-    aimAssist: false,
-    h1: 'ArrowUp',
-    h7: 'Mouse2',
-    h9: '',
-    g7: 'Pad0',
-    g9: '',
-  });
-});
-
 test('the efficiency toggle resets its coupled settings', () => {
   const efficient = changeSetting(DEFAULT_SETTINGS, 'efficient', true);
   expect(efficient).toEqual({ ...DEFAULT_SETTINGS, efficient: true, shake: false });
@@ -162,29 +143,4 @@ test('choosing a look or a reduced motion writes only that setting', () => {
   // Device is what a stored null shows as chosen: the row's first value.
   const [, motion] = SETTING_ROWS.slice(-2);
   expect(motion.values.findIndex((value) => value === before.reducedMotion)).toBe(0);
-});
-
-test("the pause screen's six rows stand in order, never overlapping", () => {
-  // 50 px apart, ending above HotKey Options.
-  const pause = SETTINGS_SCREEN.pause.settings.pieces;
-  const ys = [
-    'Music_mc',
-    'Sounds_mc',
-    'ScreenShake_mc',
-    'EfficientMode_mc',
-    'Look_mc',
-    'ReducedMotion_mc',
-  ].map((name) => pause.find((p) => p.name === name)!.y);
-  for (let i = 1; i < ys.length; i++) expect(ys[i] - ys[i - 1]).toBe(50);
-  const hot = pause.find((p) => p.name === 'btnHotkeys_mc')!;
-  expect(ys[5] - 11.2 + 28).toBeLessThan(hot.y + hot.bounds.y);
-  expect(pause.find((p) => p.name === 'Look_mc')!.children.map((c) => c.name)).toContain('l2');
-  // Each row's background reaches the right edge of its last button (a button is 74.4 px wide).
-  for (const name of ['EfficientMode_mc', 'Look_mc', 'ReducedMotion_mc']) {
-    const row = pause.find((p) => p.name === name)!,
-      background = row.children.find((c) => c.name === 'depth1')!,
-      last = row.children.filter((c) => c.frames === 3).at(-1)!;
-    const edge = background.x + (background.bounds.x + background.bounds.width) * background.scaleX;
-    expect(edge).toBeGreaterThanOrEqual(last.x + 74.4 - 0.1);
-  }
 });

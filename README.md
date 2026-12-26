@@ -59,7 +59,7 @@ CI has one job per kind of test. The whole run takes about 3.5 minutes. Pull req
 - **P or Escape:** pause and resume.
 - **Q:** change the target lock.
 - **M:** open and close the large map.
-- **Settings → HotKey Options:** every action above except aiming and Escape takes another key or mouse button. A key that another action holds is refused. **Save Settings** keeps the changes; **BACK** or Escape discards them.
+- **Settings → Controls:** every action above except aiming and Escape takes another key, mouse button or gamepad button. A key that another action holds is refused. A change is in force at once; **Restore defaults** takes them all back.
 - Cross the edge of a field to travel to the next one. Enemies you leave behind keep their state, and cleared fields stay reachable. The map shows only the paths you have traveled.
 - **Map button (top left):** cycle between a compact map, a large map and none.
 - **Settings → Draw size:** 0.5× to 3×. A smaller size shows more of the field.

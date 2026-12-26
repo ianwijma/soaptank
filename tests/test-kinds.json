@@ -295,7 +295,6 @@
     "seeker-mines.test.ts": "engine",
     "service-worker.test.ts": "engine",
     "settings-choices.test.ts": "engine",
-    "settings-motion.test.ts": "presentation",
     "settings-session.test.ts": "engine",
     "shake-state.test.ts": "engine",
     "sharpness.test.ts": "presentation",

@@ -1,3 +1,4 @@
+import { openSettings, openSettingsGroup } from './helpers/journey/settings';
 import { waitForMainMenu } from './helpers/main-menu';
 import { passStartScreen } from './helpers/start-screen';
 import { setStageScale } from './helpers/stage-scale';
@@ -69,7 +70,8 @@ test(`field readouts follow summoning, arrival, pause and draw size`, async ({ p
   const frozen = await readouts.textContent();
   await page.waitForTimeout(200);
   await expect(readouts).toHaveText(frozen!);
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await openSettings(page);
+  await openSettingsGroup(page, 'Picture');
   await page.getByRole('slider', { name: 'Draw size' }).fill('1.5');
   await page.getByRole('button', { name: 'DONE', exact: true }).click();
   await page.keyboard.press('KeyP');

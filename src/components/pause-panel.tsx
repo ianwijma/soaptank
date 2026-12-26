@@ -1,15 +1,20 @@
 'use client';
-import { useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react';
+import {
+  useCallback,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type Ref,
+} from 'react';
 import type { AssetPack } from '@/game/assets/asset-pack';
 import type { PoseReader } from '@/game/core/art/pose-store';
-import type { Tank, Settings } from '@/game/core/types';
-import type { SettingControl } from '@/game/core/settings-screen';
+import type { Tank } from '@/game/core/types';
 import type { StageRuntime } from '@/game/services/stage-runtime';
 import { PAUSE, PauseMotion } from '@/game/core/pause-motion';
 import { BubbleText, Dialog, Icon } from './ui';
 import { TankInfoPanel } from './tank-info-panel';
 import { DimLayer, dimOpacity, SCREEN_DIM } from './dim-layer';
-import { SettingsPanel } from './settings-panel';
 import { holdHint } from '@/game/services/press-hold';
 import type { RenderScaleSource } from '@/game/services/render-scale';
 
@@ -53,6 +58,8 @@ export interface PauseControls {
    * it, nothing: the gamepad drives no other menu.
    */
   closeByPad: () => void;
+  /** For the pause key, pressed in the settings: resumes without showing this menu again. */
+  resumeFromSettings: () => void;
 }
 
 /** One retained button layer, shared alpha and stage clock for pause and Info. */
@@ -66,9 +73,7 @@ export function PausePanel({
   onSettings,
   onMenu,
   covered = false,
-  settings,
-  onSettingsChange,
-  onSettingsClose,
+  efficient,
   renderScale,
   controls,
   onInfoChange,
@@ -94,20 +99,19 @@ export function PausePanel({
   onResume: () => void;
   onSettings: () => void;
   onMenu: () => void;
+  /** The settings (`SettingsScreen`) are over it: only the dimmed game shows behind them. */
   covered?: boolean;
-  settings: Settings;
-  onSettingsChange: (settings: Settings, control?: SettingControl) => void;
-  onSettingsClose: () => void;
+  /** Efficiency Mode. */
+  efficient: boolean;
   /** How big the stage is shown, for the tank portrait's sharpness. */
   renderScale?: RenderScaleSource;
 }) {
   const [motion] = useState(() => new PauseMotion());
   const [info, setInfo] = useState<'closed' | 'open' | 'closing'>('closed');
-  const [settingsFrozen, setSettingsFrozen] = useState(false);
   const [infoFrozen, setInfoFrozen] = useState(false);
-  const [settingsHotkeys, setSettingsHotkeys] = useState(false);
-  const settingsControls = useRef<{ back: () => void }>(null);
   const [closing, setClosing] = useState(false);
+  /** It goes from under the settings, so its glass is not to be seen on the way out either. */
+  const [bare, setBare] = useState(false);
   const [caption, setCaption] = useState('');
   const [held, setHeld] = useState(false);
   const captionPiece = PAUSE.pieces.find((piece) => piece.name === 'rollover_txt')!;
@@ -175,10 +179,6 @@ export function PausePanel({
   );
   const close = () => {
     if (closing) return;
-    if (covered) {
-      settingsControls.current?.back();
-      return;
-    }
     if (info === 'open') {
       motion.phase = 'menu';
       setInfo('closing');
@@ -187,21 +187,22 @@ export function PausePanel({
       setClosing(true);
     }
   };
-  const resume = () => {
-    if (covered) onSettingsClose();
+  const resume = useCallback(() => {
     motion.phase = 'closing';
     setClosing(true);
-  };
+  }, [motion]);
   useImperativeHandle(
     controls,
     () => ({
       closeByPad: () => {
-        if (covered || away || info !== 'closed') return;
-        motion.phase = 'closing';
-        setClosing(true);
+        if (!covered && !away && info === 'closed') resume();
+      },
+      resumeFromSettings: () => {
+        setBare(true);
+        resume();
       },
     }),
-    [covered, away, info, motion],
+    [covered, away, info, resume],
   );
   const hover = (name = '', text = '') => {
     motion.hovered = name;
@@ -221,12 +222,12 @@ export function PausePanel({
   };
   return (
     <Dialog
-      title={covered ? 'Settings' : info === 'open' ? 'Tank information' : 'Paused'}
-      className="stage-dialog pause-screen"
-      closeKey={covered && settingsHotkeys ? undefined : closeKey || undefined}
+      title={info === 'open' ? 'Tank information' : 'Paused'}
+      className={`stage-dialog pause-screen ${covered || bare ? 'pause-covered' : ''}`}
+      closeKey={closeKey || undefined}
       onClose={close}
       onShortcutClose={resume}
-      active={!away}
+      active={!away && !covered}
       scrimClassName="pause-scrim"
       // The live game view stays visible behind this layer; it dims in and out with the pause. The
       // dim sits on the scrim, which covers the whole window, not in the box-sized dialog.
@@ -292,13 +293,11 @@ export function PausePanel({
                   hover();
                   if (button.action === 'resume') close();
                   else if (button.action === 'info') {
-                    setSettingsFrozen(true);
                     setInfoFrozen(false);
                     infoSeen.current = true;
                     motion.phase = 'info';
                     setInfo('open');
                   } else if (button.action === 'settings') {
-                    setSettingsFrozen(false);
                     setInfoFrozen(true);
                     onSettings();
                   } else if (button.action === 'feedback') onFeedback?.();
@@ -331,23 +330,13 @@ export function PausePanel({
             </span>
           </div>
         </div>
-        <SettingsPanel
-          settings={settings}
-          stage={stage}
-          controller={settingsControls}
-          onHotkeysChange={setSettingsHotkeys}
-          active={covered}
-          frozen={closing || settingsFrozen}
-          onChange={onSettingsChange}
-          onClose={onSettingsClose}
-        />
         <TankInfoPanel
           pack={pack}
           poses={poses}
           tank={tank}
           stage={stage}
           renderScale={renderScale}
-          efficient={settings.efficient}
+          efficient={efficient}
           embedded
           frozen={closing || infoFrozen || !infoSeen.current}
           phase={info}

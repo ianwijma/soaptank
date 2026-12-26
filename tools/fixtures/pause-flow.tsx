@@ -1,6 +1,7 @@
 import { createRoot } from 'react-dom/client';
-import { StrictMode, useState } from 'react';
-import { PausePanel } from '../../src/components/pause-panel';
+import { StrictMode, useRef, useState } from 'react';
+import { PausePanel, type PauseControls } from '../../src/components/pause-panel';
+import { SettingsScreen } from '../../src/components/settings-screen';
 import type { Settings } from '../../src/game/core/types';
 import type { AssetPack } from '../../src/game/assets/asset-pack';
 import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
@@ -21,6 +22,7 @@ function PauseFixture({
   onResume: () => void;
   host: HTMLElement;
 }) {
+  const controls = useRef<PauseControls>(null);
   const [covered, setCovered] = useState(false);
   const [settings, setSettings] = useState<Settings>({ ...DEFAULT_SETTINGS });
   return (
@@ -35,10 +37,23 @@ function PauseFixture({
         onResume={onResume}
         onMenu={() => {}}
         onSettings={() => setCovered(true)}
-        settings={settings}
-        onSettingsChange={setSettings}
-        onSettingsClose={() => setCovered(false)}
+        efficient={settings.efficient}
+        controls={controls}
       />
+      {covered ? (
+        <SettingsScreen
+          settings={settings}
+          onChange={setSettings}
+          onClose={() => setCovered(false)}
+          duringRun={{
+            pauseKey: 'KeyP',
+            onPlayOn: () => {
+              setCovered(false);
+              controls.current?.resumeFromSettings();
+            },
+          }}
+        />
+      ) : null}
     </>
   );
 }

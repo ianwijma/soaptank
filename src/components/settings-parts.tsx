@@ -13,7 +13,7 @@ import type { Settings } from '@/game/core/types';
 import { deviceDrawSize } from '@/game/services/device-draw-size';
 import { listenForPadButton } from '@/game/services/gamepad-device';
 
-/** What the menu's settings (`SettingsScreen`) and the pause screen's (`SettingsPanel`) share. */
+/** What the controls of the settings (`SettingsScreen`) do. */
 
 /** One box of the list of bindings: an action's key, or with `pad` its gamepad button. */
 export type BindingBox = { action: Hotkey; pad: boolean };

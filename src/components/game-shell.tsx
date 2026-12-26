@@ -3039,9 +3039,7 @@ export default function GameShell() {
                     tank={world.player}
                     stage={stage}
                     covered={overlay === 'settings'}
-                    settings={profile.settings}
-                    onSettingsChange={settingsChange}
-                    onSettingsClose={closeOverlay}
+                    efficient={profile.settings.efficient}
                     onMenu={menu}
                     renderScale={renderScale}
                     onFeedback={() => openFeedback()}
@@ -3156,13 +3154,27 @@ export default function GameShell() {
           </MainStage>
         </div>
       </div>
-      {/* The menu's settings fill the window, beside the stage. (In play they are the pause screen's.) */}
-      {pack && settings && screen === 'menu' && overlay === 'settings' ? (
+      {/* The settings fill the window, beside the stage: from the menu, and over a paused run. */}
+      {pack &&
+      settings &&
+      overlay === 'settings' &&
+      (screen === 'menu' || (inPlay && world?.mode === 'paused')) ? (
         <SettingsScreen
           settings={settings}
           onChange={settingsChange}
           onClose={closeOverlay}
-          onAccount={() => setAccountOpen(true)}
+          onAccount={screen === 'menu' ? () => setAccountOpen(true) : undefined}
+          duringRun={
+            screen === 'menu'
+              ? undefined
+              : {
+                  pauseKey: settings.h5,
+                  onPlayOn: () => {
+                    closeOverlay();
+                    pauseControls.current?.resumeFromSettings();
+                  },
+                }
+          }
         />
       ) : null}
       {/* The account pill sits in the window's corner on the menu; its dialog spans the window. */}
