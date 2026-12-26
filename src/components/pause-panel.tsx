@@ -58,8 +58,8 @@ export interface PauseControls {
    * it, nothing: the gamepad drives no other menu.
    */
   closeByPad: () => void;
-  /** Resumes, whatever is in front: for the pause key, pressed in the settings. */
-  resume: () => void;
+  /** For the pause key, pressed in the settings: resumes without showing this menu again. */
+  resumeFromSettings: () => void;
 }
 
 /** One retained button layer, shared alpha and stage clock for pause and Info. */
@@ -110,6 +110,8 @@ export function PausePanel({
   const [info, setInfo] = useState<'closed' | 'open' | 'closing'>('closed');
   const [infoFrozen, setInfoFrozen] = useState(false);
   const [closing, setClosing] = useState(false);
+  /** It goes from under the settings, so its glass is not to be seen on the way out either. */
+  const [bare, setBare] = useState(false);
   const [caption, setCaption] = useState('');
   const [held, setHeld] = useState(false);
   const captionPiece = PAUSE.pieces.find((piece) => piece.name === 'rollover_txt')!;
@@ -195,7 +197,10 @@ export function PausePanel({
       closeByPad: () => {
         if (!covered && !away && info === 'closed') resume();
       },
-      resume,
+      resumeFromSettings: () => {
+        setBare(true);
+        resume();
+      },
     }),
     [covered, away, info, resume],
   );
@@ -218,7 +223,7 @@ export function PausePanel({
   return (
     <Dialog
       title={info === 'open' ? 'Tank information' : 'Paused'}
-      className={`stage-dialog pause-screen ${covered ? 'pause-covered' : ''}`}
+      className={`stage-dialog pause-screen ${covered || bare ? 'pause-covered' : ''}`}
       closeKey={closeKey || undefined}
       onClose={close}
       onShortcutClose={resume}

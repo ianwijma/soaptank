@@ -49,7 +49,7 @@ function PauseFixture({
             pauseKey: 'KeyP',
             onPlayOn: () => {
               setCovered(false);
-              controls.current?.resume();
+              controls.current?.resumeFromSettings();
             },
           }}
         />

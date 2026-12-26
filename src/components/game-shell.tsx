@@ -3171,7 +3171,7 @@ export default function GameShell() {
                   pauseKey: settings.h5,
                   onPlayOn: () => {
                     closeOverlay();
-                    pauseControls.current?.resume();
+                    pauseControls.current?.resumeFromSettings();
                   },
                 }
           }

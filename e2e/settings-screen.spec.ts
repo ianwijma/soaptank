@@ -197,6 +197,33 @@ test('during a run the same settings lie over the paused game, and the pause key
   });
   await page.keyboard.up('KeyI');
 });
+test('a pause bound to a mouse button resumes from the settings too, with no pause screen in between', async ({
+  page,
+}) => {
+  test.setTimeout(90000);
+  await seedProfile(page, { version: 3, settings: { h5: 'Mouse1' } });
+  await startGame(page);
+  await page.getByRole('button', { name: 'Enemy sources', exact: true }).click();
+  await page
+    .getByRole('dialog', { name: 'Enemy sources' })
+    .getByRole('button', { name: 'PLAY', exact: true })
+    .click();
+  await page.getByRole('button', { name: 'Pause game' }).click({ timeout: 30000 });
+  await openSettings(page);
+  // Its glass must not come back while the game's picture lights up again: looked at every frame.
+  await page.evaluate(() => {
+    const look = () => {
+      if (document.querySelector('.pause-screen:not(.pause-covered)'))
+        (window as any).glassSeen = true;
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  await page.locator('.settings-sheet').click({ button: 'middle' });
+  await expect(page.locator('.settings-window')).toHaveCount(0);
+  await expect(page.locator('.pause-screen')).toHaveCount(0);
+  expect(await page.evaluate(() => (window as any).glassSeen)).toBeUndefined();
+});
 /** Loads the game with `record` as the first profile, unless the game has saved over it. */
 async function seedProfile(page: Page, record: object) {
   await page.addInitScript((text) => {
