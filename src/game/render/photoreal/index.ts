@@ -425,6 +425,7 @@ export function attachPhotoreal(
         width: view.width,
         height: view.height,
         light,
+        steps: world.stats.frames,
       });
     },
     noteShots(field, shots) {

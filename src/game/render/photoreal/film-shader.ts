@@ -35,6 +35,7 @@ import { FILM_FRAGMENT, FILM_VERTEX } from './film-shader-source';
 import { CollarLayer, GunArtFilter } from './collars';
 import type { FilmAtlas } from './film-atlas';
 import { FilmMotion } from './film-motion';
+import { newStatusMark, StatusMarks } from './status-mark';
 import { wallPress } from './press';
 import { GunLive } from './gun-live';
 import { ChargeLayer } from './cannon-charge-layer';
@@ -113,6 +114,8 @@ export interface FilmScene {
   light: number;
   /** The film's time in seconds (its slow sheen); the clock when not given. */
   time?: number;
+  /** The steps the rules have run (`world.stats.frames`), for the status colours; 0 in pictures. */
+  steps?: number;
 }
 
 export class ShaderFilm implements TankFilmHook {
@@ -183,6 +186,10 @@ export class ShaderFilm implements TankFilmHook {
   }
 
   private readonly gunArt = new GunArtFilter();
+  /** The colours of infected and sticky tanks (decision 307); one record, reused. */
+  private readonly marks = new StatusMarks();
+  private readonly mark = newStatusMark();
+  private steps = 0;
 
   /** The droplets, tiny bubbles and loose guns of the pops (package 6). */
   private readonly popLayer: PopShaderLayer = new PopShaderLayer();
@@ -221,6 +228,7 @@ export class ShaderFilm implements TankFilmHook {
   setScene(scene: FilmScene) {
     // The scene is only set once the reef is in (`drawScene`): before that the film is not active.
     this.ready = true;
+    this.steps = scene.steps ?? 0;
     this.live.setLight(scene.light);
     this.popLight = scene.light;
     this.live.setView(scene.rootX, scene.rootY, scene.width, scene.height);
@@ -316,6 +324,8 @@ export class ShaderFilm implements TankFilmHook {
       MAX_FILM_BUBBLES - this.gunCount,
       shapes,
       popped.pop,
+      // Reduced motion and Efficiency Mode have no wobble: the colours then stand still too.
+      this.marks.read(tank, this.steps, rules.wobble, this.mark),
     );
     if (cache.guns > 0) {
       const need = (this.gunCount + cache.guns) * FILM_FLOATS;

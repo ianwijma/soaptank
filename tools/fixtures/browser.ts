@@ -60,6 +60,7 @@ import { showPartsProof } from './parts';
 import { showMountedArt } from './mounted-art';
 import { showTurretProtection } from './turret-protection';
 import { showShieldOwnership } from './shield-ownership';
+import { showStatusColours } from './status-colours';
 import { showForcefieldOrder } from './forcefield-order';
 import { showShapeContact } from './shape-contact';
 import { showForcefieldLifecycle } from './forcefield-lifecycle';
@@ -250,6 +251,11 @@ async function reset() {
   if (fixture.value === 'shield-ownership') {
     status.dataset.shieldOwnership = JSON.stringify(await showShieldOwnership(pack, stage));
     status.textContent = 'Ready · independent shield mounts and callbacks';
+    return;
+  }
+  if (fixture.value === 'status-colours') {
+    status.dataset.statusColours = JSON.stringify(await showStatusColours(pack, stage));
+    status.textContent = 'Ready · infected and sticky tanks';
     return;
   }
   if (fixture.value === 'forcefield-order') {

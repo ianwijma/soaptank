@@ -396,6 +396,14 @@ All users of `TankPreview` follow this change: upgrade panel, tank code dialog, 
 | Shot layer fails | counts as a failed attach (section 4) |
 | Journey shader fails | stays as it is: a plain slide, already photoreal |
 
+**Infected and sticky tanks (307).** The film's colours say it: green while infected, amber while sticky, infected over sticky. The middle of each bubble stays clear and its outermost line keeps the side's colour. `P/status-mark.ts` picks colour, strength and time for one tank; `P/film-shader-source.ts` (`statusColour`) draws it in the film's own draw call, on body bubbles only. A healthy tank costs one branch.
+
+- It fades in and out over 10 steps of the rules (0.2 s). Fade and flow count `world.stats.frames`, not the tank's art age, which runs on in pause and menus: paused, in the upgrade menu or in a collapse they stand still. A second sticky hit during the fade out rises from where it is. After a repair an older status is simply there.
+- The colours flow with those steps. Reduced motion and Efficiency Mode keep the colours and stop the flow.
+- The game's own boss shows no amber: a sticky shot does not slow it, though its count never runs out (`simulation/world.ts`, `tickActor`). Its infection shows green.
+- Cards, the portrait and the editor draw the healthy tank.
+- Tests: `tests/status-mark.test.ts`, `e2e/status-colours.spec.ts`.
+
 ---
 
 ## 7. Test renderer (288)
@@ -509,7 +517,7 @@ Done. No field is new.
 | What | Where it was | Note |
 | --- | --- | --- |
 | Look type, setting, default | `core/types.ts`, `core/constants.ts`, `core/profile-validation.ts` | section 8 |
-| Look row in both settings screens | `core/settings-screen.ts` | the menu page's lifted rows stand 47 px lower (lift 47, was 94). In pause only Reduced motion moves (50 px up), because both volume sliders must stay clear of the tank (`e2e/settings-screen.spec.ts`) |
+| Look row in both settings screens | `core/settings-screen.ts` | the main menu's page with rows of its own is gone (decision 304: `C/settings-screen.tsx`). In pause only Reduced motion moves (50 px up), because both volume sliders must stay clear of the tank (`e2e/settings-screen.spec.ts`) |
 | Failed mark, `off` mode, `?photoreal=0` | `core/photoreal-switch.ts`, `services/photoreal-store.ts` | the modes are `auto` and `test`. `test` (`?photoreal=1`: readout, depth) stays for developers |
 | `stage.look`, `html[data-look]` | `C/game-shell.tsx`, `services/stage-runtime.ts`, `globals.css` | |
 | Fallback switch-over | `disablePhotoreal` and its callers in `R/pixi-renderer.ts` | repair takes its place (step 5) |
