@@ -44,7 +44,7 @@ export interface ShotInput {
   x: number;
   y: number;
   artAlpha?: number;
-  /** The art symbol: with `artScale` it decides the New look's drawn size (decision 227). */
+  /** The art symbol: with `artScale` it decides the drawn size (decision 227). */
   symbol?: number;
   /** Only the special kinds read these (decision 206). */
   artScale?: number;
@@ -70,7 +70,7 @@ export interface ShotMoved {
 const radiusBySymbol = new Map<number, Map<number, number>>();
 
 /**
- * The radius the New look draws this shot at (field units), cached per symbol and art scale in
+ * The radius this shot is drawn at (field units), cached per symbol and art scale in
  * nested maps, so a frame allocates nothing per shot. A shot without art is sized by its own hit
  * radius, which the symbol does not fix: it is read each time and not cached.
  */
@@ -129,8 +129,8 @@ export class ShotBatch {
   }
 
   /**
-   * Adds one shot. True when the batch took it (the shot has a steel look; with no room it takes
-   * it and draws nothing), false when the shot keeps its own look. The shot is read, never changed.
+   * Adds one shot. The batch takes every kind, so this is always true; with no room it draws
+   * nothing. The shot is read, never changed.
    */
   add(
     place: ShotPlace,
@@ -140,7 +140,6 @@ export class ShotBatch {
     extras?: SpecialExtras,
   ): boolean {
     const look = shotLook(b.kind);
-    if (look === 'today') return false;
     if (look === 'special') {
       // A special kind is refused only when it does not fit.
       if (!this.special.add(place, b, moved, extras)) return this.skip();

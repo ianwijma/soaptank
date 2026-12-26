@@ -7,7 +7,6 @@ import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
 import type { Settings } from '../../src/game/core/types';
 import { GameRenderer, type DrawOutcome } from '../../src/game/render/pixi-renderer';
 import type { World } from '../../src/game/simulation/world';
-import { visibleBubbleSprites } from './bubble-sprites';
 
 /** A first picture that takes longer than this (ms) is a failure. */
 const SETTLE_MS = 30000;
@@ -37,8 +36,7 @@ class FixtureGameRenderer extends GameRenderer {
     this.showPhotoreal();
     this.settled = true;
     const shown = this.photorealState();
-    if (!shown.film || shown.sprites)
-      throw new Error(`Not a photoreal picture: ${JSON.stringify(shown)}`);
+    if (!shown.film) throw new Error(`Not a photoreal picture: ${JSON.stringify(shown)}`);
   }
 
   override draw(world: World, settings: Settings, alpha = 1): DrawOutcome {
@@ -50,19 +48,13 @@ class FixtureGameRenderer extends GameRenderer {
     return outcome;
   }
 
-  /** Proof of what draws the tanks: the film hook, and no bubble sprite of the other looks. */
+  /** Proof of what draws the tanks: the film hook. */
   photorealState() {
     const inner = this as unknown as {
       photorealHandle?: { film?: { active: boolean } };
-      tankNodes: Map<unknown, Parameters<typeof visibleBubbleSprites>[0]>;
+      tankNodes: Map<unknown, unknown>;
     };
-    let sprites = 0;
-    for (const node of inner.tankNodes.values()) sprites += visibleBubbleSprites(node);
-    return {
-      film: !!inner.photorealHandle?.film?.active,
-      tanks: inner.tankNodes.size,
-      sprites,
-    };
+    return { film: !!inner.photorealHandle?.film?.active, tanks: inner.tankNodes.size };
   }
 }
 
@@ -74,22 +66,6 @@ export async function fixtureRenderer(
   externalMainEffects = false,
 ) {
   const renderer = new FixtureGameRenderer(pack, externalMainEffects);
-  renderer.photoreal = true;
-  await renderer.init(host, settings);
-  return renderer;
-}
-
-/**
- * Old look only: goes with steps 13 and 14. For the few tests that are about an old look's paint;
- * nothing else may use it.
- */
-export async function oldLookRenderer(
-  pack: AssetPack,
-  host: HTMLElement,
-  settings: Settings = DEFAULT_SETTINGS,
-  externalMainEffects = false,
-) {
-  const renderer = new GameRenderer(pack, externalMainEffects);
   await renderer.init(host, settings);
   return renderer;
 }

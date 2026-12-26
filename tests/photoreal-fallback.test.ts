@@ -41,15 +41,12 @@ function stageFixture() {
     renderer: { texture: { resetState: () => state.resets++ } },
   };
   renderer.app = app as unknown as GameRenderer['app'];
-  renderer.fields.label = 'fields';
-  renderer.underAvatars.label = 'under';
   renderer.entities.label = 'tanks';
   renderer.projectiles.label = 'projectiles';
   renderer.pickupArt.label = 'pickups';
   renderer.root.label = 'root';
   renderer.pickupArt.addChild(layer('drops'));
   const inner = renderer as unknown as {
-    gates: { root: Container };
     host: unknown;
     stageBuilt: boolean;
     photorealModule: unknown;
@@ -57,11 +54,8 @@ function stageFixture() {
     drawFrame: () => void;
     contextRestored: () => void;
   };
-  inner.gates.root.label = 'gates';
   renderer.root.addChild(
-    renderer.fields,
-    inner.gates.root,
-    renderer.underAvatars,
+    layer('captions'),
     renderer.pickupArt,
     renderer.entities,
     renderer.projectiles,
@@ -79,7 +73,6 @@ function stageFixture() {
   };
   inner.drawFrame = () => void state.draws++;
   Object.defineProperty(renderer, 'contextLost', { get: () => false });
-  renderer.photoreal = true;
   const order = () => ({
     stage: app.stage.children.map((c) => c.label),
     root: renderer.root.children.map((c) => c.label),
@@ -91,7 +84,7 @@ function stageFixture() {
 
 const ATTACHED = {
   stage: ['reef', 'root'],
-  root: ['fields', 'gates', 'arena', 'under', 'pickups', 'tanks', 'film', 'projectiles'],
+  root: ['arena', 'captions', 'pickups', 'tanks', 'film', 'projectiles'],
   projectiles: ['shots'],
   pickups: ['glow', 'drops'],
 };
@@ -123,7 +116,7 @@ test('with an owner no failure changes the look: it is only reported', () => {
   };
   for (let i = 0; i < 4; i++) expect(f.renderer.draw(world, settings)).toBe('failed');
   expect(f.layers.map((l) => l.destroyed)).toEqual([0]);
-  expect([f.renderer.photoreal, told]).toEqual([true, []]);
+  expect(told).toEqual([]);
   // A restore is reported; the layer stays until the repair attaches it again.
   f.inner.drawFrame = () => {};
   f.inner.contextRestored();
@@ -177,7 +170,7 @@ test('a layer that lacks a part is no layer: it cannot be attached', () => {
     attachPhotoreal: () => ({ broken: true, destroy: () => void destroyed++ }),
   };
   expect(() => f.renderer.attachLayer()).toThrow('a part of the photoreal layer');
-  expect([destroyed, f.renderer.photoreal]).toEqual([1, true]);
+  expect(destroyed).toBe(1);
 });
 
 test('a restored context gets a new layer and holds the picture until it is ready and drawn', () => {
@@ -210,7 +203,6 @@ test('a layer that cannot be attached again keeps the run held, not in another l
   f.renderer.draw(world, settings);
   expect(f.state.draws).toBe(0);
   expect(f.renderer.pictureLost).toBe(true);
-  expect(f.renderer.photoreal).toBe(true);
   // The next restore tries again.
   f.state.broken = false;
   f.inner.contextRestored();

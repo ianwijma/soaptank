@@ -71,16 +71,15 @@ function menuSettings(base: SettingsLayout): SettingsLayout {
 
 /**
  * The pause screen's settings page, the same row under Efficiency Mode. The rows are at a 50 px
- * pitch (the authored 52 to 55, a little closer) and the last one ends at 146, where the authored
- * last row ended, above HotKey Options: five rows therefore start at -54. The tank shows through
- * all of the glass.
+ * pitch (the authored 52 to 55, a little closer), the first at -104, so that both volume sliders
+ * are clear of the player's tank in the middle of the view.
  */
 const PAUSE_ROW_Y = {
-  Music_mc: -54,
-  Sounds_mc: -4,
-  ScreenShake_mc: 46,
-  EfficientMode_mc: 96,
-  ReducedMotion_mc: 146,
+  Music_mc: -104,
+  Sounds_mc: -54,
+  ScreenShake_mc: -4,
+  EfficientMode_mc: 46,
+  ReducedMotion_mc: 96,
 } as const;
 function pauseSettings(base: SettingsLayout): SettingsLayout {
   const authored = base.pieces.find((p) => p.name === 'EfficientMode_mc')!;

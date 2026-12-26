@@ -35,7 +35,6 @@ export class TestRenderer implements StageRenderer {
   onContext?: (event: 'lost' | 'restored') => void;
   failure?: unknown;
   rendered: 'live' | 'held' | null = null;
-  photoreal = false;
   photorealTest = false;
   readonly contextLost = false;
 
@@ -70,7 +69,7 @@ export class TestRenderer implements StageRenderer {
     if (!context) throw new Error('the test renderer got no 2D context');
     canvas.setAttribute('aria-hidden', 'true');
     canvas.setAttribute('data-test-look', TEST_LOOK_MARKER);
-    if (this.photoreal) canvas.style.visibility = 'hidden';
+    canvas.style.visibility = 'hidden';
     this.app.canvas = canvas;
     this.context = context;
     this.resize(settings);
@@ -123,7 +122,7 @@ export class TestRenderer implements StageRenderer {
   unsee() {
     this.unseen = true;
     this.heldPicture.forget();
-    if (this.photoreal && this.context) this.app.canvas.style.opacity = '0';
+    if (this.context) this.app.canvas.style.opacity = '0';
   }
   reattach() {
     this.unsee();

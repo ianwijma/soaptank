@@ -258,7 +258,7 @@ test('a gamepad moves, aims, fires, changes the map, pauses and resumes', async 
 
   // Start opens the pause menu and closes it again.
   const paused = page.getByRole('dialog', { name: 'Paused', exact: true }),
-    // Held for frames, not milliseconds: a slow page (the new look's frames cost more on CI) still
+    // Held for frames, not milliseconds: a slow page (the game's frames cost more on CI) still
     // has to see the button down and then up again, or the press is lost.
     frames = () =>
       page.evaluate(async () => {

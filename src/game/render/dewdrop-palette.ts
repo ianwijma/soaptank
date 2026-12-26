@@ -23,8 +23,6 @@ export type DewdropPalette = {
   enemy: number;
   /** The piñata tank's bubble colour (decision 160). */
   pinata: number;
-  /** The gold of the weapon bubble's ring (decision 161). */
-  weapon: number;
   ink: number;
   /** Film amount (decision 142). */
   shellIri: number;
@@ -144,7 +142,7 @@ const INK_RGB = rgbOf(3, 28, 50);
 /** Dark glass of the HUD plates (mock `plate`). */
 export const PANEL_RGB = rgbOf(3, 9, 18);
 
-export type BubbleSide = 'player' | 'enemy' | 'pinata' | 'weapon';
+export type BubbleSide = 'player' | 'enemy' | 'pinata';
 
 /** The Dewdrop palette for one light value; light is clamped to 0..1. */
 export function dewdropPalette(light: number): DewdropPalette {
@@ -161,7 +159,6 @@ export function dewdropPalette(light: number): DewdropPalette {
     player: cm(0x5fd5ee, 0x0aa0c8),
     enemy: cm(0xf0906c, 0xd85a28),
     pinata: cm(PINATA_DEWDROP.dark, PINATA_DEWDROP.light),
-    weapon: cm(0xe8bb5a, 0xc08a0a),
     ink: cm(0x02050b, 0x62bcdc),
     shellIri: 0.65,
     lightMix: t <= 0 ? 0 : lw,

@@ -1,7 +1,5 @@
 import { Container, Graphics, Sprite, Texture } from 'pixi.js';
 import type { FxRecord } from '../../core/types';
-import type { Look } from '../dewdrop-tank';
-import { BeamSplash, type BeamSplashSpec } from './beam-splash';
 import { HitBurst, type HitFxEnv } from './hit-burst';
 
 export type { HitFxEnv } from './hit-burst';
@@ -73,11 +71,6 @@ export interface SpriteSpec {
   easeAlpha?: boolean;
   /** Invisible until this many ms after the spawn; its life starts then. */
   delayMs?: number;
-  /**
-   * Part of a beam splash, which may hold at most half of the ring budget: 'glow' sprites are never
-   * dropped for the cap, 'ring' sprites are (oldest first).
-   */
-  splash?: 'glow' | 'ring';
 }
 
 /** The drawn radius of a ring's one circle: the scale is radius / this. */
@@ -127,7 +120,6 @@ export class FxSystem {
   private freeSprites: Live<Sprite, SpriteSpec>[] = [];
   private readonly layers = new Map<string, FieldLayer>();
   private reduced = false;
-  private splash?: BeamSplash;
   private hits?: HitBurst;
   private readonly stepParticle = (item: Live<Sprite, ParticleSpec>, now: number) =>
     this.placeParticle(item, now);
@@ -254,12 +246,6 @@ export class FxSystem {
         return;
       }
     }
-    // A beam splash holds at most half of the ring budget: older splash rings give way, glows
-    // stay, and a splash that still does not fit is skipped rather than pushing other effects out.
-    if (spec.splash && pool === 'rings') {
-      const cap = Math.max(1, Math.floor(limit / 2));
-      while (this.splashCount() >= cap) if (!this.evictOldestSplashRing()) return;
-    }
     while (this.poolCount(pool) >= limit) this.evictOldest(pool);
     let item = this.freeSprites.pop();
     if (!item) {
@@ -275,17 +261,12 @@ export class FxSystem {
     this.placeSprite(item, now);
   }
 
-  /** The splash where a beam touches: glow, rings, arc ring, spokes and droplets (call every frame while it does). */
-  spawnBeamSplash(spec: BeamSplashSpec, now: number): void {
-    (this.splash ??= new BeamSplash(this)).spawn(spec, now);
-  }
-
   /**
-   * Turns the sim's records into effects. Classic (and a call without `env`) returns at once. The new
-   * look draws hits, degrades, removals and pops (step 8) and the end of heavy shots (step 9); beam records are ignored here.
+   * Turns the sim's records into effects: hits, degrades, removals, pops and the end of heavy
+   * shots; beam records are ignored here. A call without `env` returns at once.
    */
-  ingest(records: FxRecord[], look: Look, now: number, env?: HitFxEnv): void {
-    if (look !== 'new' || !env || records.length === 0) return;
+  ingest(records: FxRecord[], now: number, env?: HitFxEnv): void {
+    if (!env || records.length === 0) return;
     (this.hits ??= new HitBurst(this)).ingest(records, now, env);
   }
 
@@ -312,8 +293,6 @@ export class FxSystem {
   }
 
   destroy(): void {
-    this.splash?.destroy();
-    this.splash = undefined;
     this.hits?.destroy();
     this.hits = undefined;
     this.container.destroy({ children: true });
@@ -399,25 +378,6 @@ export class FxSystem {
     to.key = from.key;
     to.easeAlpha = from.easeAlpha;
     to.delayMs = from.delayMs;
-    to.splash = from.splash;
-  }
-
-  /** Ring-budget sprites that belong to beam splashes. */
-  private splashCount(): number {
-    let n = 0;
-    for (const item of this.sprites) if (item.spec.splash && poolOf(item.spec) === 'rings') n++;
-    return n;
-  }
-  /** Drops the oldest splash ring (never a glow); false if there is none. */
-  private evictOldestSplashRing(): boolean {
-    for (let i = 0; i < this.sprites.length; i++) {
-      const item = this.sprites[i];
-      if (item.spec.splash !== 'ring' || poolOf(item.spec) !== 'rings') continue;
-      this.release(item, this.freeSprites);
-      removeAt(this.sprites, i);
-      return true;
-    }
-    return false;
   }
 
   private layer(key: string): FieldLayer {

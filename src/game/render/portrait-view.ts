@@ -8,13 +8,9 @@ import type { PoseReader } from '../core/art/pose-store';
 import { VISIBLE_AREA } from '../core/constants';
 import type { Tank } from '../core/types';
 import { ArtTextures } from './art-textures';
-import type { DewdropAtlas } from './dewdrop-atlas';
 import { liveRequest, viewCircles, type PictureRequest } from './photoreal/picture-request';
 import type { ShieldCircle } from './tank-film-hook';
 import { TankView } from './tank-view';
-
-/** The film draws no sprites, so the view asks the atlas for nothing it needs. */
-const NO_ATLAS = { frames: () => undefined } as unknown as DewdropAtlas;
 
 export interface PortraitView {
   /** The tank as it is now, as a picture of the whole view area with the tank in its middle. */
@@ -24,16 +20,10 @@ export interface PortraitView {
 
 export function createPortraitView(tank: Tank, pack: AssetPack, poses: PoseReader): PortraitView {
   const textures = new ArtTextures();
-  let light = 1,
-    circles = viewCircles(new Float64Array(0), 0),
+  let circles = viewCircles(new Float64Array(0), 0),
     matrix = { a: 1, b: 0, tx: 0, ty: 0 },
     shields: readonly ShieldCircle[] = [];
-  const view = new TankView(tank.design, pack, textures, poses, {
-    look: 'new',
-    atlas: NO_ATLAS,
-    light: () => light,
-    resolution: () => 1,
-  });
+  const view = new TankView(tank.design, pack, textures, poses);
   view.film = {
     active: true,
     beginFrame() {},
@@ -53,8 +43,7 @@ export function createPortraitView(tank: Tank, pack: AssetPack, poses: PoseReade
   };
   view.container.position.set(VISIBLE_AREA.cx, VISIBLE_AREA.cy);
   return {
-    read(now, pixelRatio, lightNow) {
-      light = lightNow;
+    read(now, pixelRatio, light) {
       view.update(now);
       view.drawFilm(now);
       // The view calls the hook only when there is a circle to draw.

@@ -35,7 +35,7 @@ test(`collapse retains its field pivot, separate layers and isolated knockout co
     expect(s.avatar.x).toBeCloseTo(275 + measured(s.age, 'avatar', 'x'), 5);
     expect(s.avatar.y).toBeCloseTo(225 + measured(s.age, 'avatar', 'y'), 5);
     expect(s.avatarScale).toBeCloseTo(measured(s.age, 'avatar', 'own.a'), 5);
-    expect(s.fieldWidth / proof.snapshots[0].fieldWidth).toBeCloseTo(scale, 5);
+    expect(s.fieldScale / proof.snapshots[0].fieldScale).toBeCloseTo(scale, 5);
     expect(s.retainedPosition).toEqual({ x: -140, y: 70 });
     expect(s.shotScale).toBeCloseTo(scale, 5);
   }

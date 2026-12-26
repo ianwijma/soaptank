@@ -253,7 +253,7 @@ export function EditorCanvas({
     const ctx = element.getContext('2d');
     if (!ctx) throw new Error('no 2D context');
     // Everything round the tank is drawn with the dark edges that show on the sand.
-    drawBackdrop(ctx, view, viewport, dpr, { rings: CLASS_RINGS, tier, lines }, true);
+    drawBackdrop(ctx, view, viewport, dpr, { rings: CLASS_RINGS, tier, lines });
     if (picture.current) {
       const screen = element.closest('.editor-screen')!.getBoundingClientRect(),
         at = element.getBoundingClientRect(),
@@ -276,7 +276,7 @@ export function EditorCanvas({
       // The loader is for a canvas with no picture at all, while one may still come.
       setPicturePending(!made.drawn && !picture.current.spent());
     }
-    drawHitRings(ctx, view, viewport, dpr, parts, true);
+    drawHitRings(ctx, view, viewport, dpr, parts);
     drawInvalidOutlines(
       ctx,
       view,
@@ -284,7 +284,6 @@ export function EditorCanvas({
       dpr,
       parts.filter((p) => invalid.has(p.key)),
       reach,
-      true,
     );
     drawSelection(
       ctx,
@@ -294,9 +293,8 @@ export function EditorCanvas({
       parts.filter((p) => selected.has(p.key)),
       ghosts,
       reach,
-      true,
     );
-    if (marquee) drawMarquee(ctx, dpr, marquee.from, marquee.to, true);
+    if (marquee) drawMarquee(ctx, dpr, marquee.from, marquee.to);
   };
   // The maker's picture of this editor, held while it is open. Declared before the drawing effect,
   // so that the first draw has it.

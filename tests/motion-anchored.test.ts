@@ -1,16 +1,10 @@
 import { importActorFixtures } from './fixtures/actor-attachments';
 import { expect, test } from 'bun:test';
-import { Graphics } from 'pixi.js';
 import { SIMULATION_BOX } from '../src/game/core/constants';
 import type { InputFrame, Projectile, TankDesign } from '../src/game/core/types';
 import { STARTER } from '../src/game/data/catalog';
-import { CUT_FRAMES, emptyPlacement, MotionHistory } from '../src/game/render/motion-history';
-import {
-  blendProjectile,
-  MotionView,
-  recordWorld,
-  tetherTarget,
-} from '../src/game/render/motion-view';
+import { CUT_FRAMES, MotionHistory } from '../src/game/render/motion-history';
+import { MotionView, recordWorld } from '../src/game/render/motion-view';
 import { createProjectile } from '../src/game/simulation/create-projectile';
 import { createTank } from '../src/game/simulation/tank';
 import { World, emptyInput } from '../src/game/simulation/world';
@@ -137,39 +131,3 @@ for (const side of ['enemy', 'ally'] as const)
     expect(view(0).tank(world.player)).toBeUndefined();
     expect(view(0).cameraLag()).toEqual({ x: 0, y: 0 });
   });
-
-test('a moved projectile drawing is turned about its own place, then put at the blended one', () => {
-  const bullet = createProjectile(1, {
-    owner: 1,
-    enemy: false,
-    kind: 'turret',
-    symbol: 0,
-    x: 40,
-    y: 30,
-    angle: 0,
-    speed: 0,
-    damage: 1,
-  });
-  const to = { ...emptyPlacement(), x: 200, y: 100, angles: [90] };
-  const centre = (draw: (drawing: Graphics) => void) => {
-    const drawing = new Graphics();
-    blendProjectile(drawing, bullet, to);
-    draw(drawing);
-    drawing.restore();
-    const { minX, minY, maxX, maxY } = drawing.getLocalBounds();
-    drawing.destroy();
-    return { x: (minX + maxX) / 2, y: (minY + maxY) / 2 };
-  };
-  // A mark 10 px ahead of the shot ends up 10 px below the blended place, a quarter turn on.
-  const mark = centre((d) => d.rect(bullet.x + 9, bullet.y - 1, 2, 2).fill(0xffffff));
-  expect(mark.x).toBeCloseTo(200);
-  expect(mark.y).toBeCloseTo(110);
-  // The tether runs from the blended place to the owner: its box is centred half way.
-  const owner = { x: 260, y: 140 },
-    target = tetherTarget(bullet, to, owner);
-  const tether = centre((d) =>
-    d.moveTo(bullet.x, bullet.y).lineTo(target.x, target.y).stroke({ color: 0xffffff, width: 1 }),
-  );
-  expect(tether.x).toBeCloseTo(230);
-  expect(tether.y).toBeCloseTo(120);
-});

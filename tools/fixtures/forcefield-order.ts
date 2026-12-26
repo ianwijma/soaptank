@@ -94,7 +94,6 @@ export async function showForcefieldOrder(pack: AssetPack, host: HTMLElement) {
   try {
     world.damage(tank, 40);
     capture('Broken · wrapper still topmost');
-    const splash = view.container.children.find((child) => child.label === 'forcefield');
     world.fireGun(
       tank,
       tank.guns.find((gun) => gun.part.type === 3010)!,
@@ -107,7 +106,6 @@ export async function showForcefieldOrder(pack: AssetPack, host: HTMLElement) {
     world.resume();
     tick(1);
     capture('Run · same wrapper moved to top');
-    const retained = view.container.children.includes(splash!);
     world.jump({ x: 1, y: 0 });
     tank.x = world.transit!.target.x;
     tank.y = world.transit!.target.y;
@@ -121,7 +119,7 @@ export async function showForcefieldOrder(pack: AssetPack, host: HTMLElement) {
     capture('Infection · new child above wrapper');
     tick(1);
     capture('Run · wrapper above infection');
-    return { panels, retained, generation: tank.forcefieldGeneration };
+    return { panels, generation: tank.forcefieldGeneration };
   } finally {
     view.destroy();
     rig.destroy();

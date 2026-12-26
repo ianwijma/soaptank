@@ -6,10 +6,9 @@ import { SIMULATION_BOX } from '../src/game/core/constants';
 import type { InputFrame, Projectile, TankDesign, Vec } from '../src/game/core/types';
 import { STARTER } from '../src/game/data/catalog';
 import { fieldPoint, plainTransforms } from '../src/game/render/field-transform';
-import { FieldUnderAvatarView } from '../src/game/render/field-under-avatar-view';
 import { particleParallax } from '../src/game/render/main-background-view';
 import { CAMERA_SNAP_DISTANCE, MotionHistory } from '../src/game/render/motion-history';
-import { drawnAngle, MotionView, recordWorld, tetherTarget } from '../src/game/render/motion-view';
+import { drawnAngle, MotionView, recordWorld } from '../src/game/render/motion-view';
 import { TacticalHudView } from '../src/game/render/tactical-hud-view';
 import { hudSkin } from '../src/game/render/hud-skin';
 import { createProjectile } from '../src/game/simulation/create-projectile';
@@ -42,32 +41,6 @@ const lerp = (from: Vec, to: Vec, t: number) => ({
   y: from.y + (to.y - from.y) * t,
 });
 
-/** Where the bubble under the avatar lands, in the renderer root's pixels. */
-function bubble(world: World, view: MotionView) {
-  const field = world.currentWrapper,
-    read = world.fieldDisplays.read(field),
-    under = new FieldUnderAvatarView(read);
-  under.update(read, view.field(field), view.avatarUnder(field));
-  const point = under.under.toGlobal({ x: 0, y: 0 });
-  const result = { x: point.x, y: point.y };
-  under.destroy();
-  return result;
-}
-
-test('the bubble under the player stays with the player at every alpha', () => {
-  const { world, step, view } = run();
-  for (let i = 0; i < 15; i++) step();
-  expect(Math.abs(world.player.velocity.x)).toBeGreaterThan(3);
-  for (const alpha of [...ALPHAS, 1]) near(bubble(world, view(alpha)), view(alpha).avatar(), 0.2);
-  // Without the blended local pose the bubble runs ahead.
-  const field = world.currentWrapper,
-    read = world.fieldDisplays.read(field),
-    stale = new FieldUnderAvatarView(read);
-  stale.update(read, view(0).field(field));
-  expect(Math.abs(stale.under.toGlobal({ x: 0, y: 0 }).x - view(0).avatar().x)).toBeGreaterThan(3);
-  stale.destroy();
-});
-
 test('the blended player position seen through the blended field is the avatar', () => {
   const { world, step, view } = run();
   for (let i = 0; i < 15; i++) step(walk(movementFrom({ down: true, right: true })));
@@ -82,7 +55,7 @@ test('the blended player position seen through the blended field is the avatar',
   }
 });
 
-test('a real field crossing never moves the camera far enough to snap, and keeps the bubble', () => {
+test('a real field crossing never moves the camera far enough to snap', () => {
   const { world, history, step, view } = run();
   const positions = () =>
     new Map(
@@ -112,7 +85,6 @@ test('a real field crossing never moves the camera far enough to snap, and keeps
           blended++;
         }
       }
-      near(bubble(world, view(0.5)), view(0.5).avatar(), 0.2);
     }
     before = after;
   }
@@ -211,32 +183,6 @@ test('a grow shot turns by its heading, the angle its art is drawn with', () => 
   grow.x += 10;
   recordWorld(history, world);
   expect(view(0.5).bullet(grow, world.currentWrapper)!.angles[0]).toBe(0);
-});
-
-test('the turret tether ends on its drawn owner after the shot is moved', () => {
-  const { world, history, view } = run();
-  const bullet = shot(world, { x: 10, y: 20, angle: 30 });
-  world.addBullet(bullet);
-  recordWorld(history, world);
-  bullet.x += 12;
-  bullet.angle += 40;
-  recordWorld(history, world);
-  const moved = view(0.25).bullet(bullet, world.currentWrapper)!,
-    owner = { x: 70, y: -15 },
-    target = tetherTarget(bullet, moved, owner),
-    turn = ((moved.angles[0] - bullet.angle) * Math.PI) / 180,
-    dx = target.x - bullet.x,
-    dy = target.y - bullet.y;
-  // The same move the renderer applies to the shot's drawing.
-  near(
-    {
-      x: moved.x + dx * Math.cos(turn) - dy * Math.sin(turn),
-      y: moved.y + dx * Math.sin(turn) + dy * Math.cos(turn),
-    },
-    owner,
-    1e-9,
-  );
-  expect(tetherTarget(bullet, undefined, owner)).toBe(owner);
 });
 
 function hudScene() {
@@ -344,9 +290,6 @@ test('alpha 1 after frames gives exactly the plain transforms and placements', (
   expect(motion.bottom(field)).toEqual(plain.bottom(field));
   expect(motion.tutorial(field)).toEqual(plain.tutorial(field));
   expect(motion.avatar()).toEqual(plain.avatar());
-  expect(motion.avatarUnder(field)).toEqual(
-    world.fieldDisplays.readPose(field, 'avatarUnder').pose.matrix,
-  );
   expect(world.bullets.length).toBeGreaterThan(0);
   for (const tank of [world.player, enemy, ally])
     expect(motion.tank(tank, tank === world.player ? undefined : field)).toBeUndefined();

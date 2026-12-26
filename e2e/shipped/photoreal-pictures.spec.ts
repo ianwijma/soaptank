@@ -49,7 +49,7 @@ async function watchContexts(page: Page) {
 
 /**
  * The share of a canvas's painted pixels that are see-through: the soap film is mostly so, where
- * the drawn art of the old looks (and the test build's circles) is solid.
+ * drawn art (and the test build's circles) is solid.
  */
 const seeThrough = (canvas: Locator) =>
   canvas.evaluate((node) => {

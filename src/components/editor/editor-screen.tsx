@@ -827,7 +827,6 @@ export function EditorScreen({
         className="editor-screen"
         data-phone={phone ? '' : undefined}
         data-run={run ? '' : undefined}
-        data-sand=""
         // What the browser tests read of the build (the parts, as `JSON.stringify` has them).
         data-parts-json={partsNow}
       >

@@ -196,7 +196,7 @@ test('the settings pages stand five rows high inside the box, in order, never ov
   const hotkeys = pieces.find((p) => p.name === 'hotkeys')!;
   expect(origin.y + tops[0] - 16).toBeGreaterThan(origin.y + title.y + title.bounds.height);
   expect(tops[4] + 28).toBeLessThan(hotkeys.y + hotkeys.bounds.y);
-  // The pause page: the same order, 50 px apart, ending at 146 above its HotKey Options.
+  // The pause page: the same order, 50 px apart, ending at 96 above its HotKey Options.
   const pause = SETTINGS_SCREEN.pause.settings.pieces;
   const ys = [
     'Music_mc',
@@ -205,7 +205,7 @@ test('the settings pages stand five rows high inside the box, in order, never ov
     'EfficientMode_mc',
     'ReducedMotion_mc',
   ].map((name) => pause.find((p) => p.name === name)!.y);
-  expect(ys).toEqual([-54, -4, 46, 96, 146]);
+  expect(ys).toEqual([-104, -54, -4, 46, 96]);
   const hot = pause.find((p) => p.name === 'btnHotkeys_mc')!;
   expect(ys[4] - 11.2 + 28).toBeLessThan(hot.y + hot.bounds.y);
   // Each row's background reaches the right edge of its last button (a button is 74.4 px wide).

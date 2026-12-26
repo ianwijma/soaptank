@@ -1,5 +1,5 @@
 /**
- * The new look's hit effects (art-direction step 8): the contact flash, the blow-off bubbles and
+ * The hit effects (art-direction step 8): the contact flash, the blow-off bubbles and
  * droplets, the pop rings and the tank pop. Fed by the FxSystem's `ingest`; every effect is a pooled
  * sprite of the FxSystem, in the field's own coordinates. The numbers and curves are in
  * `hit-sequence.ts`. Render only: random numbers come from `fx-random.ts`, never the rules'.
@@ -8,8 +8,14 @@ import { Texture } from 'pixi.js';
 import type { FxRecord } from '../../core/types';
 import { DEWDROP_SIZE_CLASSES, sizeClassFor, type DewdropFrames } from '../dewdrop-atlas';
 import { mixColor } from '../dewdrop-palette';
-import { RING_TEX_R, bakeDrop, bakeGlowCore, bakeGlowSoft, bakeRing } from './beam-splash';
-import type { MakeTexture } from './beam-splash';
+import {
+  RING_TEX_R,
+  bakeDrop,
+  bakeGlowCore,
+  bakeGlowSoft,
+  bakeRing,
+  type MakeTexture,
+} from './bake';
 import { fxRandom, fxSeed } from './fx-random';
 import type { FxSystem, SpriteSpec } from './fx-system';
 import { HeavyBurst } from './heavy-burst';
@@ -59,7 +65,7 @@ import {
 
 /** What the renderer tells the hit effects about the world, without handing them its tank views. */
 export interface HitFxEnv {
-  /** The world light now, 0..1 (the new look's `tankLight`). */
+  /** The world light now, 0..1 (the renderer's `tankLight`). */
   light: number;
   /** The Dewdrop frames in this tank's colour set, or undefined when it is not drawn. */
   frames(tankId: number): DewdropFrames<Texture> | undefined;
@@ -74,7 +80,7 @@ const DROP_TEX = 16;
 const LAST_HITS = 8;
 const BLOWN_MAX = 32;
 
-/** Spawns the hit effects of the new look into an FxSystem. */
+/** Spawns the hit effects into an FxSystem. */
 export class HitBurst {
   private textures?: { ring: Texture; drop: Texture; glowCore: Texture; glowSoft: Texture };
   private batch = 0;

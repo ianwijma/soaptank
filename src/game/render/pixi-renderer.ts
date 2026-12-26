@@ -5,7 +5,6 @@ import type { LoadPacer } from '../assets/load-steps';
 import { DEFAULT_HUD_LAYOUT, type HudLayout } from '../core/hud-layout';
 import type { PoseReader } from '../core/art/pose-store';
 import { loseCanvasContext, requireContext } from './context-probe';
-import { DEG } from '../core/math';
 import {
   boxOrigin,
   coverRect,
@@ -25,14 +24,12 @@ import {
   type ArtworkBucketInput,
   type RenderScale,
 } from './sharpness';
-import { FieldDisc, type FieldDiscMesh } from './field-disc';
 import { renderTimeMs } from './render-clock';
 import { fieldLight } from './world-light-source';
 import { MainBackgroundView } from './main-background-view';
-import type { Field, FxRecord, Pickup, Settings, Tank } from '../core/types';
+import type { Field, FxRecord, Settings, Tank } from '../core/types';
 import type { World } from '../simulation/world';
 import { whipSamples } from '../simulation/whip';
-import { drawProjectile } from './projectile-view';
 import { ArtTextures } from './art-textures';
 import { MinimapView } from './minimap-view';
 import { HudView } from './hud-view';
@@ -40,13 +37,11 @@ import { hudSkinFor } from './hud-skin';
 import { DewdropAtlas, type DewdropFrames } from './dewdrop-atlas';
 import { DropAtlas, type DropFrames } from './dewdrop-drops';
 import { DewdropSpriteLayer } from './dewdrop-sprites';
-import { ShotDropView } from './dewdrop-shot-view';
-import { drawsAsDrops, drawsAsHeavyDrop, pickupRadius } from './dewdrop-shots';
-import { bubbleColor, bubbleSide, type Look, type TankLook } from './dewdrop-tank';
+import { pickupRadius } from './dewdrop-shots';
+import { bubbleColor, bubbleSide } from './dewdrop-tank';
 import type { HitFxEnv } from './fx/fx-system';
 import { EditSliderView } from './edit-slider-view';
 import { FieldCaptions } from './field-captions';
-import { FieldGates } from './field-gates';
 import { TacticalHudView } from './tactical-hud-view';
 import { TankView } from './tank-view';
 import { GROWTH_BUBBLE } from './growth-colors';
@@ -57,45 +52,34 @@ import {
   onDeviceReducedMotionChange,
   reducedMotionOn,
 } from './reduced-motion';
-import { BeamView } from './beam-view';
 import { fieldPoint, type FieldTransform } from './field-transform';
 import { MotionHistory } from './motion-history';
-import { blendProjectile, MotionView, recordWorld, tetherTarget } from './motion-view';
+import { MotionView, recordWorld } from './motion-view';
 import type { Placement } from './motion-history';
 import { projectEffects, projectLowerEffectMasks } from './effect-projection';
 import { HeldPicture, screenHoldsFlashes, screenHoldsPicture } from './held-picture';
 import { markGameDraw } from './game-busy';
-import { FieldUnderAvatarView } from './field-under-avatar-view';
 import type { DrawOutcome, StageRenderer } from './picture-renderer';
 
 export type { DrawOutcome } from './picture-renderer';
 
+type PhotorealHandle = import('./photoreal/index').PhotorealHandle;
+
 export class GameRenderer implements StageRenderer {
   app = new Application();
   root = new Container();
-  fields = new Container();
   entities = new Container();
-  underAvatars = new Container();
-  private underAvatarNodes = new Map<Field, FieldUnderAvatarView>();
   projectiles = new Container();
   pickupArt = new Container();
-  private shotLayers = new Map<Field, Graphics>();
   /** The `col,row` FX key of each field, built once per field object. */
   private readonly fieldKeys = new WeakMap<Field, string>();
-  private pickupNodes = new Map<Pickup, Graphics>();
   private combatEffects?: CombatEffectsView;
   private readonly fxSystem = new FxSystem();
-  private readonly beamView = new BeamView(this.projectiles, this.fxSystem);
-  /** Visible beams, rope meshes and whether a splash shows, as of the last draw. */
-  beamStats() {
-    return this.beamView.beamStats();
-  }
   mapArt = new Container();
   private minimap?: MinimapView;
   private hud?: HudView;
   private editSlider?: EditSliderView;
   private captions?: FieldCaptions;
-  private gates = new FieldGates();
   private tacticalHud?: TacticalHudView;
   overlay = new Graphics();
   screenEffects = new Container();
@@ -106,8 +90,6 @@ export class GameRenderer implements StageRenderer {
   private backgroundTexture: Texture | null = null;
   private tankNodes = new Map<Tank, TankView>();
   private actorLayers = new Map<Field, Container>();
-  private fieldNodes = new Map<Field, FieldDiscMesh>();
-  private fieldDisc?: FieldDisc;
   /** The artwork at the scale bucket the screen needs; the tank views draw from its `view`. */
   private buckets?: ArtBuckets;
   private art: AssetPack;
@@ -123,8 +105,6 @@ export class GameRenderer implements StageRenderer {
   private appliedResolution = 0;
   private appliedSize = { width: 0, height: 0 };
   private appliedEfficient: boolean | null = null;
-  /** The one look of the tank views, shots and effects. */
-  private readonly appliedLook: Look = 'new' as Look;
   /** The device's `prefers-reduced-motion`, kept fresh by a listener (decision 150). */
   private deviceReduced = deviceReducedMotion();
   private readonly stopDeviceWatch = onDeviceReducedMotionChange((reduced) => {
@@ -132,27 +112,17 @@ export class GameRenderer implements StageRenderer {
   });
   /** The motion level last given to the effect systems; null until the first apply. */
   private appliedReduced: boolean | null = null;
-  /** Whether a heavy shot wobbles: off in efficiency mode (art plan budgets). */
-  private appliedWobble = true;
-  /** Reduced motion and efficiency to the FX budget, the views and the shots. Only on a change. */
+  /** Reduced motion and efficiency to the FX budget and the views. Only on a change. */
   private applyMotion(settings: Settings) {
     const reduced = reducedMotionOn(settings, this.deviceReduced);
     if (reduced === this.appliedReduced && settings.efficient === this.motionEfficient) return;
     this.appliedReduced = reduced;
     this.motionEfficient = settings.efficient;
-    this.appliedWobble = !settings.efficient;
     this.fxSystem.setBudget(fxBudgetFor({ efficient: settings.efficient, reduced }));
     this.fxSystem.setReducedMotion(reduced);
-    this.beamView.setReducedMotion(reduced);
-    this.beamView.setWobble(this.appliedWobble);
     for (const node of this.tankNodes.values()) node.setReducedMotion(reduced);
-    this.shotBubbles?.setReducedMotion(reduced);
-    this.shotBubbles?.setWobble(this.appliedWobble);
   }
   private motionEfficient: boolean | null = null;
-  get look(): Look {
-    return this.appliedLook;
-  }
   private heldPicture = new HeldPicture();
   /**
    * Set by whoever shows the game to the player: the picture holds behind the screens that cover
@@ -182,13 +152,14 @@ export class GameRenderer implements StageRenderer {
     return this.captions?.root.visible ?? false;
   }
   /**
-   * On an upright phone only: leaves the player's tank and the bubble under it out of the picture
-   * held behind pause, as behind its settings and tank information; the next `draw` applies it.
+   * On an upright phone only: leaves the player's tank out of the picture held behind pause, as
+   * behind its settings and tank information; the next `draw` applies it.
    */
   avatarHidden = false;
+  private avatarDrawn = true;
   /** Whether the tank is in the picture as last drawn. */
   get avatarShown() {
-    return this.underAvatars.visible;
+    return this.avatarDrawn;
   }
   private hudLayout = DEFAULT_HUD_LAYOUT;
   /** Counts layout changes; a held picture is built again after one. */
@@ -265,16 +236,14 @@ export class GameRenderer implements StageRenderer {
     this.app.canvas.addEventListener('webglcontextlost', this.contextGone);
     host.appendChild(this.app.canvas);
     this.host = host;
-    // Switch on: nothing of the game shows until `showPhotoreal`, once a whole picture was drawn.
-    if (this.photoreal) {
-      this.app.canvas.style.visibility = 'hidden';
-      // Outside the test mode a context without WebGL2 does not attach, and does not even fetch
-      // the module. A failure here fails `init`: the owner tries again, no other look is shown.
-      const webgl2 = (this.app.renderer as WebGLRenderer).context?.webGLVersion === 2;
-      if (!this.photorealTest && !webgl2) throw new Error('WebGL2 is not available');
-      // No time limit: a module that is only slow to come is waited for.
-      this.photorealModule = await import(/* webpackChunkName: "photoreal" */ './photoreal/index');
-    }
+    // Nothing of the game shows until `showPhotoreal`, once a whole picture was drawn.
+    this.app.canvas.style.visibility = 'hidden';
+    // Outside the test mode a context without WebGL2 does not attach, and does not even fetch the
+    // module. A failure here fails `init`: the owner tries again, no other picture is shown.
+    const webgl2 = (this.app.renderer as WebGLRenderer).context?.webGLVersion === 2;
+    if (!this.photorealTest && !webgl2) throw new Error('WebGL2 is not available');
+    // No time limit: a module that is only slow to come is waited for.
+    this.photorealModule = await import(/* webpackChunkName: "photoreal" */ './photoreal/index');
     if (this.destroyed) return;
     this.appliedResolution = resolution;
     this.keepViewSize();
@@ -308,20 +277,16 @@ export class GameRenderer implements StageRenderer {
     this.combatEffects = new CombatEffectsView(this.view);
     this.screenEffects.addChild(this.combatEffects.screen);
     this.root.addChild(
-      this.fields,
-      this.gates.root,
       this.captions.root,
       this.combatEffects.bottom,
-      this.underAvatars,
       this.pickupArt,
       this.entities,
       this.projectiles,
       this.combatEffects.top,
       this.fxSystem.container,
     );
-    this.fieldDisc = new FieldDisc();
     this.stageBuilt = true;
-    if (this.photoreal) this.attachLayer();
+    this.attachLayer();
     const gl = (this.app.renderer as WebGLRenderer).gl;
     // The first resolution was chosen before the GPU could be asked; the next draw applies this.
     const textureLimit = gl?.getParameter(gl.MAX_TEXTURE_SIZE) as number | undefined,
@@ -375,9 +340,9 @@ export class GameRenderer implements StageRenderer {
       throw new Error('a part of the photoreal layer could not be made');
     }
     this.photorealHandle = handle;
-    // The photoreal test's reef under everything, its arena walls where the gates are.
+    // The reef under everything, the arena walls under the captions.
     this.app.stage.addChildAt(handle.background, 0);
-    this.root.addChildAt(handle.walls, this.root.getChildIndex(this.gates.root) + 1);
+    this.root.addChildAt(handle.walls, 0);
     // The tanks' soap film: above every tank, below the shots and effects.
     this.root.addChildAt(handle.filmLayer, this.root.getChildIndex(this.projectiles));
     // The steel tracers lie in the shot layer, kept on top of its other children each draw.
@@ -406,8 +371,6 @@ export class GameRenderer implements StageRenderer {
       // Nothing more to do for a layer that is gone.
     }
     for (const node of this.tankNodes.values()) node.film = node.shieldHook = undefined;
-    this.gates.root.visible = true;
-    for (const node of this.fieldNodes.values()) node.visible = true;
   }
   /**
    * Counts the times the textures went away (a bucket switch, a restored graphics context); a held
@@ -424,7 +387,7 @@ export class GameRenderer implements StageRenderer {
   }
   /**
    * True while the player has no picture: from the loss of the graphics context until a whole
-   * picture has been drawn on the restored one (with photoreal: the layer is ready, guns included).
+   * picture has been drawn on the restored one (the layer is ready, guns included).
    * Only once `init` has resolved.
    */
   get pictureLost() {
@@ -438,15 +401,7 @@ export class GameRenderer implements StageRenderer {
     this.app.render();
     if (this.photorealHandle && this.drawnWorld) this.photorealHandle.frame(this.drawnWorld);
   }
-  /**
-   * The hidden photoreal test switch, set by whoever shows the game before `init`. Only then is the
-   * `photoreal/` module fetched; left off, nothing of it is loaded or run.
-   */
-  photoreal = false;
-  /**
-   * The developer's test mode (`?photoreal=1`, New look only): photoreal with the readout and
-   * depth buttons.
-   */
+  /** The developer's test mode (`?photoreal=1`): the readout and depth buttons. */
   photorealTest = false;
   /** How far the first picture is: the share of the field's guns that are up, 0 to 1. */
   loadProgress(world: World) {
@@ -461,7 +416,7 @@ export class GameRenderer implements StageRenderer {
     this.app.canvas.style.visibility = '';
     this.photorealHandle?.reveal();
   }
-  private photorealHandle?: import('./photoreal/index').PhotorealHandle;
+  private photorealHandle?: PhotorealHandle;
   private drawnWorld?: World;
   /**
    * Renders the picture as last drawn once more, so the canvas can be read in this same task:
@@ -478,18 +433,18 @@ export class GameRenderer implements StageRenderer {
   }
   /**
    * The picture counts as lost until `draw` has made a whole one again: it is built in full, a held
-   * one too. With photoreal the canvas is unseen meanwhile, so that guns do not pop in one by one.
+   * one too. The canvas is unseen meanwhile, so that guns do not pop in one by one.
    * Not `visibility`: the canvas still takes the player's input.
    */
   unsee() {
     this.contextRestores++;
     this.textureSwaps++;
-    if (this.photoreal && this.stageBuilt) this.app.canvas.style.opacity = '0';
+    if (this.stageBuilt) this.app.canvas.style.opacity = '0';
   }
   /** Step A of a repair: the photoreal layer again, new, on the same context. Throws if it cannot. */
   reattach() {
     this.unsee();
-    if (!this.photoreal || !this.stageBuilt) return;
+    if (!this.stageBuilt) return;
     this.detachLayer();
     this.attachLayer();
   }
@@ -583,16 +538,6 @@ export class GameRenderer implements StageRenderer {
     canvas.dataset.hudBars = rect(panels?.bars);
     canvas.dataset.hudWeapons = rect(panels?.weapons);
   }
-  private fieldNode(field: Field) {
-    let node = this.fieldNodes.get(field);
-    if (!node) {
-      node = this.fieldDisc!.mesh();
-      node.scale.set(field.scale);
-      this.fields.addChild(node);
-      this.fieldNodes.set(field, node);
-    }
-    return node;
-  }
   /**
    * Smooth motion: call once after every `World.step` and every `World.artworkFrame`. The next
    * draws blend from the placements seen here to the world's next ones. Never calling it, or
@@ -616,41 +561,19 @@ export class GameRenderer implements StageRenderer {
   cameraLag(world: World, alpha: number) {
     return this.motion(world, alpha).cameraLag();
   }
-  /** The one Dewdrop atlas of this renderer, shared by every tank view; made at the first need. */
+  /** The one Dewdrop atlas of this renderer: hit effects and growth bubbles; made at first need. */
   private dewdropAtlas?: DewdropAtlas;
-  /** The world light of the last draw: what the new look's tank bubbles are baked for. */
+  /** The world light of the last draw: what the hit effects are tinted for. */
   private tankLight = 1;
-  private tankLookOf?: TankLook;
-  private tankLook(): TankLook {
-    return (this.tankLookOf ??= {
-      look: 'new',
-      atlas: (this.dewdropAtlas ??= new DewdropAtlas()),
-      light: () => this.tankLight,
-      resolution: () => this.appliedResolution,
-    });
-  }
-  private shotAtlas() {
+  private bubbleAtlas() {
     return (this.dewdropAtlas ??= new DewdropAtlas());
   }
-  /** The baked drops of shots and growth bubbles (`dewdrop-drops.ts`); made at the first need. */
+  /** The baked drops of the growth bubbles (`dewdrop-drops.ts`); made at the first need. */
   private drops?: DropAtlas;
   private dropAtlas() {
     return (this.drops ??= new DropAtlas());
   }
-  /** The new look's shots, their trails and their drops, above the per-field shot Graphics. */
-  private shotBubbles?: ShotDropView;
-  private shotSprites() {
-    if (!this.shotBubbles) {
-      this.shotBubbles = new ShotDropView(
-        { drops: () => this.dropAtlas(), film: () => this.shotAtlas() },
-        this.projectiles,
-      );
-      this.shotBubbles.setReducedMotion(this.appliedReduced ?? false);
-      this.shotBubbles.setWobble(this.appliedWobble);
-    }
-    return this.shotBubbles;
-  }
-  /** The new look's growth bubbles. */
+  /** The growth bubbles. */
   private pickupBubbles?: DewdropSpriteLayer;
   private pickupSprites() {
     if (!this.pickupBubbles) {
@@ -659,12 +582,12 @@ export class GameRenderer implements StageRenderer {
     }
     return this.pickupBubbles;
   }
-  /** What the new look's hit effects ask of the world: the tank's colour set, a part's size, a tank's centre. */
+  /** What the hit effects ask of the world: a tank's colour set and centre, and a part's size. */
   private hitTankOf(id: number): Tank | undefined {
     for (const tank of this.tankNodes.keys()) if (tank.uid === id) return tank;
     return undefined;
   }
-  /** New look: tells the struck tank's view which part was hit or degraded (squash and shrink). */
+  /** Tells the struck tank's view which part was hit or degraded (squash and shrink). */
   private noteHits(records: readonly FxRecord[], now: number) {
     for (let i = 0; i < records.length; i++) {
       const rec = records[i]!;
@@ -684,10 +607,7 @@ export class GameRenderer implements StageRenderer {
         const tank = this.hitTankOf(id);
         if (!tank) return undefined;
         const light = this.tankLight;
-        return (this.dewdropAtlas ??= new DewdropAtlas()).frames(
-          light,
-          bubbleColor(bubbleSide(tank), light),
-        );
+        return this.bubbleAtlas().frames(light, bubbleColor(bubbleSide(tank), light));
       },
       partRadius: (id, key) => {
         const tank = this.hitTankOf(id);
@@ -717,24 +637,18 @@ export class GameRenderer implements StageRenderer {
     shown = true,
   ) {
     let node = this.tankNodes.get(t);
-    if (node && (node.design !== t.design || node.look !== this.appliedLook)) {
+    if (node && node.design !== t.design) {
       node.destroy();
       this.tankNodes.delete(t);
       node = undefined;
     }
     if (!node) {
-      node = new TankView(
-        t.design,
-        this.art,
-        this.rasterTextures,
-        poses,
-        this.appliedLook === 'new' ? this.tankLook() : undefined,
-      );
+      node = new TankView(t.design, this.art, this.rasterTextures, poses);
       node.setReducedMotion(this.appliedReduced ?? false);
       this.tankNodes.set(t, node);
     }
     if (node.container.parent !== parent) parent.addChild(node.container);
-    // The photoreal film draws this tank's bubbles instead of its sprites (`tank-film-hook.ts`).
+    // The photoreal film draws this tank's bubbles (`tank-film-hook.ts`).
     node.film = this.photorealHandle?.film;
     node.shieldHook = this.photorealHandle?.shields;
     node.update(t, blended?.angles);
@@ -778,13 +692,12 @@ export class GameRenderer implements StageRenderer {
     let whole = false;
     if (restoring) {
       // Restored with no layer to show it: nothing is drawn, rather than another look.
-      if (this.photoreal && !this.photorealHandle) return 'waiting';
-      // A new layer: the held picture's scene is built again. Without one it is only rendered
-      // again (`textureSwaps`), so it stays the picture of the moment the hold began.
-      if (this.photorealHandle) this.heldPicture.forget();
+      if (!this.photorealHandle) return 'waiting';
+      // A new layer: the held picture's scene is built again.
+      this.heldPicture.forget();
       // Guns out of view are never uploaded by a draw.
-      this.photorealHandle?.warmGuns();
-      const readiness = this.photorealHandle?.readiness(world) ?? 'ready';
+      this.photorealHandle.warmGuns();
+      const readiness = this.photorealHandle.readiness(world);
       if (readiness === 'failed') {
         this.failure = new Error('a picture of the look did not load');
         return 'layer-failed';
@@ -824,7 +737,7 @@ export class GameRenderer implements StageRenderer {
     this.followArt(settings);
     this.player = world.player;
     this.applyMotion(settings);
-    if (this.appliedLook === 'new') this.tankLight = fieldLight(world);
+    this.tankLight = fieldLight(world);
     if (this.backgroundView?.setLight(fieldLight(world))) {
       // A new light: the picture is painted again and the texture reads it again.
       this.backgroundView.draw();
@@ -835,10 +748,9 @@ export class GameRenderer implements StageRenderer {
     const records = world.drainFx();
     const hitEnv = this.hitEnv();
     hitEnv.light = this.tankLight;
-    this.fxSystem.ingest(records, this.appliedLook, now, hitEnv);
-    if (this.appliedLook === 'new') this.noteHits(records, now);
-    this.beamView.noteContacts(records);
-    // Photoreal only: the shield dome reacts where a shot was stopped (decision 232).
+    this.fxSystem.ingest(records, now, hitEnv);
+    this.noteHits(records, now);
+    // The shield dome reacts where a shot was stopped (decision 232).
     this.photorealHandle?.noteFx(records, (id) => this.hitTankOf(id));
     this.fxSystem.update(now);
     if (settings.efficient !== this.appliedEfficient) {
@@ -861,10 +773,9 @@ export class GameRenderer implements StageRenderer {
         this.hudLayouts,
         width,
         height,
-        // Photoreal leaving (or arriving) and a look change rebuild a held picture: it must not
-        // keep the film's picture, with the tanks and the field hidden for it.
+        // The layer leaving (or arriving) rebuilds a held picture: it must not keep the film's
+        // picture.
         this.photorealHandle ? 1 : 0,
-        this.appliedLook === 'new' ? 1 : 0,
       ],
       this.textureSwaps,
     );
@@ -879,11 +790,10 @@ export class GameRenderer implements StageRenderer {
     // The tank behind an upright phone's pause settings and tank information, switched likewise.
     const avatar = !(bare && this.avatarHidden);
     const switched =
-      (!!this.captions && this.captions.root.visible !== lettering) ||
-      this.underAvatars.visible !== avatar;
+      (!!this.captions && this.captions.root.visible !== lettering) || this.avatarDrawn !== avatar;
     if (switched) {
       if (this.captions) this.captions.root.visible = lettering;
-      this.underAvatars.visible = avatar;
+      this.avatarDrawn = avatar;
       const node = this.tankNodes.get(world.player);
       if (node) node.container.visible = avatar;
     }
@@ -912,49 +822,18 @@ export class GameRenderer implements StageRenderer {
     const activeFields = world.attachedFields().map(({ field }) => field);
     this.captions?.update(world, motion);
     if (this.minimap) this.minimap.root.visible = !(bare && world.mapMode === 2);
-    // Project renderable owners only; obsolete wrapper projections must not retain
-    // historical worlds. The simulation retains identities and poses.
-    for (const [field, view] of this.underAvatarNodes)
-      if (!activeFields.includes(field)) {
-        view.destroy();
-        this.underAvatarNodes.delete(field);
-      }
-    for (const field of activeFields) {
-      world.fieldDisplays.requireResolvedGeometry(field);
-      const read = world.fieldDisplays.read(field);
-      let view = this.underAvatarNodes.get(field);
-      if (!view) {
-        view = new FieldUnderAvatarView(read);
-        this.underAvatarNodes.set(field, view);
-        this.underAvatars.addChild(view.root);
-      }
-      view.update(read, motion.field(field), motion.avatarUnder(field));
-    }
-
-    for (const [field, node] of this.fieldNodes)
-      if (!activeFields.includes(field)) {
-        node.destroy();
-        this.fieldNodes.delete(field);
-      }
+    for (const field of activeFields) world.fieldDisplays.requireResolvedGeometry(field);
     const states = world.attachedFields().map((state) => ({
       ...state,
       transform: motion.field(state.field, 'actors'),
     }));
-    const walls: Parameters<FieldGates['update']>[1][number][] = [];
-    for (const { field } of states) {
-      const node = this.fieldNode(field),
-        transform = motion.field(field, 'background'),
-        scale = transform.scale;
-      node.visible = world.fieldDisplays.read(field).root.rooted;
-      node.alpha = transform.alpha ?? 1;
-      node.position.set(transform.x, transform.y);
-      node.scale.set(scale);
-      if (node.visible) walls.push({ field, transform });
-    }
-    this.gates.update(world, walls);
+    // The arena walls go round the fields that are rooted.
+    const walls: Parameters<PhotorealHandle['drawScene']>[1][number][] = [];
+    for (const { field } of states)
+      if (world.fieldDisplays.read(field).root.rooted)
+        walls.push({ field, transform: motion.field(field, 'background') });
     if (this.photorealHandle) {
-      // The photoreal test: once its pictures are in, its walls stand in for discs and gates.
-      const replaced = this.photorealHandle.drawScene(
+      this.photorealHandle.drawScene(
         world,
         walls,
         {
@@ -968,12 +847,7 @@ export class GameRenderer implements StageRenderer {
         // The pinch-off journey follows the tank where it is drawn.
         this.journeyAvatar(world, motion.avatar(), alpha),
       );
-      // The journey's own bubble stands in for the rules' bubble under the avatar.
-      if (this.photorealHandle.journeyBubble)
-        for (const view of this.underAvatarNodes.values()) view.root.visible = false;
       this.photorealHandle.background.position.set(-origin.x, -origin.y);
-      this.gates.root.visible = !replaced;
-      if (replaced) for (const node of this.fieldNodes.values()) node.visible = false;
     }
     // Setup places HUD last; attaching a new field raises the screen layer at first crossing.
     const screenInFront = world.transit !== null || world.connections.size > 0;
@@ -1037,33 +911,12 @@ export class GameRenderer implements StageRenderer {
       }
     // The avatar is a sibling above the field enemy layers, not one of their children.
     this.entities.setChildIndex(playerNode.container, this.entities.children.length - 1);
-    for (const nodes of [this.shotLayers])
-      for (const [field, graphics] of nodes)
-        if (!activeFields.includes(field)) {
-          graphics.destroy();
-          nodes.delete(field);
-        }
-    this.beamView.prune(activeFields);
-    for (const graphics of this.shotLayers.values()) graphics.clear();
-    const newLook = this.appliedLook === 'new',
-      light = newLook ? fieldLight(world) : 0;
-    // The new look's shot bubbles, one frame set per colour and frame; classic keeps no layer.
-    const shots = newLook ? this.shotSprites() : undefined;
+    const light = fieldLight(world);
     // The atlas film of this frame for the pickups: it is never tinted.
     let film: DewdropFrames<Texture> | undefined;
-    if (shots) shots.begin(light, this.appliedResolution);
-    else this.shotBubbles?.clear();
     this.photorealHandle?.beginShots();
     for (const { runtime, field } of states) {
       const transform = motion.layer(field, 'bullet');
-      let drawing = this.shotLayers.get(field);
-      if (!drawing) {
-        drawing = new Graphics();
-        this.shotLayers.set(field, drawing);
-        this.projectiles.addChild(drawing);
-      }
-      drawing.position.set(transform.x, transform.y);
-      drawing.scale.set(transform.scale);
       // The FX layer of this field sits where the shot layer does: records are field-local.
       let fieldKey = this.fieldKeys.get(field);
       if (fieldKey === undefined) {
@@ -1072,198 +925,80 @@ export class GameRenderer implements StageRenderer {
       }
       this.fxSystem.placeField(fieldKey, transform.x, transform.y, transform.scale);
       this.photorealHandle?.noteShots(field, runtime.bullets);
+      if (!this.photorealHandle) continue;
       for (const b of runtime.bullets) {
         if (b.dead) continue;
         const owner =
           b.kind === 'turret' ? tanks.find(({ tank }) => tank.uid === b.owner) : undefined;
         const moved = motion.bullet(b, field);
-        // The photoreal test's steel tracers take the slug and torpedo kinds (decision 205), and
-        // "Steel and glass" the special kinds (decision 206): a turret needs its tether target, a
-        // whip its samples.
-        if (this.photorealHandle) {
-          // A flak whose art is empty has burst: nothing is left to paint. The ally mine's art is
-          // empty for part of its loop too, but it is always painted (decision 301): it still goes
-          // off then when a tank touches it.
-          if (b.kind === 'flak' && b.artPose && !b.artPose.placements.length) continue;
-          // The tether ends at the owner's smoothed place, in field pixels like the shot.
-          const home = owner && (motion.tank(owner.tank, owner.field) ?? owner.tank),
-            extras =
-              b.kind === 'turret'
-                ? { tether: home && { x: home.x, y: home.y } }
-                : b.kind === 'whip'
-                  ? { whip: whipSamples(b) }
-                  : undefined;
-          if (this.photorealHandle.drawShot(transform, b, moved, light, extras)) continue;
-        }
-        if (newLook && (b.kind === 'beam' || b.kind === 'healBeam')) {
-          // The Dewdrop beam replaces both the art and the plain line; it follows the same
-          // smoothed origin and heading as the classic line (`blendProjectile`).
-          this.beamView.draw(field, transform, b, moved, light);
-          continue;
-        }
-        const target =
-          owner && tetherTarget(b, moved, motion.tank(owner.tank, owner.field) ?? owner.tank);
-        if (shots && (drawsAsDrops(b) || drawsAsHeavyDrop(b))) {
-          // Every shot is drawn as Dewdrop drops: the light ones in their classic silhouette, the
-          // heavy ones as one big wobbling drop with a trail.
-          shots.draw(b, moved, transform, field, drawing, target);
-          continue;
-        }
-        if (moved) blendProjectile(drawing, b, moved);
-        try {
-          if (drawProjectile(drawing, b, target)) continue;
-          if (b.artPose && !b.artPose.placements.length) continue;
-          const color = b.enemy ? 0xdf6688 : 0xff503b;
-          if (b.kind === 'whip') {
-            for (const p of whipSamples(b)) {
-              drawing
-                .circle(p.x, p.y, 5)
-                .fill({ color: 0xffcf46, alpha: 0.8 })
-                .stroke({ color: 0xffffae, alpha: 0.7, width: 1 });
-            }
-          } else if (b.kind === 'beam' || b.kind === 'healBeam') {
-            const ex = b.x + Math.cos(b.angle * DEG) * (b.beamLength ?? b.speed),
-              ey = b.y + Math.sin(b.angle * DEG) * (b.beamLength ?? b.speed);
-            drawing
-              .moveTo(b.x, b.y)
-              .lineTo(ex, ey)
-              .stroke({ color: b.kind === 'beam' ? 0xc9faff : 0x7dffad, width: 2, alpha: 0.85 });
-          } else if (b.kind === 'turret') {
-            drawing
-              .circle(b.x, b.y, 8)
-              .fill({ color: 0xa9b4ee, alpha: 0.3 })
-              .stroke({ color: 0xf5ebff, width: 1 });
-            drawing
-              .circle(b.x, b.y, Math.max(1, (b.build ?? 1) * 1.4))
-              .fill({ color: 0xe1dbff, alpha: 0.6 });
-          } else if (b.kind === 'mine' || b.kind === 'seekerMine') {
-            drawing
-              .circle(b.x, b.y, 4)
-              .fill({
-                color: b.kind === 'mine' ? 0xc7a5df : 0x79adb4,
-                alpha: b.kind === 'seekerMine' ? 0.35 : 0.8,
-              })
-              .stroke({ color: 0xffffff, width: 0.5, alpha: 0.6 });
-          } else {
-            const dx = Math.cos(b.angle * DEG),
-              dy = Math.sin(b.angle * DEG);
-            drawing
-              .moveTo(b.x - dx * 7, b.y - dy * 7)
-              .lineTo(b.x, b.y)
-              .stroke({
-                color: b.status ? 0xba7cdf : color,
-                width: Math.max(1, b.radius),
-                alpha: 0.7 * (b.artAlpha ?? 1),
-              });
-            drawing
-              .circle(b.x, b.y, Math.max(0.9, b.radius * 0.65))
-              .fill({ color: b.enemy ? 0xf5c9e4 : 0xfff2bf, alpha: b.artAlpha ?? 1 });
-          }
-        } finally {
-          if (moved) drawing.restore();
-        }
+        // The steel tracers take the slug and torpedo kinds (decision 205), and "Steel and glass"
+        // the special kinds (decision 206): a turret needs its tether target, a whip its samples.
+        // A flak whose art is empty has burst: nothing is left to paint. The ally mine's art is
+        // empty for part of its loop too, but it is always painted (decision 301): it still goes
+        // off then when a tank touches it.
+        if (b.kind === 'flak' && b.artPose && !b.artPose.placements.length) continue;
+        // The tether ends at the owner's smoothed place, in field pixels like the shot.
+        const home = owner && (motion.tank(owner.tank, owner.field) ?? owner.tank),
+          extras =
+            b.kind === 'turret'
+              ? { tether: home && { x: home.x, y: home.y } }
+              : b.kind === 'whip'
+                ? { whip: whipSamples(b) }
+                : undefined;
+        this.photorealHandle.drawShot(transform, b, moved, light, extras);
       }
     }
-    if (this.photorealHandle) {
-      this.photorealHandle.endShots();
-      const tracers = this.photorealHandle.shotLayer;
-      if (this.projectiles.getChildIndex(tracers) !== this.projectiles.children.length - 1)
-        this.projectiles.setChildIndex(tracers, this.projectiles.children.length - 1);
-    }
-    if (shots) {
-      shots.end();
-      // The drops lie over the per-field shot Graphics whatever order the session made them in:
-      // a session that starts in the new look adds the layer first, one that starts in classic
-      // adds the Graphics first. Only the layer moves, so classic's own order is untouched.
-      const layer = shots.layer.container;
-      let top = -1;
-      for (const drawing of this.shotLayers.values())
-        top = Math.max(top, this.projectiles.getChildIndex(drawing));
-      if (top > this.projectiles.getChildIndex(layer)) this.projectiles.setChildIndex(layer, top);
-    }
-    this.beamView.endFrame();
-    const displayedPickups = new Set<Pickup>();
-    // The new look draws growth bubbles as green drop sprites; classic keeps its Graphics.
-    const pickups = newLook ? this.pickupSprites() : undefined;
+    this.photorealHandle?.endShots();
+    // Growth bubbles are green drop sprites.
+    const pickups = this.pickupSprites();
     let pickupDrops: DropFrames<Texture> | undefined;
-    if (pickups) pickups.begin();
-    else this.pickupBubbles?.clear();
-    // Photoreal only: a glow and a short trail on the pickups that move (decision 231).
+    pickups.begin();
+    // A glow and a short trail on the pickups that move (decision 231).
     const pickupGlow = this.photorealHandle?.pickupGlow;
     pickupGlow?.setReduced(this.appliedReduced ?? false);
     pickupGlow?.begin();
-    let pickupIndex = 0;
     for (const { field } of states) {
       const transform = motion.field(field, 'life');
       for (const b of world.pickupDisplays.owned(field)) {
         const clip = world.pickupDisplays.read(b)!.clip;
-        displayedPickups.add(b);
         const moved = motion.pickup(b, field);
         const point = fieldPoint(moved ? { x: moved.x, y: moved.y } : b, transform);
         const authoredScale =
           clip.symbol === 1820 ? 2.2500152587890625 : clip.symbol === 1817 ? 1.6759185791015625 : 1;
         const pulse = (clip.pose.placements[0]?.matrix.a ?? authoredScale) / authoredScale;
         const r = pickupRadius(clip.symbol);
-        if (pickups) {
-          // Growth bubbles are green drops, the classic green at every light (#166), at the
-          // classic size, pulse and alpha.
-          pickupDrops ??= this.dropAtlas().frames(light, 'pickup', GROWTH_BUBBLE.body);
-          film ??= this.shotAtlas().frames(light, bubbleColor('player', light));
-          const size = r * transform.scale * pulse;
-          // The mock's growth bubble: the film sits on a body 1.25 times the pickup's radius.
-          pickups.drop(
-            pickupDrops,
-            film,
-            point.x,
-            point.y,
-            size,
-            size * 1.25,
-            transform.alpha ?? 1,
-            this.appliedResolution,
-          );
-          pickupGlow?.add(
-            b,
-            moved ? moved.x : b.x,
-            moved ? moved.y : b.y,
-            point.x,
-            point.y,
-            transform.scale,
-            size,
-            transform.alpha ?? 1,
-          );
-          continue;
-        }
-        let drawing = this.pickupNodes.get(b);
-        if (!drawing) {
-          drawing = new Graphics();
-          this.pickupNodes.set(b, drawing);
-          this.pickupArt.addChild(drawing);
-        }
-        this.pickupArt.setChildIndex(drawing, pickupIndex++);
-        drawing.clear();
-        drawing.position.set(point.x, point.y);
-        drawing.scale.set(transform.scale * pulse);
-        drawing.alpha = transform.alpha ?? 1;
-        drawing.circle(0, 0, r + 2).fill({ color: GROWTH_BUBBLE.glow, alpha: 0.08 });
-        drawing
-          .circle(0, 0, r)
-          .fill({ color: GROWTH_BUBBLE.body, alpha: 0.4 })
-          .stroke({ color: GROWTH_BUBBLE.rim, alpha: 0.85, width: 0.7 });
-        drawing.circle(-r * 0.35, -r * 0.35, Math.max(0.5, r * 0.18)).fill(GROWTH_BUBBLE.highlight);
+        // Growth bubbles are green drops, the same green at every light (#166).
+        pickupDrops ??= this.dropAtlas().frames(light, GROWTH_BUBBLE.body);
+        film ??= this.bubbleAtlas().frames(light, bubbleColor('player', light));
+        const size = r * transform.scale * pulse;
+        // The mock's growth bubble: the film sits on a body 1.25 times the pickup's radius.
+        pickups.drop(
+          pickupDrops,
+          film,
+          point.x,
+          point.y,
+          size,
+          size * 1.25,
+          transform.alpha ?? 1,
+          this.appliedResolution,
+        );
+        pickupGlow?.add(
+          b,
+          moved ? moved.x : b.x,
+          moved ? moved.y : b.y,
+          point.x,
+          point.y,
+          transform.scale,
+          size,
+          transform.alpha ?? 1,
+        );
       }
     }
-    pickups?.end();
+    pickups.end();
     pickupGlow?.end();
-    for (const [pickup, drawing] of this.pickupNodes)
-      // The new look has no Graphics per pickup: what classic drew goes when the look changes.
-      if (newLook || !displayedPickups.has(pickup)) {
-        drawing.destroy();
-        this.pickupNodes.delete(pickup);
-      }
     this.combatEffects?.update(
       projectEffects(world, correction, motion),
       projectLowerEffectMasks(world, motion),
-      this.appliedLook,
       this.tankLight,
     );
     // The HUD's glass capsules, in the light of the field.
@@ -1318,14 +1053,9 @@ export class GameRenderer implements StageRenderer {
     this.hud?.destroy();
     this.editSlider?.destroy();
     this.captions?.destroy();
-    this.gates.destroy();
-    for (const view of this.underAvatarNodes.values()) view.destroy();
-    this.underAvatarNodes.clear();
     this.tacticalHud?.destroy();
     this.combatEffects?.destroy();
-    this.beamView.destroy();
     this.fxSystem.destroy();
-    this.shotBubbles?.destroy();
     this.pickupBubbles?.destroy();
     for (const tank of this.tankNodes.values()) tank.destroy();
     this.dewdropAtlas?.destroy();
@@ -1336,11 +1066,8 @@ export class GameRenderer implements StageRenderer {
     canvas.width = canvas.height = 0;
     this.buckets?.dispose();
     this.rasterTextures.destroy();
-    this.fieldDisc?.destroy();
     for (const tex of this.ownedTextures) tex.destroy(true);
     this.tankNodes.clear();
     this.actorLayers.clear();
-    this.pickupNodes.clear();
-    this.fieldNodes.clear();
   }
 }

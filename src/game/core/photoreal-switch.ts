@@ -16,7 +16,7 @@ export type PhotorealDepth = (typeof PHOTOREAL_DEPTHS)[number];
 /** The window event the readout sends to ask for a run at a depth (`detail`: the depth). */
 export const PHOTOREAL_DEPTH_EVENT = 'soaptank:photoreal-depth';
 
-export type PhotorealMode = 'auto' | 'test';
+type PhotorealMode = 'auto' | 'test';
 
 export interface PhotorealSwitch {
   mode: PhotorealMode;

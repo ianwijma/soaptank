@@ -1,8 +1,7 @@
-// The photoreal test's renderer module (docs/photoreal-test-spec.md): loaded by one dynamic
-// `import()` in `pixi-renderer.ts`, only with the hidden switch on. Without the switch nothing of
-// it is fetched. It draws the readout (package 1), the reef background and the giant arena
-// bubble's wall (package 4), and the tanks' soap film and guns (packages 8 and 9): live shaders,
-// through the tank views' film hook.
+// The photoreal layer of the game's renderer (docs/photoreal-test-spec.md): loaded by one dynamic
+// `import()` in `pixi-renderer.ts`. It draws the readout (package 1), the reef background and the
+// giant arena bubble's wall (package 4), and the tanks' soap film and guns (packages 8 and 9):
+// live shaders, through the tank views' film hook.
 
 import { Container, Texture, type WebGLRenderer } from 'pixi.js';
 import type { Field } from '../../core/types';
@@ -85,15 +84,15 @@ export interface PhotorealView {
 export interface PhotorealHandle {
   /** The reef: the renderer puts it under everything, at the visible area's top left. */
   readonly background: Container;
-  /** The arena walls: the renderer puts it where the field gates go. */
+  /** The arena walls: the renderer puts them below the captions. */
   readonly walls: Container;
   /** The tanks' soap film: the renderer puts it above the tanks and below the shots. */
   readonly filmLayer: Container;
   /** The hook the tank views hand their bubbles to. */
   readonly film: TankFilmHook;
   /**
-   * The shield dome (decision 232): the renderer hands it to the tank views, which then leave
-   * out today's flat circle. Its layer is part of `filmLayer`.
+   * The shield dome (decision 232): the renderer hands it to the tank views, which give it the
+   * circles of their shields. Its layer is part of `filmLayer`.
    */
   readonly shields: TankShieldHook;
   /**
@@ -101,16 +100,7 @@ export interface PhotorealHandle {
    * `centreOf` gives the centre of the tank with an id, where it is in the field.
    */
   noteFx(records: readonly FxRecord[], centreOf: CentreOf): void;
-  /**
-   * True once the film is in: the pinch-off journey's bubble (or, without its shader, a film
-   * bubble round the avatar) replaces the rules' flat bubble under the avatar, which the renderer
-   * then never draws.
-   */
-  readonly journeyBubble: boolean;
-  /**
-   * Places the reef and the arena walls for this draw. True once the pictures are in: then the
-   * renderer leaves out the fields' discs and gates, which the walls replace.
-   */
+  /** Places the reef and the arena walls for this draw, once their pictures are in. */
   drawScene(
     world: World,
     fields: readonly PhotorealField[],
@@ -120,7 +110,7 @@ export interface PhotorealHandle {
     reduced?: boolean,
     /** The pinch-off journey (package 7b): the drawn avatar and the draw's alpha. */
     journey?: PhotorealJourney,
-  ): boolean;
+  ): void;
   /**
    * The shots of one field this draw, for the ripples: a shot that ends near the arena wall makes
    * a ring wave on the arena film. Called once per field per draw, after `drawScene`.
@@ -138,18 +128,14 @@ export interface PhotorealHandle {
   /** Once per draw before the shots of the fields, and once after them. */
   beginShots(): void;
   endShots(): void;
-  /**
-   * Draws one shot as a steel tracer when its kind has that look. True when it took the shot (the
-   * renderer then skips its own drawing of it); false leaves the shot to today's look. The shot is
-   * read, never changed. `light` is the depth light of this draw.
-   */
+  /** Draws one shot. The shot is read, never changed. `light` is the depth light of this draw. */
   drawShot(
     transform: ShotPlace,
     b: ShotInput,
     moved: ShotMoved | undefined,
     light: number,
     extras?: SpecialExtras,
-  ): boolean;
+  ): void;
   /**
    * Whether the first frame of this world can be the photoreal look: the reef, the arena film, the
    * bubble atlas and the guns of the field are in (`ready`), still loading (`wait`), or will not
@@ -238,11 +224,11 @@ export function attachPhotoreal(
   const hook: TankFilmHook = withPinataGlow(shaderFilm, pinataGlow);
   const filmLayer = new Container();
   filmLayer.addChild(pinataGlow.layer, shaderFilm.root);
-  // The shield domes lie over the film: today's circle lay over the tank's parts as well.
+  // The shield domes lie over the film, so over the tank's parts too.
   const shields = new ShieldLayer(() => hook.active);
   filmLayer.addChild(shields.root);
   // The pinch-off journey (package 7b): its shader must compile and link here, else the crossing is
-  // today's slide with the new arena edge.
+  // a plain slide with the arena edge.
   const journeyCheck = journeyShaderWorks(gl);
   if (journeyCheck.log)
     console.warn('photoreal: journey shader failed, no journey', journeyCheck.log);
@@ -339,10 +325,6 @@ export function attachPhotoreal(
     noteFx(records, centreOf) {
       shields.noteFx(records, centreOf);
     },
-    get journeyBubble() {
-      // The journey's own bubble, or the film bubble that stands in for it, replaces the flat disc.
-      return film.ready;
-    },
     drawScene(world, fields, view, efficient, reduced = false, journeyDraw) {
       const light = fieldLight(world);
       // Efficiency Mode: no wobble, no ripple animation; reduced motion: no wobble, dent or ripple.
@@ -352,7 +334,7 @@ export function attachPhotoreal(
       // In the rules' transit the wall press lets go, so the tank springs back to round.
       motion.setTransit(!!world.transit);
       film.setRipples(rules.ripple);
-      if (!reef.ready || !film.ready) return false;
+      if (!reef.ready || !film.ready) return;
       // The place records are reused from frame to frame (no allocation in the draw).
       let current: FieldPlace | undefined;
       for (let i = 0; i < fields.length; i++) {
@@ -426,7 +408,7 @@ export function attachPhotoreal(
       // The piñata's glow pulses by the frame counter; reduced motion and Efficiency Mode hold it.
       pinataGlow.setFrame(frame, reduced || efficient);
       film.update(fields, renderTimeMs(), hidden, rimScratch);
-      // Without the journey's own shader a film bubble round the avatar stands in for the flat disc.
+      // Without the journey's own shader a film bubble round the avatar stands in.
       if (!journey && journeyDraw && world.transit) {
         bubbleScratch.x = journeyDraw.avatar.x;
         bubbleScratch.y = journeyDraw.avatar.y;
@@ -443,7 +425,6 @@ export function attachPhotoreal(
         height: view.height,
         light,
       });
-      return true;
     },
     noteShots(field, shots) {
       // A gun that fired kicks back (render only; the shots are read, not changed).
@@ -463,7 +444,7 @@ export function attachPhotoreal(
       shotLayer?.end();
     },
     drawShot(transform, b, moved, light, extras) {
-      return shotLayer ? shotLayer.draw(transform, b, moved, light, extras) : false;
+      shotLayer?.draw(transform, b, moved, light, extras);
     },
     reveal() {
       readout?.hold(false);

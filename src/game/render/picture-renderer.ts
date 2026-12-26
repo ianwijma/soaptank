@@ -60,8 +60,6 @@ export interface PictureRenderer {
   onContext?: (event: 'lost' | 'restored') => void;
   /** What the latest `draw` put on the canvas, to be copied in the same task; null: nothing. */
   rendered: 'live' | 'held' | null;
-  /** Whether the photoreal layer is wanted; set before `init`. */
-  photoreal: boolean;
 }
 
 /** A renderer as the viewport uses it: the picture, and what the viewport itself reads and sets. */

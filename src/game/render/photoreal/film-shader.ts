@@ -206,7 +206,7 @@ export class ShaderFilm implements TankFilmHook {
 
   /** Once per draw, before the tanks: the scene the film is drawn over. */
   setScene(scene: FilmScene) {
-    // The scene is only set once the reef is in (`drawScene`): before that the tanks keep today's bubbles.
+    // The scene is only set once the reef is in (`drawScene`): before that the film is not active.
     this.ready = true;
     this.live.setLight(scene.light);
     this.popLight = scene.light;

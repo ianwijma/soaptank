@@ -43,10 +43,10 @@ test(`renderer follows actual actor objects, parents, order and child presence`,
   expect(proof.bareInk).toBe(0);
   expect(proof.livePaint.ink).toBeGreaterThan(50);
   expect(proof.deadPaint).toEqual(proof.livePaint);
-  expect(proof.livePaint.children).toContain('forcefield');
-  expect(proof.livePaint.children).toContain('shield-film:p1:1');
+  // The dome is given the forcefield's circle and the mounted shield film's.
+  expect(proof.livePaint.domes).toBe(2);
   expect(proof.statusDeadPaint.ink).toBeGreaterThan(20);
-  expect(proof.statusWipedPaint).toEqual({ ink: 0, children: [] });
-  expect(proof.wipedPaint).toEqual({ ink: 0, children: [] });
+  expect(proof.statusWipedPaint).toEqual({ ink: 0, domes: 0, children: [] });
+  expect(proof.wipedPaint).toEqual({ ink: 0, domes: 0, children: [] });
   expect(errors).toEqual([]);
 });

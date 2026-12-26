@@ -1,5 +1,5 @@
 /**
- * The clock render-only animation reads (the beam view's wobble, strand twist and splash phase):
+ * The clock render-only animation reads (the hit effects, the squash and the film):
  * wall-clock milliseconds, or a value a fixture pinned so a capture is the same every time. Render
  * side only; never read it from a rule. Same pattern as `pinWorldLight`.
  */

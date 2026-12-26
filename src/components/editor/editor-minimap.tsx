@@ -88,7 +88,7 @@ export function EditorMinimap({
     // (An empty tank costs no paint: its old picture goes at once.)
     if (paintTank || parts.length === 0)
       tank.current?.paint(parts, world, SIZE, dpr, element.clientWidth > 0);
-    drawMinimap(ctx, world, SIZE, dpr, ring, parts, reach, tank.current?.picture ?? null);
+    drawMinimap(ctx, world, SIZE, dpr, ring, tank.current?.picture ?? null);
   };
 
   // Held while the map is there. Declared before the drawing effect, so that the first draw has it.

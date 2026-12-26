@@ -10,8 +10,8 @@ test(`projectile contact uses the current alpha point before movement and preser
   const status = page.locator('#status');
   await expect(status).toContainText('Ready', { timeout: 60000 });
   const proof = JSON.parse((await status.getAttribute('data-projectile-order'))!);
-  // The film draws the tanks, not one bubble sprite does.
-  expect(proof.photoreal).toEqual({ film: true, tanks: 2, sprites: 0 });
+  // The film draws the tanks.
+  expect(proof.photoreal).toEqual({ film: true, tanks: 2 });
   expect(
     proof.snapshots.map((s: { life: number; bullets: number }) => [s.life, s.bullets]),
   ).toEqual([

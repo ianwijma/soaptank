@@ -1,6 +1,5 @@
 import { Container, Graphics } from 'pixi.js';
 import type { Effect, Field } from '../core/types';
-import type { Look } from './dewdrop-tank';
 import { PALE_AQUA, collapseRingStroke, hintColor, newRingStroke } from './fx/hit-sequence';
 import { FieldLowerEffectsView, type LowerEffectMaskPaint } from './field-lower-effects-view';
 import { readEffectPlayback } from '../simulation/effect-playback';
@@ -47,13 +46,8 @@ export class CombatEffectsView {
     return this.lowerViews.get(field);
   }
   private readonly ringStroke = newRingStroke();
-  /** `look` and `light` (0..1) only matter to the new look's toned-down collapse ring. */
-  update(
-    effects: readonly EffectPaint[],
-    masks: readonly LowerEffectMaskPaint[] = [],
-    look: Look = 'classic',
-    light = 1,
-  ) {
+  /** `light` (0..1) only matters to the collapse ring. */
+  update(effects: readonly EffectPaint[], masks: readonly LowerEffectMaskPaint[] = [], light = 1) {
     const fields = new Set(masks.map(({ field }) => field));
     for (const mask of masks) {
       let view = this.lowerViews.get(mask.field);
@@ -103,22 +97,16 @@ export class CombatEffectsView {
       if (effect.symbol === screenArt.collapse.symbol) {
         // Procedural substitute for the isolated erase/glow animation artwork.
         const radius = 423.75 * (0.35 + progress);
-        if (look === 'new') {
-          // Round 8: a pale stroke over a film-colour hint, so the ring is not a flat grey in light water.
-          const stroke = collapseRingStroke(progress, light, this.ringStroke);
-          if (stroke.paleAlpha > 0)
-            graphics
-              .circle(0, 0, radius)
-              .stroke({ color: PALE_AQUA, alpha: stroke.paleAlpha, width: stroke.width });
+        // Round 8: a pale stroke over a film-colour hint, so the ring is not a flat grey in light
+        // water.
+        const stroke = collapseRingStroke(progress, light, this.ringStroke);
+        if (stroke.paleAlpha > 0)
           graphics
             .circle(0, 0, radius)
-            .stroke({ color: hintColor(light), alpha: stroke.hintAlpha, width: stroke.width });
-        } else
-          graphics.circle(0, 0, radius).stroke({
-            color: 0xe3fcff,
-            alpha: (1 - progress) * 0.65,
-            width: Math.max(1, 35 * (1 - progress)),
-          });
+            .stroke({ color: PALE_AQUA, alpha: stroke.paleAlpha, width: stroke.width });
+        graphics
+          .circle(0, 0, radius)
+          .stroke({ color: hintColor(light), alpha: stroke.hintAlpha, width: stroke.width });
       } else if (screenClip) {
         graphics.rect(this.cover.left, this.cover.top, this.cover.width, this.cover.height).fill({
           color: effect.symbol === screenArt.ink.symbol ? 0x101c36 : 0xffffff,

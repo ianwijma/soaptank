@@ -38,7 +38,7 @@ export class PickupHistory {
   }
 }
 
-export interface Trail {
+interface Trail {
   /** Field units behind the pickup, at most TRAIL_CAP (scaled by `lengthScale`). */
   length: number;
   /** The direction of flight in radians (the trail lies on the opposite side). */

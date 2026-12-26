@@ -264,8 +264,7 @@ export function GameViewport({
       if (cancelled || !host.current) return;
       const create = () => {
         const renderer = new GameRenderer(pack, true);
-        // The game is photoreal (decision 275); `?photoreal=1` is the test mode (readout).
-        renderer.photoreal = true;
+        // `?photoreal=1` is the test mode (readout).
         renderer.photorealTest = photorealSwitch().mode === 'test';
         return renderer;
       };

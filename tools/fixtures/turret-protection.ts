@@ -62,10 +62,8 @@ export async function showTurretProtection(pack: AssetPack, host: HTMLElement) {
   const panels: {
     label: string;
     clips: unknown[];
-    painted: string[];
     domes: number[];
     bubbles: number;
-    sprites: number;
     shield: number;
   }[] = [];
   const capture = (label: string) => {
@@ -81,13 +79,9 @@ export async function showTurretProtection(pack: AssetPack, host: HTMLElement) {
       label,
       shield: tank.shield,
       clips: tank.shieldClips.map((clip) => ({ ...clip, frame: shieldClipFrame(clip) })),
-      // The children themselves are hidden: the dome draws what the view hands it.
-      painted: view.container.children
-        .filter((child) => child.label?.startsWith('shield-'))
-        .map((child) => child.label),
+      // What the dome draws: the view hands it the circles of its shields.
       domes: frame.domes.map((dome) => dome.radius),
       bubbles: frame.bubbles,
-      sprites: frame.sprites,
     });
   };
   const tick = (n: number) => {
@@ -124,8 +118,7 @@ export async function showTurretProtection(pack: AssetPack, host: HTMLElement) {
     hit(-50, 0);
     tick(3);
     capture('First turret · impact on current hit');
-    const oldHit = tank.shieldHitClip!,
-      firstFilm = gun.shieldFilm!;
+    const oldHit = tank.shieldHitClip!;
     world.removeBullet(first, 'leave');
     tank.status.jam = 3;
     tick(2);
@@ -136,7 +129,6 @@ export async function showTurretProtection(pack: AssetPack, host: HTMLElement) {
     tick(1);
     hit(0, 50);
     capture('Rebuild · new pair beside old impact');
-    const removedFilm = !view.container.children.some((child) => child.label === firstFilm.key);
     world.pause();
     tick(8);
     capture('Paused · both impacts advance independently');
@@ -180,7 +172,6 @@ export async function showTurretProtection(pack: AssetPack, host: HTMLElement) {
     capture('Cached return · target read abort, shield retained');
     return {
       panels,
-      removedFilm,
       oldKey: oldHit.key,
       currentKey: tank.shieldHitClip!.key,
       films: tank.shieldClips.filter((clip) => clip.kind === 'film').length,
