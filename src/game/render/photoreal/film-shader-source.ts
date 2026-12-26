@@ -17,6 +17,120 @@
 // ones), and about 120 ALU. A bubble of radius R px costs about (2R + 3)^2 of those pixels, and a
 // pixel another bubble of the tank owns is discarded after the neighbour reads.
 
+// PROTOTYPE: value noise for the status markings.
+const NOISE = `float hash(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+}
+float noise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+               mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+float fbm(vec2 p) {
+    return 0.57 * noise(p) + 0.29 * noise(p * 2.13 + 7.1) + 0.14 * noise(p * 4.37 + 3.4);
+}`;
+
+/**
+ * PROTOTYPE: a second instanced pass under the film, for what a marking puts in the water round a
+ * marked tank (option 2 the aura, option 4 the rising micro-bubbles). Other quads collapse.
+ */
+export const HALO_VERTEX = `#version 300 es
+precision highp float;
+precision highp sampler2D;
+in vec2 aPosition;
+uniform mat3 uProjectionMatrix;
+uniform mat3 uWorldTransformMatrix;
+uniform mat3 uTransformMatrix;
+uniform vec2 uResolution;
+uniform sampler2D uData;
+uniform vec4 uLook;
+out vec2 vP;
+flat out float vPix;
+flat out vec4 vA;
+flat out vec4 vB;
+flat out vec4 vN0;
+flat out vec4 vN1;
+void main() {
+    int id = gl_InstanceID;
+    vA = texelFetch(uData, ivec2(0, id), 0);
+    vB = texelFetch(uData, ivec2(1, id), 0);
+    vN0 = texelFetch(uData, ivec2(2, id), 0);
+    vN1 = texelFetch(uData, ivec2(3, id), 0);
+    mat3 m = uProjectionMatrix * uWorldTransformMatrix * uTransformMatrix;
+    vPix = max(length(m[0].xy * uResolution * 0.5), 1e-3);
+    bool aura = uLook.w > 1.5 && uLook.w < 2.5, fizz = uLook.w > 3.5 && vB.z < 1.5;
+    vP = vA.xy + aPosition * (vA.z + 30.0) + (fizz ? vec2(0.0, -22.0) : vec2(0.0));
+    gl_Position = (vB.z > 0.5 && (aura || fizz)) ? vec4((m * vec3(vP, 1.0)).xy, 0.0, 1.0) : vec4(2.0, 2.0, 0.0, 1.0);
+}`;
+
+export const HALO_FRAGMENT = `#version 300 es
+precision highp float;
+precision highp sampler2D;
+in vec2 vP;
+flat in float vPix;
+flat in vec4 vA;
+flat in vec4 vB;
+flat in vec4 vN0;
+flat in vec4 vN1;
+out vec4 finalColor;
+uniform sampler2D uData;
+uniform vec4 uLook;
+${NOISE}
+void main() {
+    float d = length(vP - vA.xy) - vA.z;
+    // Only the water: not inside this bubble or one that touches it.
+    float out_ = clamp(d * vPix, 0.0, 1.0);
+    for (int k = 0; k < 8; k++) {
+        float nf = k < 4 ? vN0[k] : vN1[k - 4];
+        if (nf < 0.0) break;
+        vec4 nb = texelFetch(uData, ivec2(0, int(nf)), 0);
+        out_ *= clamp((length(vP - nb.xy) - nb.z) * vPix, 0.0, 1.0);
+    }
+    float t = uLook.y, stk = vB.z > 1.5 ? 1.0 : 0.0, L = clamp(uLook.x, 0.0, 1.0);
+    vec3 c;
+    float a;
+    if (uLook.w < 2.5) {
+        vec2 drift = vec2(t * 0.35, -t * mix(0.5, 0.12, stk));
+        float n = noise(vP * mix(0.045, 0.030, stk) - drift);
+        float reach = mix(8.0 + 16.0 * n, 10.0 + 7.0 * n, stk);
+        float fall = exp(-max(d, 0.0) / reach * 1.6) * (1.0 - smoothstep(20.0, 30.0, d));
+        // Many bubbles lay their light over each other, so each gives only a little.
+        a = fall * (0.22 + 0.10 * stk) * (0.70 + 0.6 * n) * smoothstep(3.0, 16.0, vA.z) * out_;
+        c = mix(vec3(0.30, 0.82, 0.05), vec3(0.96, 0.54, 0.02), stk);
+        c = mix(mix(c, vec3(1.0), 0.25), c, L);
+        finalColor = vec4(c * a, a * mix(0.75, 1.0, L));
+        return;
+    }
+    // Rising micro-bubbles over an infected tank: each whole or not at all, judged at its centre.
+    float cell = 11.0;
+    vec2 rise = vec2(0.0, t * 16.0);
+    vec2 id = floor((vP + rise) / cell);
+    float r = cell * (0.16 + 0.20 * hash(id + 11.3));
+    vec2 at = (id + 0.38 + 0.24 * vec2(hash(id + 3.1), hash(id + 7.7))) * cell - rise;
+    float da = length(at - vA.xy) - vA.z;
+    bool free_ = da > r && da < 24.0;
+    for (int k = 0; k < 8; k++) {
+        float nf = k < 4 ? vN0[k] : vN1[k - 4];
+        if (nf < 0.0) break;
+        vec4 nb = texelFetch(uData, ivec2(0, int(nf)), 0);
+        free_ = free_ && length(at - nb.xy) - nb.z > r;
+    }
+    if (!free_ || hash(id + 0.5) > 0.20 * smoothstep(24.0, 4.0, da)) discard;
+    vec2 g = (vP - at) / r;
+    float l = length(g);
+    float cov = clamp((1.0 - l) * r * vPix + 0.5, 0.0, 1.0);
+    float spot = exp(-dot(g - vec2(-0.34, -0.40), g - vec2(-0.34, -0.40)) * 12.0);
+    float skin = smoothstep(0.52, 0.96, l);
+    a = (0.28 + 0.62 * skin) * cov;
+    c = mix(vec3(0.95, 1.0, 0.90), vec3(0.28, 0.70, 0.08), 0.55 + 0.45 * skin) * a;
+    c = c * (1.0 - spot * cov) + vec3(spot * cov);
+    a = max(a, spot * cov);
+    finalColor = vec4(c, a);
+}`;
+
 /** The vertex shader: places bubble `gl_InstanceID`'s quad, and hands its data on unchanged. */
 export const FILM_VERTEX = `#version 300 es
 precision highp float;
@@ -127,80 +241,97 @@ float glint(float ang, float rn, float Rp, float a0, float hw, float r0, float t
     return along * exp(-dr * dr);
 }
 
-// PROTOTYPE: status markings (two options, not decided). q: the point in the bubble (-1..1, y down),
-// Rp: the bubble's radius in device pixels, seed per bubble, t seconds. Each returns a premultiplied
-// colour with its alpha, drawn over the film.
+// PROTOTYPE: status markings, round 2 (four options, not decided). All are made of the film's own
+// light: q is the point in the bubble (-1..1, y down), Rp its radius in device pixels, P the point
+// in the layer, seed per bubble, t seconds. Premultiplied colour and alpha, laid over the film.
+// 1 film colours, 2 aura (the halo pass, and the rim catching it), 3 smoke, 4 micro-bubbles.
+${NOISE}
 vec4 over(vec4 under, vec3 c, float a) { return vec4(c * a + under.rgb * (1.0 - a), a + under.a * (1.0 - a)); }
-float aa(float d, float Rp) { return clamp(0.5 - d * Rp, 0.0, 1.0); }
 
-// A, "coloured film": green mould patches / a violet syrup filling the lower half.
-vec4 markA(vec2 q, float rn, float Rp, float seed, float t, float inf, float stk) {
-    vec4 o = vec4(0.0);
-    // The outer band stays the film's own, so the side colour is still read.
-    float inner = 1.0 - smoothstep(0.66, 0.84, rn);
-    if (stk > 0.5) {
-        float level = q.y + 0.02 - 0.09 * sin(q.x * 4.2 + seed * 19.0 + t * 1.3);
-        float fill = clamp(level * Rp + 0.5, 0.0, 1.0);
-        o = over(o, vec3(0.47, 0.30, 0.96), (0.16 + 0.60 * fill) * inner);
-        o = over(o, vec3(0.93, 0.90, 1.00), exp(-pow(level * Rp / 1.3, 2.0)) * 0.95 * inner);
-    }
-    if (inf > 0.5) {
-        float s = seed * 40.0;
-        // Marbled: stripes bent by two slow waves.
-        vec2 w = q + 0.30 * vec2(sin(q.y * 4.7 + s + t * 0.4), sin(q.x * 5.3 + s * 1.7 - t * 0.3));
-        float n = sin((w.x + w.y * 0.7) * 7.5 + s) + 0.5 * sin((w.y - w.x * 0.5) * 6.0 + s * 2.3);
-        float vein = smoothstep(0.15, 0.75, n);
-        o = over(o, vec3(0.50, 0.95, 0.10), 0.40 * inner);
-        o = over(o, vec3(0.12, 0.45, 0.02), vein * 0.74 * inner);
-    }
-    return o;
+vec4 markFilm(vec2 q, float rn, float nz, float seed, float t, float stk, float lit) {
+    // The film's thickness as a real bubble shows it: a few broad, soft colour fields that flow
+    // into each other, turning (infected) or draining slowly to the bottom (sticky).
+    float speed = mix(0.20, 0.05, stk);
+    vec2 w = q * 0.9 + seed * 17.0;
+    w += 0.7 * vec2(noise(w * 1.2 + t * speed), noise(w * 1.2 - t * speed + 5.2));
+    float n = noise(w * 1.3 + vec2(t * speed, 0.0));
+    float phase = mix(n * 1.5 + (1.0 - nz) * 0.9, q.y * 0.85 + n * 0.55 + (1.0 - nz) * 0.6 - t * 0.04, stk);
+    float a1 = 0.5 + 0.5 * cos(phase * 6.2832);
+    float a2 = 0.5 + 0.5 * cos(phase * 6.2832 - 2.2);
+    vec3 green = mix(mix(vec3(0.05, 0.55, 0.34), vec3(0.55, 0.92, 0.10), a1), vec3(0.93, 0.95, 0.45), a2 * a2 * 0.8);
+    green = mix(green, vec3(0.62, 0.30, 0.58), 0.55 * pow(1.0 - a1, 3.0));
+    vec3 amber = mix(mix(vec3(0.66, 0.26, 0.05), vec3(1.00, 0.68, 0.10), a1), vec3(1.00, 0.92, 0.55), a2 * a2 * 0.8);
+    amber = mix(amber, vec3(0.42, 0.24, 0.70), 0.55 * pow(1.0 - a1, 3.0));
+    vec3 c = mix(green, amber, stk);
+    // The middle stays clear; the colour gathers where the film is seen at a slant.
+    float body = 0.06 + 0.72 * smoothstep(0.30, 0.93, rn) * (0.75 + 0.25 * lit);
+    body += 0.22 * stk * smoothstep(0.0, 0.9, q.y);
+    float a = body * (0.70 + 0.30 * a1) * (1.0 - 0.75 * smoothstep(0.91, 0.98, rn));
+    return vec4(c * a, a);
 }
 
-// B, "germs and goo": spiky germs swimming inside / honey poured over the top, dripping down.
-vec4 markB(vec2 q, float Rp, float seed, float t, float inf, float stk) {
+vec4 markAura(float rn, float stk) {
+    // The bubble's skin catches the light round it, just inside the side's own rim.
+    float a = 0.30 * smoothstep(0.50, 0.88, rn) * (1.0 - smoothstep(0.90, 0.98, rn));
+    vec3 c = mix(vec3(0.35, 0.92, 0.12), vec3(1.00, 0.62, 0.08), stk);
+    return vec4(c * a, a);
+}
+
+vec4 markSmoke(vec2 q, float rn, float nz, float seed, float t, float stk) {
+    // A bubble filled with thin smoke: one soft, slow cloud, milky and pale, turning (infected) or
+    // settled low and heavy (sticky).
+    float speed = mix(0.13, 0.035, stk);
+    vec2 w = q * vec2(1.15, mix(1.15, 2.1, stk)) + seed * 23.0;
+    vec2 warp = vec2(noise(w * 1.1 + vec2(0.0, t * speed)), noise(w * 1.1 + vec2(5.2, -t * speed)));
+    float n = 0.72 * noise(w + 2.2 * warp) + 0.28 * noise(w * 2.3 + 2.2 * warp + 7.1);
+    float low = smoothstep(-0.55, 0.65, q.y + 0.35 * (n - 0.5));
+    float fill = mix(1.0, 0.12 + 1.05 * low, stk);
+    float a = (0.16 + 0.46 * smoothstep(0.2, 0.85, n)) * fill * (0.72 + 0.45 * (1.0 - nz));
+    a = min(a * (1.0 + 0.25 * stk), 0.78) * (1.0 - 0.8 * smoothstep(0.84, 0.99, rn));
+    vec3 c = mix(vec3(0.55, 0.78, 0.33), vec3(0.90, 0.99, 0.72), n);
+    vec3 amber = mix(vec3(0.82, 0.46, 0.08), vec3(1.00, 0.82, 0.40), n);
+    c = mix(c, amber, stk);
+    return vec4(c * a, a);
+}
+
+// How far a point lies past the wall to a neighbour (centre c and radius Rc, from this bubble's
+// centre): below zero on this bubble's side.
+float pastWall(vec2 at, float R, vec4 n) {
+    if (n.w < 0.5) return -1e4;
+    return (dot(at, at) - R * R - dot(at - n.xy, at - n.xy) + n.z * n.z) / (2.0 * length(n.xy) + 1e-3);
+}
+
+// One tiny bubble of radius r at offset g, made as the big ones are: clear in the middle, a thin
+// tinted skin, one glint and its echo.
+vec4 tiny(vec4 o, vec2 g, float r, float Rp, vec3 c) {
+    float d = length(g) / r;
+    if (d > 1.0 + 1.5 / (r * Rp)) return o;
+    float cov = clamp((1.0 - d) * r * Rp + 0.5, 0.0, 1.0);
+    float skin = smoothstep(0.52, 0.96, d);
+    o = over(o, mix(vec3(0.97, 1.0, 0.96), c, 0.55 + 0.45 * skin), (0.30 + 0.66 * skin) * cov);
+    vec2 u = g / r - vec2(-0.34, -0.40), v = g / r - vec2(0.32, 0.44);
+    return over(o, vec3(1.0), clamp(exp(-dot(u, u) * 18.0) + 0.5 * exp(-dot(v, v) * 24.0), 0.0, 1.0) * cov);
+}
+
+vec4 markFizz(vec2 q, float R, float Rp, float seed, float t, float stk, vec4 n2, vec4 n3) {
+    // Micro-bubbles held in the film, in layer units so they are one size on every bubble.
     vec4 o = vec4(0.0);
-    if (stk > 0.5) {
-        // The pooled cap, then three drips: a neck (a capsule) with a round drop at its end.
-        float d = q.y - (-0.36 + 0.10 * sin(q.x * 5.0 + seed * 13.0));
-        for (int i = 0; i < 3; i++) {
-            float fi = float(i);
-            float x = (fi - 1.0) * 0.44 + 0.10 * sin(seed * 31.0 + fi * 2.4);
-            float len = 0.14 + 0.54 * fract(seed * 7.3 + fi * 0.41);
-            vec2 g = q - vec2(x, -0.40);
-            float neck = length(g - vec2(0.0, clamp(g.y, 0.0, len))) - 0.12;
-            float one = min(neck, length(g - vec2(0.0, len)) - 0.165);
-            // A soft join, as a thick liquid has.
-            float h = clamp(0.5 + 0.5 * (d - one) / 0.16, 0.0, 1.0);
-            d = mix(d, one, h) - 0.16 * h * (1.0 - h);
-        }
-        d = max(d, length(q) - 0.91);
-        float c = aa(d, Rp);
-        float edge = c * (1.0 - aa(d + 1.6 / Rp, Rp));
-        o = over(o, vec3(1.00, 0.63, 0.04), c * 0.90);
-        o = over(o, vec3(0.45, 0.22, 0.00), edge * 0.85);
-        float shine = exp(-pow((length(q) - 0.74) * Rp / 1.6, 2.0)) * smoothstep(0.1, 0.8, -q.y - 0.3 * q.x);
-        o = over(o, vec3(1.00, 0.97, 0.75), shine * c * 0.9);
-    }
-    if (inf > 0.5) {
-        // Germs: a round body with knobs on short stalks (the virus shape).
-        int germs = Rp < 26.0 ? 1 : (Rp < 60.0 ? 2 : 3);
-        float gr = Rp < 26.0 ? 0.56 : (Rp < 60.0 ? 0.40 : 0.32);
-        for (int i = 0; i < 3; i++) {
-            if (i >= germs) break;
-            float fi = float(i);
-            float a = seed * 6.28 + fi * 6.28 / float(germs) + t * 0.35;
-            vec2 g = q - vec2(cos(a), sin(a)) * (germs == 1 ? 0.14 : 0.45);
-            float sect = 6.2832 / 7.0;
-            float ang = mod(atan(g.y, g.x) + t * 0.5 + seed * 9.0, sect) - 0.5 * sect;
-            vec2 p = length(g) * vec2(cos(ang), sin(ang));
-            float d = length(g) - gr * 0.62;
-            d = min(d, length(p - vec2(gr * 0.98, 0.0)) - gr * 0.19);
-            d = min(d, max(abs(p.y) - gr * 0.08, p.x - gr * 0.98));
-            o = over(o, vec3(0.02, 0.18, 0.00), aa(d - 1.4 / Rp, Rp));
-            o = over(o, vec3(0.50, 0.96, 0.08), aa(d, Rp));
-            o = over(o, vec3(0.12, 0.44, 0.02), aa(length(g - gr * vec2(0.22, 0.12)) - gr * 0.17, Rp));
-            o = over(o, vec3(0.12, 0.44, 0.02), aa(length(g + gr * vec2(0.20, 0.20)) - gr * 0.12, Rp));
-        }
+    vec2 p = q * R;
+    float cell = mix(8.0, 7.0, stk);
+    vec2 shift = seed * 31.0 * vec2(cell) + vec2(0.0, mix(t * 6.0, t * 0.4, stk));
+    vec2 base = floor((p + shift) / cell);
+    vec3 c = mix(vec3(0.30, 0.74, 0.06), vec3(0.90, 0.52, 0.03), stk);
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+        vec2 id = base + vec2(float(i), float(j));
+        float r = cell * mix(0.26, 0.56, pow(hash(id + 11.3), 1.7));
+        vec2 at = (id + vec2(hash(id + 3.1), hash(id + 7.7))) * cell - shift;
+        // Whole ones only, so no bubble wall cuts one in half.
+        if (length(at) + r > R * 0.93 || pastWall(at, R, n2) > -r || pastWall(at, R, n3) > -r) continue;
+        vec2 u = at / R;
+        // Infected: a loose fizz, more near the skin. Sticky: foam crowded along the bottom.
+        float want = mix(0.34 + 0.56 * dot(u, u), 0.95 * smoothstep(0.05, 0.62, u.y + 0.30 * length(u)), stk);
+        if (hash(id + 0.5) > want) continue;
+        o = tiny(o, p - at, r, Rp / R, c);
     }
     return o;
 }
@@ -369,10 +500,13 @@ void main() {
     vec3 rgb = tc * va + deep * ra * (1.0 - va) + add + (refr - bg0) * (1.0 - A);
     // PROTOTYPE: uLook.w is the marking option (0 none, 1 A, 2 B), vB.z the statuses.
     if (uLook.w > 0.5 && vB.z > 0.5) {
-        float inf = step(0.5, mod(vB.z, 2.0));
-        float stk = step(1.5, vB.z);
-        vec4 mk = uLook.w < 1.5 ? markA(q, rn, Rp, vB.x, uLook.y, inf, stk)
-                                : markB(q, Rp, vB.x, uLook.y, inf, stk);
+        float stk = vB.z > 1.5 ? 1.0 : 0.0;
+        vec4 mk = uLook.w < 1.5 ? markFilm(q, rn, nz, vB.x, uLook.y, stk, lit)
+                : uLook.w < 2.5 ? markAura(rn, stk)
+                : uLook.w < 3.5 ? markSmoke(q, rn, nz, vB.x, uLook.y, stk)
+                : markFizz(q, R, Rp, vB.x, uLook.y, stk,
+                           vec4(c2 - vA.xy, R2, p2 < 1e8 ? 1.0 : 0.0),
+                           vec4(c3 - vA.xy, R3, p3 < 1e8 ? 1.0 : 0.0));
         float dim = mix(0.82, 1.0, L);
         rgb = rgb * (1.0 - mk.a) + mk.rgb * dim + vec3(0.9) * hl * hlK * mk.a * 0.6;
         A = mk.a + A * (1.0 - mk.a);

@@ -31,7 +31,7 @@ import {
   tintOf,
   type NeighbourCache,
 } from './film-data';
-import { FILM_FRAGMENT, FILM_VERTEX } from './film-shader-source';
+import { FILM_FRAGMENT, FILM_VERTEX, HALO_FRAGMENT, HALO_VERTEX } from './film-shader-source';
 import { CollarLayer, GunArtFilter } from './collars';
 import type { FilmAtlas } from './film-atlas';
 import { FilmMotion } from './film-motion';
@@ -44,10 +44,10 @@ import { renderTimeMs } from '../render-clock';
 // PROTOTYPE (status marking options, not decided): which marking the film draws for infected and
 // sticky tanks. Set `window.__soaptankStatusLook` to 'a' or 'b'; unset draws none, as now.
 const statusLook = () => {
-  const look = (globalThis as { __soaptankStatusLook?: 'a' | 'b' }).__soaptankStatusLook;
-  return look === 'a' ? 1 : look === 'b' ? 2 : 0;
+  const look = (globalThis as { __soaptankStatusLook?: string }).__soaptankStatusLook ?? '';
+  return look.length === 1 ? 'abcd'.indexOf(look) + 1 : 0;
 };
-/** 1 infected, 2 sticky, 3 both. */
+/** 1 infected, 2 sticky (infected wins, as the old tint did). */
 const markOf = (tank: FilmTank) =>
   (tank.status && tank.status.infect > 0 ? 1 : 0) + (tank.status && tank.status.sticky > 0 ? 2 : 0);
 
@@ -138,6 +138,8 @@ export class ShaderFilm implements TankFilmHook {
   });
   private readonly shader: Shader;
   private readonly mesh: Mesh<Geometry, Shader>;
+  private readonly haloShader: Shader;
+  private readonly halo: Mesh<Geometry, Shader>;
   private capacity = START_CAPACITY;
   private data = new Float32Array(START_CAPACITY * FILM_FLOATS);
   private source: BufferImageSource;
@@ -180,7 +182,23 @@ export class ShaderFilm implements TankFilmHook {
     this.mesh.visible = false;
     // The film, then the live guns over it (the body's veil and lens must not tint the steel), the
     // collars on top.
-    this.root.addChild(this.mesh, this.live.root, this.popLayer.root, this.collars.root);
+    // PROTOTYPE: what a status marking puts in the water, under the film.
+    this.haloShader = new Shader({
+      glProgram: GlProgram.from({
+        vertex: HALO_VERTEX,
+        fragment: HALO_FRAGMENT,
+        name: 'photoreal-status-halo',
+        preferredVertexPrecision: 'highp',
+        preferredFragmentPrecision: 'highp',
+      }),
+      resources: {
+        uData: this.source as TextureSource,
+        filmUniforms: this.shader.resources.filmUniforms,
+      },
+    });
+    this.halo = new Mesh({ geometry: this.geometry, shader: this.haloShader });
+    this.halo.visible = false;
+    this.root.addChild(this.halo, this.mesh, this.live.root, this.popLayer.root, this.collars.root);
     this.root.addChild(this.charge.root);
   }
 
@@ -349,7 +367,6 @@ export class ShaderFilm implements TankFilmHook {
         MAX_FILM_BUBBLES - this.count,
         shapes,
         popped.pop,
-        mark,
       );
     }
     this.collars.addTank(this.atlas, matrix, circles, count);
@@ -363,6 +380,7 @@ export class ShaderFilm implements TankFilmHook {
     this.charge.end();
     this.appendGuns();
     this.mesh.visible = this.count > 0;
+    this.halo.visible = this.count > 0 && (statusLook() === 2 || statusLook() === 4);
     if (this.count === 0) return;
     this.geometry.instanceCount = this.count;
     this.source.update(0, this.count * FILM_TEXELS);
@@ -389,6 +407,7 @@ export class ShaderFilm implements TankFilmHook {
     const old = this.source;
     this.source = this.newSource();
     this.shader.resources.uData = this.source as TextureSource;
+    this.haloShader.resources.uData = this.source as TextureSource;
     old.destroy();
   }
 
@@ -398,6 +417,7 @@ export class ShaderFilm implements TankFilmHook {
     this.charge.destroy();
     this.root.destroy({ children: true });
     this.shader.destroy();
+    this.haloShader.destroy();
     this.geometry.destroy(true);
     this.source.destroy();
   }
