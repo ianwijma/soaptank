@@ -205,6 +205,8 @@ export function fitRequest(
       type: at(FILM_TYPE),
       angle: at(FILM_ANGLE),
     };
+    // A stored turn can be so large that it has no sine: what it places is nowhere, and not drawn.
+    if (!Number.isFinite(circle.x + circle.y + circle.r)) continue;
     if (circle.type < 2000)
       boxes.push({
         minX: circle.x - circle.r,
@@ -215,7 +217,8 @@ export function fitRequest(
     else if (at(FILM_OWN)) guns.set(at(FILM_PART), circle);
   }
   for (const [index, { x, y, r, type, angle }] of guns) {
-    const reach = request.without?.includes(type) ? null : gunBox(type, angle, shadow),
+    const box = request.without?.includes(type) ? null : gunBox(type, angle, shadow),
+      reach = box && Object.values(box).every(Number.isFinite) ? box : null,
       size = fixedGunRadius(type, request.design.parts[index]?.scale, r);
     boxes.push({
       minX: x + Math.min(-r, (reach?.minX ?? 0) * size),
@@ -241,12 +244,14 @@ export function fitRequest(
     (width - 2 * margin) / (maxX - minX),
     (height - 2 * margin) / (maxY - minY),
   );
-  return {
-    ...request,
+  const placed = {
     scale: fitted,
     originX: width / 2 - ((minX + maxX) / 2) * fitted,
     originY: height / 2 - ((minY + maxY) / 2) * fitted,
   };
+  return fitted > 0 && Object.values(placed).every(Number.isFinite)
+    ? { ...request, ...placed }
+    : request;
 }
 
 /** A still picture of the sand: its size in CSS pixels and the canvas pixels per CSS pixel. */

@@ -179,6 +179,46 @@ test('a gun that is given up or not there leaves the framing on the bubbles', ()
   expect(fitRequest(asked, () => null)).toBe(asked);
 });
 
+test('a gun without a finite reach counts with its bubble only', () => {
+  const trident = stillRequest(
+      TANKS.find((t) => t.name === 'Trident')!,
+      300,
+      2,
+    ),
+    nowhere = { minX: NaN, maxX: Infinity, minY: NaN, maxY: NaN };
+  expect(fitRequest(trident, () => nowhere)).toBe(trident);
+});
+
+test('a gun turned by a number that overflows does not touch the framing of the rest', () => {
+  // A stored profile may hold such a turn: in radians it is infinite, and its sine not a number.
+  const body = part(1005),
+    broken = part(2023, { x: 6, y: 12, rotation: Number.MAX_VALUE, scale: 3 }),
+    alone = stillRequest({ parts: [body, broken] }, 96, 2);
+  expect(painted(alone)).toBe(alone);
+  // Another gun that crosses the edge is still fitted.
+  const long = part(2023, { x: 6, y: -12, scale: 3 }),
+    asked = stillRequest({ parts: [body, broken, long] }, 96, 2),
+    shown = painted(asked);
+  expect([shown.scale, shown.originX, shown.originY].every(Number.isFinite)).toBe(true);
+  expect(shown.scale).toBeLessThan(asked.scale);
+});
+
+test('a fit that comes to no size or place leaves the picture as asked', () => {
+  const tank = stillRequest(
+      TANKS.find((t) => t.name === 'Trident')!,
+      300,
+      2,
+    ),
+    circles = { ...tank.circles, circles: tank.circles.circles.slice() };
+  // Two bubbles so far apart that their distance overflows.
+  circles.circles[FILM_X] = Number.MAX_VALUE;
+  circles.circles[FILM_STRIDE + FILM_X] = -Number.MAX_VALUE;
+  const far = { ...tank, circles };
+  expect(painted(far)).toBe(far);
+  const lost = { ...tank, originX: NaN, width: NaN };
+  expect(painted(lost)).toBe(lost);
+});
+
 test('an icon keeps its own room, with the shadow of its gun', () => {
   for (const type of [2001, 2004, 2023, 3018]) {
     const asked = iconRequest({ parts: [part(type)] }, 44, 3);
