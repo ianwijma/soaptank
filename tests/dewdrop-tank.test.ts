@@ -106,7 +106,7 @@ function filmed(tank: Tank) {
 const placement = (circles: number[][]) =>
   circles.flatMap((c) => [c[FILM_X]!, c[FILM_Y]!, c[FILM_R]!]);
 
-test('no enemy tint, no filter or halo on a piñata; infection still tints', () => {
+test('no tint, no filter or halo on a piñata, infected or not', () => {
   const tank = createTank(1, design, 'enemy');
   tank.pinata = true;
   const { view, draw } = filmed(tank);
@@ -121,7 +121,8 @@ test('no enemy tint, no filter or halo on a piñata; infection still tints', () 
   tank.status.infect = 10;
   tank.displayChildren.push('infection');
   draw();
-  expect(view.container.tint).toBe(0xb1ed80);
+  // The film shows the infection (decision 307, `status-mark.ts`).
+  expect(view.container.tint).toBe(0xffffff);
   view.destroy();
 });
 

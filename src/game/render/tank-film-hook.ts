@@ -54,6 +54,16 @@ export interface FilmTank {
     charge?: ShotCharge;
   }[];
   dead?: boolean;
+  /**
+   * What the status colours read (`photoreal/status-mark.ts`, decision 307): the frames left of
+   * each, the tank's art age and the art age at which its infection began, and whether it is the
+   * game's own boss.
+   * A `Tank` has them; a card's tank does not, so it is drawn healthy.
+   */
+  status?: { infect: number; sticky: number };
+  artAge?: number;
+  infectStartedAt?: number;
+  boss?: boolean;
 }
 
 /** A 2D matrix in Pixi's layout: x' = a x + c y + tx, y' = b x + d y + ty. */
