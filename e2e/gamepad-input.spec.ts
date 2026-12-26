@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { openGame, watchForPageErrors } from './helpers/journey/app';
 import { startNewGame } from './helpers/journey/play';
+import { openSettings, openSettingsGroup } from './helpers/journey/settings';
 import { AIM_ASSIST_CONE_DEGREES } from '../src/game/services/aim-assist';
 
 /** Stands in for one gamepad with the standard mapping, which a headless browser does not have. */
@@ -175,9 +176,9 @@ test('a pad button is rebound on the settings screen, a held one refused, and us
   const errors = watchForPageErrors(page);
   await stubGamepad(page);
   await openGame(page);
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await openSettings(page);
+  await openSettingsGroup(page, 'Controls');
   const dialog = page.getByRole('dialog', { name: 'Settings', exact: true });
-  await dialog.getByRole('button', { name: 'HotKey Options' }).click();
   const box = (action: string) =>
       dialog.getByRole('button', { name: `Change ${action} gamepad button` }),
     // The screen looks once a frame: waiting frames, not milliseconds, so that a slow page
@@ -208,7 +209,6 @@ test('a pad button is rebound on the settings screen, a held one refused, and us
   await press(3);
   await expect(box('map')).toHaveText('BACK');
 
-  await dialog.getByRole('button', { name: 'Back to settings' }).click();
   await dialog.getByRole('button', { name: 'DONE' }).click();
   const saved = await page.evaluate(
     () => JSON.parse(localStorage.getItem('soaptank.profile.v1')!).settings,

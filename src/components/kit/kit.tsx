@@ -3,6 +3,7 @@ import {
   createContext,
   useContext,
   type ComponentProps,
+  type CSSProperties,
   type ElementType,
   type ReactNode,
 } from 'react';
@@ -199,6 +200,22 @@ export function Field({
       <Skin tone={tall ? 'well' : 'tube'} />
       {children}
     </span>
+  );
+}
+
+/** A tube filled with sun up to the drop that is moved: the browser's own slider under it. */
+export function Slider({
+  className,
+  ...props
+}: Omit<ComponentProps<'input'>, 'type' | 'value' | 'min' | 'max'> & {
+  value: number;
+  min: number;
+  max: number;
+}) {
+  const { value, min, max } = props,
+    full = { '--kit-full': `${((value - min) / (max - min)) * 100}%` } as CSSProperties;
+  return (
+    <input {...props} type="range" className={classes('kit-slider', className)} style={full} />
   );
 }
 

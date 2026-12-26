@@ -41,6 +41,5 @@ test('hotkey Back shares the Pause-row gate and returning history freezes outsid
   expect(y).toBeGreaterThan(181.25);
   for (let i = 0; i < 10; i++) m.advance(false, false);
   expect(m.hotkeys.Up_mc.y).toBe(y);
-  expect(SETTINGS_SCREEN.menu.settings.origin).toEqual({ x: 210, y: 90 });
   expect(SETTINGS_SCREEN.pause.settings.origin).toEqual({ x: 274.5, y: 224.5 });
 });

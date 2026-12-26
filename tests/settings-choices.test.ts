@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { DEFAULT_SETTINGS, VISIBLE_AREA } from '../src/game/core/constants';
+import { DEFAULT_SETTINGS } from '../src/game/core/constants';
 import {
   SETTINGS_SCREEN,
   SETTING_ROWS,
@@ -18,10 +18,10 @@ import { validateSettings } from '../src/game/core/profile-validation';
 test('the pointer names the actions that have no key, and is empty with none', () => {
   expect(unsetKeysNotice(DEFAULT_SETTINGS)).toBe('');
   expect(unsetKeysNotice({ ...DEFAULT_SETTINGS, h8: '' })).toBe(
-    'NO KEY SET FOR SECONDARY FIRE: SEE SETTINGS, HOTKEY OPTIONS',
+    'NO KEY SET FOR SECONDARY FIRE: SEE SETTINGS, CONTROLS',
   );
   expect(unsetKeysNotice({ ...DEFAULT_SETTINGS, h7: '', h8: '', h9: '' })).toBe(
-    'NO KEY SET FOR FIRE, SECONDARY FIRE AND MAP: SEE SETTINGS, HOTKEY OPTIONS',
+    'NO KEY SET FOR FIRE, SECONDARY FIRE AND MAP: SEE SETTINGS, CONTROLS',
   );
 });
 
@@ -161,42 +161,8 @@ test('choosing a reduced motion writes only that setting', () => {
   expect(motion.values.findIndex((value) => value === before.reducedMotion)).toBe(0);
 });
 
-test('the settings pages stand five rows high inside the box, in order, never overlapping', () => {
-  // Music, Sound, Screen Shake, Efficiency, Reduced motion: each row's buttons.
-  const rows = [
-    ['m1', 'm2'],
-    ['s1', 's2'],
-    ['v1', 'v2'],
-    ['e1', 'e2'],
-    ['r1', 'r2', 'r3'],
-  ];
-  const buttons = (names: readonly string[]) =>
-    names.map((name) => {
-      const p = SETTINGS_SCREEN.menu.settings.pieces.find((piece) => piece.name === name)!;
-      return { ...p, top: p.y + p.bounds.y * p.scaleY };
-    });
-  const tops = rows.map((names) => buttons(names)[0].top);
-  // The authored pitch is 47 (48 once, Shake to Efficiency).
-  for (let i = 1; i < tops.length; i++) {
-    expect(tops[i] - tops[i - 1]).toBeGreaterThanOrEqual(47 - 1e-9);
-    expect(tops[i] - tops[i - 1]).toBeLessThanOrEqual(48 + 1e-9);
-  }
-  for (const names of rows) {
-    const row = buttons(names);
-    expect(row.every((b) => b.top === row[0].top)).toBe(true);
-    // Side by side, the 3 buttons' last edge stays in the box.
-    const last = row[row.length - 1];
-    expect(
-      SETTINGS_SCREEN.menu.settings.origin.x + last.x + last.bounds.width * last.scaleX,
-    ).toBeLessThan(VISIBLE_AREA.width);
-  }
-  // Below the title, above HotKey Options.
-  const { origin, pieces } = SETTINGS_SCREEN.menu.settings;
-  const title = pieces.find((p) => p.name === 'depth63')!;
-  const hotkeys = pieces.find((p) => p.name === 'hotkeys')!;
-  expect(origin.y + tops[0] - 16).toBeGreaterThan(origin.y + title.y + title.bounds.height);
-  expect(tops[4] + 28).toBeLessThan(hotkeys.y + hotkeys.bounds.y);
-  // The pause page: the same order, 50 px apart, ending at 96 above its HotKey Options.
+test("the pause screen's five rows stand in order, never overlapping", () => {
+  // 50 px apart, ending above HotKey Options.
   const pause = SETTINGS_SCREEN.pause.settings.pieces;
   const ys = [
     'Music_mc',

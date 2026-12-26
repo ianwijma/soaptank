@@ -1,6 +1,6 @@
 # Spec: photoreal is the only look
 
-Ian's answers are decisions **275 to 291**, and **298 to 304** (step 12, the cannon's charge and the home menu), in `docs/decisions.md`. Where this spec differs, the decisions win.
+Ian's answers are decisions **275 to 291**, and **298 to 306** (step 12, the cannon's charge, the home menu and its settings), in `docs/decisions.md`. Where this spec differs, the decisions win.
 
 Line numbers and counts were read at `cb0b6cc1` (PR #455). Later commits moved some lines a little.
 Already done, not part of this work: releasing the chooser renderer no longer breaks the game (`a68227da`, PR #455), and a chooser failure never marks the game as failed (`a7664d6c`).
@@ -340,6 +340,8 @@ Limit: **2 live contexts at rest, never more than 3** (decision 297; it was neve
 
 **Home as foam** (`C/foam-menu.tsx`, `src/game/render/menu-foam.ts`, `P/menu-foam-view.ts`; decision 293). The name is written in small bubbles (`src/game/render/foam-title.ts`) on a canvas of its own, and loose bubbles drift round the menu (`src/game/render/loose-bubbles.ts`, `P/loose-bubbles-view.ts`). Loose bubbles, the small ones of the foam and pieces of the name can be popped, with a sound and droplets, and come back. The foam is drawn by the reef's renderer, over the reef, so it needs no context of its own; the picture maker draws the tank inside Play, the one the button starts with (a saved run's latest, else the starter). The buttons are ordinary buttons that stay in place while what stands on them moves with the foam. Without a live reef each has a plain bubble in CSS, and only the name is there to pop. Reduced motion and Efficiency Mode: no sway, no drifting, no droplets, and it is drawn only when something changed.
 
+**The settings of the menu** (`C/settings-screen.tsx`; decisions 304 and 305). They fill the window beside the stage, like My tanks, and come in with the camera. Made of the UI kit. The pause screen keeps its own panel (`C/settings-panel.tsx`) with its Save button until its turn in the overhaul; what the two share is in `C/settings-parts.tsx`.
+
 ### The shared maker
 
 `P/thumbnail.ts` becomes a general maker: a design or live pose, a size, a scale, a centre and zoom, drawn into a 2D canvas the caller owns. Users: choosers, portrait, editor canvas, part icons.
@@ -475,7 +477,7 @@ Budget: this group under 8 minutes on a runner [value]. If it does not fit, trim
   | `pause-backdrop` | the held-picture check no longer covers the panel's own pixels | the browser's blur differs between screenshots |
   | `damage` | the damaged player equals the full enemy | the sides have different colours; each is compared with itself |
 
-- **The Massive Cannon's charge** (decisions 298 and 302, "Boiling muzzle"): `cannon-charge-pack.ts` and `cannon-charge-layer.ts`. The barrel's three rings heat up and bubbles boil out of the muzzle until the shot blows them apart. All charging cannons share one instanced draw call (at most 37 small quads each, 48 cannons), read from the circles the gun is drawn from, so it turns, fades and goes with the part. It follows the pending shot through a small record on the gun (`simulation/shot-charges.ts`, drawing only, not saved), which moves only on steps that can fire the shot: a paused game, an open menu or a repair hold stands still, and the burst comes with the shot. The pending shot's own clock also runs while paused and wraps there, so after a pause the shot may come sooner or later than before it, which stays so (decision 304); the boil never shrinks meanwhile. Reduced motion and Efficiency Mode hold the boil still, and reduced motion also leaves out the blowing apart. Cards and editor pictures show the gun at rest.
+- **The Massive Cannon's charge** (decisions 298 and 302, "Boiling muzzle"): `cannon-charge-pack.ts` and `cannon-charge-layer.ts`. The barrel's three rings heat up and bubbles boil out of the muzzle until the shot blows them apart. All charging cannons share one instanced draw call (at most 37 small quads each, 48 cannons), read from the circles the gun is drawn from, so it turns, fades and goes with the part. It follows the pending shot through a small record on the gun (`simulation/shot-charges.ts`, drawing only, not saved), which moves only on steps that can fire the shot: a paused game, an open menu or a repair hold stands still, and the burst comes with the shot. The pending shot's own clock also runs while paused and wraps there, so after a pause the shot may come sooner or later than before it, which stays so (decision 306); the boil never shrinks meanwhile. Reduced motion and Efficiency Mode hold the boil still, and reduced motion also leaves out the blowing apart. Cards and editor pictures show the gun at rest.
 - **Faults found in photoreal and fixed**: the Massive Cannon (3008) jumped 26 or 46 px forward in about half of its charges, and the Sapper Drone (4012) could jump as well, because their art adds or takes away bubbles and the gun sat on the biggest one; now it stays on the part's own bubble. A flak was still painted after its fuse; a gun's collar stayed when its tank had phased out; the film's time did not follow the render clock.
 - **Not a fault**: the ally mine is always visible, where the old looks let it blink (decision 301). It goes off in either half of the blink.
 
@@ -654,7 +656,7 @@ Side by side: 2b and 3 after 2a, one after the other where they share `loading-s
 
 ### `docs/decisions.md`
 
-Done. Decisions 275 to 291 and 298 to 304 are in, and the older rows are marked:
+Done. Decisions 275 to 291 and 298 to 306 are in, and the older rows are marked:
 
 | Decision | Mark |
 | --- | --- |

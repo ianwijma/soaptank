@@ -2,6 +2,7 @@ import { expect, test, type CDPSession, type Page } from '@playwright/test';
 import { passStartScreen } from './helpers/start-screen';
 import type { Insets, Rect } from '../src/game/core/hud-layout';
 import { watchForPageErrors } from './helpers/journey/app';
+import { openSettingsGroup } from './helpers/journey/settings';
 import { waitForMainMenu } from './helpers/main-menu';
 import { useRealRenderer } from './helpers/photoreal';
 import {
@@ -411,6 +412,10 @@ async function expectLaidOut(page: Page, phone: Phone, selector: string) {
   return pieces.length;
 }
 
+const MENU_SETTINGS_PIECES =
+  '.settings-top button, .settings-groups button, .settings-sheet h3, .settings-sheet button, ' +
+  '.settings-sheet input';
+/** Of the pause screen. */
 const SETTINGS_PIECES =
   '.authored-settings .settings-title, .authored-settings .settings-copy, .draw-size, ' +
   '.authored-settings .authored-option input, .settings-volume input, ' +
@@ -475,11 +480,11 @@ for (const phone of [
       // The version and the two links under it.
       expect(await expectLaidOut(page, phone, HOME_LINKS)).toBe(3);
 
+      // (The controls, whose list may scroll, are `bindings-layout.spec.ts`'s.)
       await page.getByRole('button', { name: 'Settings', exact: true }).tap();
-      expect(await expectLaidOut(page, phone, SETTINGS_PIECES)).toBeGreaterThan(11);
-      // At the draw size 1: an option is its authored 74 pixels wide, not shrunk with the box.
-      expect((await boxOf(page, '.authored-option input')).width).toBeCloseTo(74, 0);
-      await expectBindingsLaidOut(page, phone);
+      expect(await expectLaidOut(page, phone, MENU_SETTINGS_PIECES)).toBe(8);
+      await openSettingsGroup(page, 'Picture');
+      expect(await expectLaidOut(page, phone, MENU_SETTINGS_PIECES)).toBe(14);
       expect(errors).toEqual([]);
     });
 
