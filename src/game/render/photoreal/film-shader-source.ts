@@ -127,6 +127,40 @@ float glint(float ang, float rn, float Rp, float a0, float hw, float r0, float t
     return along * exp(-dr * dr);
 }
 
+// The colours of an infected (green) or sticky (amber) tank, decision 307: a few broad, soft
+// fields of the film's thickness that flow into each other, turning (infected) or draining slowly
+// to the bottom (sticky). The middle of a bubble stays clear and its outermost line keeps the
+// side's colour. q: the point in the bubble (-1..1, y down). Premultiplied.
+float hash(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+}
+float noise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+               mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+vec4 statusColour(vec2 q, float rn, float nz, float seed, float t, float sticky, float lit) {
+    float speed = mix(0.20, 0.05, sticky);
+    vec2 w = q * 0.9 + seed * 17.0;
+    w += 0.7 * vec2(noise(w * 1.2 + t * speed), noise(w * 1.2 - t * speed + 5.2));
+    float n = noise(w * 1.3 + vec2(t * speed, 0.0));
+    float phase = mix(n * 1.5 + (1.0 - nz) * 0.9,
+                      q.y * 0.85 + n * 0.55 + (1.0 - nz) * 0.6 - t * 0.04, sticky);
+    float a1 = 0.5 + 0.5 * cos(phase * 6.2832);
+    float a2 = 0.5 + 0.5 * cos(phase * 6.2832 - 2.2);
+    vec3 green = mix(mix(vec3(0.05, 0.55, 0.34), vec3(0.55, 0.92, 0.10), a1), vec3(0.93, 0.95, 0.45), a2 * a2 * 0.8);
+    green = mix(green, vec3(0.62, 0.30, 0.58), 0.55 * pow(1.0 - a1, 3.0));
+    vec3 amber = mix(mix(vec3(0.66, 0.26, 0.05), vec3(1.00, 0.68, 0.10), a1), vec3(1.00, 0.92, 0.55), a2 * a2 * 0.8);
+    amber = mix(amber, vec3(0.42, 0.24, 0.70), 0.55 * pow(1.0 - a1, 3.0));
+    float body = 0.06 + 0.72 * smoothstep(0.30, 0.93, rn) * (0.75 + 0.25 * lit);
+    body += 0.22 * sticky * smoothstep(0.0, 0.9, q.y);
+    float a = body * (0.70 + 0.30 * a1) * (1.0 - 0.75 * smoothstep(0.91, 0.98, rn));
+    return vec4(mix(green, amber, sticky) * a, a);
+}
+
 void main() {
     vec2 P = vP;
     vec2 d = P - vA.xy;
@@ -289,6 +323,16 @@ void main() {
     float A = 1.0 - (1.0 - va) * (1.0 - ra) * (1.0 - shade);
     A = max(A, max(max(curl * 0.7, bead * 0.9), flash * 0.4));
     vec3 rgb = tc * va + deep * ra * (1.0 - va) + add + (refr - bg0) * (1.0 - A);
+    // The status colour (decision 307) over the film: vB.z its strength, vB.w its amber share
+    // (between 0 and 1 only while a sticky tank turns infected), vQ.w its time.
+    if (vB.z > 0.0) {
+        vec4 mk = vec4(0.0);
+        if (vB.w < 1.0) mk += statusColour(q, rn, nz, vB.x, vQ.w, 0.0, lit) * (1.0 - vB.w);
+        if (vB.w > 0.0) mk += statusColour(q, rn, nz, vB.x, vQ.w, 1.0, lit) * vB.w;
+        mk *= vB.z;
+        rgb = rgb * (1.0 - mk.a) + mk.rgb * mix(0.82, 1.0, L) + vec3(0.9) * hl * hlK * mk.a * 0.6;
+        A = mk.a + A * (1.0 - mk.a);
+    }
     float k = cov * vB.y;
     finalColor = vec4(max(rgb, 0.0) * k, A * k);}`;
 

@@ -303,11 +303,6 @@ export class TankView {
     this.statusMark.clear();
     if (t.displayChildren.includes('status') && t.status.stun > 0)
       this.statusMark.star(0, -t.radius - 6, 5, 5, 2).fill(0xffffff);
-    if (t.displayChildren.includes('infection') && t.status.infect > 0)
-      this.container.tint = 0xb1ed80;
-    else if (t.displayChildren.includes('status') && t.status.sticky > 0)
-      this.container.tint = 0xbbb0ff;
-    else this.container.tint = 0xffffff;
   }
   /** Collects the circles of the shield dome: the mounted films first, then the tank's own. */
   private updateShields(t: Tank) {
