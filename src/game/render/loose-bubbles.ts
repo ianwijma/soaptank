@@ -101,7 +101,9 @@ export class LooseBubbles {
 
   constructor(private readonly random: () => number = Math.random) {}
 
+  /** None before there is a `layout`: it then only has the droplets and rings of what bursts. */
   private get wanted() {
+    if (!this.width) return 0;
     return this.width < NARROW ? FEW : MANY;
   }
   /** A new window or new obstacles: a new window is filled at once. */

@@ -48,7 +48,8 @@ test(`pause keeps the live game canvas visible under a dim layer and the panel`,
   // The game view is not replaced by a picture: no bitmap canvas, only the renderer's own canvas.
   const noBitmap = async () => {
     await expect(page.locator('.pause-bitmap')).toHaveCount(0);
-    await expect(dialog.locator('canvas')).toHaveCount(0);
+    // (The foam of the menu has one, over the dim.)
+    await expect(dialog.locator('canvas:not(.pause-space > canvas)')).toHaveCount(0);
   };
   const canvasHandle = await canvas.elementHandle();
   const sameCanvas = () =>
@@ -56,11 +57,11 @@ test(`pause keeps the live game canvas visible under a dim layer and the panel`,
   // Across the minimap's lower edge, clear of the panel's pieces: the light water alone has too
   // little contrast for a spread.
   const sample = [20, 80, 200, 40];
-  // The pause screen is glass (a blur and a fill) over the dim: taken away for both
-  // pictures, so that only the dim tells them apart.
+  // The pause screen lies over the dim: taken away for both pictures, so that only the dim tells
+  // them apart.
   const bare = () =>
     stage.screenshot({
-      style: '.stage-dialog { background: none !important; backdrop-filter: none !important; }',
+      style: '.pause-screen, .pause-screen * { visibility: hidden !important; }',
     });
 
   // Frame 0: the panel has not begun, so the live view is undimmed.
@@ -74,7 +75,7 @@ test(`pause keeps the live game canvas visible under a dim layer and the panel`,
   const view = (await stage.boundingBox())!,
     dimBox = (await dim.boundingBox())!,
     dialogBox = (await dialog.boundingBox())!,
-    play = (await page.locator('[data-pause-piece="btnPlay_mc"]').boundingBox())!;
+    play = (await page.locator('[data-pause-action="resume"]').boundingBox())!;
   expect(dimBox).toEqual(view);
   expect(dialogBox).toEqual(view);
   expect(Math.abs(play.x + play.width / 2 - (view.x + view.width / 2))).toBeLessThanOrEqual(1);
@@ -114,14 +115,14 @@ test(`pause keeps the live game canvas visible under a dim layer and the panel`,
   await settings.getByRole('button', { name: 'DONE', exact: true }).click();
   await expect(dialog).toBeFocused();
   await advance(100);
-  await page.getByRole('button', { name: 'Tank info', exact: true }).click();
+  await page.getByRole('button', { name: 'My tank', exact: true }).click();
   await advance(100);
   expect(await opacity()).toBeCloseTo(strength, 5);
   await page.getByRole('button', { name: 'BACK', exact: true }).click();
   await advance(100);
 
   // Resume runs the same 40 frames back out; the dim ends at nothing, then goes with the panel.
-  await page.getByRole('button', { name: 'PLAY', exact: true }).click();
+  await page.getByRole('button', { name: 'Resume', exact: true }).click();
   await advance(20);
   const closing = await opacity();
   expect(closing).toBeGreaterThan(0);
@@ -157,7 +158,7 @@ test(`the picture behind the pause panel holds still and moves again on resume`,
     page.getByRole('button', { name, exact: true }).dispatchEvent('click');
   const advance = (count: number) => press(`Advance${count} frames`);
   const resume = async () => {
-    await page.getByRole('button', { name: 'PLAY', exact: true }).click();
+    await page.getByRole('button', { name: 'Resume', exact: true }).click();
     await advance(20);
     await advance(20);
     await advance(5);
@@ -180,8 +181,7 @@ test(`the picture behind the pause panel holds still and moves again on resume`,
   await resume();
   await press('Add burst');
   await advance(5);
-  // Clicking PLAY left the pointer where the next panel's PLAY button appears. Its hover colour
-  // fades in over real time, not stage frames, so it could still be changing between screenshots.
+  // The click left the pointer where the next Resume appears, which would swell under it.
   await page.mouse.move(0, 0);
   await press('Pause again');
   await advance(100);

@@ -44,11 +44,6 @@ test('the deprecated STAGE is gone from all of src', () => {
 type Allowed = { file: string; values: number[]; reason: string };
 const allowedNumbers: Allowed[] = [
   {
-    file: 'src/game/core/pause-motion.ts',
-    values: [275],
-    reason: 'pause layout position of the Play button, not the stage size',
-  },
-  {
     file: 'src/game/render/menu-reef.ts',
     values: [450],
     reason: 'height of the reef in the wide loading picture (720x450), not the stage size',

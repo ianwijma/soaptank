@@ -70,7 +70,7 @@ export async function expectTankInfoSettled(
     // The easing stops where a step is under the display rounding: up to half a pixel short.
     .toBeLessThan(0.6);
   await expect(dialog.locator('.tank-portrait canvas'), `${label}: portrait canvas`).toBeVisible();
-  const panel = (await dialog.boundingBox())!,
+  const panel = (await dialog.locator('.pause-info').boundingBox())!,
     screen: Box = { x: 0, y: 0, ...window };
   expect(within(panel, screen, 0.5), `${label}: panel inside the window`).toBe(true);
   expect(

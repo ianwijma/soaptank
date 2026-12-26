@@ -92,6 +92,7 @@ function fixture({ copyCost = 0 } = {}) {
       menuOpen: () => false,
       captionsHidden: false,
       avatarHidden: false,
+      mapHidden: false,
       captionsShown: true,
       avatarShown: true,
       rendered: null as 'live' | 'held' | null,
@@ -270,6 +271,7 @@ test('no restore: step B, the old renderer gone first, the new one follows every
   f.picture.setHudLayout('layout' as unknown as HudLayout);
   f.picture.captionsHidden = true;
   f.picture.avatarHidden = true;
+  f.picture.mapHidden = true;
   await f.pass(100);
   f.last().lose();
   await f.pass(2900);
@@ -282,6 +284,7 @@ test('no restore: step B, the old renderer gone first, the new one follows every
     layout: 'layout',
     captionsHidden: true,
     avatarHidden: true,
+    mapHidden: true,
     holdBehindScreens: true,
   });
   expect(f.last().menuOpen()).toBe(true);

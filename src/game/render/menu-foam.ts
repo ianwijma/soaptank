@@ -47,7 +47,11 @@ export class Foam {
   cells: FoamCell[] = [];
   scale = 1;
 
-  constructor(seats: readonly FoamSeat[]) {
+  /** `sways`: it is never quite still; without it, it only moves when it is touched. */
+  constructor(
+    seats: readonly FoamSeat[],
+    private readonly sways = true,
+  ) {
     this.seat(seats);
   }
   /** Other seats: a bubble whose seat stays keeps its place, a new one grows. */
@@ -91,7 +95,7 @@ export class Foam {
     let moved = false;
     for (const cell of this.cells) {
       const { seat } = cell,
-        sway = calm ? 0 : 3,
+        sway = calm || !this.sways ? 0 : 3,
         before = [cell.x, cell.y, cell.r, cell.lit];
       let gx = seat.x * this.scale + Math.sin(now * 0.9 + cell.beat) * sway,
         gy = seat.y * this.scale + Math.cos(now * 1.1 + cell.beat * 1.4) * sway,

@@ -203,6 +203,7 @@
     "part-icon-scale.test.ts": "presentation",
     "part-snapshot.test.ts": "presentation",
     "part-unlocks.test.ts": "engine",
+    "pause-foam.test.ts": "presentation",
     "pause-motion.test.ts": "presentation",
     "phasing.test.ts": "engine",
     "photoreal-assets.test.ts": "presentation",

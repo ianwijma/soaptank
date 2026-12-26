@@ -111,35 +111,24 @@ for (const phone of [
       await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible();
     });
 
-    test('a pause button: hold describes it, a tap does it', async ({ page }) => {
+    // (Its word stands on it too: decision 308.)
+    test('a pause bubble says what it does, and a tap does it', async ({ page }) => {
       const errors = watchForPageErrors(page);
       // `data-captions` says what the game's own renderer obeys; no pixel is read.
       await useRealRenderer(page, { unpainted: true });
       await beginRun(page);
       await page.getByRole('button', { name: 'Pause game' }).tap();
-      const paused = page.getByRole('dialog', { name: 'Paused', exact: true }),
-        info = paused.getByRole('button', { name: 'Tank info' }),
-        caption = page.locator('.pause-caption');
-      // The buttons have moved in.
-      await page.waitForTimeout(1500);
-      // An upright phone's pause picture is bare already; on its side the lettering is there.
-      const picture = page.locator('.game-canvas'),
-        behind = phone.name === 'portrait' ? 'hidden' : 'shown';
-      await expect(picture).toHaveAttribute('data-captions', behind);
-      await holdAndLift(page, info, async () => {
-        await expect(caption).toContainText('Tank Information');
-        // Nothing of the field's lettering behind the words, and spaced as the menu's are.
-        await expect(picture).toHaveAttribute('data-captions', 'hidden');
-        await expect(caption.locator('.bubble-lettering')).toHaveCSS('letter-spacing', 'normal');
-      });
-      await expect(caption).not.toContainText('Tank Information');
-      await expect(picture).toHaveAttribute('data-captions', behind);
-      await expect(page.getByRole('dialog', { name: 'Tank information' })).toHaveCount(0);
-      await holdAndLift(page, paused.getByRole('button', { name: 'PLAY', exact: true }), () =>
-        expect(caption).toContainText('Continue Playing'),
-      );
-      await expect(paused).toBeVisible();
-      await info.tap();
+      const paused = page.getByRole('dialog', { name: 'Paused', exact: true });
+      await expect(paused.locator('.foam-word')).toHaveText([
+        'Resume',
+        'Main menu',
+        'My tank',
+        'Settings',
+        'Feedback',
+      ]);
+      // Nothing of the field's lettering behind the words.
+      await expect(page.locator('.game-canvas')).toHaveAttribute('data-captions', 'hidden');
+      await paused.getByRole('button', { name: 'My tank', exact: true }).tap();
       await expect(page.getByRole('dialog', { name: 'Tank information' })).toBeVisible();
       expect(errors).toEqual([]);
     });

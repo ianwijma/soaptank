@@ -34,7 +34,7 @@ test('smoke path: menu, local enemy creator, settings, exploration and pause', a
   await page.getByRole('button', { name: 'Pause game' }).click();
   await expect(page.getByRole('dialog', { name: 'Paused', exact: true })).toBeVisible();
   await page.screenshot();
-  await page.getByRole('button', { name: 'PLAY', exact: true }).click();
+  await page.getByRole('button', { name: 'Resume', exact: true }).click();
   await page.keyboard.press('KeyP');
   await expect(page.getByRole('dialog', { name: 'Paused', exact: true })).toBeVisible();
   await page.keyboard.press('KeyP');

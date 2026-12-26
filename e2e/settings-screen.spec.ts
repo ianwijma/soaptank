@@ -210,11 +210,12 @@ test('a pause bound to a mouse button resumes from the settings too, with no pau
     .click();
   await page.getByRole('button', { name: 'Pause game' }).click({ timeout: 30000 });
   await openSettings(page);
-  // Its glass must not come back while the game's picture lights up again: looked at every frame.
+  await expect(page.locator('.pause-menu')).toHaveCSS('opacity', '0');
+  // Nothing of it may come back while the game's picture lights up again: looked at every frame.
   await page.evaluate(() => {
     const look = () => {
-      if (document.querySelector('.pause-screen:not(.pause-covered)'))
-        (window as any).glassSeen = true;
+      for (const part of document.querySelectorAll('.pause-menu, .pause-glass'))
+        if (getComputedStyle(part).opacity !== '0') (window as any).pauseSeen = true;
       requestAnimationFrame(look);
     };
     look();
@@ -222,7 +223,7 @@ test('a pause bound to a mouse button resumes from the settings too, with no pau
   await page.locator('.settings-sheet').click({ button: 'middle' });
   await expect(page.locator('.settings-window')).toHaveCount(0);
   await expect(page.locator('.pause-screen')).toHaveCount(0);
-  expect(await page.evaluate(() => (window as any).glassSeen)).toBeUndefined();
+  expect(await page.evaluate(() => (window as any).pauseSeen)).toBeUndefined();
 });
 /** Loads the game with `record` as the first profile, unless the game has saved over it. */
 async function seedProfile(page: Page, record: object) {
@@ -312,20 +313,17 @@ test(`the settings over the pause screen hold it and the tank information, frame
   await advance(100);
   const dialog = page.getByRole('dialog', { name: 'Settings', exact: true });
   await expect(page.getByRole('dialog')).toHaveCount(1);
-  for (const [selector, depth] of [
-    ['.tank-info-screen', '79'],
-    ['[data-pause-piece="btnPlay_mc"]', '164'],
-    ['[data-pause-piece="btnSettings_mc"]', '167'],
-    ['[data-pause-piece="btn3_mc"]', '170'],
-    ['[data-pause-piece="btn5_mc"]', '173'],
-  ])
-    expect(await page.locator(selector).evaluate((node) => getComputedStyle(node).zIndex)).toBe(
-      depth,
-    );
+  // Only the dimmed game is behind them.
+  for (const part of ['.pause-menu', '.pause-glass'])
+    await expect(page.locator(part)).toHaveCSS('opacity', '0');
   await page.locator('#stage').screenshot();
   await dialog.getByRole('button', { name: 'DONE' }).click();
+  await expect(dialog).toHaveCount(0);
+  await advance(1);
+  await expect(page.locator('.pause-glass')).toHaveCSS('opacity', '0');
   await advance(100);
-  await page.getByRole('button', { name: 'Tank info', exact: true }).click();
+  await expect(page.locator('.pause-menu')).toHaveCSS('opacity', '1');
+  await page.getByRole('button', { name: 'My tank', exact: true }).click();
   await advance(100);
   await page.getByRole('button', { name: 'BACK', exact: true }).click();
   await advance(20);

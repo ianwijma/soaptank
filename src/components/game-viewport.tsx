@@ -83,6 +83,7 @@ export function GameViewport({
   layoutFor,
   hideCaptions = false,
   hideAvatar = false,
+  hideMap = false,
   pace: chosenPace = 1,
   insets = NO_INSETS,
   onStickHeld,
@@ -124,6 +125,8 @@ export function GameViewport({
   hideCaptions?: boolean;
   /** The same for the player's tank, which the renderer leaves out on an upright phone only. */
   hideAvatar?: boolean;
+  /** The same for the minimap, while the picture is held. */
+  hideMap?: boolean;
   /** Step the world less often (`SlowMotion`); the rules themselves are unchanged. */
   pace?: Pace;
   /** The safe-area insets in CSS pixels: the touch controls keep inside them. */
@@ -136,6 +139,7 @@ export function GameViewport({
     settingsRef = useRef(settings),
     hideCaptionsRef = useRef(hideCaptions),
     hideAvatarRef = useRef(hideAvatar),
+    hideMapRef = useRef(hideMap),
     paceRef = useRef(chosenPace),
     layoutRef = useRef(layout),
     layoutForRef = useRef(layoutFor),
@@ -165,7 +169,8 @@ export function GameViewport({
   useLayoutEffect(() => {
     hideCaptionsRef.current = hideCaptions;
     hideAvatarRef.current = hideAvatar;
-  }, [hideCaptions, hideAvatar]);
+    hideMapRef.current = hideMap;
+  }, [hideCaptions, hideAvatar, hideMap]);
   useLayoutEffect(() => {
     paceRef.current = chosenPace;
   }, [chosenPace]);
@@ -463,6 +468,7 @@ export function GameViewport({
           game.setHudLayout(layoutRef.current);
           game.captionsHidden = hideCaptionsRef.current;
           game.avatarHidden = hideAvatarRef.current;
+          game.mapHidden = hideMapRef.current;
           game.draw(slow.blend(alpha));
           // The first draw after the start flash began: the held picture is shown in the very
           // frame the flash first paints, so no sharp frame comes before the flash.

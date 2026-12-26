@@ -14,6 +14,8 @@ const cssBuild = await Bun.build({
     'src/app/globals.css',
     'src/components/kit/kit.css',
     'src/components/settings-screen.css',
+    'src/components/foam-menu.css',
+    'src/components/pause-foam.css',
   ],
   target: 'browser',
   minify: true,

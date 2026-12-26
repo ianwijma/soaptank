@@ -51,7 +51,7 @@ for (const [from, to] of [
       await setStageScale(page, 2);
       await startNewGame(page);
       await pauseGame(page);
-      await page.getByRole('button', { name: 'Tank info', exact: true }).click();
+      await page.getByRole('button', { name: 'My tank', exact: true }).click();
       const portrait = page.locator('.tank-portrait canvas');
       await expect(portrait).toBeVisible();
       await expectSharp(portrait);

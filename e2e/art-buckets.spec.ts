@@ -230,7 +230,16 @@ async function startWithSavedAvatars(page: Page) {
 
 // The screens that hold the picture and can be left open for as long as a switch takes.
 for (const { screen, dialog, run, open } of [
-  { screen: 'a pause', dialog: 'Paused', run: startNewGame, open: pauseGame },
+  {
+    screen: 'a pause',
+    dialog: 'Paused',
+    run: startNewGame,
+    open: async (page: Page) => {
+      await pauseGame(page);
+      // Its foam has sharp edges and words, which shift with the window: only the game is compared.
+      await page.addStyleTag({ content: HIDDEN_DIALOG });
+    },
+  },
   {
     screen: 'the open edit menu',
     dialog: 'Upgrade your tank',

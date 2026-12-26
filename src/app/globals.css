@@ -240,10 +240,9 @@ p {
       min(var(--draw-size), tan(atan2(100dvw, 360px))) / min(var(--draw-size), var(--safe-fit))
     );
   }
-  /* The pause panel itself stays shrunk to the window, as over any run; its one layer is scaled,
-     and clips what waits outside the box in its place. The layer holds settings and tank
-     information too, so it takes their scale throughout: nothing changes size when they open. */
-  .stage-dialog.pause-screen {
+  /* The box of the tank information stays shrunk to the window, as over any run; its one layer is
+     scaled, and clips what waits outside the box in its place. */
+  .pause-screen .pause-info {
     overflow: visible;
   }
   .pause-screen .pause-button-layer {
@@ -1604,26 +1603,6 @@ p {
   background: #000b;
   color: #fff;
 }
-.pause-title {
-  position: absolute;
-  top: 64px;
-  left: 150px;
-  width: 250px;
-  filter: drop-shadow(0 0 5px #fff9);
-}
-.pause-orb {
-  position: absolute;
-  display: grid;
-  place-items: center;
-  padding: 0;
-  border-radius: 50%;
-}
-.pause-orb img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-}
 .pause-button-layer {
   position: absolute;
   inset: 0;
@@ -1636,26 +1615,6 @@ p {
 .modal-scrim.pause-scrim {
   background: transparent;
   backdrop-filter: none;
-}
-.pause-info {
-  left: 377px;
-  top: 250px;
-  width: 41px;
-  height: 31px;
-}
-.pause-settings {
-  left: 205px;
-  top: 303px;
-  width: 41px;
-  height: 31px;
-}
-.pause-caption {
-  position: absolute;
-  overflow: hidden;
-}
-/* While a finger holds a button, spaced like the main menu's caption. */
-.pause-caption[data-held] .bubble-lettering {
-  letter-spacing: 0;
 }
 .modal-scrim:has(.upgrade-screen) {
   background: transparent;
@@ -2269,7 +2228,6 @@ html[data-reduced-motion='on'] *:after {
   pointer-events: none;
 }
 
-/* Pause menu direct-child depths: title 3, Info 79 and main buttons 164+. */
 /* Inside the pause panel the pieces are in the panel's own box (the panel is what is scaled and
    centred), so the layer is that box, not the view. */
 .pause-screen .tank-info-screen {
@@ -2277,25 +2235,9 @@ html[data-reduced-motion='on'] *:after {
   inset: 0;
   width: 100%;
   height: 100%;
-  z-index: 79;
 }
 .pause-screen .tank-info-screen[inert] {
   pointer-events: none;
-}
-.pause-screen .pause-title {
-  z-index: 3;
-}
-.pause-screen .pause-orb {
-  z-index: 164;
-}
-.pause-screen [data-pause-piece='btnSettings_mc'] {
-  z-index: 167;
-}
-.pause-screen [data-pause-piece='btn3_mc'] {
-  z-index: 170;
-}
-.pause-screen [data-pause-piece='btn5_mc'] {
-  z-index: 173;
 }
 
 /* The particle background covers the whole window: the box's rectangle, grown to the view's. */
@@ -2545,7 +2487,6 @@ html[data-reduced-motion='on'] .menu-reef canvas {
  */
 
 /* A Dewdrop bubble: highlight crescent, fresnel rim, pale body, one crisp rim line, film colour. */
-.pause-orb:not(:has(img)),
 .tank-info-back,
 .pause-hit {
   isolation: isolate;
@@ -2557,7 +2498,6 @@ html[data-reduced-motion='on'] .menu-reef canvas {
     inset 0 0 0 1px rgb(225 250 255 / 0.5),
     0 2px 8px rgb(0 30 45 / 0.18);
 }
-.pause-orb:not(:has(img))::before,
 .tank-info-back::before,
 .pause-hit::before {
   content: '';
@@ -2570,7 +2510,6 @@ html[data-reduced-motion='on'] .menu-reef canvas {
   mask-image: radial-gradient(closest-side, transparent 72%, #000 90%, transparent 100%);
   opacity: 0.35;
 }
-.pause-orb:not(:has(img)):hover,
 .tank-info-back:hover,
 .pause-hit:hover {
   background:
@@ -2583,7 +2522,6 @@ html[data-reduced-motion='on'] .menu-reef canvas {
     0 2px 8px rgb(0 30 45 / 0.18);
 }
 /* Focus stays obvious whatever the hover style. */
-.pause-orb:focus-visible,
 .tank-info-back:focus-visible,
 .pause-hit:focus-visible {
   outline: 2px solid #fff;
@@ -2634,10 +2572,14 @@ html[data-reduced-motion='on'] .menu-reef canvas {
     inset 0 0 0 4px var(--glass-edge-2),
     inset 0 0 0 7px var(--glass-edge-3);
 }
-/* The box-sized screens (pause, information) are glass too, light enough for the game and
-   the menu background to show through. Their box has no border (the panel's pieces are placed from
-   its edge), so the outline and strokes are all inset lines. */
-.stage-dialog.pause-screen,
+/* The tank information is glass too, light enough for the game to show through; over the pause menu it
+   has a glass of its own, which comes as the menu goes. Its box has no border (the pieces are placed
+   from its edge), so the outline and strokes are all inset lines. */
+.pause-glass {
+  position: absolute;
+  inset: 0;
+}
+.pause-glass,
 .stage-dialog.tank-info-screen {
   background: var(--glass-highlight), var(--glass-fill-light-solid);
   box-shadow:
@@ -2651,15 +2593,9 @@ html[data-reduced-motion='on'] .menu-reef canvas {
     background: var(--glass-highlight), var(--glass-fill);
     backdrop-filter: blur(6px);
   }
-  .stage-dialog.pause-screen,
+  .pause-glass,
   .stage-dialog.tank-info-screen {
     background: var(--glass-highlight), var(--glass-fill-light);
     backdrop-filter: blur(4px);
   }
-}
-/* The settings are over it: only the dimmed game shows behind them. */
-.stage-dialog.pause-screen.pause-covered {
-  background: none;
-  box-shadow: none;
-  backdrop-filter: none;
 }

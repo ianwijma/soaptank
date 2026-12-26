@@ -597,7 +597,6 @@ export default function GameShell() {
   const upgradeRef = useRef<UpgradeContext | null>(null);
   const pauseControls = useRef<PauseControls>(null);
   const [pauseInfo, setPauseInfo] = useState(false);
-  const [pauseHint, setPauseHint] = useState(false);
   const [win, setWin] = useState<WinScreen | null>(null);
   const winRef = useRef<WinScreen | null>(null);
   const [stage] = useState(() => new StageRuntime());
@@ -2858,10 +2857,11 @@ export default function GameShell() {
                   layout={hudPlacement}
                   layoutFor={layoutFor}
                   insets={device.insets}
-                  // The pause screen's settings are read against a clean picture, and the arena's
+                  // The words of the pause screen are read against a clean picture, and the arena's
                   // field has no tutorial to tell.
-                  // Nor under a pause button's words while a finger holds them up.
-                  hideCaptions={overlay === 'settings' || pauseHint || world.arena}
+                  hideCaptions={world.mode === 'paused' || world.arena}
+                  // The settings' header lies where the minimap is.
+                  hideMap={overlay === 'settings'}
                   // On an upright phone the tank goes too, behind settings and tank information.
                   hideAvatar={overlay === 'settings' || pauseInfo}
                   pace={world.arena || DEV_TOOLS_ENABLED ? pace : 1}
@@ -3002,7 +3002,7 @@ export default function GameShell() {
                     }}
                     onSettings={() => setOverlay('settings')}
                     onInfoChange={setPauseInfo}
-                    onHintHeld={setPauseHint}
+                    onPop={(radius) => audio?.playPop(radius)}
                     tank={world.player}
                     stage={stage}
                     covered={overlay === 'settings'}

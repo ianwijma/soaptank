@@ -115,6 +115,7 @@ export class GamePicture<R extends PictureRenderer = PictureRenderer> {
   private layout?: HudLayout;
   private hideCaptions = false;
   private hideAvatar = false;
+  private hideMap = false;
   private lag: Readonly<Vec> = NO_SHAKE;
   private still?: HTMLCanvasElement;
   /** The next copy is made here, so that one that fails leaves the last good one whole. */
@@ -264,6 +265,11 @@ export class GamePicture<R extends PictureRenderer = PictureRenderer> {
     if (this.current) this.current.avatarHidden = hidden;
   }
 
+  set mapHidden(hidden: boolean) {
+    this.hideMap = hidden;
+    if (this.current) this.current.mapHidden = hidden;
+  }
+
   get captionsShown() {
     return this.current?.captionsShown ?? false;
   }
@@ -293,6 +299,7 @@ export class GamePicture<R extends PictureRenderer = PictureRenderer> {
     renderer.menuOpen = this.options.menuOpen;
     renderer.captionsHidden = this.hideCaptions;
     renderer.avatarHidden = this.hideAvatar;
+    renderer.mapHidden = this.hideMap;
     if (this.view) renderer.setView(this.view);
     if (this.scale) renderer.setRenderScale(this.scale);
     if (this.layout) renderer.setHudLayout(this.layout);

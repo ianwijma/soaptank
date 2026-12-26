@@ -528,7 +528,7 @@ for (const arrives of [true, false]) {
       page,
       async () => {
         const paused = await pauseRun(page);
-        await paused.getByRole('button', { name: 'PLAY', exact: true }).click();
+        await paused.getByRole('button', { name: 'Resume', exact: true }).click();
         await hold(page);
         await withWorld(page, (world) => {
           world.step = () => {
