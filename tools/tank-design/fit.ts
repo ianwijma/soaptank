@@ -25,6 +25,8 @@ Options:
   --name X              tank name and file name (default: the picture's file name)
   --orient up|right     which picture side is the tank's front (default up)
   --palette core,outline  colour families base|dark|light, e.g. dark,light (default all base)
+                        colour families show only in the flat drawing; the photoreal film has one
+                        colour per side
   --extent px           radius the picture is scaled to (default 0.92 of the ring)
   --sizes 1001,1005     bubble types allowed (default 1001 to 1005)
   --no-scale            keep every part at scale 1
@@ -36,6 +38,7 @@ Options:
                         (overlap = 1 - union area / sum of circle areas; printed and on the sheet)
   --min-radius px       smallest bubble the main pass may use (the outline pass can still go smaller)
   --no-outline          skip the outline pass (the final pass of small bubbles that spends what is left)
+                        it is about the shape: nothing draws a line round the tank
   --max-parts N         most body parts (default 400)
   --style house|tight   house (default): loose bubbles like the built-in tanks (no deep overlaps,
                         a little seeded jitter, gaps accepted); IoU is traded for style.
@@ -104,6 +107,9 @@ if (flag('palette')) {
   const [core, outline] = flag('palette')!.split(',');
   if (!families.has(core) || (outline && !families.has(outline))) fail('Unknown colour family.');
   options.palette = { core: core as BubbleFamily, outline: (outline ?? core) as BubbleFamily };
+  console.error(
+    'note: colour families show only in the flat drawing; the photoreal film has one colour per side',
+  );
 }
 
 // Read the picture (SVG or raster) at a fixed size, with an alpha channel.
@@ -196,3 +202,8 @@ console.log(
 for (const note of fit.notes) console.log(`  note: ${note}`);
 if (facts.valid.length) console.log(`  problems: ${facts.valid.join(' | ')}`);
 console.log(`  ${comparePath}`);
+// Quoted for the shell, so a name with a space can be pasted.
+const quoted = (path: string) => `'${path.replaceAll("'", `'\\''`)}'`;
+console.log(
+  `  look: bun run tank:render ${quoted(join(outDir, `${name}.json`))} --out ${quoted(join(outDir, `${name}.png`))}`,
+);

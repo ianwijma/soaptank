@@ -548,7 +548,7 @@ Done. No field is new.
 | `R/combat-effects-view.ts`, `R/fx/fx-system.ts` | no look argument |
 | `src/app/globals.css` | the glass rules are the normal rules |
 | `tools/bench-tanks.ts`, `tools/fixtures/` | no look choice |
-| `tools/tank-design` | keeps its flat drawing, its default before. `--look` and `--light` are gone |
+| `tools/tank-design` | photoreal by default since 2026-12-26 (user), with the game's own picture maker in headless Chromium; the flat drawing is behind `--flat` and in `tank:fit`. `--look` and `--light` are gone |
 
 ### Kept: looks old, but is still used
 

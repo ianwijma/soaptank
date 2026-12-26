@@ -1,4 +1,4 @@
-import type { Rgb, TankShape } from '../../../src/game/render/tank-shapes';
+import type { Rgb, TankBubble, TankShape } from '../../../src/game/render/tank-shapes';
 import { TankPose, tankShapes } from '../../../src/game/render/tank-shapes';
 import type { TankDesign } from '../../../src/game/core/types';
 
@@ -18,6 +18,20 @@ export interface TankSvgOptions {
   ring?: number;
   /** Text lines at the bottom of the picture. */
   label?: string[];
+  /** Default: light text, for a dark background. */
+  textColor?: string;
+}
+
+/** The height the label lines take at the bottom of a picture. */
+export const labelHeight = (lines: number) => (lines ? lines * 16 + 10 : 0);
+
+/** Text that reads on a background: light on dark, dark on light, mid grey on none. */
+export function textColorOn(background: string): string {
+  if (background === 'none') return '#7f8ea3';
+  const hex = background.slice(1);
+  const full = hex.length === 3 ? [...hex].map((c) => c + c).join('') : hex;
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(full.slice(i, i + 2), 16));
+  return 0.299 * r! + 0.587 * g! + 0.114 * b! > 140 ? '#101a2b' : '#e6edf5';
 }
 
 const num = (n: number) => String(Math.round(n * 1000) / 1000);
@@ -91,16 +105,17 @@ function pictureBody(
 ): string {
   const size = options.size ?? 512;
   const label = options.label ?? [];
-  const labelHeight = label.length ? label.length * 16 + 10 : 0;
-  const drawn = size - labelHeight;
-  const pxPerUnit = options.pxPerUnit ?? (drawn / 2 - 8) / designExtent(design);
+  const drawn = size - labelHeight(label.length);
+  // A small picture gets a smaller margin, so the scale stays above 0.
+  const margin = size < 200 ? size / 25 : 8;
+  const pxPerUnit = options.pxPerUnit ?? (drawn / 2 - margin) / designExtent(design);
   const background = options.background
     ? `<rect width="${size}" height="${size}" fill="${esc(options.background)}"/>`
     : '';
   const text = label
     .map(
       (line, i) =>
-        `<text x="${size / 2}" y="${drawn + 16 + i * 16}" text-anchor="middle" font-family="sans-serif" font-size="13" fill="#e6edf5">${esc(line)}</text>`,
+        `<text x="${size / 2}" y="${drawn + 16 + i * 16}" text-anchor="middle" font-family="sans-serif" font-size="13" fill="${options.textColor ?? '#e6edf5'}">${esc(line)}</text>`,
     )
     .join('');
   return `${background}${shapesGroup(shapes, size / 2, drawn / 2, pxPerUnit, options.ring)}${text}`;
@@ -128,6 +143,20 @@ export function tankFrames(
     for (let k = 0; k < step; k++) pose.step();
   }
   return out;
+}
+
+/** The bubbles at the frames of `tankFrames`, for the photoreal picture. */
+export function tankBubbleFrames(
+  design: Pick<TankDesign, 'parts'>,
+  frames: number,
+  step: number,
+): { frame: number; bubbles: TankBubble[] }[] {
+  const pose = new TankPose(design);
+  return Array.from({ length: Math.max(1, frames) }, () => {
+    const at = { frame: pose.frame, bubbles: pose.bubbles() };
+    for (let k = 0; k < step; k++) pose.step();
+    return at;
+  });
 }
 
 /** One standalone SVG per frame of `tankFrames` (same scale in all). */
