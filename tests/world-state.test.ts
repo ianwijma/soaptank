@@ -110,6 +110,7 @@ const INVENTORY: Record<string, Kind> = {
   viewArea: 'drawing',
   mapHovered: 'drawing',
   mainEffects: 'drawing',
+  shotCharges: 'drawing',
   profileClass: 'drawing',
   visualRng: 'drawing',
   fxEnabled: 'drawing',

@@ -75,6 +75,7 @@ import { TurretTargetReadError } from './turrets';
 import { SpikeTargetReadError } from './spikes';
 import { initializeHomingProjectile, HomingTargetReadError } from './homing-projectiles';
 import { FieldRuntime } from './field-runtime';
+import { ShotCharges } from './shot-charges';
 import { StepTimers } from './step-timers';
 import { controlPlayerDirection } from './player-direction';
 import { playerVelocity } from './player-velocity';
@@ -193,6 +194,8 @@ export class World {
   readonly actorArtwork = new ActorArtwork(this.poseStore);
   readonly pickupDisplays = new PickupDisplays();
   readonly effectEngine = new RegisteredEffects();
+  /** Charging shots as the drawing reads them. */
+  readonly shotCharges = new ShotCharges();
   player: Tank;
   private currentField!: Field;
   private fieldContext: Field | null = null;
@@ -1161,6 +1164,11 @@ export class World {
     });
   }
   private pollEffects() {
+    this.shotCharges.step(
+      (carrier) =>
+        this.effectEngine.parent(carrier) !== undefined ||
+        this.attachedFields().some(({ runtime }) => runtime.queuedCarriers.includes(carrier)),
+    );
     this.effectEngine.poll();
   }
   private tickActiveFields(input: InputFrame) {
@@ -1454,6 +1462,7 @@ export class World {
           if (type === 3008) {
             this.shake.shake(20);
             this.mainEffects.flash();
+            this.shotCharges.fired(carrier);
           }
           this.spawnVolley(carrier.owner, carrier.gun, WEAPONS[type]);
         }

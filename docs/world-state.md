@@ -117,6 +117,7 @@ Checked against the code on 2026-12-02; `growth`, `cameFrom` and `editMenu` adde
 | `viewArea` | drawing | The visible area in stage pixels (width and height), set by the browser each step; the tactical HUD draws in it | no |
 | `mapHovered` | drawing | Pointer is over the map | no |
 | `mainEffects` | drawing | `MainEffects`: screen flashes | no |
+| `shotCharges` | drawing | `ShotCharges`: the Massive Cannon's charge as the drawing reads it; a save drops it | no |
 | `profileClass` | drawing | `ProfileClassAllowance`, owned by `GameShell` | no |
 | `visualRng` | drawing | Second seeded `Random` for collapse flash timing and effect rotation | no |
 | `fxEnabled` | drawing | The browser turns it on so rules record FX records; off in tests and headless runs | no |

@@ -207,6 +207,7 @@
     "pause-motion.test.ts": "presentation",
     "phasing.test.ts": "engine",
     "photoreal-assets.test.ts": "presentation",
+    "photoreal-cannon-charge.test.ts": "presentation",
     "photoreal-chooser-pictures.test.ts": "presentation",
     "photoreal-portrait.test.ts": "presentation",
     "photoreal-editor.test.ts": "presentation",

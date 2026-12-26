@@ -1,6 +1,6 @@
 # Spec: photoreal is the only look
 
-Ian's answers are decisions **275 to 291**, and **298 to 301** (step 12), in `docs/decisions.md`. Where this spec differs, the decisions win.
+Ian's answers are decisions **275 to 291**, and **298 to 302** (step 12 and the cannon's charge), in `docs/decisions.md`. Where this spec differs, the decisions win.
 
 Line numbers and counts were read at `cb0b6cc1` (PR #455). Later commits moved some lines a little.
 Already done, not part of this work: releasing the chooser renderer no longer breaks the game (`a68227da`, PR #455), and a chooser failure never marks the game as failed (`a7664d6c`).
@@ -478,7 +478,7 @@ Budget: this group under 8 minutes on a runner [value]. If it does not fit, trim
 
   | Spec | What went | Why |
   | --- | --- | --- |
-  | `mounted-art` | the count of pink charge pixels | photoreal draws no charge yet (decision 298: it gets one, in its own pull request, with its own check here); until then the check is that both guns stay put through every charge |
+  | `mounted-art` | the count of pink charge pixels | photoreal's charge (decisions 298 and 302) is checked instead: what differs from the same frame at rest is visible, grows, has the side's colour and is gone afterwards; both guns still stay put |
   | `part-motion` | part 4020 must change its picture | it stands still in photoreal (decision 299); its bubbles' circles are checked instead |
   | `part-motion`, `body-motion` | a weapon at half alpha keeps 0.5 of its paint, now 0.75 | gun and bubble are two layers; accepted (decision 300) |
   | `artwork` | the live guns' gold against orange | photoreal's guns carry the side's colour, which is checked instead |
@@ -489,7 +489,7 @@ Budget: this group under 8 minutes on a runner [value]. If it does not fit, trim
 - **For step 13**: `parseFixtureQuery`, `apply-look.ts` and `oldLookRenderer` read or set the look. The two tests above go; `menu-look`'s other test checks `html[data-look]`. The menu overhaul (decisions 292 to 297) replaces the glass menu and HUD: `menu-look`, `hud-glass` and the `html[data-look='new']` rules change again when its screens arrive, so check what is left of them first.
 - **For step 14**: every projectile kind is drawn by the photoreal shot layer; none falls through to the drop code. `visibleBubbleSprites` (`bubble-sprites.ts`), `tank-look.ts` and `beamStats` go with the sprites. Fixtures no spec opens are still on the drop look: `heavy-shot`, `projectiles`, `hit-effect`, `dewdrop-tanks`, `perf-tanks`; their users are `tools/look-compare.ts` and `tools/bench-tanks.ts`.
   The walk over a part's bubbles (`TankView`, `SymbolView.walkBubbles`) and the part art stay: the film gets the gun's bubble from them (`gunBubble` in `R/tank-shapes.ts`, `FILM_OWN`).
-- **Still to build**, in its own pull request: the Massive Cannon's charge in photoreal (decision 298). It does not block steps 13 and 14, but between them and it no look shows the charge.
+- **The Massive Cannon's charge** (decisions 298 and 302, "Boiling muzzle"): `cannon-charge-pack.ts` and `cannon-charge-layer.ts`. The barrel's three rings heat up and bubbles boil out of the muzzle until the shot blows them apart. All charging cannons share one instanced draw call (at most 37 small quads each, 48 cannons), read from the circles the gun is drawn from, so it turns, fades and goes with the part. It follows the pending shot through a small record on the gun (`simulation/shot-charges.ts`, drawing only, not saved), which moves only on steps that can fire the shot: a paused game, an open menu or a repair hold stands still, and the burst comes with the shot. The pending shot's own clock also runs while paused and wraps there, so after a pause the shot may come sooner or later than before it; the boil never shrinks meanwhile. Reduced motion and Efficiency Mode hold the boil still, and reduced motion also leaves out the blowing apart. Cards and editor pictures show the gun at rest.
 - **Faults found in photoreal and fixed**: the Massive Cannon (3008) jumped 26 or 46 px forward in about half of its charges, and the Sapper Drone (4012) could jump as well, because their art adds or takes away bubbles and the gun sat on the biggest one; now it stays on the part's own bubble. A flak was still painted after its fuse; a gun's collar stayed when its tank had phased out; the film's time did not follow the render clock.
 - **Not a fault**: the ally mine is always visible, where the old looks let it blink (decision 301). It goes off in either half of the blink.
 
@@ -656,7 +656,7 @@ Side by side: 2b and 3 after 2a, one after the other where they share `loading-s
 
 ### `docs/decisions.md`
 
-Decisions 275 to 291 and 298 to 301 are in. In step 15, mark the older rows:
+Decisions 275 to 291 and 298 to 302 are in. In step 15, mark the older rows:
 
 | Decision | Change |
 | --- | --- |
