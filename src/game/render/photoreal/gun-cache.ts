@@ -118,6 +118,8 @@ export interface GunCacheOptions {
    * least recently wanted freed first, at once when a hold ends or a load arrives.
    */
   budgetBytes?: number;
+  /** Told of each entry that has loaded and is kept. */
+  onLoad?: (partType: number) => void;
 }
 
 export class GunCache<T extends CachedGun> {
@@ -130,11 +132,13 @@ export class GunCache<T extends CachedGun> {
   /** The weapons each picture needs, by its holder: never freed while held. */
   private readonly holds = new Map<number, ReadonlySet<number>>();
   private uses = 0;
+  private readonly onLoad?: (partType: number) => void;
 
   constructor(
     private readonly load: (partType: number) => Promise<T>,
     options: GunCacheOptions = {},
   ) {
+    this.onLoad = options.onLoad;
     this.freeAfter = options.freeAfterMs ?? FREE_AFTER_MS;
     this.retryAfter = options.retryAfterMs ?? RETRY_AFTER_MS;
     this.has = options.has ?? (() => true);
@@ -204,6 +208,8 @@ export class GunCache<T extends CachedGun> {
           made.state = 'ready';
           made.value = value;
           this.trim();
+          // (Unless the budget let it go at once.)
+          if (this.entries.get(partType) === made) this.onLoad?.(partType);
         },
         (error: unknown) => {
           if (this.entries.get(partType) !== made) return;
