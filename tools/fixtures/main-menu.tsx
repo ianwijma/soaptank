@@ -1,7 +1,7 @@
 import { StrictMode, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MainMenu } from '../../src/components/main-menu';
-import { SettingsPanel } from '../../src/components/settings-panel';
+import { SettingsScreen } from '../../src/components/settings-screen';
 import { MainMenuMotion } from '../../src/game/core/main-menu';
 import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
 import type { Settings } from '../../src/game/core/types';
@@ -86,13 +86,14 @@ function MenuFixture({
         data-menu-busy={String(motion.busy)}
       >
         {overlay === 'settings' ? (
-          <SettingsPanel
+          <SettingsScreen
             settings={settings}
             onChange={(next, control) => {
               if (control === 'efficiency') stage.background.efficient = next.efficient;
               setSettings(next);
             }}
             onClose={close}
+            onAccount={() => {}}
           />
         ) : null}
       </fieldset>

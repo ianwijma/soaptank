@@ -1,0 +1,224 @@
+/* The settings of the main menu. They fill the window beside the stage, so sizes are real pixels. */
+.settings-window {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+}
+/* The reef shows behind it, not dimmed; home fades or is left behind by itself. */
+.settings-window .modal-scrim {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: none;
+  backdrop-filter: none;
+}
+html .settings-window .stage-dialog.settings-screen {
+  --kit-ink: #effbfb;
+  --kit-soft: #b9d6d8;
+  --kit-sun: #ffdc85;
+  --kit-tap: 44px;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: calc(10px + var(--safe-top)) calc(14px + var(--safe-right))
+    calc(10px + var(--safe-bottom)) calc(14px + var(--safe-left));
+  overflow: clip;
+  background: none;
+  box-shadow: none;
+  backdrop-filter: none;
+  transform: none;
+  color: var(--kit-ink);
+  font-size: 15px;
+  text-align: left;
+}
+/* What home has in the window's corners would lie under the header. */
+.site-shell:has(> .settings-window) :is(.menu-version, .terms-links) {
+  visibility: hidden;
+}
+.settings-top {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 14px;
+}
+.settings-name {
+  padding: 3px 18px;
+  border-radius: 999px;
+  background: rgb(12 38 47 / 0.9);
+  font-size: 22px;
+  letter-spacing: 3px;
+}
+.settings-account {
+  margin-left: auto;
+}
+.settings-middle {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  min-height: 0;
+}
+.settings-groups {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 12px;
+  width: 150px;
+}
+.settings-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(560px, 100%);
+  min-height: 0;
+  max-height: 100%;
+}
+.settings-sheet h3 {
+  flex: none;
+  margin: 0;
+  color: var(--kit-sun);
+  font-size: 17px;
+  font-weight: 700;
+}
+.settings-lines {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+}
+.settings-lines > * {
+  flex: none;
+}
+.settings-line,
+.settings-lines .kit-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 44px;
+  font-weight: 700;
+}
+/* The choices are a thumb high as well. */
+.settings-line .kit-segments button {
+  min-height: 38px;
+}
+.settings-slide {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 62%;
+}
+.settings-slide .kit-slider {
+  flex: 1;
+}
+.settings-slide output {
+  width: 3em;
+  text-align: right;
+}
+/* (Over the dialogs' own `.dialog p`, here and for the refusal.) */
+.settings-lines .settings-hint {
+  margin: 0;
+  color: var(--kit-soft);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.settings-keys {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 6px 10px;
+}
+.settings-keys > span {
+  color: var(--kit-soft);
+  font-size: 13px;
+}
+.settings-binding {
+  display: contents;
+  font-weight: 700;
+}
+.settings-key {
+  min-height: 40px;
+  padding: 0 10px;
+  font-size: 14px;
+  font-weight: 700;
+}
+/* A long name (MIDDLE CLICK) takes two lines where the box is narrow. */
+.settings-code {
+  display: block;
+  line-height: 1.1;
+}
+.settings-key[data-unset] {
+  color: var(--kit-soft);
+}
+/* The box that waits for a key, and the one that keeps a refused key. */
+.settings-key[aria-pressed='true'] {
+  outline: 2px solid var(--kit-sun);
+  color: var(--kit-sun);
+}
+.settings-key[data-holder] {
+  outline: 2px solid #ff9f9f;
+  color: #ffc9c9;
+}
+.settings-restore {
+  align-self: center;
+  margin-top: 4px;
+}
+/* Over the foot of the panel, wherever its list is scrolled to: nothing moves for it. */
+.settings-lines .settings-refusal {
+  position: absolute;
+  inset: auto 20px 14px;
+  margin: 0;
+}
+.settings-lines .settings-refusal:not(:empty) {
+  padding: 8px 14px;
+  border-radius: 16px;
+  background: rgb(74 24 36 / 0.95);
+  color: #ffd2d2;
+  font-size: 14px;
+  line-height: 1.4;
+  pointer-events: none;
+}
+@media (max-width: 700px) {
+  /* Above the panel, which grows downward: the names stay where they are. */
+  .settings-middle {
+    flex-direction: column;
+    justify-content: flex-start;
+    gap: 14px;
+  }
+  .settings-groups {
+    flex-direction: row;
+    gap: 8px;
+    width: auto;
+  }
+}
+@media (max-width: 380px) {
+  .settings-top {
+    gap: 8px;
+  }
+  .settings-top > .kit-pill {
+    flex: none;
+  }
+  .settings-name {
+    padding-inline: 12px;
+    font-size: 17px;
+    letter-spacing: 1px;
+  }
+  .settings-keys {
+    gap: 6px;
+  }
+  .settings-key {
+    padding: 0 6px;
+    font-size: 12px;
+  }
+}
+@media (max-height: 500px) {
+  .settings-sheet {
+    padding-block: 12px;
+  }
+}

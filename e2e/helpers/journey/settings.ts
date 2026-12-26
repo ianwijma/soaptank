@@ -1,29 +1,37 @@
 import { expect, type Page } from '@playwright/test';
 import { waitForMainMenu } from '../main-menu';
 
-export type Setting = 'Screen Shake' | 'Efficiency Mode (Slow Computers)';
+/** The settings of the main menu. (In a run they are the pause screen's own, with other controls.) */
+export type Setting = 'Screen shake' | 'Efficiency mode';
 export type Volume = 'Music' | 'Sound';
 
 const settingsDialog = (page: Page) => page.getByRole('dialog', { name: 'Settings', exact: true });
 
-/** Each setting's radios sit in a group named by the setting. */
-const option = (page: Page, setting: Setting, value: string) =>
-  settingsDialog(page)
-    .getByRole('group', { name: setting, exact: true })
-    .getByRole('radio', { name: value, exact: true });
+/** The three groups; only one is on the screen at a time. */
+export async function openSettingsGroup(page: Page, group: 'Sound' | 'Picture' | 'Controls') {
+  const button = settingsDialog(page)
+    .getByRole('navigation', { name: 'Groups of settings' })
+    .getByRole('button', { name: group, exact: true });
+  await button.click();
+  await expect(button).toHaveAttribute('aria-pressed', 'true');
+}
+
+const toggle = (page: Page, setting: Setting) =>
+  settingsDialog(page).getByRole('switch', { name: setting, exact: true });
 
 export async function openSettings(page: Page) {
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await expect(settingsDialog(page)).toBeVisible();
 }
 
-export async function chooseSetting(page: Page, setting: Setting, value: string) {
-  await option(page, setting, value).check();
-  await expect(option(page, setting, value)).toBeChecked();
+export async function chooseSetting(page: Page, setting: Setting, on: boolean) {
+  await openSettingsGroup(page, 'Picture');
+  await toggle(page, setting).setChecked(on);
 }
 
-export async function expectSetting(page: Page, setting: Setting, value: string) {
-  await expect(option(page, setting, value)).toBeChecked();
+export async function expectSetting(page: Page, setting: Setting, on: boolean) {
+  await openSettingsGroup(page, 'Picture');
+  await expect(toggle(page, setting)).toBeChecked({ checked: on });
 }
 
 const volumeSlider = (page: Page, volume: Volume) =>
@@ -31,15 +39,17 @@ const volumeSlider = (page: Page, volume: Volume) =>
 
 /** The volume in percent; 0 is off. */
 export async function chooseVolume(page: Page, volume: Volume, percent: number) {
+  await openSettingsGroup(page, 'Sound');
   await volumeSlider(page, volume).fill(String(percent));
   await expectVolume(page, volume, percent);
 }
 
 export async function expectVolume(page: Page, volume: Volume, percent: number) {
+  await openSettingsGroup(page, 'Sound');
   await expect(volumeSlider(page, volume)).toHaveValue(String(percent));
 }
 
-/** DONE on the settings page; from the main menu this returns to the menu. */
+/** Back to the menu. */
 export async function closeSettings(page: Page) {
   await settingsDialog(page).getByRole('button', { name: 'DONE' }).click();
   await expect(settingsDialog(page)).toHaveCount(0);
@@ -47,13 +57,8 @@ export async function closeSettings(page: Page) {
 }
 
 export async function openKeyBindings(page: Page) {
-  await settingsDialog(page).getByRole('button', { name: 'HotKey Options' }).click();
+  await openSettingsGroup(page, 'Controls');
   await expect(keyButton(page, 'move up')).toBeVisible();
-}
-
-export async function closeKeyBindings(page: Page) {
-  await settingsDialog(page).getByRole('button', { name: 'Back to settings' }).click();
-  await expect(settingsDialog(page).getByRole('button', { name: 'HotKey Options' })).toBeVisible();
 }
 
 export type Action = 'move up' | 'move down' | 'move left' | 'move right' | 'pause';
@@ -69,6 +74,6 @@ export async function rebindKey(page: Page, action: Action, key: string) {
 
 /** The key fields show each binding's label, such as "L" for KeyL. */
 export async function keyBindingsShown(page: Page) {
-  const fields = await settingsDialog(page).locator('.settings-field').allTextContents();
+  const fields = await settingsDialog(page).locator('.settings-code').allTextContents();
   return fields.map((text) => text.trim()).filter(Boolean);
 }

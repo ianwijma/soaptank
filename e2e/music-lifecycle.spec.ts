@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { passStartScreen } from './helpers/start-screen';
+import { openSettings, openSettingsGroup } from './helpers/journey/settings';
 import { waitForMainMenu } from './helpers/main-menu';
 import { leaveEditor, openEditor } from './helpers/journey/editor';
 import { watchAudio, musicState } from './helpers/audio';
@@ -16,7 +17,8 @@ test(`music distinguishes new menus from retained settings and creator visits`, 
   await waitForMainMenu(page);
   await expect.poll(async () => (await musicState(page))[0]?.volume).toBe(0.8);
   const first = (await musicState(page))[0];
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await openSettings(page);
+  await openSettingsGroup(page, 'Picture');
   await page.getByRole('slider', { name: 'Draw size' }).fill('1.5');
   await page.getByRole('button', { name: 'DONE', exact: true }).click();
   await expect(page.getByRole('dialog', { name: 'Settings', exact: true })).toHaveCount(0);

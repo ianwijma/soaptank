@@ -1,3 +1,4 @@
+import { openSettings, openSettingsGroup } from './helpers/journey/settings';
 import { waitForMainMenu } from './helpers/main-menu';
 import { passStartScreen } from './helpers/start-screen';
 import { test, expect, type Page } from '@playwright/test';
@@ -34,7 +35,8 @@ test('sound, gesture resume, P/Escape, draw size, guide and the menu round Play'
   expect(workshopAt.x).toBeGreaterThan(playAt.x + playAt.r);
   expect(Math.abs(tanksAt.y - workshopAt.y)).toBeLessThan(3);
   await page.screenshot();
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await openSettings(page);
+  await openSettingsGroup(page, 'Picture');
   await page.getByRole('slider', { name: 'Draw size' }).fill('1.5');
   await expect(page.getByRole('slider', { name: 'Draw size' })).toHaveAttribute(
     'aria-valuetext',

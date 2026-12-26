@@ -334,8 +334,6 @@ export function PausePanel({
         <SettingsPanel
           settings={settings}
           stage={stage}
-          overPause
-          embedded
           controller={settingsControls}
           onHotkeysChange={setSettingsHotkeys}
           active={covered}
