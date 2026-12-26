@@ -679,16 +679,17 @@ test('a picture maker that never starts leaves cards and parts by name, and heal
       () =>
         page.evaluate(
           () =>
-            (window as unknown as { __seen: { contexts: WebGL2RenderingContext[] } }).__seen.contexts
-              .filter((gl) => {
-                const sheet = gl.canvas as HTMLCanvasElement;
-                return (
-                  !gl.isContextLost() &&
-                  !sheet.isConnected &&
-                  sheet.width > 0 &&
-                  sheet.dataset.kitSheet === undefined
-                );
-              }).length,
+            (
+              window as unknown as { __seen: { contexts: WebGL2RenderingContext[] } }
+            ).__seen.contexts.filter((gl) => {
+              const sheet = gl.canvas as HTMLCanvasElement;
+              return (
+                !gl.isContextLost() &&
+                !sheet.isConnected &&
+                sheet.width > 0 &&
+                sheet.dataset.kitSheet === undefined
+              );
+            }).length,
         ),
       { timeout: 30000 },
     )
