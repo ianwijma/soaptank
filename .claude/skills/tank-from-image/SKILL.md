@@ -32,7 +32,7 @@ Tools live in `tools/tank-design/` (CLIs `render.ts`, `fit.ts`; pure code in `li
 8. **Validate.** `bun run tank:render DIR/x.json --facts`: `valid` is `[]`, `tier` as wanted, `bp`/`gp` under the caps, `bodyCells` inside `tierRange`, `maxCentre` <= 283.5.
 9. **Render.** Same-scale sheet with rings and style labels:
    `bun run tank:render --items "id:Maelstrom,file:DIR/x.json@A,file:DIR/x2.json@B" --rings --style-labels --out sheet.png`.
-   This is photoreal, as is step 6. For the final look add `--background game`, and on a single tank also try `--side enemy`.
+   This is photoreal, as is step 6: the look of the game's tank cards and editor (in play the film is a little fainter). For the last check add `--background game`, and on a single tank also try `--side enemy`.
    Tank code for the editor: `bun run tank:render DIR/x.json --code-out x.code.txt`.
 
 ## Feedback loop

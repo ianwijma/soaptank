@@ -25,11 +25,11 @@ bun run tank:render --ids a,b --files a.json,b.json --out x.png
 bun run tank:render --items id:Manta,file:a.json@A,id:Maelstrom --row-breaks 1,2 --out x.png
 ```
 
-Pictures are photoreal, as the game draws the tank. That needs Chromium (`bunx playwright install chromium`).
+Pictures are photoreal, as on the game's tank cards and in the editor. In play the film is a little fainter: cards and the editor thicken it. A single tank whose gun would cross the edge is drawn a little smaller than on its card. This needs Chromium (`bunx playwright install chromium`).
 
 | Use        | When                                                                               |
 | ---------- | ---------------------------------------------------------------------------------- |
-| photoreal  | how a tank really looks: final checks, A/B choices, guns, sides                    |
+| photoreal  | the look of the cards and the editor: final checks, A/B choices, guns, sides       |
 | `--flat`   | a fast overview of shapes, bubble types and colour families; no browser; an `.svg` |
 | `tank:fit` | always flat: fitting is about shape                                                |
 

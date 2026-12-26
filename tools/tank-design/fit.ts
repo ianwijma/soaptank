@@ -202,6 +202,8 @@ console.log(
 for (const note of fit.notes) console.log(`  note: ${note}`);
 if (facts.valid.length) console.log(`  problems: ${facts.valid.join(' | ')}`);
 console.log(`  ${comparePath}`);
+// Quoted for the shell, so a name with a space can be pasted.
+const quoted = (path: string) => `'${path.replaceAll("'", `'\\''`)}'`;
 console.log(
-  `  look: bun run tank:render ${join(outDir, `${name}.json`)} --out ${join(outDir, `${name}.png`)}`,
+  `  look: bun run tank:render ${quoted(join(outDir, `${name}.json`))} --out ${quoted(join(outDir, `${name}.png`))}`,
 );

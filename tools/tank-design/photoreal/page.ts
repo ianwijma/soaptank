@@ -34,7 +34,7 @@ export interface PaintJob {
 }
 
 export interface TankPainter {
-  start(): Promise<void>;
+  start(gunTimeoutMs?: number): Promise<void>;
   /** The largest |x| or |y| of the drawn tank from its origin, game px. */
   measure(design: TankDesign, bubbles?: TankBubble[]): Promise<number>;
   /** A PNG as base64. */
@@ -57,16 +57,21 @@ const START_TIMEOUT_MS = 60000;
 // The maker always draws the player's side, and this tool may not change the game: the side is set
 // on the tank on its way into the film.
 let side: FilmTank['side'] = 'player';
+/** Whether the last picture came through here: else its side was not set. */
+let sideSet = false;
 const drawTank = ShaderFilm.prototype.drawTank;
-ShaderFilm.prototype.drawTank = function (this: ShaderFilm, tank, matrix, circles, count) {
+ShaderFilm.prototype.drawTank = function (this: ShaderFilm, tank, ...rest) {
   tank.side = side;
-  drawTank.call(this, tank, matrix, circles, count);
+  sideSet = true;
+  return drawTank.call(this, tank, ...rest);
 };
 
 let maker: PictureMaker;
 let manifest: GunManifest;
+let gunTimeout: number | undefined;
 
-async function start() {
+async function start(gunTimeoutMs?: number) {
+  gunTimeout = gunTimeoutMs;
   const timeout = new Promise<never>((_, reject) =>
     setTimeout(() => reject(new Error('the picture maker did not start')), START_TIMEOUT_MS),
   );
@@ -76,10 +81,13 @@ async function start() {
   manifest = read;
 }
 
-/** The maker leaves out a weapon it has no model for without a word, so that is checked first. */
+/**
+ * The maker leaves out a weapon it has no model for without a word, so that is checked first. Types
+ * 6000 to 6999 are the enemy behaviours, which have no gun.
+ */
 function checkGuns(design: TankDesign) {
   for (const { type } of design.parts)
-    if (type >= 2000 && type < 6000 && !(String(type) in manifest.models))
+    if (type >= 2000 && !(type >= 6000 && type < 7000) && !(String(type) in manifest.models))
       throw new Error(`${design.name}: no gun model for part type ${type} in gun-models.json`);
 }
 
@@ -91,6 +99,7 @@ function posed(design: TankDesign, bubbles?: TankBubble[]): PictureRequest {
 
 async function draw(request: PictureRequest, name: string) {
   const canvas = document.createElement('canvas');
+  sideSet = false;
   await paintWhenReady(
     maker,
     canvas,
@@ -98,7 +107,9 @@ async function draw(request: PictureRequest, name: string) {
     name,
     () => new Promise((done) => setTimeout(done, 30)),
     () => performance.now(),
+    gunTimeout,
   );
+  if (!sideSet) throw new Error(`${name}: the picture maker no longer draws through drawTank`);
   return canvas;
 }
 
@@ -160,6 +171,46 @@ async function measure(design: TankDesign, bubbles?: TankBubble[]) {
   throw new Error(`${design.name}: too large to measure`);
 }
 
+/**
+ * A card is framed on the bubbles alone, so it can cut a long barrel off. Only then the tank is
+ * drawn a little smaller here than on its card, and centred. Measured on a drawing with room round
+ * it: the maker's own `fit` takes every gun as pointing forward.
+ */
+async function wholeTank(request: PictureRequest, name: string): Promise<PictureRequest> {
+  const { width, height, scale, originX, originY } = request;
+  const roomy = await draw(
+    {
+      ...request,
+      width: width * 2,
+      height: height * 2,
+      pixelRatio: ARTWORK_SCALE,
+      originX: originX + width / 2,
+      originY: originY + height / 2,
+      background: 'none',
+    },
+    name,
+  );
+  const box = litBox(roomy, name);
+  // In the picture's own CSS pixels.
+  const minX = box.minX / ARTWORK_SCALE - width / 2,
+    maxX = (box.maxX + 1) / ARTWORK_SCALE - width / 2,
+    minY = box.minY / ARTWORK_SCALE - height / 2,
+    maxY = (box.maxY + 1) / ARTWORK_SCALE - height / 2;
+  if (minX >= 0 && minY >= 0 && maxX <= width && maxY <= height) return request;
+  const margin = 3,
+    smaller = Math.min(
+      1,
+      (width - 2 * margin) / (maxX - minX),
+      (height - 2 * margin) / (maxY - minY),
+    );
+  return {
+    ...request,
+    scale: scale * smaller,
+    originX: width / 2 - ((minX + maxX) / 2 - originX) * smaller,
+    originY: height / 2 - ((minY + maxY) / 2 - originY) * smaller,
+  };
+}
+
 function scaledDown(picture: HTMLCanvasElement, width: number, height: number) {
   const small = document.createElement('canvas');
   small.width = width;
@@ -195,15 +246,15 @@ async function paint(job: PaintJob) {
       ? {
           originX: base.originX + (cssWidth - CARD) / 2,
           originY: base.originY + (cssHeight - CARD) / 2,
-          // A card is framed on the bubbles alone, so it can cut a long barrel off. Only then is
-          // the tank drawn a little smaller here than on its card.
-          fit: true,
         }
       : { scale: pxPerUnit / resolution, originX: cssWidth / 2, originY: cssHeight / 2 }),
     time: job.time,
     ...(job.game ? { background: { ...size, offsetX: 0, offsetY: 0 }, light: NO_FIELD_LIGHT } : {}),
   };
-  let picture = await draw(request, design.name);
+  let picture = await draw(
+    pxPerUnit === undefined ? await wholeTank(request, design.name) : request,
+    design.name,
+  );
   litBox(picture, design.name);
   if (job.game) {
     const sand = document.createElement('canvas');

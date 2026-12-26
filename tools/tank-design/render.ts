@@ -57,7 +57,7 @@ const USAGE = `Usage:
     start a new row on a custom sheet, e.g. 3,7 gives rows of tanks 0-2, 3-6 and 7 on.
     An entry may end in @label (text after the last @): "file:/p.json@A (round 2)" shows
     "A (round 2) · <name>" as the first label line. No file needs editing.
-  Picture: photoreal, as the game draws the tank (needs Chromium: bunx playwright install chromium).
+  Picture: photoreal, as on the game's tank cards (needs Chromium: bunx playwright install chromium).
     --flat draws the flat bubble drawing instead: fast, no browser. An .svg is always flat.
     --side player|enemy (default player, as on every tank card; photoreal only)
     --background none|game|#rgb|#rrggbb (default #101a2b; game = the sand, photoreal only)
@@ -351,7 +351,7 @@ async function sheet() {
   if (!out && !wanted && !flag('facts')) fail('Give --out, --facts or --facts-out.');
 }
 
-/** One tank, or its frames, as the game draws it. */
+/** One tank, or its frames, as on the game's cards. */
 async function photorealSingle(
   out: string,
   tank: LoadedTank,

@@ -18,6 +18,7 @@ export async function paintWhenReady(
   name: string,
   wait: () => Promise<void>,
   now: () => number,
+  timeoutMs = READY_TIMEOUT_MS,
 ): Promise<void> {
   const started = now();
   // The maker asks a failed gun again at once and answers "waiting" meanwhile, so a wait does not
@@ -30,8 +31,7 @@ export async function paintWhenReady(
     if (result === 'ready') return;
     if (result === 'failed' && ++failures >= MAX_FAILURES)
       throw error(`a gun failed to load ${MAX_FAILURES} times in a row`);
-    if (now() - started >= READY_TIMEOUT_MS)
-      throw error(`the guns did not load in ${READY_TIMEOUT_MS / 1000} s`);
+    if (now() - started >= timeoutMs) throw error(`the guns did not load in ${timeoutMs / 1000} s`);
     await wait();
   }
 }

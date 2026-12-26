@@ -19,7 +19,10 @@ export interface Painter {
 
 const HTML = `<!doctype html><html lang="en"><meta charset="utf-8"><title>Tank painter</title><link rel="icon" href="data:,"><body><script type="module" src="/page.js"></script></body></html>`;
 
-export async function openPainter(options: { photorealRoot?: string } = {}): Promise<Painter> {
+export async function openPainter(
+  // Both for the tests: other photoreal files, and a shorter wait for guns that do not come.
+  options: { photorealRoot?: string; gunTimeoutMs?: number } = {},
+): Promise<Painter> {
   const build = await Bun.build({
     entrypoints: [resolve(import.meta.dir, 'page.ts')],
     target: 'browser',
@@ -78,7 +81,7 @@ export async function openPainter(options: { photorealRoot?: string } = {}): Pro
     });
     try {
       await page.goto(`http://127.0.0.1:${server.port}/`);
-      await page.evaluate(() => window.tankPainter.start());
+      await page.evaluate((ms) => window.tankPainter.start(ms), options.gunTimeoutMs);
     } catch (error) {
       throw explain(error);
     }
