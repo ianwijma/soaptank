@@ -97,7 +97,7 @@ export function blockKit(): () => void {
 let short = false;
 let worked = false;
 function withPainter<T>(use: (painter: KitPainter, resolution: number) => T | null): T | null {
-  if (short || blocks) return null;
+  if (short || blocks || painter === null) return null;
   clearTimeout(resting);
   painter ??= KitPainter.make() ?? (worked ? undefined : null);
   if (painter === null) return null;
@@ -126,6 +126,8 @@ function copy(canvas: HTMLCanvasElement, spot: KitSpot) {
   context.globalCompositeOperation = 'source-over';
   return context;
 }
+/** This device cannot make the foam's program: it is not asked again, and the plain bubbles stay. */
+let noFoam = false;
 /**
  * Paints a lump of foam on a canvas, with the painter of the parts: no graphics context of its own.
  * `picture` is the canvas's size and the lump's middle in it, CSS pixels. Answers with the canvas to
@@ -136,7 +138,16 @@ export function paintFoam(
   foam: Foam,
   picture: { width: number; height: number; x: number; y: number },
 ): { context: CanvasRenderingContext2D; ratio: number } | null {
-  const spot = withPainter((painter) => painter.paintFoam(foam, picture, menuReefPixelRatio()));
+  if (noFoam) return null;
+  const spot = withPainter((painter) => {
+    try {
+      return painter.paintFoam(foam, picture, menuReefPixelRatio());
+    } catch (problem) {
+      noFoam = true;
+      console.warn('kit: no foam', problem);
+      return null;
+    }
+  });
   return spot && { context: copy(canvas, spot), ratio: spot.width / picture.width };
 }
 /** Has every part measured and painted again; the shell calls it when the stage's scale changes. */

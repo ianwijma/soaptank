@@ -35,6 +35,23 @@ test('the tank information holds the alpha of the whole screen where it was', ()
   expect(motion.layerAlpha).toBe(displayAlpha(alpha + 0.05));
 });
 
+test('the glass comes for the tank information, never for the settings', () => {
+  const motion = new PauseMotion();
+  frames(motion, 5);
+  motion.phase = 'covered';
+  frames(motion, 20);
+  expect([motion.menuAlpha <= 0, motion.glassAlpha]).toEqual([true, 0]);
+  motion.phase = 'menu';
+  motion.advance();
+  expect(motion.glassAlpha).toBe(0);
+  motion.phase = 'info';
+  frames(motion, 20);
+  expect(motion.glassAlpha).toBeGreaterThanOrEqual(1);
+  motion.phase = 'menu';
+  frames(motion, 20);
+  expect(motion.glassAlpha).toBeLessThanOrEqual(0);
+});
+
 test('the game waits for the whole way back out', () => {
   const motion = new PauseMotion();
   frames(motion, 102);

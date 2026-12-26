@@ -3,6 +3,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { DROPLET_SECONDS, LooseBubbles, RING_SECONDS } from '@/game/render/loose-bubbles';
 import { Foam, restingAt, restingPlaces, type FoamTouch } from '@/game/render/menu-foam';
 import { pauseLayout, pauseSeats, type PauseAction } from '@/game/render/pause-foam';
+import { menuReefPixelRatio } from '@/game/render/sharpness';
 import type { StageRuntime } from '@/game/services/stage-runtime';
 import './foam-menu.css';
 import './pause-foam.css';
@@ -85,6 +86,8 @@ export function PauseFoam({
         stage.background.efficient || document.documentElement.dataset.reducedMotion === 'on';
     let last = 0,
       grown = false,
+      // How sharp it was painted; a zoom, or another screen, asks for it anew.
+      sharpness = 0,
       pointer: { x: number; y: number } | null = null;
     const touch = (id: string): FoamTouch => {
       const node = buttons.current.get(id);
@@ -109,7 +112,7 @@ export function PauseFoam({
         moved = foam.step(seconds, time, shut ? null : pointer, quiet(), touch),
         sprayed = spray.step(seconds, time, null, false);
       last = time;
-      if (moved || sprayed || stale.current) paint(layout);
+      if (moved || sprayed || stale.current || sharpness !== menuReefPixelRatio()) paint(layout);
       for (const cell of foam.cells) {
         const node = buttons.current.get(cell.seat.id),
           place = places.get(cell.seat.id);
@@ -129,6 +132,7 @@ export function PauseFoam({
       // Not now: the next frame tries again.
       stale.current = !drawn;
       if (!drawn) return;
+      sharpness = menuReefPixelRatio();
       box.dataset.painted = 'true';
       const { context: c, ratio } = drawn;
       c.lineWidth = 1.4 * ratio;

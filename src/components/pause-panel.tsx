@@ -90,7 +90,7 @@ export function PausePanel({
     resumeRef.current = onResume;
   }, [onResume]);
   useLayoutEffect(() => {
-    if (!closing) motion.phase = covered || info === 'open' ? 'info' : 'menu';
+    if (!closing) motion.phase = covered ? 'covered' : info === 'open' ? 'info' : 'menu';
   }, [covered, closing, info, motion]);
   useLayoutEffect(() => {
     if (!covered) (layer.current?.closest('[role="dialog"]') as HTMLElement | null)?.focus();
@@ -118,8 +118,8 @@ export function PausePanel({
           }
           if (menu.current)
             menu.current.style.opacity = String(shown * Math.min(1, motion.layerAlpha));
-          // The glass behind the tank information comes as the menu goes.
-          if (glass.current) glass.current.style.opacity = String(hidden ? 0 : 1 - shown);
+          if (glass.current)
+            glass.current.style.opacity = String(hidden ? 0 : Math.max(0, motion.glassAlpha));
           if (dim.current) {
             dim.current.style.opacity = String(dimOpacity(SCREEN_DIM, motion.progressFraction));
             dim.current.dataset.dimProgress = String(motion.progress);

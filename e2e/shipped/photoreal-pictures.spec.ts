@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { passStartScreen } from '../helpers/start-screen';
-import { expectFewContexts } from '../helpers/contexts';
+import { contextsAtRest, expectFewContexts } from '../helpers/contexts';
 import { watchForPageErrors } from '../helpers/journey/app';
 import { enterRunFromLanding } from '../helpers/photoreal';
 import { withWorld } from '../helpers/wide-window';
@@ -87,6 +87,9 @@ test('the upgrade card and the portrait are photoreal, in two GL contexts at res
   await menu.locator('.upgrade-pick').first().click();
   await expect(menu).toBeHidden({ timeout: 60000 });
   await page.keyboard.press('Escape');
+  // The foam of the pause screen comes to rest: left alone it is not painted, and holds no context.
+  await expect(page.locator('.pause-foam')).toHaveAttribute('data-painted', 'true');
+  await contextsAtRest(page);
   await page.getByRole('button', { name: 'My tank', exact: true }).click();
   await photoreal(page.locator('.tank-portrait canvas'));
   await expectFewContexts(page);

@@ -318,6 +318,9 @@ test(`the settings over the pause screen hold it and the tank information, frame
     await expect(page.locator(part)).toHaveCSS('opacity', '0');
   await page.locator('#stage').screenshot();
   await dialog.getByRole('button', { name: 'DONE' }).click();
+  await expect(dialog).toHaveCount(0);
+  await advance(1);
+  await expect(page.locator('.pause-glass')).toHaveCSS('opacity', '0');
   await advance(100);
   await expect(page.locator('.pause-menu')).toHaveCSS('opacity', '1');
   await page.getByRole('button', { name: 'My tank', exact: true }).click();
