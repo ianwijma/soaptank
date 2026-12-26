@@ -5,6 +5,7 @@ import {
   homeObstacles,
   LooseBubbles,
   RING_SECONDS,
+  type LooseBubble,
 } from '../src/game/render/loose-bubbles';
 import { homeLayout, homeSeats } from '../src/game/render/menu-foam';
 
@@ -76,6 +77,16 @@ test('calm, nothing moves but what is blown anew; never too many droplets', () =
     expect(run(bubbles, 1, true)).toBe(false);
     expect(JSON.stringify(bubbles.loose)).toBe(before);
   }
+  // What is still small, or in the way of something new, does not stay so.
+  const [small, covered] = bubbles.loose as [LooseBubble, LooseBubble];
+  small.r = 1;
+  bubbles.layout(1280, 800, [
+    ...bubbles.obstacles,
+    { x: covered.x, y: covered.y, halfWidth: 0, halfHeight: 0, pad: 1 },
+  ]);
+  expect(bubbles.step(1 / 60, 0, null, true)).toBe(true);
+  expect(small.r).toBe(small.full);
+  expect(bubbles.loose).not.toContain(covered);
   for (let i = 0; i < 50; i++) bubbles.burst({ x: 100, y: 100, r: 50 });
   expect(bubbles.droplets.length).toBeLessThanOrEqual(160);
 });
@@ -97,6 +108,17 @@ test('the name is blown once, bursts a few bubbles at a time and is whole again'
   expect(burst.length).toBeLessThan(30);
   expect(title.has(x, y, place)).toBe(false);
   expect(title.popAt(x, y, place)).toEqual([]);
+  // It looks different at once, and then only when it grows back.
+  expect(title.step(0.05)).toBe(true);
+  expect(title.step(0.05)).toBe(false);
+  // Whatever can be pressed while it grows bursts.
+  for (let t = 0; t < 4; t += 0.02) {
+    title.step(0.02);
+    if (title.bubbles[0]!.gone > 0 && title.has(x, y, place)) {
+      expect(title.popAt(x, y, place, () => 0.5).length).toBeGreaterThan(0);
+      break;
+    }
+  }
   for (let t = 0; t < 4; t += 0.05) title.step(0.05);
   expect(title.has(x, y, place)).toBe(true);
   // Where less movement is asked for it is there at once.

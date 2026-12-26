@@ -63,11 +63,11 @@ export async function createMenuReef(signal: AbortSignal): Promise<MenuReef> {
   }
   const stage = new Container(),
     reef = new ReefView(renderer),
-    bubbles = new MenuFoamView(),
-    loose = new LooseBubblesView(renderer);
+    bubbles = new MenuFoamView();
   reef.setKeys(pictures);
-  stage.addChild(reef.root, bubbles.root, loose.root);
-  let lost = false,
+  stage.addChild(reef.root, bubbles.root);
+  let loose: LooseBubblesView | null = null,
+    lost = false,
     released = false,
     scale = 1,
     ratio = 1;
@@ -80,7 +80,7 @@ export async function createMenuReef(signal: AbortSignal): Promise<MenuReef> {
       // (The pictures go with it.)
       reef.destroy();
       bubbles.destroy();
-      loose.destroy();
+      loose?.destroy();
       stage.destroy();
     } catch {
       // Whatever is left goes with the context.
@@ -93,9 +93,14 @@ export async function createMenuReef(signal: AbortSignal): Promise<MenuReef> {
       // Its context is gone already.
     }
   };
-  if (signal.aborted) {
-    release();
+  try {
     signal.throwIfAborted();
+    // (It draws its pictures right away, so it needs the context.)
+    loose = new LooseBubblesView(renderer);
+    stage.addChild(loose.root);
+  } catch (error) {
+    release();
+    throw error;
   }
   return {
     canvas,
@@ -131,7 +136,7 @@ export async function createMenuReef(signal: AbortSignal): Promise<MenuReef> {
     },
     show(foam, seconds) {
       bubbles.update(foam, scale, ratio, seconds);
-      loose.update(foam?.loose ?? null, foam?.alpha ?? 0, scale, seconds);
+      loose?.update(foam?.loose ?? null, foam?.alpha ?? 0, scale, seconds);
       renderer.render({ container: stage });
     },
     release,

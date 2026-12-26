@@ -168,7 +168,16 @@ export class LooseBubbles {
         moved = true;
       }
     }
-    if (!calm)
+    if (calm) {
+      // Nothing drifts out of the way or grows here: it is full-grown, or makes room at once.
+      for (let i = this.loose.length - 1; i >= 0; i--) {
+        const one = this.loose[i]!;
+        if (this.inTheWay(one.x, one.y, one.full)) this.loose.splice(i, 1);
+        else if (one.r < one.full) one.r = one.full;
+        else continue;
+        moved = true;
+      }
+    } else
       for (let i = this.loose.length - 1; i >= 0; i--) {
         const one = this.loose[i]!;
         moved = true;

@@ -64,6 +64,8 @@ const clamp = (n: number) => Math.min(1, Math.max(0, n));
 export class FoamTitle {
   readonly bubbles = titleBubbles();
   private blown = 0;
+  /** Something burst since the last step. */
+  private burst = false;
   private suds: HTMLCanvasElement | null = null;
   private painted = '';
 
@@ -77,7 +79,8 @@ export class FoamTitle {
   }
   /** Answers whether it looks different now. */
   step(seconds: number): boolean {
-    let moved = this.blown < 1;
+    let moved = this.blown < 1 || this.burst;
+    this.burst = false;
     this.blown = Math.min(1, this.blown + seconds / BLOW_SECONDS);
     for (const bubble of this.bubbles)
       if (bubble.gone > 0) {
@@ -98,8 +101,9 @@ export class FoamTitle {
         (one) => this.size(one) > 0.5 && Math.hypot(one.x - at.x, one.y - at.y) < one.r + 3,
       );
     if (!hit) return [];
+    this.burst = true;
     return this.bubbles
-      .filter((one) => one.gone <= 0 && Math.hypot(one.x - hit.x, one.y - hit.y) < ALONG)
+      .filter((one) => this.size(one) > 0.5 && Math.hypot(one.x - hit.x, one.y - hit.y) < ALONG)
       .map((one) => {
         one.gone = 2.2 + random();
         return {

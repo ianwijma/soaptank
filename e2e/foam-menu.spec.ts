@@ -93,7 +93,8 @@ test('the name is there for a screen reader, bursts where it is pressed and come
   await expect.poll(cover).toBe(255);
   const box = (await canvas.boundingBox())!;
   await page.mouse.click(box.x + at.x * box.width, box.y + at.y * box.height);
-  await expect.poll(cover, { intervals: [50] }).toBeLessThan(200);
+  // At once: it starts to come back only after 2 seconds.
+  await expect.poll(cover, { intervals: [50], timeout: 1500 }).toBeLessThan(200);
   await expect.poll(cover, { timeout: 15000 }).toBe(255);
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
