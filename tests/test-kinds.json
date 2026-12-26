@@ -544,6 +544,7 @@
     "shipped/load-progress.spec.ts": "presentation",
     "shipped/loading-report.spec.ts": "presentation",
     "shipped/loading-states.spec.ts": "presentation",
+    "foam-menu.spec.ts": "presentation",
     "shipped/menu-foam.spec.ts": "presentation",
     "shipped/menu-reef.spec.ts": "presentation",
     "shipped/offline.spec.ts": "engine",

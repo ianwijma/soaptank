@@ -55,6 +55,8 @@ async function rimColour(page: Page) {
 test('the foam is drawn with a small bubble to pop, which comes back', async ({ page }) => {
   test.setTimeout(150000);
   const errors = watchForPageErrors(page);
+  // It stays away as long as it ever does (4.5 s): a slow machine needs the time to look.
+  await page.addInitScript(() => (Math.random = () => 0.999));
   await openHome(page, true);
   await expect(menu(page)).toHaveAttribute('data-painted', 'true', { timeout: 60000 });
   await expect(page.locator('.main-menu-controls')).toHaveCSS('opacity', '1');
@@ -65,7 +67,7 @@ test('the foam is drawn with a small bubble to pop, which comes back', async ({ 
   await expect(menu(page)).toHaveCSS('cursor', 'pointer');
   await page.mouse.click(suds.x, suds.y);
   await expect
-    .poll(async () => distance(await rimColour(page), whole), { timeout: 2400 })
+    .poll(async () => distance(await rimColour(page), whole), { timeout: 4400 })
     .toBeGreaterThan(25);
   await expect
     .poll(async () => distance(await rimColour(page), whole), { timeout: 30000 })

@@ -82,6 +82,8 @@ function FoamMenu({
     offersNew = main === 'continue' || replaceable,
     [foam] = useState(() => new Foam(homeSeats(offersNew))),
     [size, setSize] = useState(() => ({ width: window.innerWidth, height: window.innerHeight })),
+    // Play's bubble has been there at its full size.
+    [grown, setGrown] = useState(false),
     layout = homeLayout(size.width, size.height),
     places = useMemo(
       () => restingPlaces(homeSeats(offersNew), layout.scale),
@@ -97,7 +99,11 @@ function FoamMenu({
   useLayoutEffect(() => {
     now.current = { covered, layout, places };
   });
-  useLayoutEffect(() => foam.seat(homeSeats(offersNew)), [foam, offersNew]);
+  useLayoutEffect(() => {
+    foam.seat(homeSeats(offersNew));
+    // Found while the menu is still away: New game waits for the others.
+    if (motion.parked) foam.clear();
+  }, [foam, motion, offersNew]);
   useLayoutEffect(() => {
     foam.scale = layout.scale;
     if (motion.parked) foam.clear();
@@ -120,7 +126,9 @@ function FoamMenu({
         time = performance.now() / 1000,
         shut = motion.parked || covered,
         calm =
-          stage.background.efficient || document.documentElement.dataset.reducedMotion === 'on';
+          foamLayer.still ||
+          stage.background.efficient ||
+          document.documentElement.dataset.reducedMotion === 'on';
       if (motion.parked !== parked) {
         parked = motion.parked;
         if (parked) foam.clear();
@@ -131,8 +139,9 @@ function FoamMenu({
       const alpha = Math.max(0, Math.min(1, motion.controlAlpha)),
         moved = foam.step(last ? time - last : 0, time, shut ? null : pointer, calm, touch);
       last = time;
-      const shown = { foam, x: layout.x, y: layout.y, alpha };
-      if (moved || shown.alpha !== foamLayer.shown?.alpha || shown.y !== foamLayer.shown.y)
+      const shown = { foam, x: layout.x, y: layout.y, alpha },
+        was = foamLayer.shown;
+      if (moved || was?.alpha !== alpha || was.x !== layout.x || was.y !== layout.y)
         foamLayer.version++;
       foamLayer.shown = shown;
       box.dataset.menuAge = String(motion.age);
@@ -153,6 +162,7 @@ function FoamMenu({
         const size = cell.r / (cell.seat.r * foam.scale),
           at = foam.middle(cell),
           face = node.firstElementChild as HTMLElement;
+        if (size > 0.9 && cell.seat.id === 'play_btn') setGrown(true);
         node.style.visibility = size < 0.4 ? 'hidden' : 'visible';
         face.style.transform = `translate(${(at.x - place.x).toFixed(1)}px, ${(at.y - place.y).toFixed(1)}px) scale(${size.toFixed(3)})`;
       }
@@ -200,6 +210,14 @@ function FoamMenu({
     if (main === 'loading' && (id === 'play_btn' || id === 'sources_btn')) return;
     onAction(id);
   };
+  /**
+   * The buttons are round and lie a little over each other, where the bubbles share a wall: a press
+   * there is for the bubble on whose side of the wall it is.
+   */
+  const pressed = (event: { clientX: number; clientY: number }, id: MenuAction): MenuAction => {
+    const owner = foam.at(event.clientX - layout.x, event.clientY - layout.y)?.seat;
+    return BUTTONS.find((button) => owner?.id === button.id)?.id ?? id;
+  };
   const waits = main === 'loading';
   return (
     <>
@@ -242,7 +260,7 @@ function FoamMenu({
                     height: d,
                     fontSize: Math.max(11, d * 0.125),
                   }}
-                  onClick={() => act(id)}
+                  onClick={(event) => act(event.detail ? pressed(event, id) : id)}
                 >
                   <span className="foam-face">
                     {play ? (
@@ -251,7 +269,15 @@ function FoamMenu({
                         aria-hidden="true"
                         style={{ scale: (d * 0.62) / TANK_SIZE }}
                       >
-                        <TankPreview tank={tank} size={TANK_SIZE} tapPlays={false} />
+                        {/* It takes its sharpness from the size it first has on the screen. */}
+                        {grown ? (
+                          <TankPreview
+                            key={layout.scale}
+                            tank={tank}
+                            size={TANK_SIZE}
+                            tapPlays={false}
+                          />
+                        ) : null}
                       </span>
                     ) : icon ? (
                       <Icon name={icon} size={Math.round(d * 0.27)} />

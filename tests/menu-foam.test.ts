@@ -79,6 +79,12 @@ test('New game gets a bubble of its own; the others keep their place', () => {
   expect(cell(foam, 'newGame_btn').r).toBe(0);
   run(foam, 3);
   expect(cell(foam, 'newGame_btn').r).toBeCloseTo(62, 0);
+  // Found while the menu is away, it waits with the others.
+  const away = rested();
+  away.seat(homeSeats(true));
+  away.clear();
+  run(away, 1);
+  expect(away.cells.every(({ r }) => r === 0)).toBe(true);
   for (const newGame of [false, true]) {
     const seats = homeSeats(newGame);
     expect(seats.length).toBeLessThanOrEqual(FOAM_MOST);

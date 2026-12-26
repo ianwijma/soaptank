@@ -361,9 +361,10 @@ p {
  * A wide window (a desktop, a phone held sideways) has little room under the main menu's buttons
  * and plenty beside them. There the menu's stack keeps to the bottom left corner, narrower than
  * the space beside the buttons. The foam reaches 278 of its own pixels from the middle, at the scale
- * of `homeLayout` (`render/menu-foam.ts`); the classic menu reaches less.
+ * of `homeLayout` (`render/menu-foam.ts`); the classic menu reaches less. A window that is nearly
+ * square has no room beside them: there the stack stays under them, as in an upright one.
  */
-@media (orientation: landscape) {
+@media (min-aspect-ratio: 5/4) {
   .notices[data-menu] {
     --menu-reach: clamp(
       0.45 * 278px,

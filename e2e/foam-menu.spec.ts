@@ -1,0 +1,91 @@
+import { expect, test, type Page } from '@playwright/test';
+import { homeLayout, homeSeats } from '../src/game/render/menu-foam';
+import { watchForPageErrors } from './helpers/journey/app';
+import { waitForMainMenu } from './helpers/main-menu';
+import { passStartScreen } from './helpers/start-screen';
+
+// The buttons of home as foam (decision 293): keyboard, focus, the guards of the fade and the shared
+// walls. How the foam looks is in `shipped/menu-foam.spec.ts`; the classic menu has its fixture.
+test.describe.configure({ mode: 'parallel' });
+const WIDTH = 1280,
+  HEIGHT = 800;
+test.use({ viewport: { width: WIDTH, height: HEIGHT } });
+
+async function openHome(page: Page) {
+  await page.goto('/');
+  await passStartScreen(page);
+  await waitForMainMenu(page, { creatorGuide: 'keep' });
+  await expect(button(page, 'Enemy sources')).toBeEnabled();
+  await expect(page.locator('.foam-button:visible')).toHaveCount(7);
+}
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+const settings = (page: Page) => page.getByRole('dialog', { name: 'Settings', exact: true });
+
+test('the keyboard walks from Play to Settings, with a ring, and Enter opens it once', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  await openHome(page);
+  await button(page, 'Play').focus();
+  const walked: string[] = [];
+  for (let i = 0; i < 6; i++) {
+    await page.keyboard.press('Tab');
+    walked.push(
+      await page.evaluate(() => document.activeElement?.getAttribute('data-menu-control') ?? ''),
+    );
+  }
+  expect(walked).toEqual([
+    'partsPacks_btn',
+    'enemyCreator_btn',
+    'sources_btn',
+    'arena_btn',
+    'workshop_btn',
+    'settings_btn',
+  ]);
+  await expect(button(page, 'Settings')).toHaveCSS('outline-style', 'solid');
+  await page.keyboard.press('Enter');
+  await expect(settings(page)).toBeVisible();
+  // The menu is out of reach under it, and the focus goes into the dialog.
+  await expect(page.locator('.main-menu-controls')).toHaveAttribute('inert', '');
+  await expect
+    .poll(() => settings(page).evaluate((dialog) => dialog.contains(document.activeElement)))
+    .toBe(true);
+  await expect(page.locator('.foam-button:visible')).toHaveCount(0);
+  await page.getByRole('button', { name: 'DONE' }).click();
+  await expect(settings(page)).toHaveCount(0);
+  await expect(page.locator('.foam-button:visible')).toHaveCount(7);
+  expect(errors).toEqual([]);
+});
+
+test('a second press while the menu fades does nothing', async ({ page }) => {
+  await openHome(page);
+  await page.evaluate(() => {
+    const press = (id: string) =>
+      document.querySelector<HTMLElement>(`[data-menu-control="${id}"]`)!.click();
+    press('settings_btn');
+    press('sources_btn');
+    press('partsPacks_btn');
+  });
+  await expect(settings(page)).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(1);
+  expect(new URL(page.url()).pathname).toBe('/');
+});
+
+test('at a shared wall the press is for the bubble on that side', async ({ page }) => {
+  await openHome(page);
+  const { x, y, scale } = homeLayout(WIDTH, HEIGHT),
+    seat = (id: string) => homeSeats(false).find((one) => one.id === id)!,
+    play = seat('play_btn'),
+    tanks = seat('partsPacks_btn'),
+    // The wall between Play and My tanks: as far from Play's middle as the two circles cut.
+    apart = play.x - tanks.x,
+    wall = (apart ** 2 + play.r ** 2 - tanks.r ** 2) / (2 * apart);
+  // 8 pixels on Play's side the round button of My tanks still lies on top; Play it is.
+  const at = { x: x - wall * scale + 8, y: y + tanks.y * scale };
+  expect(Math.hypot(at.x - (x + tanks.x * scale), at.y - (y + tanks.y * scale))).toBeLessThan(
+    tanks.r * scale,
+  );
+  await page.mouse.click(at.x, at.y);
+  await expect(page.locator('.game-canvas canvas')).toBeVisible({ timeout: 30000 });
+  await expect(page.getByRole('heading', { name: 'MY TANKS' })).toHaveCount(0);
+});

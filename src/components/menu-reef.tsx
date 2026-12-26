@@ -47,7 +47,7 @@ export function MenuReef({ stage, live }: { stage: StageRuntime; live: boolean }
       making = null;
       reef?.release();
       reef = null;
-      foamLayer.painted = false;
+      foamLayer.painted = foamLayer.still = false;
     };
     const failed = () => {
       drop();
@@ -103,6 +103,7 @@ export function MenuReef({ stage, live }: { stage: StageRuntime; live: boolean }
         // A still reef is drawn again only when something about the picture changes.
         key = still ? `${size.width} ${size.height} ${size.pixelRatio} ${efficient}` : '',
         now = performance.now();
+      foamLayer.still = still;
       if (still && key === drawn) {
         // The foam over it may move: a touched or popped bubble.
         if (foamLayer.version !== foamVersion) show();

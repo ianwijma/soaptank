@@ -68,7 +68,8 @@ export class Foam {
   }
   /** Takes every bubble away; they come back one after the other when `grow` is called. */
   clear() {
-    for (const cell of this.cells) Object.assign(cell, { r: 0, vr: 0, gone: Infinity });
+    this.settle();
+    for (const cell of this.cells) Object.assign(cell, { r: 0, gone: Infinity });
   }
   grow() {
     for (const [i, cell] of this.cells.entries()) if (cell.gone > 0) cell.gone = 0.05 + i * 0.03;
@@ -255,4 +256,6 @@ export const foamLayer: {
   version: number;
   /** It is drawn as foam; if not, the buttons bring a plain bubble of their own. */
   painted: boolean;
-} = { shown: null, version: 0, painted: false };
+  /** The reef under it stands still (a slow device, say): the foam then does not sway either. */
+  still: boolean;
+} = { shown: null, version: 0, painted: false, still: false };
