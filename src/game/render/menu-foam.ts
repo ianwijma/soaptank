@@ -261,6 +261,8 @@ export interface ShownFoam {
   alpha: number;
   /** What drifts and bursts round it. */
   loose: LooseBubbles;
+  /** Another screen is on already: home is only seen going (`homeAway`). */
+  left: boolean;
 }
 export const foamLayer: {
   shown: ShownFoam | null;

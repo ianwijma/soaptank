@@ -137,7 +137,11 @@ export function TankLibrary({
     [sharing, published],
   );
   return (
-    <div className="workshop-screen library-screen" data-testid="library-screen">
+    <div
+      className="workshop-screen library-screen"
+      data-testid="library-screen"
+      data-menu-place="tanks"
+    >
       <header className="wk-top library-top">
         <Pill data-round aria-label="Back to main menu" onClick={onBack}>
           <Icon name="back" size={20} />

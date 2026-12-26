@@ -4,6 +4,7 @@ import type { MainMenuMotion } from '@/game/core/main-menu';
 import type { TankDesign } from '@/game/core/types';
 import { FoamTitle } from '@/game/render/foam-title';
 import { homeObstacles, LooseBubbles } from '@/game/render/loose-bubbles';
+import { homeAway, menuCamera } from '@/game/render/menu-camera';
 import {
   Foam,
   foamLayer,
@@ -52,6 +53,12 @@ let nameBlown = false;
 const quiet = (stage: StageRuntime) =>
   stage.background.efficient || document.documentElement.dataset.reducedMotion === 'on';
 
+const awayNow = (left = false) =>
+  homeAway(menuCamera, left, performance.now(), {
+    width: window.innerWidth,
+    height: window.innerHeight,
+  });
+
 /** What lies over the menu takes no input while the menu moves, and has the focus after that. */
 function presentMenuOverlay(
   root: HTMLFieldSetElement | null,
@@ -81,6 +88,7 @@ export function FoamMenu({
   replaceable,
   workshopNew,
   tank,
+  left,
   overlayRoot,
   onPop,
   onAction,
@@ -99,6 +107,8 @@ export function FoamMenu({
   workshopNew: boolean;
   /** The tank the main button starts with. */
   tank: TankDesign;
+  /** Another screen is on already: home is only still seen going out of the window (`covered`). */
+  left: boolean;
   overlayRoot: RefObject<HTMLFieldSetElement | null>;
   /** Something of this radius (CSS pixels) burst: its sound. */
   onPop: (radius: number) => void;
@@ -125,7 +135,7 @@ export function FoamMenu({
       () => restingPlaces(homeSeats(offersNew), layout.scale),
       [offersNew, layout.scale],
     ),
-    now = useRef({ covered, layout, places });
+    now = useRef({ covered, left, layout, places });
   useEffect(() => {
     const resize = () => setSize({ width: window.innerWidth, height: window.innerHeight });
     resize();
@@ -133,7 +143,7 @@ export function FoamMenu({
     return () => window.removeEventListener('resize', resize);
   }, []);
   useLayoutEffect(() => {
-    now.current = { covered, layout, places };
+    now.current = { covered, left, layout, places };
     popped.current = onPop;
   });
   useEffect(() => void (nameBlown = true), []);
@@ -203,11 +213,21 @@ export function FoamMenu({
         menuReefPixelRatio(),
         title.step(Math.min(seconds, 0.1)),
       );
-      const shown = { foam, x: layout.x, y: layout.y, alpha, loose },
-        was = foamLayer.shown;
-      if (moved || drifted || was?.alpha !== alpha || was.x !== layout.x || was.y !== layout.y)
+      // While the camera flies, home stays behind in the reef: the drawn bubbles and the page's own.
+      // (The reef's renderer asks the camera itself, in the same frame.)
+      const { left } = now.current,
+        away = awayNow(left),
+        shown = { foam, x: layout.x, y: layout.y, alpha, loose, left },
+        was = foamLayer.shown,
+        space = box.querySelector<HTMLElement>('.foam-space')!,
+        shift =
+          away.x || away.y
+            ? `scale(calc(1 / var(--stage-fit))) translate(${away.x.toFixed(1)}px, ${away.y.toFixed(1)}px)`
+            : '';
+      if (moved || drifted || was?.alpha !== alpha || was.x !== shown.x || was.y !== shown.y)
         foamLayer.version++;
       foamLayer.shown = shown;
+      if (space.style.transform !== shift) space.style.transform = shift;
       box.dataset.menuAge = String(motion.age);
       box.dataset.menuParked = String(motion.parked);
       box.dataset.menuBusy = String(motion.busy);
@@ -241,7 +261,9 @@ export function FoamMenu({
      */
     const poppable = (event: PointerEvent): (() => void) | undefined => {
       const { layout, covered } = now.current,
-        { clientX: x, clientY: y } = event;
+        away = awayNow(),
+        x = event.clientX - away.x,
+        y = event.clientY - away.y;
       if (covered || motion.parked) return;
       if ((event.target as Element).closest('button, a')) return;
       const burst = (...all: { x: number; y: number; r: number }[]) => {
@@ -306,18 +328,19 @@ export function FoamMenu({
    */
   const pressed = (event: { clientX: number; clientY: number }, id: MenuAction): MenuAction => {
     // (At rest, as the buttons are, also while the bubbles still grow.)
-    const owner = restingAt(
-      homeSeats(offersNew),
-      layout.scale,
-      event.clientX - layout.x,
-      event.clientY - layout.y,
-    );
+    const away = awayNow(),
+      owner = restingAt(
+        homeSeats(offersNew),
+        layout.scale,
+        event.clientX - away.x - layout.x,
+        event.clientY - away.y - layout.y,
+      );
     return BUTTONS.find((button) => owner?.id === button.id)?.id ?? id;
   };
   const waits = main === 'loading';
   return (
     <>
-      <div ref={root} className="main-menu foam-menu">
+      <div ref={root} className="main-menu foam-menu" inert={left}>
         <div className="foam-space">
           <h1 className="foam-title" style={{ top: layout.title.y }}>
             <span className="sr-only">soap tank</span>
@@ -401,8 +424,12 @@ export function FoamMenu({
         </div>
       </div>
       {/* Outside the menu's box: they stay in the window's corner. */}
-      <span className="menu-version">{buildVersionLabel()}</span>
-      <LegalLinks inert={covered} />
+      {left ? null : (
+        <>
+          <span className="menu-version">{buildVersionLabel()}</span>
+          <LegalLinks inert={covered} />
+        </>
+      )}
     </>
   );
 }

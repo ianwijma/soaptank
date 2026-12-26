@@ -71,6 +71,7 @@ function MenuFixture({
       <FoamMenu
         stage={stage}
         motion={motion}
+        left={false}
         covered={overlay !== null}
         main="play"
         replaceable={false}
