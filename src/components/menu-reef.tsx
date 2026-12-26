@@ -1,6 +1,7 @@
 'use client';
 import { useLayoutEffect, useRef } from 'react';
 import { importMenuReef } from '@/game/render/look';
+import { foamLayer } from '@/game/render/menu-foam';
 import { menuReefSway, reefTooSlow, softwareGraphics, TIMED_FRAMES } from '@/game/render/menu-reef';
 import { menuReefPixelRatio } from '@/game/render/sharpness';
 import type { MenuReef as Reef } from '@/game/render/photoreal/menu-reef-view';
@@ -34,6 +35,7 @@ export function MenuReef({ stage, live }: { stage: StageRuntime; live: boolean }
       retry: ReturnType<typeof setTimeout> | undefined,
       failures = 0,
       drawn = '',
+      foamVersion = -1,
       seconds = 0,
       last = 0,
       gaps: number[] = [];
@@ -45,6 +47,7 @@ export function MenuReef({ stage, live }: { stage: StageRuntime; live: boolean }
       making = null;
       reef?.release();
       reef = null;
+      foamLayer.painted = foamLayer.still = false;
     };
     const failed = () => {
       drop();
@@ -75,6 +78,11 @@ export function MenuReef({ stage, live }: { stage: StageRuntime; live: boolean }
         },
       );
     }
+    const show = () => {
+      foamVersion = foamLayer.version;
+      reef!.show(foamLayer.shown, seconds);
+      foamLayer.painted = true;
+    };
     const draw = () => {
       if (!reef) return;
       if (reef.lost) return failed();
@@ -95,7 +103,12 @@ export function MenuReef({ stage, live }: { stage: StageRuntime; live: boolean }
         // A still reef is drawn again only when something about the picture changes.
         key = still ? `${size.width} ${size.height} ${size.pixelRatio} ${efficient}` : '',
         now = performance.now();
-      if (still && key === drawn) return;
+      foamLayer.still = still;
+      if (still && key === drawn) {
+        // The foam over it may move: a touched or popped bubble.
+        if (foamLayer.version !== foamVersion) show();
+        return;
+      }
       const gap = last ? now - last : 0;
       last = now;
       if (!still) {
@@ -110,6 +123,7 @@ export function MenuReef({ stage, live }: { stage: StageRuntime; live: boolean }
         lean.y += (pointer.y - lean.y) * follow;
       }
       reef.draw(size, menuReefSway(seconds, lean), still, efficient);
+      show();
       drawn = key;
       // Why it stands still, for the tests and for a look with the browser's tools.
       if (reef.canvas.dataset.still !== why) reef.canvas.dataset.still = why;

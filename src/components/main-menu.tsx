@@ -72,6 +72,23 @@ const controls = [
   { name: 'newGame_btn', label: 'New game', hint: 'New game', css: 'new-game' },
 ] as const;
 
+export type MenuAction = (typeof controls)[number]['name'];
+
+/** What lies over the menu takes no input while the menu moves, and has the focus after that. */
+export function presentMenuOverlay(
+  root: HTMLFieldSetElement | null,
+  motion: MainMenuMotion,
+  covered: boolean,
+) {
+  if (!root) return;
+  const wasBlocked = root.disabled;
+  root.disabled = motion.busy;
+  root.dataset.menuBusy = String(motion.busy);
+  if (wasBlocked && !motion.busy && covered && !root.contains(document.activeElement))
+    root.querySelector<HTMLElement>('[role="dialog"]')?.focus();
+}
+
+/** The classic look's menu (`FoamMenu` is the photoreal one's). */
 export function MainMenu({
   stage,
   motion,
@@ -95,7 +112,7 @@ export function MainMenu({
   /** There is a saved run that cannot be continued: New game stands under Play too. */
   replaceable?: boolean;
   overlayRoot: RefObject<HTMLFieldSetElement | null>;
-  onAction: (name: (typeof controls)[number]['name']) => void;
+  onAction: (name: MenuAction) => void;
 }) {
   const root = useRef<HTMLDivElement>(null),
     buttons = useRef<HTMLDivElement>(null),
@@ -180,18 +197,7 @@ export function MainMenu({
       }
       if (title.current)
         title.current.style.opacity = String(Math.max(0, Math.min(1, motion.titleAlpha)));
-      if (overlayRoot.current) {
-        const wasBlocked = overlayRoot.current.disabled;
-        overlayRoot.current.disabled = motion.busy;
-        overlayRoot.current.dataset.menuBusy = String(motion.busy);
-        if (
-          wasBlocked &&
-          !motion.busy &&
-          isCovered.current &&
-          !overlayRoot.current.contains(document.activeElement)
-        )
-          overlayRoot.current.querySelector<HTMLElement>('[role="dialog"]')?.focus();
-      }
+      presentMenuOverlay(overlayRoot.current, motion, isCovered.current);
     };
     async function start() {
       const draw = () => {

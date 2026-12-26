@@ -115,8 +115,13 @@ export function MainStage({
   }, [runtime, views]);
   return (
     <div ref={main} className="main-stage">
-      <MainBackground stage={runtime} views={views} />
-      {reef ? <MenuReef stage={runtime} live={reef === 'live'} /> : null}
+      {/* One or the other: the reef covers all of it, and a background that moves unseen under the
+          reef's picture has the browser put the whole window together again for every frame. */}
+      {reef ? (
+        <MenuReef stage={runtime} live={reef === 'live'} />
+      ) : (
+        <MainBackground stage={runtime} views={views} />
+      )}
       {children}
       <canvas
         ref={canvas}

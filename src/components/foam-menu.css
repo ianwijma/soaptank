@@ -1,0 +1,128 @@
+/* Home as one lump of foam (`foam-menu.tsx`). Its lengths are CSS pixels of the window, as those of
+   the drawn foam are: the space undoes the scale of the stage it lies in. */
+.main-menu.foam-menu {
+  position: absolute;
+  left: calc(var(--view-left) * -1);
+  top: calc(var(--view-top) * -1);
+  width: var(--view-width);
+  height: var(--view-height);
+  transform: none;
+}
+.foam-space {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100dvw;
+  height: 100dvh;
+  transform: scale(calc(1 / var(--stage-fit)));
+  transform-origin: 0 0;
+}
+.foam-title {
+  position: absolute;
+  left: 0;
+  right: 0;
+  margin: 0;
+  translate: 0 -50%;
+  font-family: 'Comic Sans MS', 'Trebuchet MS', sans-serif;
+  font-weight: 900;
+  line-height: 1.1;
+  letter-spacing: -0.055em;
+  text-align: center;
+  white-space: nowrap;
+  text-shadow:
+    0 1px 2px rgb(4 24 36 / 0.55),
+    0 2px 12px rgb(4 24 36 / 0.6);
+  pointer-events: none;
+}
+.foam-button {
+  position: absolute;
+  border-radius: 50%;
+}
+/* What moves with the bubble; the button itself stays put. */
+.foam-face {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3em;
+  border-radius: 50%;
+  color: #fff;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1;
+  /* The bubbles are clear: the words bring their own shade, for light sand and for coral. */
+  text-shadow:
+    0 0 2px rgb(4 24 36),
+    0 1px 4px rgb(4 24 36),
+    0 0 10px rgb(4 24 36 / 0.7);
+  will-change: transform;
+}
+.foam-face svg {
+  filter: drop-shadow(0 0 2px rgb(4 24 36)) drop-shadow(0 1px 4px rgb(4 24 36 / 0.7));
+}
+.foam-button:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: -7px;
+}
+.foam-button[aria-disabled='true'] :is(svg, .foam-word) {
+  opacity: 0.45;
+}
+/* A plain bubble, for as long as the foam is not drawn (no graphics chip, or not there yet). */
+.foam-face::before {
+  content: '';
+  position: absolute;
+  inset: 6%;
+  z-index: -1;
+  border-radius: 50%;
+  background: radial-gradient(circle at 38% 34%, rgb(20 58 68 / 0.12), rgb(11 36 46 / 0.3) 78%);
+  box-shadow:
+    inset 0 0 0 1.5px rgb(214 234 240 / 0.8),
+    inset 0 0 14px rgb(189 219 230 / 0.35),
+    0 2px 10px rgb(4 24 36 / 0.35);
+  transition: opacity 0.6s;
+}
+.foam-play .foam-face::before {
+  inset: 2%;
+  box-shadow:
+    inset 0 0 0 2px rgb(255 214 140 / 0.95),
+    inset 0 0 20px rgb(255 209 128 / 0.4),
+    0 2px 10px rgb(4 24 36 / 0.35);
+}
+.foam-button:hover .foam-face::before {
+  filter: brightness(1.25);
+}
+.foam-menu[data-painted='true'] .foam-face::before {
+  opacity: 0;
+}
+.foam-word {
+  white-space: pre;
+  text-align: center;
+}
+[data-menu-control='newGame_btn'] .foam-word {
+  font-size: 1.15em;
+  line-height: 1.15;
+}
+.foam-play .foam-word {
+  position: absolute;
+  bottom: 13%;
+  color: #ffdc85;
+  font-size: 1.05em;
+  font-weight: 800;
+}
+/* Its guns point up, at the name. */
+.foam-tank {
+  position: absolute;
+  left: 50%;
+  top: 44%;
+  display: grid;
+  translate: -50% -50%;
+  rotate: -90deg;
+}
+.foam-button .menu-new-tag {
+  top: 4%;
+  right: 0;
+  font-size: 10px;
+}
