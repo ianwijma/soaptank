@@ -58,7 +58,7 @@ export interface Arena {
 }
 
 /** What `shape` gives back. `shapes` is null when no circle has an oval or a dent. */
-export interface Shaped {
+interface Shaped {
   circles: Float64Array;
   shapes: Float32Array | null;
 }

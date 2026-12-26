@@ -4,12 +4,11 @@ import { MainBackground } from '../../src/components/main-background';
 import { worldLight } from '../../src/game/core/world-light';
 import { fieldLight, pinWorldLight } from '../../src/game/render/world-light-source';
 import { StageRuntime } from '../../src/game/services/stage-runtime';
-import { parseFixtureField, parseFixtureQuery } from './look';
+import { parseFixtureField, parseFixtureQuery } from './query';
 
 /**
  * The main background alone, at a world light: `light=0..1` (default 1), or `field=col,row` for the
- * light of that field (`field=60,0` is light 0). `light=` wins when both are given. The look is the
- * page's `look=`.
+ * light of that field (`field=60,0` is light 0). `light=` wins when both are given.
  */
 export function showWorldLight(host: HTMLElement) {
   const stage = new StageRuntime(),

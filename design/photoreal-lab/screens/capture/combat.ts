@@ -2,7 +2,7 @@
 // Bundled by capture.ts (not part of the game). Query:
 //   light=0..1   pins the world light
 //   layer=hud&bg=black|white   draws only the HUD layer on a flat background (to lift it out)
-import '../../../../tools/fixtures/apply-look';
+import '../../../../tools/fixtures/apply-light-motion-time';
 import { AssetPack } from '../../../../src/game/assets/asset-pack';
 import { DEFAULT_SETTINGS } from '../../../../src/game/core/constants';
 import type { Projectile, TankDesign } from '../../../../src/game/core/types';

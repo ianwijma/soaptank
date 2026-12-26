@@ -43,7 +43,7 @@ const FLOATS_PER_VERTEX = 6;
 
 /**
  * Compiles and links the journey's two shaders once on `gl`, the way the driver will, and says
- * whether they work. A phone whose driver refuses them keeps today's slide with the new arena edge.
+ * whether they work. A phone whose driver refuses them gets a plain slide with the arena edge.
  */
 export function journeyShaderWorks(gl: WebGL2RenderingContext): { ok: boolean; log: string } {
   const logs: string[] = [];

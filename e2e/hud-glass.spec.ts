@@ -2,8 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 type Shown = {
   light: number;
-  look: string;
-  skin: { uiLight: boolean; waterInk: number; hairWidth: number } | null;
+  skin: { uiLight: boolean; waterInk: number; hairWidth: number };
   panel: { x: number; y: number; width: number; height: number } | null;
 };
 
@@ -57,7 +56,6 @@ test('the glass capsules let the water behind them through', async ({ page }) =>
     const black = await frame(page, light, '&water=000000');
     const white = await frame(page, light, '&water=ffffff');
     const again = await frame(page, light, '&water=ffffff');
-    expect(black.shown.skin, 'a skin').not.toBeNull();
     expect(black.shown.panel!.width).toBeGreaterThan(100);
     // Control: the same water gives the same picture. A flat opaque panel would change nowhere.
     expect(again.picture.equals(white.picture), `light ${light}`).toBe(true);
@@ -65,17 +63,6 @@ test('the glass capsules let the water behind them through', async ({ page }) =>
       await changedInside(page, black.picture, white.picture, black.shown.panel),
       `light ${light}`,
     ).toBeGreaterThan(0.5);
-  }
-});
-
-// Old look only: goes with step 13; covers the flat HUD panels of Classic (`R/hud-view.ts`).
-test('the glass capsules differ from classic at light, mid and dark', async ({ page }) => {
-  for (const light of [1, 0.5, 0]) {
-    const classic = await frame(page, light, '&look=classic');
-    const glass = await frame(page, light);
-    expect(classic.shown.skin, 'classic gets no skin').toBeNull();
-    expect(glass.shown.skin, 'new gets a skin').not.toBeNull();
-    expect(glass.picture.equals(classic.picture), `light ${light}`).toBe(false);
   }
 });
 

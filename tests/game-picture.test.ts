@@ -13,7 +13,7 @@ import { World } from '../src/game/simulation/world';
 
 // The owner of the game's picture (decision 281) with a fake browser and fake renderers.
 
-function fixture({ layer = true, copyCost = 0 } = {}) {
+function fixture({ copyCost = 0 } = {}) {
   const clock = { now: 0 };
   const timers = new Set<{ at: number; run: () => void }>();
   const listeners = new Set<() => void>();
@@ -85,7 +85,6 @@ function fixture({ layer = true, copyCost = 0 } = {}) {
       unseen: false,
       calls: [] as string[],
       app: { canvas },
-      photoreal: layer,
       failure: undefined as unknown,
       loadProgress: () => 0.5,
       onContext: undefined as ((event: 'lost' | 'restored') => void) | undefined,
@@ -169,7 +168,7 @@ function fixture({ layer = true, copyCost = 0 } = {}) {
       },
       host: host as unknown as HTMLElement,
       world: new World([], [], 4),
-      settings: () => ({ look: 'new' }) as Settings,
+      settings: () => ({}) as Settings,
       menuOpen: () => true,
       attached: (renderer) =>
         events.push(`attached ${(renderer as never as { name: number }).name}`),

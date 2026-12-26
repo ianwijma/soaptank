@@ -7,8 +7,7 @@
  *
  * Two layers per size class, drawn at the same centre:
  *  - body: contact shadow, lens, body colour, underside shade, fresnel rim, crisp edge. The bubble
- *    colour (player, enemy or piñata) is baked in; sprites are drawn untinted (#157). The weapon
- *    set swaps this layer for the gold ring (#161, dewdrop-weapon.ts).
+ *    colour (player, enemy or piñata) is baked in; sprites are drawn untinted (#157).
  *  - film: thin-film band, bounce blob, crescent and window blob. The runtime counter-rotates it so
  *    the light stays up and to the left.
  * At light 0 the rim keeps the normal blend; the mock's brighter rim there is a blend leak (#158).
@@ -16,7 +15,6 @@
 import { BufferImageSource, Rectangle, Texture } from 'pixi.js';
 import { clamp } from '../core/math';
 import { dewdropPalette, mixColor, type DewdropPalette } from './dewdrop-palette';
-import { drawWeaponRingBody } from './dewdrop-weapon';
 
 /** Bake radius in px of each size class. */
 export const DEWDROP_SIZE_CLASSES = [12, 24, 48, 96, 192] as const;
@@ -112,7 +110,7 @@ const darken = (color: number, t: number) => mixColor(color, 0, t);
  * The even water tone the lens shows: the middle of the background gradient at this light.
  * Step 3 may replace this with its own even tone.
  */
-export function lensTone(light: number): number {
+function lensTone(light: number): number {
   const stops = dewdropPalette(light).bg.stops;
   const at = 0.5;
   for (let i = 1; i < stops.length; i++) {
@@ -412,24 +410,6 @@ export function composePremultiplied(
   return out;
 }
 
-/**
- * Which look a baked set has: the round Dewdrop bubble ('bubble', coloured per side) or the gold
- * ring of weapon bubbles ('weapon', #161). Each set bakes its own canvas; the film is shared.
- */
-export type DewdropSet = 'bubble' | 'weapon';
-
-const BODY_PAINTERS: Record<
-  DewdropSet,
-  (
-    g: CanvasRenderingContext2D,
-    x: number,
-    y: number,
-    r: number,
-    light: number,
-    color: number,
-  ) => void
-> = { bubble: drawDewdropBody, weapon: drawWeaponRingBody };
-
 export type DewdropAtlasOptions<T extends AtlasTexture = Texture> = {
   createCanvas?: (width: number, height: number) => AtlasCanvas;
   /** Makes the texture of one frame; all frames of one bake get the same `pixels` object. */
@@ -456,7 +436,7 @@ export function defaultCanvas(width: number, height: number): AtlasCanvas {
 }
 
 /**
- * Default LRU size: 4 sets (player, enemy #159, piñata #160, weapon gold ring #161; #157) x 2 light
+ * Default LRU size: room for the three colours (player, enemy #159, piñata #160; #157) x 2 light
  * buckets crossfading during transit, so a crossfade never re-bakes.
  */
 export const DEWDROP_ATLAS_ENTRIES = 8;
@@ -500,8 +480,8 @@ export class DewdropAtlas<T extends AtlasTexture = Texture> {
     this.maxBuckets = options.maxBuckets ?? DEWDROP_ATLAS_ENTRIES;
   }
 
-  private key(bucket: number, color: number, set: DewdropSet) {
-    return `${bucket}:${set}:${color}`;
+  private key(bucket: number, color: number) {
+    return `${bucket}:${color}`;
   }
 
   /** How many bakes have run. */
@@ -513,17 +493,14 @@ export class DewdropAtlas<T extends AtlasTexture = Texture> {
     return this.cache.size;
   }
   /** Whether the bucket of this light is baked in this colour now. */
-  has(light: number, color: number, set: DewdropSet = 'bubble') {
-    return this.cache.has(this.key(lightBucket(light), color, set));
+  has(light: number, color: number) {
+    return this.cache.has(this.key(lightBucket(light), color));
   }
 
-  /**
-   * Frames of this light in the colour `color` (player, enemy, piñata or weapon gold), baked in
-   * (#157). `set` picks the body look: the round bubble or the weapon's gold ring (#161).
-   */
-  frames(light: number, color: number, set: DewdropSet = 'bubble'): DewdropFrames<T> {
+  /** Frames of this light in the colour `color` (player, enemy or piñata), baked in (#157). */
+  frames(light: number, color: number): DewdropFrames<T> {
     const bucket = lightBucket(light);
-    const key = this.key(bucket, color, set);
+    const key = this.key(bucket, color);
     const hit = this.cache.get(key);
     if (hit) {
       // Most recently used goes last.
@@ -531,7 +508,7 @@ export class DewdropAtlas<T extends AtlasTexture = Texture> {
       this.cache.set(key, hit);
       return hit.frames;
     }
-    const baked = this.bake(bucket, color, set);
+    const baked = this.bake(bucket, color);
     this.cache.set(key, baked);
     while (this.cache.size > this.maxBuckets) {
       const oldest = this.cache.keys().next().value!;
@@ -541,7 +518,7 @@ export class DewdropAtlas<T extends AtlasTexture = Texture> {
     return baked.frames;
   }
 
-  private bake(bucket: number, color: number, set: DewdropSet): Baked<T> {
+  private bake(bucket: number, color: number): Baked<T> {
     this.bakes++;
     const { width, height, frames } = this.layout;
     const g = this.createCanvas(width, height).getContext('2d');
@@ -554,7 +531,7 @@ export class DewdropAtlas<T extends AtlasTexture = Texture> {
     for (const frame of frames) {
       const cx = frame.x + frame.w / 2;
       const cy = frame.y + frame.h / 2;
-      if (frame.layer === 'body') BODY_PAINTERS[set](g, cx, cy, frame.radius, light, color);
+      if (frame.layer === 'body') drawDewdropBody(g, cx, cy, frame.radius, light, color);
       else {
         drawDewdropFilm(g, cx, cy, frame.radius, light, 'normal');
         if (glow) drawDewdropFilm(glow, cx, cy, frame.radius, light, 'additive');

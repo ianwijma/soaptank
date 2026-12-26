@@ -6,10 +6,9 @@ import type { ProjectileKind, Status } from '../../core/types';
 
 /**
  * `slug`: steel slug with a tracer; `torpedo`: small finned torpedo; `special`: "Steel and glass"
- * (decision 206), one metal and glass object per kind; `today`: the shot's own look (no kind has it
- * now, it stays for a kind that is added later and not drawn yet).
+ * (decision 206), one metal and glass object per kind.
  */
-export type ShotLook = 'slug' | 'torpedo' | 'special' | 'today';
+export type ShotLook = 'slug' | 'torpedo' | 'special';
 
 /** The 14 special kinds of decision 206. */
 export type SpecialKind =
@@ -119,14 +118,14 @@ export function shotBand(b: { kind: ProjectileKind; status?: Status }): number {
 export const shotAngle = (degrees: number): number => (degrees * Math.PI) / 180;
 
 /**
- * The drawn size unit of a shot, in screen pixels (decision 227): the radius the New look draws
- * the shot at (`shotRadius`, field units) times the field's scale, times one readability lift that
+ * The drawn size unit of a shot, in screen pixels (decision 227): the radius of the shot's art
+ * (`shotRadius`, field units) times the field's scale, times one readability lift that
  * is the same for every shot. The lift makes a plain slug (`REF_RADIUS`) at least `BASE_UNIT`
- * pixels on a phone and falls to `LIFT_MIN` at larger zoom, so every shot keeps its New-look ratio
+ * pixels on a phone and falls to `LIFT_MIN` at larger zoom, so every shot keeps its size ratio
  * to the plain slug at any zoom. Hit size is not changed by this.
  */
 export const BASE_UNIT = 7;
-/** The New look's radius of a plain slug, field units. */
+/** The art radius of a plain slug, field units. */
 export const REF_RADIUS = 6;
 /** The least lift, and the least and most drawn unit, in screen pixels. */
 export const LIFT_MIN = 7 / 6;

@@ -2,16 +2,15 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { TankDesign } from '@/game/core/types';
 import { cardPictureScale } from '@/game/render/sharpness';
-import { photorealPicturesWantedNow } from '@/game/services/photoreal-store';
 import type { PictureTarget } from './photoreal-pictures';
 import { livePictures } from './photoreal-pictures-live';
-import { cardKey, cardRenderer } from './tank-card-renderer';
+import { cardKey } from './tank-card-renderer';
 import { PictureBoundary } from './picture-boundary';
 
 /** A picture that is not there after this long shows the loader, so a fast one does not flash it. */
 const LOADER_AFTER_MS = 150;
 
-// The stop of the card that plays now (old look or photoreal): one tank plays at a time.
+// The stop of the card that plays now: one tank plays at a time.
 let stopOther: (() => void) | null = null;
 
 /**
@@ -19,14 +18,14 @@ let stopOther: (() => void) | null = null;
  * first card asks. Every card holds for itself; a screen whose cards come later calls this too.
  */
 export function usePictureHold() {
-  useEffect(() => (photorealPicturesWantedNow() ? livePictures.hold() : undefined), []);
+  useEffect(() => livePictures.hold(), []);
 }
 
 /**
  * Copies a finished picture onto the card's canvas; false when its pixels are gone (evicted). A copy
  * that fails throws: asked again for, it would only fail again.
  */
-function show(canvas: HTMLCanvasElement | null, picture: PictureTarget | HTMLImageElement) {
+function show(canvas: HTMLCanvasElement | null, picture: PictureTarget) {
   if (!canvas || !picture.width) return false;
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('no 2D context');
@@ -39,12 +38,11 @@ function show(canvas: HTMLCanvasElement | null, picture: PictureTarget | HTMLIma
 /**
  * A card's picture of a tank, on the card's own canvas. A picture already made is there in the
  * card's first frame; else the box stays empty, with a small loader after a moment, until the
- * shared picture maker (the old looks: the shared card renderer) has drawn it, once the card
- * scrolls into view. It is a still picture. It plays while the pointer is over it, and on a touch
- * screen a tap on it plays it (a second tap, or a tap on another card, stops it). A tap on an old
- * picture does not press the card's own button there; a tap on a photoreal one also reaches the
- * card (decision 272). A card whose whole face opens something (the workshop's) sets `tapPlays`
- * to false: a tap goes on to the card, and the picture plays under the pointer only.
+ * shared picture maker has drawn it, once the card scrolls into view. It is a still picture. It
+ * plays while the pointer is over it, and on a touch screen a tap on it plays it (a second tap, or
+ * a tap on another card, stops it); the tap also reaches the card (decision 272). A card whose
+ * whole face opens something (the workshop's) sets `tapPlays` to false: the picture then plays
+ * under the pointer only.
  */
 export function TankPreview(props: PreviewProps) {
   const { tank, size = 130 } = props;
@@ -87,11 +85,7 @@ function Preview({ tank, size = 130, tapPlays = true, autoplay = false }: Previe
     wanted = useRef(false),
     // The key of the still picture that is on the canvas (empty: none).
     onCanvas = useRef(''),
-    // The old look's still, kept to put it back after a play.
-    oldStill = useRef<HTMLImageElement | null>(null),
     [inView, setInView] = useState(false),
-    // Stays true once the card has been in view.
-    [near, setNear] = useState(false),
     // The canvas pixels per card pixel the picture is drawn with: what the screen shows the card
     // with (the stage's draw size and the pixel ratio), measured where the card is.
     [scale, setScale] = useState(0),
@@ -122,16 +116,12 @@ function Preview({ tank, size = 130, tapPlays = true, autoplay = false }: Previe
   useEffect(() => {
     const node = holder.current;
     if (!node) return;
-    if (typeof IntersectionObserver === 'undefined') {
-      setInView(true);
-      return setNear(true);
-    }
+    if (typeof IntersectionObserver === 'undefined') return setInView(true);
     const watch = new IntersectionObserver(
       (seen) => {
         const last = seen[seen.length - 1];
         setInView(last.isIntersecting);
         if (last.isIntersecting) {
-          setNear(true);
           // A picture that plays by itself plays again when it scrolls back into view.
           resume.current();
         } else {
@@ -161,52 +151,33 @@ function Preview({ tank, size = 130, tapPlays = true, autoplay = false }: Previe
       onCanvas.current = key;
       setShownKey(key);
     };
-    if (photorealPicturesWantedNow()) {
-      const made = livePictures.peek(tank, size, scale);
-      if (made && show(canvas.current, made)) return done();
-      // A card out of view does not wait in the queue.
-      if (!inView) return;
-      let current = true;
-      setGaveUp(false);
-      const ask = livePictures.ask(tank, size, scale, {
-        gaveUp: () => current && setGaveUp(true),
-      });
-      void ask.done
-        .then((picture) => {
-          if (!current) return;
-          if (picture && show(canvas.current, picture)) done();
-          else setAgain((n) => n + 1);
-        })
-        .catch((error: unknown) => setBroken({ error }));
-      return () => {
-        current = false;
-        ask.cancel();
-      };
-    }
-    if (!near) return;
+    const made = livePictures.peek(tank, size, scale);
+    if (made && show(canvas.current, made)) return done();
+    // A card out of view does not wait in the queue.
+    if (!inView) return;
     let current = true;
-    const image = new Image();
-    image.onload = () => {
-      try {
-        if (!current || !show(canvas.current, image)) return;
-      } catch (error) {
-        return setBroken({ error });
-      }
-      oldStill.current = image;
-      done();
-    };
-    image.src = cardRenderer.picture(tank, size, scale);
+    setGaveUp(false);
+    const ask = livePictures.ask(tank, size, scale, {
+      gaveUp: () => current && setGaveUp(true),
+    });
+    void ask.done
+      .then((picture) => {
+        if (!current) return;
+        if (picture && show(canvas.current, picture)) done();
+        else setAgain((n) => n + 1);
+      })
+      .catch((error: unknown) => setBroken({ error }));
     return () => {
       current = false;
+      ask.cancel();
     };
-  }, [key, tank, size, scale, inView, near, again]);
+  }, [key, tank, size, scale, inView, again]);
   // `wanted`: the pointer is on the card, or it was tapped, and it should play. If its still
   // picture is not drawn yet, it starts to play as soon as it is.
   const play = () => {
     wanted.current = true;
     const node = canvas.current;
     if (!ready || !node || stopPlay.current) return;
-    const photoreal = photorealPicturesWantedNow();
     // Set when the play ends, also when it ends at once (a broken renderer): its stop is not kept.
     let done = false,
       painted = false;
@@ -218,7 +189,7 @@ function Preview({ tank, size = 130, tapPlays = true, autoplay = false }: Previe
       wanted.current = false;
       setPlaying(false);
       if (!painted) return;
-      const still = photoreal ? livePictures.peek(tank, size, scale) : oldStill.current;
+      const still = livePictures.peek(tank, size, scale);
       try {
         if (still && show(canvas.current, still)) return;
       } catch {
@@ -231,29 +202,9 @@ function Preview({ tank, size = 130, tapPlays = true, autoplay = false }: Previe
       painted = true;
       setPlaying(true);
     };
-    // A photoreal picture plays in the photoreal film (decision 272); the old picture plays as the
-    // old look. The two renderers each stop their own previous play, not each other's.
+    // A picture plays in the photoreal film (decision 272).
     stopOther?.();
-    const stopNow = photoreal
-      ? livePictures.play(tank, size, scale, node, frame, ended)
-      : cardRenderer.play(
-          tank,
-          size,
-          (src) => {
-            const image = new Image();
-            image.onload = () => {
-              try {
-                if (!done && show(canvas.current, image)) frame();
-              } catch (error) {
-                setBroken({ error });
-              }
-            };
-            image.src = src;
-          },
-          ended,
-          undefined,
-          scale,
-        );
+    const stopNow = livePictures.play(tank, size, scale, node, frame, ended);
     // A play that already ended leaves no stop behind, so the card can play again.
     if (done) return;
     stopPlay.current = stopNow;
@@ -292,12 +243,10 @@ function Preview({ tank, size = 130, tapPlays = true, autoplay = false }: Previe
       }}
       onPointerEnter={(e) => e.pointerType !== 'touch' && play()}
       onPointerLeave={(e) => e.pointerType !== 'touch' && stop()}
-      onClick={(e) => {
+      onClick={() => {
         if (!touched.current) return;
         touched.current = false;
-        // A tap on the old picture plays the card; it does not also press the button the picture
-        // sits in. A photoreal tap plays it and reaches the card too (decision 272).
-        if (!photorealPicturesWantedNow()) e.stopPropagation();
+        // The tap plays the picture and reaches the card too (decision 272).
         if (wanted.current) stop();
         else play();
       }}

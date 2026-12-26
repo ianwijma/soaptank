@@ -121,26 +121,23 @@ test('a choice keeps the draw size, chosen or not', () => {
   }
 });
 
-test('Look and Reduced motion are the two rows after Efficiency, with their choices (169-172)', () => {
+test('Reduced motion is the row after Efficiency, with its choices (169-172)', () => {
   const keys = SETTING_ROWS.map((row) => row.key);
-  expect(keys.slice(keys.indexOf('efficient') + 1)).toEqual(['look', 'reducedMotion']);
-  const [look, motion] = SETTING_ROWS.slice(-2);
-  expect([look.label, motion.label]).toEqual(['Look', 'Reduced motion']);
-  expect(look.labels).toEqual(['Classic', 'New']);
-  expect(look.values).toEqual(['classic', 'new']);
+  expect(keys.slice(keys.indexOf('efficient') + 1)).toEqual(['reducedMotion']);
+  const motion = SETTING_ROWS.at(-1)!;
+  expect(motion.label).toBe('Reduced motion');
   expect(motion.labels).toEqual(['Device', 'Off', 'On']);
   expect(motion.values).toEqual([null, false, true]);
 });
 
-test('choosing a look or a reduced motion writes only that setting', () => {
-  const before = { ...DEFAULT_SETTINGS, look: 'new' as const, reducedMotion: null };
-  expect(changeSetting(before, 'look', 'classic')).toEqual({ ...before, look: 'classic' });
+test('choosing a reduced motion writes only that setting', () => {
+  const before = { ...DEFAULT_SETTINGS, reducedMotion: null };
   for (const value of [true, false, null])
     expect(changeSetting(before, 'reducedMotion', value)).toEqual({
       ...before,
       reducedMotion: value,
     });
   // Device is what a stored null shows as chosen: the row's first value.
-  const [, motion] = SETTING_ROWS.slice(-2);
+  const motion = SETTING_ROWS.at(-1)!;
   expect(motion.values.findIndex((value) => value === before.reducedMotion)).toBe(0);
 });

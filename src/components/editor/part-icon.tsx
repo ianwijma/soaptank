@@ -1,12 +1,8 @@
 'use client';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { TankDesign } from '@/game/core/types';
-import { iconScale } from '@/game/render/part-icon-scale';
-import { tankShapes } from '@/game/render/tank-shapes';
-import { photorealPicturesWantedNow } from '@/game/services/photoreal-store';
 import type { PictureTarget } from '../photoreal-pictures';
 import { livePictures } from '../photoreal-pictures-live';
-import { paintShapes } from '../tank-card-renderer';
 import { PictureBoundary } from '../picture-boundary';
 import { usePixelRatio } from './use-pixel-ratio';
 
@@ -17,7 +13,6 @@ const LOADER_AFTER_MS = 150;
 
 /** A part drawn alone, upright, as big as fits the icon. */
 export function PartIcon({ type }: { type: number }) {
-  const [photoreal] = useState(photorealPicturesWantedNow);
   const design = useMemo(
     () => ({
       parts: [{ key: 'icon', type, x: 0, y: 0, rotation: 0, scale: 1, radius: 0, twin: '' }],
@@ -31,7 +26,7 @@ export function PartIcon({ type }: { type: number }) {
       fallback={<span className="tank-loader" aria-hidden="true" />}
       spent={<canvas className="editor-part-icon" width={SIZE} height={SIZE} aria-hidden="true" />}
     >
-      {photoreal ? <PhotorealIcon design={design} /> : <DrawnIcon design={design} />}
+      <PhotorealIcon design={design} />
     </PictureBoundary>
   );
 }
@@ -133,33 +128,5 @@ function PhotorealIcon({ design }: { design: Design }) {
       />
       {!ready && slow && !gaveUp ? <span className="tank-loader" aria-hidden="true" /> : null}
     </span>
-  );
-}
-
-/** The part with the drawn art of a chosen old look. */
-function DrawnIcon({ design }: { design: Design }) {
-  const canvas = useRef<HTMLCanvasElement>(null),
-    dpr = usePixelRatio();
-  const shapes = useMemo(() => tankShapes(design), [design]);
-  useEffect(() => {
-    const element = canvas.current;
-    const ctx = element?.getContext('2d');
-    if (!element || !ctx) return;
-    const pixels = Math.round(SIZE * dpr);
-    if (element.width !== pixels) element.width = element.height = pixels;
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, pixels, pixels);
-    // Big parts shrink to fit; small ones are drawn a little larger so they can be told apart.
-    const scale = iconScale(design.parts[0]!.type, shapes, SIZE);
-    paintShapes(ctx, shapes, (pixels / 2) | 0, scale * dpr);
-  }, [shapes, design, dpr]);
-  return (
-    <canvas
-      ref={canvas}
-      className="editor-part-icon"
-      width={SIZE}
-      height={SIZE}
-      aria-hidden="true"
-    />
   );
 }

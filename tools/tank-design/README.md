@@ -13,7 +13,8 @@ Run either without arguments for the full usage text.
 
 - `lib/` is pure and reusable (a future in-app image-to-tank flow can import it): `mask.ts` (picture to mask), `fit-bubbles.ts` (the fit), `style*.ts` (house-style metrics), `tank-facts.ts`, `tank-load.ts`, `limbs.ts`, `overlap.ts`, `render-svg.ts`, `contact-sheet.ts`, `sheet-spec.ts`, `compare.ts`.
 - `render.ts` and `fit.ts` are thin CLIs: parse flags, call `lib/`, write files.
-- Tests: `tests/tank-design-*.test.ts` (fit, limbs, mask, render, style).
+- `photoreal/` draws with the game's own picture maker: `page.ts` runs in headless Chromium, `painter.ts` serves it and asks for pictures, `paint-when-ready.ts` waits for the guns.
+- Tests: `tests/tank-design-*.test.ts` (fit, limbs, mask, options, render, style), `e2e/tank-tool.spec.ts`.
 
 ## tank:render
 
@@ -24,6 +25,20 @@ bun run tank:render --ids a,b --files a.json,b.json --out x.png
 bun run tank:render --items id:Manta,file:a.json@A,id:Maelstrom --row-breaks 1,2 --out x.png
 ```
 
+Pictures are photoreal, as on the game's tank cards and in the editor. In play the film is a little fainter: cards and the editor thicken it. A single tank whose gun would cross the edge is drawn a little smaller than on its card. This needs Chromium (`bunx playwright install chromium`).
+
+| Use        | When                                                                               |
+| ---------- | ---------------------------------------------------------------------------------- |
+| photoreal  | the look of the cards and the editor: final checks, A/B choices, guns, sides       |
+| `--flat`   | a fast overview of shapes, bubble types and colour families; no browser; an `.svg` |
+| `tank:fit` | always flat: fitting is about shape                                                |
+
+- `--flat` draws the flat drawing. An `.svg` output is always flat.
+- `--side player|enemy` (default player, as on every tank card). Photoreal only.
+- `--background none|game|#rgb|#rrggbb` (default `#101a2b`). `game` is the sand (photoreal only); `none` is transparent: a sheet without panels, a single tank without text.
+- `--no-label` leaves the text off a single tank; it is also left off below `--size 200`.
+- `--size` 16-4096, `--cell` 64-2048. An unknown flag is an error.
+- `--style-labels`, rings and facts work both ways.
 - `--items` keeps order and mixes ids and files (a bare entry is an id). `@label` after an entry (text after the last `@`) shows as the first label line: A/B versions side by side.
 - `--row-breaks 3,7` starts a new row at those tank indexes (from 0) on a custom sheet.
 - `--rings` draws each tank's tier ring at the shared scale; with `--square`, tier 5+ also gets the +-283.5 placement square.
@@ -86,7 +101,7 @@ Flow: silhouette -> mask (`--mode auto|alpha|dark|light`, `--threshold`, `--fill
 
 ### Compare sheet
 
-Panels: source | mask | bubbles | overlay (mask tinted, bubbles outlined) | in game. Text: IoU, precision, recall (vs the mask), IoU vs the plain picture, overlap, parts, BP used/budget, body cells, extent/ring. A low IoU vs the picture with a high IoU vs the mask means thickening, not a bad fit. Overlap 0 = bubbles never overlap; high = many buried bubbles.
+Panels: source | mask | bubbles | overlay (mask tinted, bubbles outlined) | flat drawing (faces right). For the game's look, run the `look:` command `tank:fit` prints. Text: IoU, precision, recall (vs the mask), IoU vs the plain picture, overlap, parts, BP used/budget, body cells, extent/ring. A low IoU vs the picture with a high IoU vs the mask means thickening, not a bad fit. Overlap 0 = bubbles never overlap; high = many buried bubbles.
 
 ## Style figures
 

@@ -11,7 +11,6 @@ import {
   particleTarget,
 } from '../src/game/core/main-background';
 import { viewGeometry, windowView } from '../src/game/core/view-geometry';
-import paint from '../src/game/data/main-background.json';
 import {
   backgroundScale,
   MainBackgroundView,
@@ -22,31 +21,28 @@ import {
 interface FakeCanvas {
   /** Particle pixels now on the picture, as `x,y`. */
   painted: () => string[];
-  /** Every gradient fill (of the kept bare picture): its rectangle. */
-  gradientFills: { rect: number[] }[];
+  /** Every rectangle filled on a kept bare picture (the water). */
+  waterFills: { rect: number[] }[];
   /** Every copy of the bare picture onto the visible one: the destination `x,y,w,h`. */
   copies: { rect: number[] }[];
   /** Every particle fill: `x,y,w,h` and the alpha it was drawn with (fill alpha x global alpha). */
   particleFills: { rect: number[]; alpha: number }[];
-  /** The gradients' end points, one entry per `createLinearGradient`. */
-  gradients: number[][];
   /** The canvas elements made, with their sizes. */
   canvases: { width: number; height: number }[];
 }
 
 /**
  * Runs `body` with a canvas stand-in that keeps the pixels the view paints: a copy of the bare
- * picture (the gradient, kept by the view on a canvas of its own) puts the background back over its
+ * picture (the water, kept by the view on a canvas of its own) puts the background back over its
  * rectangle, a particle fill adds a pixel.
  */
 function withCanvas(body: (painted: () => string[], fake: FakeCanvas) => void) {
   const pixels = new Set<string>();
   const fake: FakeCanvas = {
     painted: () => [...pixels],
-    gradientFills: [],
+    waterFills: [],
     copies: [],
     particleFills: [],
-    gradients: [],
     canvases: [],
   };
   // The view's own canvas is the first of a view's two, the kept bare picture the second.
@@ -54,16 +50,13 @@ function withCanvas(body: (painted: () => string[], fake: FakeCanvas) => void) {
     const context = {
       fillStyle: '' as unknown,
       globalAlpha: 1,
-      createLinearGradient: (...end: number[]) => {
-        fake.gradients.push(end);
-        return { addColorStop() {} };
-      },
       fillRect(x: number, y: number, w: number, h: number) {
-        if (typeof context.fillStyle !== 'string') {
-          fake.gradientFills.push({ rect: [x, y, w, h] });
+        if (!visible) {
+          fake.waterFills.push({ rect: [x, y, w, h] });
           return;
         }
-        const alpha = Number(/\/ ([\d.]+)\)/.exec(context.fillStyle)![1]) * context.globalAlpha;
+        const alpha =
+          Number(/\/ ([\d.]+)\)/.exec(String(context.fillStyle))![1]) * context.globalAlpha;
         fake.particleFills.push({ rect: [x, y, w, h], alpha });
         // A fully clear fill leaves nothing of a particle.
         if (alpha > 0) pixels.add(`${x},${y}`);
@@ -79,7 +72,11 @@ function withCanvas(body: (painted: () => string[], fake: FakeCanvas) => void) {
         }
       },
     };
-    return context;
+    // The water paints with many more calls; they do nothing here.
+    return new Proxy(context, {
+      get: (target, name) =>
+        name in target ? target[name as keyof typeof target] : () => ({ addColorStop() {} }),
+    });
   };
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'document');
   Object.defineProperty(globalThis, 'document', {
@@ -126,18 +123,6 @@ test('the view draws particles on by their parallax share of the lag, unless sto
     view.draw(background, lag);
     expect(painted().sort()).toEqual(expected(0, 0));
   });
-});
-
-test('Main shape356 retains its authored gradient matrix and duplicate end stops', () => {
-  expect(paint.symbol).toBe(357);
-  const m = paint.fill.matrix;
-  expect(-819.2 * m.b + m.ty / 20).toBeCloseTo(-0.95);
-  expect(819.2 * m.b + m.ty / 20).toBeCloseTo(450.95);
-  expect(paint.fill.stops.map((stop) => [stop.ratio, stop.color])).toEqual([
-    [0, [7, 163, 180]],
-    [255, [6, 61, 96]],
-    [255, [120, 69, 103]],
-  ]);
 });
 
 test('background construction, previous visited count and counter produce the overfill', () => {
@@ -323,10 +308,11 @@ test('after the first paint the view paints only the pixels that changed, and no
     background.advance();
     const view = new MainBackgroundView(),
       layer = background.layers[0];
-    // One canvas holds the picture, and one more the bare gradient it is restored from: no layer
-    // bitmaps. The gradient is filled once, on the second.
+    // One canvas holds the picture, and one more the bare water it is restored from: no layer
+    // bitmaps. The water is painted on the second.
     expect(fake.canvases).toHaveLength(2);
-    expect(fake.gradientFills).toEqual([{ rect: [0, 0, 550, 450] }]);
+    const water = fake.waterFills.length;
+    expect(water).toBeGreaterThan(0);
     // The first draw with a background paints the whole picture: a copy of all of the bare one.
     view.draw(background);
     expect(fake.copies.at(-1)).toEqual({ rect: [0, 0, Infinity, Infinity] });
@@ -350,8 +336,8 @@ test('after the first paint the view paints only the pixels that changed, and no
     expect(fake.copies.length - first).toBeGreaterThanOrEqual(1);
     expect(fake.copies.length - first).toBeLessThanOrEqual(2);
     for (const { rect } of fake.copies.slice(first)) expect(rect.slice(2)).toEqual([1, 1]);
-    // The gradient is not filled again, whole or through a clip.
-    expect(fake.gradientFills).toHaveLength(1);
+    // The water is not painted again.
+    expect(fake.waterFills).toHaveLength(water);
     for (const { rect } of fake.particleFills.slice(firstParticles))
       expect(rect.slice(2)).toEqual([1, 1]);
     // Only the changed pixels' particles are painted again, not the whole layer.
@@ -398,20 +384,6 @@ test('the view paints particles anywhere in a wide window and sizes its canvases
   });
 });
 
-test('the gradient is laid over the box and held past it, like the stylesheet', () => {
-  withCanvas((_, fake) => {
-    new MainBackgroundView();
-    new MainBackgroundView(windowView({ width: 1920, height: 1080, drawSize: 2 }));
-    const stops = fake.gradients;
-    // At 550x450 it is the authored one; in 960x540 it is moved down by the box's top (45).
-    expect(stops[0][1]).toBeCloseTo(-0.95);
-    expect(stops[0][3]).toBeCloseTo(450.95);
-    expect(stops[1][1]).toBeCloseTo(45 - 0.95);
-    expect(stops[1][3]).toBeCloseTo(45 + 450.95);
-    expect(stops[1][0]).toBeCloseTo(205 + 275);
-  });
-});
-
 test('the background has at most one canvas pixel per CSS pixel, and the picture at draw size 1 and up is as before', () => {
   const scale = (width: number, height: number, drawSize: number) =>
     backgroundScale(windowView({ width, height, drawSize }));
@@ -440,7 +412,7 @@ test('the background has at most one canvas pixel per CSS pixel, and the picture
   });
 });
 
-test('at a small draw size the particles and the gradient are painted in canvas pixels', () => {
+test('at a small draw size the particles are painted in canvas pixels', () => {
   withCanvas((painted, fake) => {
     const background = new MainBackground(() => 0.5),
       layers = background.layers;
@@ -452,8 +424,6 @@ test('at a small draw size the particles and the gradient are painted in canvas 
     expect(fake.canvases).toHaveLength(2);
     expect(fake.canvases[0]).toMatchObject({ width: 1920, height: 1080 });
     expect(fake.canvases[1]).toMatchObject({ width: 1920, height: 1080 });
-    // The gradient runs over the box, in canvas pixels: half the stage pixel numbers.
-    expect(fake.gradients[0][1]).toBeCloseTo(((2160 - 450) / 2 - 0.95) * 0.5);
     for (const layer of layers)
       layer.painted.forEach((p) => {
         p.x = 3000;
@@ -543,7 +513,7 @@ test('stage runs the background after Main listeners, and movement reports no ar
   expect(moves).toHaveLength(count);
 });
 
-test('setLook lays the bare picture out again only for a new look or a new light in the new look', () => {
+test('setLight lays the bare picture out again only for a new light', () => {
   const calls: string[] = [];
   const context = new Proxy(
     {},
@@ -564,21 +534,15 @@ test('setLook lays the bare picture out again only for a new look or a new light
   });
   try {
     const view = new MainBackgroundView();
-    const relaid = (look: 'classic' | 'new', light: number) => {
+    const relaid = (light: number) => {
       calls.length = 0;
-      const changed = view.setLook(look, light);
-      // The new look's water is the only thing that draws a radial gradient.
-      expect(changed).toBe(calls.includes('createLinearGradient'));
+      const changed = view.setLight(light);
       return { changed, water: calls.includes('createRadialGradient') };
     };
-    // Classic is the default: the same look at any light changes nothing.
-    expect(relaid('classic', 0.3)).toEqual({ changed: false, water: false });
-    expect(relaid('new', 0.5)).toEqual({ changed: true, water: true });
+    expect(relaid(0.5)).toEqual({ changed: true, water: true });
     // Quantised to 0.01.
-    expect(relaid('new', 0.504)).toEqual({ changed: false, water: false });
-    expect(relaid('new', 0.6)).toEqual({ changed: true, water: true });
-    expect(relaid('classic', 0.1)).toEqual({ changed: true, water: false });
-    expect(relaid('classic', 0.9)).toEqual({ changed: false, water: false });
+    expect(relaid(0.504)).toEqual({ changed: false, water: false });
+    expect(relaid(0.6)).toEqual({ changed: true, water: true });
   } finally {
     if (previous) Object.defineProperty(globalThis, 'document', previous);
     else Reflect.deleteProperty(globalThis, 'document');

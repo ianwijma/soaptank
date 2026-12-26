@@ -1,5 +1,5 @@
 /**
- * The end of a heavy shot in the new look (art-direction step 9, decision 167): what is drawn
+ * The end of a heavy shot (art-direction step 9, decision 167): what is drawn
  * depends on the record's `cause`. A hit is a full burst (a pop ring and droplets blown outward),
  * a shot stopped by a shield or a bullet-killer is a small fizzle, a shot that leaves the field
  * draws nothing. A record without a cause counts as neutralised. Every effect is a pooled sprite
@@ -9,7 +9,7 @@
 import { Texture } from 'pixi.js';
 import type { FxEndCause, FxRecord } from '../../core/types';
 import { DEWDROP_SIZE_CLASSES, sizeClassFor } from '../dewdrop-atlas';
-import { RING_TEX_R } from './beam-splash';
+import { RING_TEX_R } from './bake';
 import { fxRandom, fxSeed } from './fx-random';
 import type { FxSystem, SpriteSpec } from './fx-system';
 import type { HitFxEnv } from './hit-burst';

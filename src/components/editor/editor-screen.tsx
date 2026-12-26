@@ -58,7 +58,6 @@ import type { AccountClient } from '@/game/services/account-client';
 import type { AccountSession } from '@/game/services/account-session';
 import type { Published } from '@/game/services/account-publish';
 import { readEditorAnimation, rememberEditorAnimation } from '@/game/services/editor-animation';
-import { photorealPicturesWantedNow } from '@/game/services/photoreal-store';
 import { savedRoles, withRoles, type TankRoles } from '@/game/services/tank-code-build';
 import { Panel, Pill } from '../kit/kit';
 import { Icon } from '../ui';
@@ -305,8 +304,6 @@ export function EditorScreen({
   );
   // What the last button press could not do, said in words until the next press.
   const [notice, setNotice] = useState('');
-  // The New look: the canvas lies on the sand and the tank is the photoreal one (decision 290).
-  const [photoreal] = useState(photorealPicturesWantedNow);
   // Whether the remix of a built-in has been saved (decision 73): the banner goes with the save.
   const [remixSaved, setRemixSaved] = useState(false);
   const builtInRemix =
@@ -824,12 +821,12 @@ export function EditorScreen({
 
   return (
     <>
-      {photoreal ? <EditorSand /> : null}
+      {/* The canvas lies on the sand (decision 290). */}
+      <EditorSand />
       <div
         className="editor-screen"
         data-phone={phone ? '' : undefined}
         data-run={run ? '' : undefined}
-        data-sand={photoreal ? '' : undefined}
         // What the browser tests read of the build (the parts, as `JSON.stringify` has them).
         data-parts-json={partsNow}
       >

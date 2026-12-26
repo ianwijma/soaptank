@@ -60,10 +60,8 @@ export async function showShieldOwnership(pack: AssetPack, host: HTMLElement) {
   const panels: {
     label: string;
     clips: unknown[];
-    painted: string[];
     domes: number[];
     bubbles: number;
-    sprites: number;
     shield: number;
     life: number;
   }[] = [];
@@ -81,13 +79,9 @@ export async function showShieldOwnership(pack: AssetPack, host: HTMLElement) {
       shield: tank.shield,
       life: tank.life,
       clips: tank.shieldClips.map((clip) => ({ ...clip })),
-      // The children themselves are hidden: the dome draws what the view hands it.
-      painted: view.container.children
-        .filter((child) => child.label?.startsWith('shield-'))
-        .map((child) => child.label),
+      // What the dome draws: the view hands it the circles of its shields.
       domes: frame.domes.map((dome) => dome.radius),
       bubbles: frame.bubbles,
-      sprites: frame.sprites,
     });
   };
   const tick = (n: number) => {
@@ -117,7 +111,6 @@ export async function showShieldOwnership(pack: AssetPack, host: HTMLElement) {
     world.fireGun(tank, b, emptyInput());
     hit(0, 50);
     capture('Mount B · separate size, clock and hit');
-    const filmB = view.container.children.find((child) => child.label === 'shield-film:b:1');
     // Find geometry contributed only by the larger attached film, outside all design parts.
     const isolated = (key: string): Tank => ({
       ...tank,
@@ -139,8 +132,6 @@ export async function showShieldOwnership(pack: AssetPack, host: HTMLElement) {
     tick(15);
     world.damage(tank, 1);
     capture('A expires · B remains without immunity');
-    const retainedB = view.container.children.includes(filmB!);
-    const removedA = !view.container.children.some((child) => child.label === 'shield-film:a:1');
     tick(10);
     capture('B expires · both hit instances stay');
     world.fireGun(tank, a, emptyInput());
@@ -155,8 +146,6 @@ export async function showShieldOwnership(pack: AssetPack, host: HTMLElement) {
     return {
       panels,
       contact,
-      retainedB,
-      removedA,
       measurements,
       latestHit: tank.shieldHitClip!.key,
       pending: world.runtimeFor(world.field).pending.length,

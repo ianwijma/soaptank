@@ -8,7 +8,6 @@ test(`forcefield reorders existing artwork and preserves the arrival film`, asyn
   const status = page.locator('#status');
   await expect(status).toContainText('Ready', { timeout: 60000 });
   const proof = JSON.parse((await status.getAttribute('data-forcefield-order'))!);
-  expect(proof.retained).toBe(true);
   expect(proof.generation).toBe(1);
   expect(proof.panels.map((p: { ready: boolean }) => p.ready)).toEqual([
     false,

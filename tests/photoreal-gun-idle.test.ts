@@ -6,7 +6,6 @@ import { PoseStore } from '../src/game/core/art/pose-store';
 import { triggerMassiveCharge } from '../src/game/core/mounted-art';
 import type { Tank } from '../src/game/core/types';
 import { PARTS, STARTER } from '../src/game/data/catalog';
-import { DewdropAtlas, type AtlasCanvas } from '../src/game/render/dewdrop-atlas';
 import { GunArtFilter, forEachCollar } from '../src/game/render/photoreal/collars';
 import { filmCircles } from '../src/game/render/photoreal/picture-request';
 import type { FilmMatrix, FilmTank, TankFilmHook } from '../src/game/render/tank-film-hook';
@@ -21,20 +20,6 @@ import { createTank } from '../src/game/simulation/tank';
 const still: FilmMatrix = { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 };
 const pack = new AssetPack(catalogArt),
   textures = { get: () => Texture.EMPTY };
-const look = () => ({
-  look: 'new' as const,
-  atlas: new DewdropAtlas<Texture>({
-    createCanvas: (width, height): AtlasCanvas => ({
-      width,
-      height,
-      getContext: () =>
-        new Proxy({}, { get: () => () => ({ addColorStop() {} }), set: () => true }) as never,
-    }),
-    makeTexture: () => new Texture(),
-  }),
-  light: () => 1,
-  resolution: () => 1,
-});
 
 const GUNS = PARTS.filter((part) => part.id >= 2000 && gunBubble(part.id));
 const designOf = (type: number, key: string) => ({
@@ -47,7 +32,7 @@ const designOf = (type: number, key: string) => ({
 function rig(type: number, key = 'gun') {
   const tank: Tank = createTank(900, designOf(type, key), 'player'),
     poses = new PoseStore(catalogArt),
-    view = new TankView(tank.design, pack, textures, poses, look()),
+    view = new TankView(tank.design, pack, textures, poses),
     filter = new GunArtFilter();
   let place = { x: NaN, y: NaN },
     counted = 0;

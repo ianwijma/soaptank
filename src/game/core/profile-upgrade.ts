@@ -119,14 +119,9 @@ export const PROFILE_UPGRADES: readonly ProfileUpgradeStep[] = [
   // entries. Every stored value stays valid as it is, so nothing changes; the version is the mark
   // that keeps an older game from reading a profile that may hold levels it does not know.
   (stored) => stored,
-  // 12 -> 13 (decision 171): the look can be chosen in the settings, and the new look is the default
-  // (decision 153). A profile saved with the classic look before that choice existed is moved to the
-  // new look, once; a classic chosen afterwards is saved at version 13 and kept. Nothing else changes.
-  (stored) => {
-    const settings = stored.settings as Record<string, unknown> | null | undefined;
-    if (!settings || typeof settings !== 'object' || settings.look !== 'classic') return stored;
-    return { ...stored, settings: { ...settings, look: 'new' } };
-  },
+  // 12 -> 13: nothing changes. The settings' validation copies only the fields it knows, so a
+  // stored setting that is none of them is gone at the next save (decision 276).
+  (stored) => stored,
 ];
 
 /** The new code (`ST2.…`) of a stored design's parts and role, or null when they are no build. */

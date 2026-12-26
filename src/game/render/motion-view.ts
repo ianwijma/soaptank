@@ -1,7 +1,5 @@
-import type { Graphics } from 'pixi.js';
 import type { Field, Pickup, Projectile, Tank, Vec } from '../core/types';
 import type { DisplayMatrix } from '../core/display-transform';
-import { DEG } from '../core/math';
 import type { World } from '../simulation/world';
 import type { FieldSlot } from '../simulation/field-display';
 import type { WorldLayerKind } from '../simulation/world-display';
@@ -14,7 +12,6 @@ import {
 import {
   CAMERA_SNAP_DISTANCE,
   MotionHistory,
-  shortestAngle,
   THING_SNAP_DISTANCE,
   type Placement,
 } from './motion-history';
@@ -30,7 +27,6 @@ const LAYERS = ['bullet', 'top'] as const;
 const FIELD_NAMES = new Map(FIELD_SLOTS.map((slot) => [slot, `field:${slot ?? 'root'}`]));
 const slotName = (slot?: FieldSlot) => FIELD_NAMES.get(slot) ?? `field:${slot}`;
 const layerName = (kind: string) => `layer:${kind}`;
-const AVATAR_UNDER = 'pose:avatarUnder';
 
 /**
  * Projectiles the rules put back at their owner's emitter (orbitals: around their owner) while
@@ -44,20 +40,6 @@ const HELD_BY_OWNER: ReadonlySet<Projectile['kind']> = new Set([
 ]);
 // Snapped rather than drawn at the owner's blend offset: that would not be exact, since a healing
 // beam stays at the old emitter for up to two steps after a jump.
-
-/**
- * Draws what follows as if the projectile were at its blended place and heading: the whole shape
- * moves rigidly, so its authored pose and art frame stay those of the latest step. Pair with
- * `drawing.restore()`. Each call applies after the earlier ones: to the projectile's own place,
- * then the turn about it, then the move.
- */
-export function blendProjectile(drawing: Graphics, b: Projectile, to: Placement) {
-  drawing.save();
-  drawing.translateTransform(-b.x, -b.y);
-  const turn = shortestAngle(drawnAngle(b), to.angles[0]);
-  if (turn !== 0) drawing.rotateTransform(turn * DEG);
-  drawing.translateTransform(to.x, to.y);
-}
 
 /** The angle a projectile's art is turned by, as `core/art/projectile-art.ts` draws it. */
 export const drawnAngle = (b: Projectile) => (b.kind === 'grow' ? b.heading : b.angle);
@@ -108,12 +90,10 @@ function readMatrix(into: Placement, m: Readonly<DisplayMatrix>) {
   into.matrix[2] = m.c;
   into.matrix[3] = m.d;
 }
-const avatarUnderMatrix = (world: World, field: Field) =>
-  world.fieldDisplays.readPose(field, 'avatarUnder').pose.matrix;
 
 /**
- * One frame of the history: the field transforms (the camera), the avatar transform and the
- * bubble under it, tanks, projectiles and pickups. Call it once after every world step and every
+ * One frame of the history: the field transforms (the camera), the avatar transform, tanks,
+ * projectiles and pickups. Call it once after every world step and every
  * artwork-only frame. It only reads the world.
  */
 export function recordWorld(history: MotionHistory, world: World) {
@@ -142,7 +122,6 @@ export function recordWorld(history: MotionHistory, world: World) {
     for (const kind of LAYERS) matrix(field, layerName(kind), plain.layer(field, kind).matrix);
     matrix(field, layerName('bottom'), plain.bottom(field).matrix);
     matrix(field, layerName('tutorial'), plain.tutorial(field).matrix);
-    matrix(field, AVATAR_UNDER, avatarUnderMatrix(world, field));
     for (const owned of world.actorParents.owned(field)) tank(owned, field);
     for (const bullet of runtime.bullets)
       if (!bullet.dead) readBullet(history.record(bullet).to, bullet, field);
@@ -161,21 +140,6 @@ export function recordWorld(history: MotionHistory, world: World) {
 export interface HudShifts {
   allies: ReadonlyMap<number, Vec>;
   passives: ReadonlyMap<number, Vec>;
-}
-
-/**
- * The turret's tether aims at its owner where the owner is drawn. The projectile's own drawing
- * is moved afterwards (turned about its place, then put at its blended place), so the target is
- * given in the coordinates from before that move.
- */
-export function tetherTarget(b: Projectile, moved: Placement | undefined, owner: Vec): Vec {
-  if (!moved) return owner;
-  const turn = -shortestAngle(drawnAngle(b), moved.angles[0]) * DEG,
-    cos = Math.cos(turn),
-    sin = Math.sin(turn),
-    dx = owner.x - moved.x,
-    dy = owner.y - moved.y;
-  return { x: b.x + dx * cos - dy * sin, y: b.y + dx * sin + dy * cos };
 }
 
 /**
@@ -226,11 +190,6 @@ export class MotionView implements TransformSource {
   }
   tutorial(field: Field) {
     return this.transform(field, layerName('tutorial'), this.plain.tutorial(field));
-  }
-  /** The local matrix of the bubble under the avatar, inside the field's root. */
-  avatarUnder(field: Field): Readonly<DisplayMatrix> {
-    const latest = avatarUnderMatrix(this.world, field);
-    return this.matrix(field, AVATAR_UNDER, latest) ?? latest;
   }
   private track(key: object) {
     return this.blending ? this.history!.find(key) : undefined;

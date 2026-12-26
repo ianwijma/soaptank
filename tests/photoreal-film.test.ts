@@ -4,8 +4,6 @@ import { AssetPack } from '../src/game/assets/asset-pack';
 import { catalogArt } from '../src/game/core/art/art-library';
 import { PoseStore } from '../src/game/core/art/pose-store';
 import { AVATARS } from '../src/game/data/catalog';
-import { DewdropAtlas, type AtlasCanvas } from '../src/game/render/dewdrop-atlas';
-import type { TankLook } from '../src/game/render/dewdrop-tank';
 import { barrelHeading, forEachCollar } from '../src/game/render/photoreal/collars';
 import {
   FILM_FLOATS,
@@ -314,32 +312,6 @@ test('a gun collar sits on its bubble and turns with the barrel', () => {
 });
 
 // The tank view with and without the film hook.
-const stubContext: any = new Proxy(function () {}, {
-  get: (_, key) =>
-    typeof key === 'symbol'
-      ? undefined
-      : key === 'globalAlpha'
-        ? 1
-        : key === 'getImageData'
-          ? (_x: number, _y: number, w: number, h: number) => ({
-              data: new Uint8ClampedArray(w * h * 4),
-            })
-          : stubContext,
-  set: () => true,
-  apply: () => stubContext,
-});
-
-function makeLook(): TankLook {
-  const atlas = new DewdropAtlas<Texture>({
-    createCanvas: (width, height): AtlasCanvas => ({
-      width,
-      height,
-      getContext: () => stubContext,
-    }),
-    makeTexture: () => new Texture(),
-  });
-  return { look: 'new', atlas, light: () => 1, resolution: () => 1 };
-}
 
 const pack = new AssetPack(catalogArt),
   poses = new PoseStore(catalogArt),
@@ -376,16 +348,11 @@ class Spy implements TankFilmHook {
 
 test('a tank view without a film, or with one that is not active, creates the same objects as before', () => {
   const tank = createTank(1, design, 'player');
-  const plain = new TankView(tank.design, pack, textures, poses, makeLook());
+  const plain = new TankView(tank.design, pack, textures, poses);
   plain.update(tank);
-  const shape = (view: TankView) => ({
-    bodies: view.bodyLayer.children.filter((c) => c.visible).length,
-    films: view.filmLayer.children.filter((c) => c.visible).length,
-    kids: view.container.children.map((c) => c.label),
-  });
+  const shape = (view: TankView) => view.container.children.map((c) => c.label);
   const before = shape(plain);
-  expect(before.bodies).toBeGreaterThan(5);
-  const waiting = new TankView(tank.design, pack, textures, poses, makeLook());
+  const waiting = new TankView(tank.design, pack, textures, poses);
   const spy = new Spy(false);
   waiting.film = spy;
   waiting.update(tank);
@@ -397,34 +364,25 @@ test('a tank view without a film, or with one that is not active, creates the sa
   waiting.destroy();
 });
 
-test('with an active film the bubbles are handed over, not drawn; the guns still are', () => {
+test('with an active film the bubbles are handed over', () => {
   const tank = createTank(1, design, 'enemy');
-  const plain = new TankView(tank.design, pack, textures, poses, makeLook());
   tank.rotation = 20;
-  plain.update(tank);
-  const sprites = plain.bodyLayer.children.filter((c) => c.visible);
-  const view = new TankView(tank.design, pack, textures, poses, makeLook());
+  const view = new TankView(tank.design, pack, textures, poses);
   const spy = new Spy(true);
-  // Drawn as sprites first, then the film becomes active: the sprites go away.
+  // Updated without a film first, then the film becomes active.
   view.update(tank);
-  expect(view.bodyLayer.children.filter((c) => c.visible).length).toBe(sprites.length);
   view.film = spy;
   view.update(tank);
-  expect(view.bodyLayer.children.filter((c) => c.visible)).toHaveLength(0);
-  expect(view.filmLayer.children.filter((c) => c.visible)).toHaveLength(0);
   view.container.position.set(30, 40);
   view.drawFilm(tank);
   expect(spy.taken).toHaveLength(1);
   const taken = spy.taken[0]!;
   expect(taken.tank).toBe(tank);
-  expect(taken.count).toBe(sprites.length);
+  expect(taken.count).toBeGreaterThan(5);
   // No gold ring goes to the film: a gun that is not in yet leaves its bubble alone.
   expect(spy.extra).toEqual([]);
   expect(FILM_FRAGMENT).not.toContain('ringBand');
-  // Each circle is where its body sprite was.
-  for (const [i, sprite] of sprites.entries()) {
-    expect(taken.circles[i * FILM_STRIDE + FILM_X]).toBeCloseTo(sprite.x, 5);
-    expect(taken.circles[i * FILM_STRIDE + FILM_Y]).toBeCloseTo(sprite.y, 5);
+  for (let i = 0; i < taken.count; i++) {
     expect(taken.circles[i * FILM_STRIDE + FILM_R]).toBeGreaterThan(0);
     expect(taken.circles[i * FILM_STRIDE + FILM_ALPHA]).toBe(1);
   }
@@ -443,11 +401,15 @@ test('with an active film the bubbles are handed over, not drawn; the guns still
   view.update(tank);
   view.drawFilm(tank);
   expect(spy.taken[1]!.count).toBeLessThan(taken.count);
-  // The film lets go: the sprites come back.
-  spy.active = false;
+  // The film lets go and is given nothing; active again it gets the whole tank.
   tank.hiddenParts.clear();
+  spy.active = false;
   view.update(tank);
-  expect(view.bodyLayer.children.filter((c) => c.visible)).toHaveLength(sprites.length);
-  plain.destroy();
+  view.drawFilm(tank);
+  expect(spy.taken).toHaveLength(2);
+  spy.active = true;
+  view.update(tank);
+  view.drawFilm(tank);
+  expect(spy.taken[2]!.count).toBe(taken.count);
   view.destroy();
 });

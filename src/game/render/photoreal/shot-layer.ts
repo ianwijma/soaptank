@@ -141,8 +141,8 @@ export class ShotLayer {
   }
 
   /**
-   * True when the layer took the shot; false means the renderer draws it as before. `extras` is a
-   * turret's tether target and a whip's samples, in field pixels, for the kinds that need them.
+   * Draws one shot. `extras` is a turret's tether target and a whip's samples, in field pixels,
+   * for the kinds that need them.
    */
   draw(
     place: ShotPlace,
@@ -150,8 +150,8 @@ export class ShotLayer {
     moved: ShotMoved | undefined,
     light: number,
     extras?: SpecialExtras,
-  ): boolean {
-    return this.batch.add(place, b, moved, light, extras);
+  ) {
+    this.batch.add(place, b, moved, light, extras);
   }
 
   /** Once per draw, after the shots of every field. */

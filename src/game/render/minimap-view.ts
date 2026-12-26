@@ -8,29 +8,29 @@ import { cornerBrackets, glassCapsule, type HudSkin } from './hud-skin';
 export class MinimapView {
   root = new Container();
   private paint = new Graphics();
-  /** The new look's glass, under the marks. */
+  /** The glass, under the marks. */
   private plate = new Graphics();
   private plateKey = '';
-  private skin: HudSkin | null = null;
+  /** The skin of the last update. */
+  private skin?: HudSkin;
   constructor() {
     this.root.position.set(MINIMAP.origin.x, MINIMAP.origin.y);
     this.root.addChild(this.paint, this.plate);
     this.plate.zIndex = -1;
-    this.plate.visible = false;
     this.root.sortableChildren = true;
   }
   /** `largeWidth` narrows the large map (the HUD layout's `largeMapWidth`). */
   update(
     world: World,
     offset: Vec = { x: 0, y: 0 },
-    largeWidth?: number,
-    skin: HudSkin | null = null,
+    largeWidth: number | undefined,
+    skin: HudSkin,
   ) {
     this.root.position.set(MINIMAP.origin.x + offset.x, MINIMAP.origin.y + offset.y);
     this.draw(world, largeWidth, skin);
   }
-  private draw(world: World, largeWidth: number | undefined, skin: HudSkin | null) {
-    const ink = skin?.ink ?? 0xffffff;
+  private draw(world: World, largeWidth: number | undefined, skin: HudSkin) {
+    const ink = skin.ink;
     const g = this.paint,
       mode = world.mapMode,
       authored = MINIMAP.modes[mode - 1];
@@ -48,30 +48,23 @@ export class MinimapView {
       : authored;
     const center = mapCenter(world);
     g.clear();
-    this.plate.visible = skin !== null;
     if (skin !== this.skin) {
       this.skin = skin;
       this.plateKey = '';
     }
-    if (skin) {
-      // The glass is drawn once into its own layer and again only when its shape changes.
-      const key = `${layout.size?.width}x${layout.size?.height}`;
-      if (key !== this.plateKey) {
-        this.plateKey = key;
-        const p = this.plate.clear();
-        if (layout.size) {
-          glassCapsule(p, skin, 0, 0, layout.size.width, layout.size.height, 8, skin.mapPlate);
-          cornerBrackets(p, skin, layout.size.width, layout.size.height);
-        }
-        // The same corner radius as the map, so the button's corner sits in the map's.
-        glassCapsule(p, skin, 0, 0, 24.5, 24, 8);
+    // The glass is drawn once into its own layer and again only when its shape changes.
+    const key = `${layout.size?.width}x${layout.size?.height}`;
+    if (key !== this.plateKey) {
+      this.plateKey = key;
+      const p = this.plate.clear();
+      if (layout.size) {
+        glassCapsule(p, skin, 0, 0, layout.size.width, layout.size.height, 8, skin.mapPlate);
+        cornerBrackets(p, skin, layout.size.width, layout.size.height);
       }
+      // The same corner radius as the map, so the button's corner sits in the map's.
+      glassCapsule(p, skin, 0, 0, 24.5, 24, 8);
     }
     if (layout.size) {
-      if (!skin)
-        g.roundRect(0, 0, layout.size.width, layout.size.height, 8)
-          .fill({ color: 0xffffff, alpha: 0.05 })
-          .stroke({ color: 0xffffff, alpha: 0.2, width: 5 });
       const x = (col: number) => layout.center.x + (col - center.col) * 25 * layout.scale;
       const y = (row: number) => layout.center.y + (row - center.row) * 25 * layout.scale;
       // The simple fallback uses the same viewport and cell spacing as the authored map.
@@ -84,7 +77,7 @@ export class MinimapView {
         if (inside(from.col, from.row) && inside(to.col, to.row))
           g.moveTo(x(from.col), y(from.row))
             .lineTo(x(to.col), y(to.row))
-            .stroke({ color: ink, alpha: skin ? 0.55 : 1, width: 2 * layout.scale });
+            .stroke({ color: ink, alpha: 0.55, width: 2 * layout.scale });
       }
       for (const field of world.fields.values()) {
         if (!inside(field.col, field.row)) continue;
@@ -92,8 +85,8 @@ export class MinimapView {
           cy = y(field.row),
           r = 7.5 * layout.scale;
         g.circle(cx, cy, r)
-          .fill({ color: ink, alpha: mapDotFrame(field) === 1 ? (skin ? 0.4 : 0.3) : 0 })
-          .stroke({ color: ink, width: skin ? Math.max(1.2, layout.scale) : layout.scale });
+          .fill({ color: ink, alpha: mapDotFrame(field) === 1 ? 0.4 : 0 })
+          .stroke({ color: ink, width: Math.max(1.2, layout.scale) });
         if (field.destroyed)
           g.moveTo(cx - r, cy - r)
             .lineTo(cx + r, cy + r)
@@ -103,10 +96,7 @@ export class MinimapView {
       }
       g.circle(layout.center.x, layout.center.y, 1.75).fill({ color: ink, alpha: 0.75 });
     }
-    if (skin) {
-      if (world.mapHovered) g.roundRect(0, 0, 24.5, 24, 8).fill({ color: ink, alpha: 0.3 });
-    } else
-      g.roundRect(0, 0, 24.5, 24, 6).fill({ color: 0xffffff, alpha: world.mapHovered ? 0.5 : 0.2 });
+    if (world.mapHovered) g.roundRect(0, 0, 24.5, 24, 8).fill({ color: ink, alpha: 0.3 });
     if (mode === 2) g.moveTo(6, 6.5).lineTo(17.4, 6.5).stroke({ color: ink, width: 1 });
     else {
       g.rect(6, 6.5, 11.4, 11).stroke({ color: ink, width: 1 });

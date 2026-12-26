@@ -79,12 +79,11 @@ export const VOLUME_ROWS = [
 ] as const;
 /**
  * The choices, in the order of the screen, each with the `labels` and `values` of the same index
- * (decisions 169 to 172: Look is Classic / New, Reduced motion is Device / Off / On, Device being null).
+ * (decisions 169 to 172: Reduced motion is Device / Off / On, Device being null).
  */
 export const SETTING_ROWS = [
   { key: 'shake', label: 'Screen shake', values: [false, true], labels: ['Off', 'On'] },
   { key: 'efficient', label: 'Efficiency mode', values: [false, true], labels: ['Off', 'On'] },
-  { key: 'look', label: 'Look', values: ['classic', 'new'], labels: ['Classic', 'New'] },
   {
     key: 'reducedMotion',
     label: 'Reduced motion',

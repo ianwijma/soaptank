@@ -38,7 +38,7 @@ test(`pause retains authored raster extents, caption geometry and the 50% dim ov
   const dialog = page.getByRole('dialog', { name: 'Paused', exact: true });
   const shadePaint = async () => {
     const shade = page.locator('.dim-layer');
-    // The new look's pause screen is glass (a blur and a fill) over the dim: taken away for both
+    // The pause screen is glass (a blur and a fill) over the dim: taken away for both
     // pictures, so that only the dim tells them apart.
     const bare = () =>
       stage.screenshot({

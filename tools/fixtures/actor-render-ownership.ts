@@ -72,10 +72,8 @@ export async function showActorRenderOwnership(pack: AssetPack, host: HTMLElemen
   const nodes = () =>
     (renderer as unknown as { tankNodes: Map<Tank | number, TankView> }).tankNodes;
   const view = (tank: Tank) => nodes().get(tank) ?? nodes().get(tank.uid);
-  // The tank's own children: without the two sprite layers of the look before photoreal, which a
-  // view holds empty however bare the tank is (they go in step 14).
-  const actual = (view: TankView) =>
-    view.container.children.filter((child) => child !== view.bodyLayer && child !== view.filmLayer);
+  // The tank's own children.
+  const actual = (view: TankView) => [...view.container.children];
   const displayed = () => {
     const names: string[] = [];
     const visit = (root: Container) => {
@@ -241,7 +239,7 @@ export async function showActorRenderOwnership(pack: AssetPack, host: HTMLElemen
       for (const view of [childView, statusView])
         if (view) view.container.visible = view === target;
       rig.forget(tank);
-      rig.drawBare([target, tank]);
+      const domes = rig.drawBare([target, tank]).domes.length;
       const { frame, ink } = stage();
       const index = paintIndex++,
         x = (index % 2) * 275,
@@ -251,7 +249,7 @@ export async function showActorRenderOwnership(pack: AssetPack, host: HTMLElemen
       ctx.drawImage(frame.canvas, x, y, 275, 130);
       ctx.fillStyle = '#e7f7ff';
       ctx.fillText(label, x + 6, y + 145);
-      return { ink, children: actual(target).map((child) => child.label) };
+      return { ink, domes, children: actual(target).map((child) => child.label) };
     };
     const livePaint = paint('Retained status / shield / forcefield');
     const retainedChildren = [...childView.container.children];

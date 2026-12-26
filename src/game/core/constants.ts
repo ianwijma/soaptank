@@ -37,7 +37,6 @@ export const DEFAULT_SETTINGS = {
   musicVolume: 1,
   shake: true,
   efficient: false,
-  look: 'new',
   reducedMotion: null,
   swapSticks: false,
   aimAssist: true,

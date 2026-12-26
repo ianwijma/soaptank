@@ -122,46 +122,20 @@ test('colour is part of the key', () => {
   expect(atlas.has(0.5, ENEMY)).toBe(true);
 });
 
-test('default size holds 4 sets x 2 crossfading buckets without re-baking', () => {
+test('default size holds 3 colours x 2 crossfading buckets without re-baking', () => {
   const { atlas, log } = makeAtlas();
   const PINATA = 0x5bc52e;
-  const GOLD = 0xc08a0a;
   expect(DEWDROP_ATLAS_ENTRIES).toBe(8);
   for (let i = 0; i < 3; i++) {
     for (const light of [0.5, 0.625]) {
       atlas.frames(light, PLAYER);
       atlas.frames(light, ENEMY);
       atlas.frames(light, PINATA);
-      atlas.frames(light, GOLD, 'weapon');
     }
   }
-  expect(atlas.bakeCount).toBe(8);
+  expect(atlas.bakeCount).toBe(6);
   expect(log.destroyed).toBe(0);
-  expect(atlas.size).toBe(8);
-});
-
-test('the weapon set is its own bake, painted with the gold ring', () => {
-  const { atlas } = makeAtlas();
-  const GOLD = 0xc08a0a;
-  const calls: string[] = [];
-  const painted = new Proxy(stubContext, {
-    get: (t, key) => {
-      if (key === 'createLinearGradient') return () => (calls.push('linear'), t);
-      return Reflect.get(t, key);
-    },
-  });
-  const probe = new DewdropAtlas<{ destroy(): void }>({
-    createCanvas: (width, height): AtlasCanvas => ({ width, height, getContext: () => painted }),
-    makeTexture: () => ({ destroy() {} }),
-  });
-  probe.frames(1, GOLD); // round bubble: no linear gradient in its body
-  expect(calls.length).toBe(0);
-  probe.frames(1, GOLD, 'weapon'); // the ring is lit by a linear gradient, one per size class
-  expect(calls.length).toBe(5);
-  const round = atlas.frames(1, GOLD);
-  expect(atlas.frames(1, GOLD, 'weapon')).not.toBe(round);
-  expect(atlas.has(1, GOLD, 'weapon')).toBe(true);
-  expect(atlas.bakeCount).toBe(2);
+  expect(atlas.size).toBe(6);
 });
 
 test('the oldest entry is destroyed past the limit', () => {

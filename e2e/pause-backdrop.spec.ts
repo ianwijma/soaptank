@@ -56,7 +56,7 @@ test(`pause keeps the live game canvas visible under a dim layer and the panel`,
   // Across the minimap's lower edge, clear of the panel's pieces: the light water alone has too
   // little contrast for a spread.
   const sample = [20, 80, 200, 40];
-  // The new look's pause screen is glass (a blur and a fill) over the dim: taken away for both
+  // The pause screen is glass (a blur and a fill) over the dim: taken away for both
   // pictures, so that only the dim tells them apart.
   const bare = () =>
     stage.screenshot({

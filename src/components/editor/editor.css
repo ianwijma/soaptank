@@ -19,17 +19,9 @@
   font-size: 14px;
 }
 /*
- * In a run the editor sits over the paused game and the upgrade screen, which stay mounted behind
- * it: it gets the stage's own background, so nothing of them shows through.
- */
-.editor-screen[data-run] {
-  background: linear-gradient(180deg, rgb(7 163 180) 0%, rgb(6 61 96) 100%);
-}
-
-/*
- * The New look: the editor lies on the game's sand (decision 290), a still picture behind the whole
- * screen (`editor-sand.tsx`); until it is painted the canvas is the sand's plain colour. What had a
- * see-through fill gets the panels' own, so that its words are read on the light sand.
+ * The editor lies on the game's sand (decision 290), a still picture behind the whole
+ * screen (`editor-sand.tsx`); until it is painted the canvas is the sand's plain colour. In a run
+ * it covers the paused game and the upgrade screen, which stay mounted behind the editor.
  */
 .editor-sand {
   position: absolute;
@@ -39,12 +31,6 @@
   width: 100%;
   height: 100%;
   background: #8f9c89;
-}
-.editor-screen[data-sand] {
-  background: none;
-}
-.editor-screen[data-sand] .editor-minimap {
-  border-color: #d9f6ff;
 }
 
 /* --- Top bar ---------------------------------------------------------------------------------- */
@@ -792,7 +778,7 @@
   overflow: hidden;
   border-radius: 13px;
   background: #0c3f52d9;
-  border: 1px solid #c7f4ff3b;
+  border: 1px solid #d9f6ff;
   box-shadow: 0 8px 40px #06273d40;
   cursor: pointer;
   touch-action: none;

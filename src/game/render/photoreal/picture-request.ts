@@ -143,6 +143,11 @@ export interface PictureRequest {
    * `PictureMaker.drop` or its next paint with others.
    */
   holder?: number;
+  /**
+   * Weapon types that are given up: their guns are neither loaded nor waited for, and their
+   * bubbles show without one.
+   */
+  without?: readonly number[];
   /** An icon: shrink and centre what would cross the edge (`fitRequest`), once the guns are in. */
   fit?: boolean;
 }
@@ -246,6 +251,12 @@ export interface PictureMaker {
   paint(target: PictureTarget, request: PictureRequest): PaintResult;
   /** Draws the sand (opaque) and copies it into `target`, as `paint` does for a tank. */
   paintSand?(target: PictureTarget, request: SandRequest): PaintResult;
+  /** The weapon types that made the last `paint` answer `failed` or `waiting`. */
+  lostGuns?(): readonly number[];
+  /** Those of them whose load failed. */
+  failedGuns?(): readonly number[];
+  /** Calls `listener` with each weapon type whose gun has loaded from now on. */
+  onGunLoad?(listener: (type: number) => void): void;
   /** `holder` is done: its guns may be freed. Optional: the light maker has none. */
   drop?(holder: number): void;
   /** Frees the GL context and everything made on it. */

@@ -20,7 +20,6 @@ import {
   SPECIAL_VERTEX,
 } from '../src/game/render/photoreal/special-shader-source';
 import {
-  SHOT_LOOK,
   SPECIAL_CABLE,
   SPECIAL_LOOK,
   SPECIAL_TETHER,
@@ -55,8 +54,6 @@ test('the layer takes all 14 special kinds and leaves no kind as today', () => {
   expect(batch.bodies).toBe(0);
   expect(batch.wakes).toBe(0);
   expect(batch.light).toBe(0.5);
-  for (const kind of Object.keys(SHOT_LOOK) as ProjectileKind[])
-    expect(SHOT_LOOK[kind]).not.toBe('today');
 });
 
 test('an instance holds the place, unit, angle, side, object number and alpha', () => {
@@ -155,7 +152,7 @@ test('a whip is a cable between neighbouring samples and a bead on each, the tip
   expect(at(batch, 0)[9]! * at(batch, 0)[2]!).toBeCloseTo(20, 4);
   expect(at(batch, 3)[7]).toBe(0);
   expect(at(batch, 6)[7]).toBe(1);
-  // A whip with no samples draws nothing and is still taken (today's look draws nothing either).
+  // A whip with no samples draws nothing and is still taken.
   batch.begin();
   expect(batch.add(PLACE, shot('whip'), undefined)).toBe(true);
   expect(batch.count).toBe(0);

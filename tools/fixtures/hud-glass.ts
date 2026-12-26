@@ -1,6 +1,6 @@
 import { importActorFixtures } from './actor-attachments';
 import { importAvatarFixture } from './avatar-attachments';
-import { parseFixtureQuery } from './look';
+import { parseFixtureQuery } from './query';
 import { Application, Graphics } from 'pixi.js';
 import { HUD, LIFE_REST_Y } from '../../src/game/core/hud';
 import { STARTER } from '../../src/game/data/catalog';
@@ -23,13 +23,12 @@ const DESIGN = {
 
 /**
  * The Pixi HUD (life and weapon panels, compact minimap, tactical HUD) over a flat water colour of
- * the light in the address (`&light=0..1`, 1 when missing), in the look of the address. The water
+ * the light in the address (`&light=0..1`, 1 when missing). The water
  * is the Dewdrop background's first stop; the real background arrives with its own step.
  * `&water=rrggbb` paints another water behind the same HUD, to show what the panels let through.
  */
 export async function showHudGlass(host: HTMLElement) {
   const light = parseFixtureQuery(location.search).light ?? 1;
-  const { look } = parseFixtureQuery(location.search);
   const water = new URLSearchParams(location.search).get('water');
   const app = new Application();
   await app.init({
@@ -88,8 +87,8 @@ export async function showHudGlass(host: HTMLElement) {
   canvas.style.cssText = `width:${SIZE.width}px;height:${SIZE.height}px`;
   host.replaceChildren(canvas);
   try {
-    // The renderer's own choice: a skin in the new look from the pinned light, none in classic.
-    const skin = hudSkinFor(look, world);
+    // The renderer's own choice: the skin of the pinned light.
+    const skin = hudSkinFor(world);
     tactical.update(world.tacticalHud, undefined, undefined, skin);
     minimap.update(world, undefined, undefined, skin);
     hud.update(world, undefined, skin);
@@ -98,8 +97,7 @@ export async function showHudGlass(host: HTMLElement) {
     // What the HUD was given, for the e2e: the skin itself, not the water behind it.
     return {
       light,
-      look,
-      skin: skin && { uiLight: skin.uiLight, waterInk: skin.waterInk, hairWidth: skin.hairWidth },
+      skin: { uiLight: skin.uiLight, waterInk: skin.waterInk, hairWidth: skin.hairWidth },
       // Where the life panel is painted, in stage pixels.
       panel: hud.paintedPanels().bars,
     };

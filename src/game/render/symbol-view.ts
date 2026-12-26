@@ -68,8 +68,8 @@ export class SymbolView {
   private drawing?: Graphics;
   private leaf?: Sprite;
   /**
-   * New look only: the leaf shape of a bubble leaf. Such a view draws no raster and no glow; its
-   * `root` is the anchor whose transform places the tank's Dewdrop sprites (`walkBubbles`).
+   * The leaf shape of a bubble leaf. Such a view draws no raster and no glow; its `root` is the
+   * anchor whose transform places the tank's bubbles (`walkBubbles`).
    */
   readonly bubble?: LeafFacts;
   /** The child views in draw order (back to front) as of the last paint; what `walkBubbles` follows. */
@@ -77,13 +77,13 @@ export class SymbolView {
   /** The alpha the combined colour leaves, kept so the bubble walk does not work it out per node. */
   private combinedAlpha = 1;
   /**
-   * New look: a number that grows whenever anything the bubble walk reads changed in this view or
+   * A number that grows whenever anything the bubble walk reads changed in this view or
    * below it (a child came, went or moved, or a colour or alpha changed). A caller whose stamp
    * and own matrix are the same as at its last walk may keep the bubbles it placed then.
    */
   stamp = 0;
   /**
-   * New look: this view's placement in its parent as the display list gave it (in tank units), the
+   * This view's placement in its parent as the display list gave it (in tank units), the
    * matrix `walkBubbles` composes. Written by the parent's paint; the Pixi `root` transform of a
    * bubble leaf is not kept (the leaf is not in the tree).
    */
@@ -95,12 +95,10 @@ export class SymbolView {
     private assets: AssetPack,
     private textures: RasterTextures,
     playback?: ClipPlayback,
-    /** Bubble leaves become anchors for Dewdrop sprites (new look) instead of raster sprites. */
-    private dewdrop = false,
   ) {
     this.terminal = !assets.spriteInfo(id)?.placements.some((p) => p.charId !== undefined);
     if (playback) this.ownedPose = new ArtClip(id, assets, playback.random);
-    const facts = dewdrop ? LEAVES[id] : undefined;
+    const facts = LEAVES[id];
     if (facts?.circles.length) this.bubble = facts;
     const r = this.bubble ? undefined : assets.leaves.get(id);
     if (r) {
@@ -119,7 +117,7 @@ export class SymbolView {
     ];
   }
   /**
-   * New look: visits every visible bubble leaf below (and including) this view, back to front, with
+   * Visits every visible bubble leaf below (and including) this view, back to front, with
    * its matrix in the space `parent` is given in and the alpha it is drawn with. Subtrees that are
    * hidden are skipped. `alpha` is what captured ancestors (glow or cached groups) still apply.
    */
@@ -203,7 +201,7 @@ export class SymbolView {
         this.children.delete(depth);
       }
     const masks: { depth: number; end: number; view: SymbolView }[] = [];
-    // New look: has anything the bubble walk reads changed below? (`stamp`)
+    // Has anything the bubble walk reads changed below? (`stamp`)
     let changed = placements.length !== this.ordered.length,
       stamp = this.stamp,
       at = 0;
@@ -212,11 +210,11 @@ export class SymbolView {
       let node = this.children.get(p.depth);
       if (!node || node.id !== p.charId || (pose && node.pose !== childPose)) {
         node?.view.destroy();
-        const view = new SymbolView(p.charId, this.assets, this.textures, undefined, this.dewdrop);
+        const view = new SymbolView(p.charId, this.assets, this.textures);
         node = { id: p.charId, view, pose: childPose, placed: new Float64Array(6).fill(NaN) };
         this.children.set(p.depth, node);
       }
-      // A bubble leaf of the new look draws nothing in the Pixi tree: its matrix is only read by
+      // A bubble leaf draws nothing in the Pixi tree: its matrix is only read by
       // `walkBubbles`, so it stays out of the tree (and is never decomposed), unless it is a mask.
       const inTree = !node.view.bubble || p.clipDepth !== undefined,
         attach = inTree && node.view.root.parent !== this.root;
@@ -225,10 +223,9 @@ export class SymbolView {
       if (this.ordered[at] !== node.view) changed = true;
       this.ordered[at++] = node.view;
       const m = p.matrix;
-      // The new look moves a child only when its matrix really changed, and says so in `stamp`.
+      // A child is moved only when its matrix really changed, and `stamp` says so.
       const placed = node.placed;
       if (
-        !this.dewdrop ||
         attach ||
         placed[0] !== m.a ||
         placed[1] !== m.b ||
@@ -259,7 +256,7 @@ export class SymbolView {
         p.color ?? IDENTITY_COLOR,
         this.glows.length || this.bitmapCache ? IDENTITY_COLOR : this.combinedColor,
       );
-      // A bubble leaf of the new look has nothing of its own to blend, isolate or filter.
+      // A bubble leaf has nothing of its own to blend, isolate or filter.
       if (!node.view.bubble)
         node.view.setBlendMode(
           p.blendMode ?? 1,
@@ -392,7 +389,7 @@ export class SymbolView {
     this.root.blendMode = this.root.filters?.length ? 'normal' : local;
   }
   private setPlacementFilters(p: DisplayPlacement) {
-    // A bubble leaf in the new look has no picture to glow or cache (plan section 3).
+    // A bubble leaf has no picture to glow or cache (plan section 3).
     if (this.bubble) return;
     const key = JSON.stringify([p.filters ?? [], p.cacheAsBitmap ?? 0]);
     if (key === this.filterKey) return;

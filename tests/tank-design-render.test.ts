@@ -3,14 +3,15 @@ import { AVATARS, ENEMIES } from '../src/game/data/catalog';
 import { editorSaveCheck } from '../src/game/simulation/editor-validation';
 import {
   contactSheetSvg,
+  sheetLayout,
+  sheetRingsSvg,
   sheetRows,
   tankLabels,
   wrapLabel,
 } from '../tools/tank-design/lib/contact-sheet';
-import { readFileSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dewdropPalette } from '../src/game/render/dewdrop-palette';
-import { dewdropBackground, tankSvg } from '../tools/tank-design/lib/render-svg';
+import { tankSvg } from '../tools/tank-design/lib/render-svg';
 import { parseItems, parseRowBreaks } from '../tools/tank-design/lib/sheet-spec';
 import { isMirrorSymmetric, tankFacts } from '../tools/tank-design/lib/tank-facts';
 import {
@@ -125,11 +126,8 @@ test('tankSvg is a standalone svg with bubbles, a ring, a label and a fixed scal
   expect(tankSvg(ENEMIES[0], { pxPerUnit: 2 })).not.toContain('<circle');
 });
 
-const hexOf = (c: number) => c.toString(16).padStart(6, '0');
-
-test('classic look is the default and draws no gradients', () => {
+test('the drawing is flat: no gradients', () => {
   const plain = tankSvg(maelstrom, { size: 300 });
-  expect(tankSvg(maelstrom, { size: 300, look: 'classic', light: 0.2, side: 'enemy' })).toBe(plain);
   expect(plain).not.toContain('<defs');
   expect(plain).not.toContain('Gradient');
   const sheet = contactSheetSvg([{ design: maelstrom, labels: ['M'] }], { columns: 1, cell: 200 });
@@ -137,124 +135,46 @@ test('classic look is the default and draws no gradients', () => {
   expect(sheet).toContain('fill="#16243b"');
 });
 
-test('new look draws bubbles with a body gradient, an edge, a film band and a crescent', () => {
-  const svg = tankSvg(maelstrom, { size: 300, look: 'new' });
-  expect(svg).toContain('<radialGradient');
-  expect(svg).toContain('fill="url(#dd-');
-  expect(svg).toContain('class="crescent"');
-  expect(svg).toContain('stroke-linecap="round"');
-  expect(svg).toContain('hsl(');
-  // body, band and crescent for every ellipse
-  const ellipses = tankSvg(maelstrom, { size: 300 }).match(/<ellipse/g)!.length;
-  // (weapon leaves are gold rings instead: centre, ring, inner line and outer edge)
-  const crescents = svg.match(/class="crescent"/g)!.length;
-  const rings = svg.match(/class="weapon-ring"/g)?.length ?? 0;
-  expect(crescents + rings).toBe(ellipses);
-  expect(svg.match(/<ellipse/g)).toHaveLength(crescents * 2 + rings * 4);
-});
-
-test('the crescent stays up-left in sheet space whatever the part rotation', () => {
-  // Direction of the crescent's middle (angle LIGHT_ANGLE) in sheet space: the group's linear map
-  // under the shape matrix must be a pure scale, so the arc is not turned by the part.
-  const check = (rotation: number) => {
-    const design = loadTank({ parts: [{ type: 1001, x: 5, y: 3, rotation, scale: 1.3 }] }).design;
-    const svg = tankSvg(design, { size: 300, look: 'new' });
-    const shape = svg.match(
-      /<g transform="matrix\(([^)]+)\)">(?:(?!<\/g>).)*?class="crescent" transform="matrix\(([^)]+)\)"/s,
-    );
-    expect(shape).not.toBeNull();
-    const [a, b, c, d] = shape![1].split(' ').map(Number);
-    const [ia, ib, ic, id] = shape![2].split(' ').map(Number);
-    // M * G = s * I
-    const s = Math.sqrt(Math.abs(a * d - b * c));
-    expect(a * ia + c * ib).toBeCloseTo(s, 2);
-    expect(b * ic + d * id).toBeCloseTo(s, 2);
-    expect(b * ia + d * ib).toBeCloseTo(0, 2);
-    expect(a * ic + c * id).toBeCloseTo(0, 2);
-    return svg.match(/<path d="([^"]+)"/)![1];
-  };
-  // the same arc path (in the sheet-aligned frame) at every rotation
-  const paths = [0, 37, 90, 200].map(check);
-  expect(new Set(paths).size).toBe(1);
-});
-
-test('weapon leaves are the gold ring on every side, with the atlas gold (decision 161)', () => {
-  const weapon = (rotation: number) =>
-    loadTank({
-      parts: [
-        { type: 1001, x: 0, y: 0, rotation: 0, scale: 1 },
-        { type: 2001, x: 8, y: 4, rotation, scale: 1 },
-      ],
-    }).design;
-  for (const light of [1, 0]) {
-    const pal = dewdropPalette(light);
-    for (const side of ['player', 'enemy'] as const) {
-      const svg = tankSvg(weapon(0), { look: 'new', light, side });
-      expect(svg).toContain('class="weapon-ring"');
-      expect(svg).toContain('class="weapon-lit"');
-      // the ring is drawn in the weapon gold, never the side colour
-      expect(svg).toContain(`stroke="#${hexOf(pal.weapon)}"`);
-      expect(svg).toContain(`dw-${hexOf(pal.weapon)}-${light * 100}`);
-    }
-  }
-  // the body part next to it stays a round Dewdrop bubble
-  const svg = tankSvg(weapon(0), { look: 'new' });
-  const bodyOnly = tankSvg(
-    loadTank({ parts: [{ type: 1001, x: 0, y: 0, rotation: 0, scale: 1 }] }).design,
-    { look: 'new' },
-  );
-  expect(svg.match(/class="crescent"/g)).toHaveLength(bodyOnly.match(/class="crescent"/g)!.length);
-  const weaponOnly = tankSvg(
-    loadTank({ parts: [{ type: 2001, x: 8, y: 4, rotation: 0, scale: 1 }] }).design,
-  ).match(/<ellipse/g)!.length;
-  expect(svg.match(/class="weapon-ring"/g)).toHaveLength(weaponOnly);
-  // the lit side stays up-left in sheet space: the same arc at every part rotation
-  const arc = (rotation: number) =>
-    tankSvg(weapon(rotation), { look: 'new' }).match(
-      /class="weapon-lit"[^>]*><path d="([^"]+)"/,
-    )![1];
-  expect(new Set([0, 37, 90, 200].map(arc)).size).toBe(1);
-  // classic stays free of it
-  expect(tankSvg(weapon(0), { size: 300 })).not.toContain('weapon-');
-});
-
-test('enemy side uses the enemy colour, the player side the player colour', () => {
-  for (const light of [1, 0]) {
-    const pal = dewdropPalette(light);
-    const enemy = tankSvg(maelstrom, { look: 'new', light, side: 'enemy' });
-    const player = tankSvg(maelstrom, { look: 'new', light });
-    expect(enemy).toContain(`dd-${hexOf(pal.enemy)}-${light * 100}`);
-    expect(enemy).not.toContain(`dd-${hexOf(pal.player)}-`);
-    expect(player).toContain(`dd-${hexOf(pal.player)}-${light * 100}`);
-    expect(player).not.toContain(`dd-${hexOf(pal.enemy)}-`);
-  }
-  const sheet = contactSheetSvg([{ design: maelstrom, labels: ['M'], side: 'enemy' as const }], {
-    columns: 1,
-    cell: 200,
-    look: 'new',
-    light: 0.5,
+test('the CLI writes the picture', () => {
+  const svgOut = `${tmpdir()}/tank-design-render-${process.pid}.svg`;
+  const run = Bun.spawnSync(['bun', 'tools/tank-design/render.ts', 'A10000055', '--out', svgOut], {
+    cwd: new URL('..', import.meta.url).pathname,
   });
-  expect(sheet).toContain(`dd-${hexOf(dewdropPalette(0.5).enemy)}-50`);
-  expect(sheet).toContain(`fill="${dewdropBackground(0.5)}"`);
+  expect(run.exitCode).toBe(0);
+  expect(readFileSync(svgOut, 'utf8')).toContain('<ellipse');
+  rmSync(svgOut);
 });
 
-test('the light changes the new look; --look and --light are parsed by the CLI', async () => {
-  expect(tankSvg(maelstrom, { look: 'new', light: 0 })).not.toBe(
-    tankSvg(maelstrom, { look: 'new', light: 1 }),
-  );
-  const run = (...args: string[]) =>
-    Bun.spawnSync(['bun', 'tools/tank-design/render.ts', 'A10000055', ...args], {
+test('a wrong input is one line and no file; an unknown flag shows the usage', () => {
+  const out = `${tmpdir()}/tank-design-render-${process.pid}.png`;
+  const cli = (...args: string[]) => {
+    const run = Bun.spawnSync(['bun', 'tools/tank-design/render.ts', ...args, '--out', out], {
       cwd: new URL('..', import.meta.url).pathname,
     });
-  const svgOut = `${tmpdir()}/tank-design-look-${process.pid}.svg`;
-  expect(run('--look', 'new', '--light', '0.5', '--out', svgOut).exitCode).toBe(0);
-  const svg = readFileSync(svgOut, 'utf8');
-  expect(svg).toContain(`dd-${hexOf(dewdropPalette(0.5).player)}-50`);
-  expect(run('--look', 'new', '--light', '2', '--out', svgOut).exitCode).toBe(1);
-  expect(run('--look', 'fancy', '--out', svgOut).exitCode).toBe(1);
-  expect(run('--out', svgOut).exitCode).toBe(0);
-  expect(readFileSync(svgOut, 'utf8')).not.toContain('<defs');
-  rmSync(svgOut);
+    return { code: run.exitCode, text: run.stderr.toString().trim() };
+  };
+  const missing = cli('nothing-here.json');
+  expect(missing.code).toBe(1);
+  expect(missing.text.split('\n')).toHaveLength(1);
+  expect(missing.text).toStartWith('nothing-here.json: ');
+  const unknown = cli('A10000055', '--bogus');
+  expect(unknown.code).toBe(1);
+  expect(unknown.text).toContain('Unknown option --bogus.');
+  expect(unknown.text).toContain('Usage:');
+  expect(existsSync(out)).toBe(false);
+});
+
+test('a sheet without shapes keeps its layout, rings and labels', () => {
+  const items = [{ design: maelstrom, labels: ['M'], ring: 100 }];
+  const options = { columns: 1, cell: 200 };
+  const bare = contactSheetSvg(items, { ...options, shapes: false, background: 'none' });
+  expect(bare).not.toContain('<ellipse');
+  expect(bare).not.toContain('<rect');
+  expect(bare).toContain('<circle');
+  expect(bare).toContain('>M</text>');
+  const [cell] = sheetLayout(items, options).cells;
+  expect(bare).toContain(`<svg x="${cell!.drawX}" y="${cell!.drawY}" width="200"`);
+  expect(sheetRingsSvg(items, options)).not.toContain('<text');
 });
 
 test('sheetRows wraps by columns and starts rows at the breaks', () => {

@@ -1,6 +1,18 @@
 # New art direction (Dewdrop and world light): plan
 
-Status: build started, steps 1, 2, 4, 5, 6, 12 and 13 done, the rest not started (2026-12-14). Look approved in decisions #137 to #144; open questions answered in #145 to #152 (see "Decided"); bubble colour sets in #159 to #161. Later: the New look shows the photoreal look, drop-style New is only the fallback (#222, #267, #268, `docs/photoreal-test-spec.md` section 12). Source of truth: `design/style-lab/README.md` and the round-7 boards `design/style-lab/out/23-dewdrop-start.png`, `24-dewdrop-mid.png`, `25-dewdrop-far.png`. Mock code: `design/style-lab/styles/_film-kit.js` (`shellFilm` shell `D`, `glassCapsule`, effects) and `_world-film.js` (`worldConfig(light)`).
+Status: **history** (2026-12-26). The choice of looks has ended: photoreal is the only look (decision 275, `docs/photoreal-only-spec.md`). Classic, the drop-style New look and the Look setting are gone. What this plan still describes in the game:
+
+| Still drawn | File |
+| --- | --- |
+| XP bubbles (the drop) | `render/dewdrop-drops.ts`, `render/dewdrop-sprites.ts` |
+| Hit effects | `render/fx/` |
+| World light | `core/world-light.ts` |
+| Water background | `render/water-background.ts` |
+| Glass menu and HUD, until decision 294 is built | `app/globals.css`, `render/hud-skin.ts` |
+
+The rest of this plan says what was planned. Some files it names are gone: `projectile-view.ts`, `beam-view.ts`, `dewdrop-shot-view.ts`, `dewdrop-weapon.ts`, `data/main-background.json`, `tools/look-compare.ts` and the fixtures `dewdrop-tanks`, `dewdrop-atlas`, `heavy-shot`, `projectiles` and `hit-effect`.
+
+The look was approved in decisions #137 to #144; open questions answered in #145 to #152 (see "Decided"); bubble colour sets in #159 to #161. Source of truth of the mock: `design/style-lab/README.md` and the round-7 boards `design/style-lab/out/23-dewdrop-start.png`, `24-dewdrop-mid.png`, `25-dewdrop-far.png`. Mock code: `design/style-lab/styles/_film-kit.js` (`shellFilm` shell `D`, `glassCapsule`, effects) and `_world-film.js` (`worldConfig(light)`).
 
 ## 1. Goal and limits
 
@@ -131,7 +143,7 @@ Shared CSS custom properties (`--glass-*`, `--bubble-*`) in `globals.css`; no ne
 
 The look is a player setting `look: 'classic' | 'new'` and both looks are kept for good (#147). Until step 13 the setting is hidden and defaults to classic, so the game stays shippable. Every visual step attaches before/after images: the same fixture captured with `look=classic` and `look=new` side by side. Both looks stay covered by fixtures and tests for good.
 
-Note (decisions 222, 267, 268): the setting is shown and the default in code is `'new'` (`src/game/core/constants.ts:40`), not classic. The New look now shows the photoreal look; the drop-style New look described here is only its fallback when photoreal cannot start. See `docs/photoreal-test-spec.md` section 12.
+Note (decision 275): the choice has ended. There is no `look` setting and no `look=` for fixtures. What this section says about two looks is history.
 
 | # | Slice | Files | Verify | Size | Needs |
 | --- | --- | --- | --- | --- | --- |
@@ -177,7 +189,7 @@ Order: 1-2, then 3/4/7/12 can run in parallel; 5 before 6; 8-10 after 7.
 | 150 | Reduced motion: device setting plus toggle | Section 5, step 13 |
 | 151 | One enemy colour, only the player differs | 2 bubble colours; risk row in section 9 |
 | 152 | `design/style-lab/` committed slim | Step 1; `design/style-lab/.gitignore` |
-| 153 | Classic stays default while the new look is built; default flips to new when finished (done: the default in code is `'new'`, `src/game/core/constants.ts:40`) | Step 13 |
+| 153 | Classic stays default while the new look is built; default flips to new when finished (no longer applies, 275) | Step 13 |
 | 155 | Heavy shot emits a burst record on every removal | Section 5, steps 7 and 9 |
 | 156 | Hit FX records carry the struck part | Section 5, step 7 |
 | 157 | Atlas bakes the bubble colour in (player, enemy); no runtime tint | Section 3, steps 4 and 5 |
@@ -187,4 +199,4 @@ Order: 1-2, then 3/4/7/12 can run in parallel; 5 before 6; 8-10 after 7.
 | 171 | Profiles saved with the classic look before the look was choosable move to the new look once | Step 13 |
 | 172 | Wording: "Look: Classic / New" and "Reduced motion" | Section 7, step 13 |
 | 173 | In Efficiency Mode the beam sheath is drawn without wobble, like the heavy shot | Section 5, step 13 |
-| 222, 267, 268 | The New look shows the photoreal look; drop-style New is only the fallback when photoreal cannot start | `docs/photoreal-test-spec.md` section 12 |
+| 275 | Photoreal is the only look. Replaces 147, 172 (the Look wording), 222, 267 and 268 | `docs/photoreal-only-spec.md` |

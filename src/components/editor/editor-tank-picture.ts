@@ -66,12 +66,16 @@ export class EditorTankPicture {
 
   /** Calls `listener` when painting again makes sense (the maker or a gun is there). */
   subscribe(listener: () => void) {
-    return this.live.subscribe(listener);
+    return this.live.subscribe(() => {
+      // The same view is painted again: a picture without a gun may get it now.
+      if (this.shown) this.shown.key = '';
+      listener();
+    });
   }
 
-  /** The picture maker is given up: see `LivePictures.spent`. */
-  spent() {
-    return this.live.spent();
+  /** No picture is to come: see `LivePictures.gaveUp`. */
+  gaveUp() {
+    return this.live.gaveUp();
   }
 
   /**

@@ -250,7 +250,8 @@ describe('hit rings', () => {
     // Radius 10.5 x scale 2 = 21 tank units: 42 pixels at zoom 2, round the part's own spot.
     expect(arcs).toHaveLength(1);
     expect(arcs[0].args.slice(0, 3)).toEqual([200, 150, 42]);
-    expect(named('stroke')).toHaveLength(1);
+    // Its dark edge, then the ring.
+    expect(named('stroke')).toHaveLength(2);
     expect(hitRingRadius(part('a', 0))).toBe(0);
     expect(hitRingRadius(part('a', 0, { hit: 2, radius: 14, scale: -0.5 }))).toBe(7);
   });
@@ -297,7 +298,7 @@ describe('selection and marquee', () => {
   test('the marquee is the rectangle between two points, whichever corner it starts at', () => {
     const { ctx, named } = recorder();
     drawMarquee(ctx, 1, { x: 100, y: 80 }, { x: 40, y: 20 });
-    expect(named('strokeRect').map((c) => c.args)).toEqual([[40, 20, 60, 60]]);
+    expect(named('rect').map((c) => c.args)).toEqual([[40, 20, 60, 60]]);
     expect(named('fillRect').map((c) => c.args)).toEqual([[40, 20, 60, 60]]);
   });
 });

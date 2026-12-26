@@ -103,6 +103,10 @@ export async function showCollapseProof(pack: AssetPack, host: HTMLElement) {
         Math.floor(index / 2) * 225 + 14,
       );
       const avatar = renderer.entities.children.at(-1)!;
+      const placed = renderer as unknown as {
+        fxSystem: { layers: Map<string, { container: Container }> };
+        photorealHandle: { walls: Container };
+      };
       snapshots.push({
         age: world.collapse!.age,
         frame: effect.frame,
@@ -110,8 +114,9 @@ export async function showCollapseProof(pack: AssetPack, host: HTMLElement) {
         center: renderer.root.toGlobal(new Point(0, 0)),
         avatar: avatar.getGlobalPosition(),
         avatarScale: avatar.scale.x,
-        shotScale: renderer.projectiles.children[0]?.scale.x,
-        fieldWidth: renderer.fields.children[0].width,
+        // As the draw placed them: the field's effect layer (where its shots are) and arena wall.
+        shotScale: placed.fxSystem.layers.values().next().value!.container.scale.x,
+        fieldScale: placed.photorealHandle.walls.children[0]!.children[0]!.scale.x,
         retainedPosition: { x: effect.x, y: effect.y },
       });
     }

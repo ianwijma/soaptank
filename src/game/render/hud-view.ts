@@ -12,9 +12,6 @@ import { WEAPONS_PANEL, barsContent, clipName, nameRoom } from '../core/hud-pane
 import type { World } from '../simulation/world';
 import { glassCapsule, rainbowFill, type HudSkin } from './hud-skin';
 
-/** The classic panel's flat translucent plate. */
-const CLASSIC_PLATE = { color: 0xffffff, alpha: 0.2 };
-
 const LABEL_STYLE = {
   fontFamily: 'Arial, sans-serif',
   fontSize: 10,
@@ -40,15 +37,15 @@ export class HudView {
   private clipped = { key: '', text: '' };
   /** The colour the labels are set to (`setInk`). */
   private ink = LABEL_STYLE.fill;
-  /** The new look's glass plates: own layers under the bars, drawn only when they change. */
+  /** The glass plates: own layers under the bars, drawn only when they change. */
   private lifePlate = new Graphics();
   private firePlate = new Graphics();
   private plateKeys = new Map<Graphics, string>();
-  private skin: HudSkin | null = null;
+  /** The skin of the last update. */
+  private skin?: HudSkin;
   constructor() {
     this.lifeBar.addChild(this.lifeBarArt);
     this.fireBar.addChild(this.fireBarArt);
-    this.lifeBar.alpha = HUD.life.alpha;
     this.lifeBar.label = 'life-bar';
     this.fireBar.label = 'fire-bar';
     this.root.addChild(this.lifeBar, this.fireBar);
@@ -60,21 +57,20 @@ export class HudView {
   }
   /** Where the two panels are painted, in canvas pixels (null while a panel is hidden). For tests. */
   paintedPanels() {
-    const of = (bar: Container, art: Graphics, plate: Graphics) => {
-      if (!bar.visible || art.destroyed) return null;
-      // In the new look the capsule is the panel; its layer is the outermost paint.
-      const b = (this.skin ? plate : art).getBounds();
+    const of = (bar: Container, plate: Graphics) => {
+      if (!bar.visible || plate.destroyed) return null;
+      // The capsule is the panel; its layer is the outermost paint.
+      const b = plate.getBounds();
       return b.width > 0 && b.height > 0
         ? { x: b.x, y: b.y, width: b.width, height: b.height }
         : null;
     };
     return {
-      bars: of(this.lifeBar, this.lifeBarArt, this.lifePlate),
-      weapons: of(this.fireBar, this.fireBarArt, this.firePlate),
+      bars: of(this.lifeBar, this.lifePlate),
+      weapons: of(this.fireBar, this.firePlate),
     };
   }
-  /** `skin` is the new look's glass capsules; without it the classic panels are drawn. */
-  update(world: World, layout: HudLayout = DEFAULT_HUD_LAYOUT, skin: HudSkin | null = null) {
+  update(world: World, layout: HudLayout = DEFAULT_HUD_LAYOUT, skin: HudSkin) {
     this.draw(
       world,
       world.hud.readout(world.player, world.secondaryCounter, world.growth, world.growthLength),
@@ -82,42 +78,33 @@ export class HudView {
       skin,
     );
   }
-  /** A bar filled to `fraction`: a rainbow on a track in the new look, one flat colour in classic. */
+  /** A bar filled to `fraction`: a rainbow on a track. */
   private bar(
     g: Graphics,
-    skin: HudSkin | null,
+    skin: HudSkin,
     rect: { x: number; y: number; width: number; height: number },
     fraction: number,
-    classic: number,
-    classicAlpha: number,
   ) {
-    if (!skin) {
-      g.rect(rect.x, rect.y, rect.width * fraction, rect.height).fill({
-        color: classic,
-        alpha: classicAlpha,
-      });
-      return;
-    }
     g.rect(rect.x, rect.y, rect.width, rect.height).fill({ color: skin.ink, alpha: 0.16 });
     if (fraction > 0)
       g.rect(rect.x, rect.y, rect.width * fraction, rect.height).fill(rainbowFill(fraction));
   }
-  /** A new look plate is drawn once into its own layer and again only when `key` changes. */
+  /** A plate is drawn once into its own layer and again only when `key` changes. */
   private paintPlate(g: Graphics, key: string, draw: (g: Graphics) => void) {
     if (this.plateKeys.get(g) === key) return;
     this.plateKeys.set(g, key);
     g.clear();
     draw(g);
   }
-  /** A different skin (or none) invalidates every plate. */
-  private syncSkin(skin: HudSkin | null) {
+  /** A different skin invalidates every plate. */
+  private syncSkin(skin: HudSkin) {
     if (skin === this.skin) return;
     this.skin = skin;
     this.plateKeys.clear();
     this.lifePlate.clear();
     this.firePlate.clear();
   }
-  /** Text and bars take the skin's ink on the dark plates; the classic look is white. */
+  /** Text and bars take the skin's ink on the dark plates. */
   private setInk(ink: number) {
     if (ink === this.ink) return;
     this.ink = ink;
@@ -152,12 +139,10 @@ export class HudView {
     }
     return this.clipped.text;
   }
-  private draw(world: World, readout: HudReadout, layout: HudLayout, skin: HudSkin | null) {
+  private draw(world: World, readout: HudReadout, layout: HudLayout, skin: HudSkin) {
     const { rows, rate, secondaryFill } = readout;
-    const ink = skin?.ink ?? 0xffffff;
+    const ink = skin.ink;
     this.setInk(ink);
-    // The classic panel is see-through as a whole; a glass capsule carries its own alpha.
-    this.lifeBar.alpha = skin ? 1 : HUD.life.alpha;
     for (const label of this.labels.values()) label.visible = false;
     const state = world.hud;
     this.lifeBar.position.set(HUD.life.x + layout.offsets.bars.x, barsSlideY(layout, state.lifeY));
@@ -176,21 +161,18 @@ export class HudView {
       layout.barsWidth,
     );
     this.syncSkin(skin);
-    this.lifePlate.visible = skin !== null && this.lifeBar.visible;
+    this.lifePlate.visible = this.lifeBar.visible;
     this.lifePlate.position.copyFrom(this.lifeBar.position);
-    if (skin) {
-      this.paintPlate(this.lifePlate, `${layout.barsWidth}`, (g) =>
-        glassCapsule(g, skin, panel.x, panel.y, panel.width, panel.height, panel.radius),
-      );
-    } else
-      l.roundRect(panel.x, panel.y, panel.width, panel.height, panel.radius).fill(CLASSIC_PLATE);
-    this.bar(l, skin, health, fraction(readout.life, readout.maxLife), 0xffffff, 0.7);
+    this.paintPlate(this.lifePlate, `${layout.barsWidth}`, (g) =>
+      glassCapsule(g, skin, panel.x, panel.y, panel.width, panel.height, panel.radius),
+    );
+    this.bar(l, skin, health, fraction(readout.life, readout.maxLife));
     l.rect(healthFrame.x, healthFrame.y, healthFrame.width, healthFrame.height).stroke({
       color: ink,
       alpha: 0.8,
       width: 0.75,
     });
-    this.bar(l, skin, growth, fraction(readout.growth, readout.growthLength), 0xffe680, 0.9);
+    this.bar(l, skin, growth, fraction(readout.growth, readout.growthLength));
     l.rect(growthFrame.x, growthFrame.y, growthFrame.width, growthFrame.height).stroke({
       color: ink,
       alpha: 0.6,
@@ -209,14 +191,12 @@ export class HudView {
     const secondary = rows.length > 0 && rate > 0;
     const primaryHeight = 24 + 15 * (shown - 1);
     const secondaryY = 42.45 + 15.4 * (rows.length - 1);
-    this.firePlate.visible = skin !== null && this.fireBar.visible;
+    this.firePlate.visible = this.fireBar.visible;
     this.firePlate.position.copyFrom(this.fireBar.position);
-    if (skin) {
-      this.paintPlate(this.firePlate, `${shown}|${secondary ? rows.length : -1}`, (g) => {
-        glassCapsule(g, skin, x, top, width, primaryHeight, radius);
-        if (secondary) glassCapsule(g, skin, x, secondaryY - 12, width, 24, radius);
-      });
-    } else f.roundRect(x, top, width, primaryHeight, radius).fill(CLASSIC_PLATE);
+    this.paintPlate(this.firePlate, `${shown}|${secondary ? rows.length : -1}`, (g) => {
+      glassCapsule(g, skin, x, top, width, primaryHeight, radius);
+      if (secondary) glassCapsule(g, skin, x, secondaryY - 12, width, 24, radius);
+    });
     for (let i = 0; i < shown; i++) {
       const y = i ? 28.1 + 15 * (i - 1) : 12.85;
       f.rect(22, y - 5.5, 67.45 * (rows[i]?.fill ?? secondaryFill), 11).fill({
@@ -237,7 +217,6 @@ export class HudView {
     }
     if (rows.length && rate) {
       const y = secondaryY;
-      if (!skin) f.roundRect(x, y - 12, width, 24, radius).fill(CLASSIC_PLATE);
       f.rect(22, y - 6.1, 67.45 * secondaryFill, 11).fill({ color: ink, alpha: 0.7 });
       f.rect(22, y - 6.1, 66.95, 11).stroke({ color: ink, alpha: 0.8, width: 0.75 });
       this.placeLabel(this.fireBar, 'secondary', '2nd', 18, y - 6.5, true);

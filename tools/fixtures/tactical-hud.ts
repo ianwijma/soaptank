@@ -37,8 +37,8 @@ export async function showTacticalHudProof(host: HTMLElement) {
     ctx.clearRect(0, 0, 550, 450);
     ctx.drawImage(app.canvas, 0, 0, 550, 450);
   };
-  // The skin of the look in play, in the light of a run's start.
-  const skin = hudSkinFor('new', new World([], [], 50));
+  // The HUD's skin, in the light of a run's start.
+  const skin = hudSkinFor(new World([], [], 50));
   const draw = () => {
     view.update(state, undefined, undefined, skin);
     app.render();

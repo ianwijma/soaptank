@@ -464,7 +464,7 @@ for (const phone of [
       await page.getByRole('button', { name: 'Settings', exact: true }).tap();
       expect(await expectLaidOut(page, phone, SETTINGS_PIECES)).toBe(8);
       await openSettingsGroup(page, 'Picture');
-      expect(await expectLaidOut(page, phone, SETTINGS_PIECES)).toBe(14);
+      expect(await expectLaidOut(page, phone, SETTINGS_PIECES)).toBe(12);
       expect(errors).toEqual([]);
     });
 
@@ -483,7 +483,7 @@ for (const phone of [
       // (One less than from the menu: no Account.)
       expect(await expectLaidOut(page, phone, SETTINGS_PIECES)).toBe(7);
       await openSettingsGroup(page, 'Picture');
-      expect(await expectLaidOut(page, phone, SETTINGS_PIECES)).toBe(13);
+      expect(await expectLaidOut(page, phone, SETTINGS_PIECES)).toBe(11);
       await page.getByRole('button', { name: 'DONE' }).tap();
       await expect(tank).toHaveAttribute('data-avatar', 'shown');
       await paused.getByRole('button', { name: 'Tank info' }).tap();

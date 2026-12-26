@@ -1,11 +1,9 @@
 /**
- * The new look's Pixi HUD: glass capsules (mock `glassCapsule` and `hud` in
- * design/style-lab/styles/_film-kit.js) and the light-aware ink. Render only. The classic look
- * never builds a skin, so its HUD is drawn exactly as before.
- * Plan: docs/art-direction-plan.md sections 4 and 7, step 11. Decisions 143, 147, 148, 153.
+ * The Pixi HUD's skin: glass capsules (mock `glassCapsule` and `hud` in
+ * design/style-lab/styles/_film-kit.js) and the light-aware ink. Render only.
+ * Plan: docs/art-direction-plan.md sections 4 and 7, step 11. Decisions 143, 148.
  */
 import { FillGradient, type Graphics } from 'pixi.js';
-import type { Look } from '../core/types';
 import type { World } from '../simulation/world';
 import { PANEL_RGB, dewdropPalette, type ColorAlpha } from './dewdrop-palette';
 import { fieldLight } from './world-light-source';
@@ -26,8 +24,6 @@ export type HudSkin = {
   ink: number;
   /** Corner brackets and map marks (mock `tick`). */
   mark: number;
-  /** The growth bar's colour in the classic look; the new look uses the rainbow. */
-  growth: number;
   /** Ink on the bare water (the tactical HUD has no plate). */
   waterInk: number;
 };
@@ -55,7 +51,6 @@ export function hudSkin(light: number): HudSkin {
     edge: EDGE_RGB,
     ink: PLATE_INK,
     mark: MARK_RGB,
-    growth: 0xffe680,
     waterInk: palette.ui.text,
   };
 }
@@ -75,9 +70,9 @@ export function cachedHudSkin(light: number): HudSkin {
   return skin;
 }
 
-/** What the renderer gives the HUD views: a skin in the new look, nothing in the classic one. */
-export function hudSkinFor(look: Look, world: World): HudSkin | null {
-  return look === 'new' ? cachedHudSkin(fieldLight(world)) : null;
+/** What the renderer gives the HUD views: the skin in the light of the world's field. */
+export function hudSkinFor(world: World): HudSkin {
+  return cachedHudSkin(fieldLight(world));
 }
 
 const HIGHLIGHT = new FillGradient({

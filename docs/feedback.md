@@ -11,6 +11,7 @@ gh issue list -R ianwijma/soaptank-feedback --state open --label v0.4.0
 gh issue view 4 -R ianwijma/soaptank-feedback --comments
 ```
 
+- A report comes from the Feedback button, from "Report a problem" on the loading screen (message "Loading issue", a `loading` group in the game details) or from the crash pop-up (message "Game crash", a `crash` group). Before sending, "Show everything" shows the player the exact details of the last two (`docs/feedback-plan.md`, section 5).
 - Each item carries a version label (`v0.4.0`), and `from-game` when it was sent from the game.
 - The files are on the `attachments` branch, in `attachments/<number>/`: `screenshot.webp` or `screenshot.jpg`, `profile.json.gz` (the save) and `run.json.gz` (the run); a report of category `performance` can also carry `performance.json.gz` (a frame-time and memory recording, 250 KB zipped, 2.5 MB unzipped). Any of them can be missing, so check the folder first.
 - The text is often dictated. Read "tear" as tier and "skating" as scaling.

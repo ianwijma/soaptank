@@ -1,12 +1,10 @@
 import { expect, test } from 'bun:test';
-import { Graphics, Texture } from 'pixi.js';
+import { Texture } from 'pixi.js';
 import { AssetPack } from '../src/game/assets/asset-pack';
 import { catalogArt } from '../src/game/core/art/art-library';
 import { PoseStore } from '../src/game/core/art/pose-store';
 import type { FxRecord } from '../src/game/core/types';
 import { AVATARS } from '../src/game/data/catalog';
-import { DewdropAtlas, type AtlasCanvas } from '../src/game/render/dewdrop-atlas';
-import type { TankLook } from '../src/game/render/dewdrop-tank';
 import { filmColour, matrixScale, ShieldLayer } from '../src/game/render/photoreal/shield-layer';
 import {
   circleOfHit,
@@ -33,7 +31,7 @@ import { createTank } from '../src/game/simulation/tank';
 
 // Decision 232: in the photoreal look the shield bubble reacts where a shot hits it. The sim emits a
 // `shield-hit` record; the renderer forwards it, the shield layer keeps up to 8 hits per tank, aged
-// in render frames, and today's flat circle is left out only while the photoreal shield is active.
+// in render frames.
 
 const record = (over: Partial<FxRecord>): FxRecord => ({
   kind: 'shield-hit',
@@ -170,19 +168,7 @@ test('the film colour runs round the hues and the matrix scale ignores the tank 
   expect(matrixScale(turned)).toBeCloseTo(1.5, 6);
 });
 
-// -- The classic circle and the tank view ------------------------------------------------------
-
-function makeLook(): TankLook {
-  const atlas = new DewdropAtlas<Texture>({
-    createCanvas: (width, height): AtlasCanvas => ({
-      width,
-      height,
-      getContext: () => stubContext,
-    }),
-    makeTexture: () => new Texture(),
-  });
-  return { look: 'new', atlas, light: () => 1, resolution: () => 1 };
-}
+// -- The tank view and the dome's circles ------------------------------------------------------
 
 const pack = new AssetPack(catalogArt),
   poses = new PoseStore(catalogArt),
@@ -210,33 +196,20 @@ function shielded() {
   return tank;
 }
 
-/** How many drawing instructions today's flat shield circle holds. */
-function classicCircle(view: TankView) {
-  const circle = view.container.children.find((c) => c.label === 'shield-film') as Graphics;
-  return circle.context.instructions.length;
-}
-
-test('today’s flat shield circle is drawn without the photoreal shield and left out only with it', () => {
+test('the view hands the shield circle to an active dome only', () => {
   const tank = shielded();
-  // No hook: today's circle.
-  const plain = new TankView(tank.design, pack, textures, poses, makeLook());
-  plain.update(tank);
-  expect(classicCircle(plain)).toBeGreaterThan(0);
-  plain.drawShield(tank);
-  // A hook that is not active changes nothing and is given nothing.
-  const waiting = new TankView(tank.design, pack, textures, poses, makeLook());
+  // A hook that is not active is given nothing.
+  const waiting = new TankView(tank.design, pack, textures, poses);
   const idle = new Spy(false);
   waiting.shieldHook = idle;
   waiting.update(tank);
-  expect(classicCircle(waiting)).toBe(classicCircle(plain));
   waiting.drawShield(tank);
   expect(idle.taken).toHaveLength(0);
-  // An active hook: no flat circle, and the circle goes to the hook at the same radius.
-  const view = new TankView(tank.design, pack, textures, poses, makeLook());
+  // An active hook gets the circle at its radius.
+  const view = new TankView(tank.design, pack, textures, poses);
   const spy = new Spy(true);
   view.shieldHook = spy;
   view.update(tank);
-  expect(classicCircle(view)).toBe(0);
   view.container.position.set(30, 40);
   view.container.scale.set(2);
   view.drawShield(tank);
@@ -248,12 +221,12 @@ test('today’s flat shield circle is drawn without the photoreal shield and lef
   expect(matrixScale(spy.taken[0]!.matrix)).toBeCloseTo(2, 6);
   // A tank without a shield hands over nothing.
   const bare = createTank(2, design, 'enemy');
-  const other = new TankView(bare.design, pack, textures, poses, makeLook());
+  const other = new TankView(bare.design, pack, textures, poses);
   other.shieldHook = spy;
   other.update(bare);
   other.drawShield(bare);
   expect(spy.taken).toHaveLength(1);
-  for (const v of [plain, waiting, view, other]) v.destroy();
+  for (const v of [waiting, view, other]) v.destroy();
 });
 
 test('the shield layer is active only when its photoreal look is ready, and ticks once per frame', () => {
@@ -270,20 +243,4 @@ test('the shield layer is active only when its photoreal look is ready, and tick
   expect(layer.hits.of(1)[0]!.age).toBe(2);
   layer.destroy();
   expect(layer.active).toBe(false);
-});
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const stubContext: any = new Proxy(function () {}, {
-  get: (_, key) =>
-    typeof key === 'symbol'
-      ? undefined
-      : key === 'globalAlpha'
-        ? 1
-        : key === 'getImageData'
-          ? (_x: number, _y: number, w: number, h: number) => ({
-              data: new Uint8ClampedArray(w * h * 4),
-            })
-          : stubContext,
-  set: () => true,
-  apply: () => stubContext,
 });

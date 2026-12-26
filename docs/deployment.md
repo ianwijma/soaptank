@@ -62,6 +62,8 @@ The Feedback dialog needs the Cloudflare Turnstile **site key**. Decision 118: i
 
 Set it on every deployment of the game that should offer feedback. It is plain configuration, so a change needs a new pod start but no new image. A preview's game deployment gets it from the homelab repository's preview overlay (the same public key as production, decision 190); this repository does not record the key.
 
+The test build of the browser tests (`SOAPTANK_TEST_LOOK=1`, folder `.next-test`) is never deployed: `next.config.ts` refuses the flag for images, releases, previews and Vercel.
+
 ## The backend container
 
 The community backend (`server/`: Bun, Hono, Drizzle, SQLite) is a second container, in the same homelab cluster behind Cloudflare, like the game (maintainer decisions of 2026-12-06: no rented VPS). Its production address is `https://api-soaptank.wijma.cloud` (decision 70); a preview has its own, see "Preview deployments". The program only knows its own address from `SOAPTANK_API_ORIGIN`, so for the server a later switch is Cloudflare and the manifest, not code (the game's address for it is a build setting, see "The game's API address"). The production API is not confirmed live: its manifests are still a draft in the homelab repository, and the steps to put it on the cluster are in "Putting the backend on the homelab" below. They are done in person. This repository builds the images (`images.yml`, and `release.yml` for a release) and, for a stable release, sets both tags in the homelab when the kustomization has an entry for the server (step 1); without the entry only the game is deployed. A preview's API needs its own manifests in the homelab too; until they are committed, a preview's API address does not answer (see "Preview deployments").
