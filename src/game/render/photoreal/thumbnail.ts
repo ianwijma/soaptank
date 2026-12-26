@@ -289,10 +289,13 @@ export async function createPictureMaker(
       const { circles } = asked;
       // Held before they are asked for, so none is freed as it arrives.
       if (asked.holder !== undefined) gunsNow.hold(asked.holder, circles.weapons);
-      gunsNow.prefetch(circles.weapons);
+      const without = new Set(asked.without),
+        weapons = circles.weapons.filter((type) => !without.has(type));
+      gunsNow.skip(without);
+      gunsNow.prefetch(weapons);
       gunsNow.warmSome(asked.uploads ?? 1);
-      const status = gunsNow.status(circles.weapons);
-      // Nothing is drawn until every gun is in: no ring, no old gun art, ever.
+      const status = gunsNow.status(weapons);
+      // Nothing is drawn until every gun asked for is in: no ring, no old gun art, ever.
       if (status !== 'ready') return status;
       // (The guns are in: their real size is known.)
       const request = asked.fit ? fitRequest(asked, (type) => gunsNow.boxOf(type)) : asked,
@@ -347,6 +350,9 @@ export async function createPictureMaker(
       renderer.render({ container: solidRoot });
       return copy(into);
     },
+    lostGuns: () => gunsNow.lostGuns,
+    failedGuns: () => gunsNow.failedGuns,
+    onGunLoad: (listener) => void (gunsNow.onLoad = listener),
     drop(holder) {
       if (!released) gunsNow.releaseHold(holder);
     },

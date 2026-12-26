@@ -58,7 +58,7 @@ jobs:
       - name: Choose the browser slices
         id: slices
         env:
-          SHARD_WEIGHTS: '79:48:41:54:44:50:57:35:140:47:21:55:84:56:27:24:125:89'
+          SHARD_WEIGHTS: '79:48:41:54:45:50:57:35:140:47:21:55:84:56:27:24:125:89'
         run: |
           count=$(echo "$SHARD_WEIGHTS" | tr ':' '\n' | wc -l)
           echo "count=$count" >> "$GITHUB_OUTPUT"

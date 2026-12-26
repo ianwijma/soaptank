@@ -377,6 +377,7 @@ export class GunLive {
     this.cache = new GunCache<GunAsset>((id) => this.load(id), {
       has: (id) => this.models.has(id),
       budgetBytes,
+      onLoad: (type) => this.onLoad?.(type),
     });
     if (typeof fetch === 'function' && renderer) this.loadManifest();
   }
@@ -409,6 +410,8 @@ export class GunLive {
    * next ask is a retry. Weapons the table has no model for (the enemy behaviours) are not guns.
    */
   status(partTypes: Iterable<number>): 'ready' | 'waiting' | 'failed' {
+    this.lost = [];
+    this.failed = [];
     if (!this.manifestSettled) return 'waiting';
     if (this.manifestFailed) {
       this.loadManifest();
@@ -422,10 +425,36 @@ export class GunLive {
       const asset = this.cache.want(type, now);
       if (this.cache.state(type) === 'failed') {
         this.cache.retry(type);
+        this.lost.push(type);
+        this.failed.push(type);
         failed = true;
-      } else if (!asset || !this.ready.has(asset)) waiting = true;
+      } else if (!asset || !this.ready.has(asset)) {
+        this.lost.push(type);
+        waiting = true;
+      }
     }
     return failed ? 'failed' : waiting ? 'waiting' : 'ready';
+  }
+
+  private lost: number[] = [];
+  private skipped: ReadonlySet<number> = new Set();
+  private failed: number[] = [];
+  /** Called with each weapon whose model has loaded (the picture maker's). */
+  onLoad: ((partType: number) => void) | null = null;
+
+  /** Those of `lostGuns` whose load failed; the others are still to come. */
+  get failedGuns(): readonly number[] {
+    return this.failed;
+  }
+
+  /** The weapons that made the last `status` not `ready` (none when the table did). */
+  get lostGuns(): readonly number[] {
+    return this.lost;
+  }
+
+  /** The weapons drawn without their gun from now on, and not loaded for a draw. */
+  skip(partTypes: ReadonlySet<number>) {
+    this.skipped = partTypes;
   }
 
   /** Of the guns of these weapons that have a model, the share that is up on the GPU, 0 to 1. */
@@ -610,6 +639,7 @@ export class GunLive {
         place.radius =
           fixedGunRadius(place.type, designParts?.[place.part]?.scale, place.radius / layerScale) *
           layerScale;
+        if (this.skipped.has(place.type)) return;
         const asset = this.cache.want(place.type, now),
           usable = !!asset && this.usable(asset);
         if (this.models.has(place.type)) log?.push([tank.uid, place.type, usable]);
