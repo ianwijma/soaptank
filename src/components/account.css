@@ -353,13 +353,3 @@
 .account-pill[data-account='in'] .account-pill-dot {
   background: #9be28f;
 }
-/* "Account" in the settings (the authored 550x450 box): a small pill in its free corner. */
-.settings-account {
-  position: absolute;
-  right: 26px;
-  bottom: 22px;
-  min-height: 30px;
-  padding: 0 16px;
-  font-size: 11px;
-  letter-spacing: 0.8px;
-}

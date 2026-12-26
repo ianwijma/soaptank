@@ -193,7 +193,7 @@ test(`upgrade menu after a full growth bar has no Back button and Escape does no
   const errors = watchForPageErrors(page);
   await openGame(page);
   await openSettings(page);
-  await chooseSetting(page, 'Efficiency Mode (Slow Computers)', 'On');
+  await chooseSetting(page, 'Efficiency mode', true);
   await closeSettings(page);
   await startNewGame(page);
   await playUntilUpgradeOffered(page);

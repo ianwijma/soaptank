@@ -2,6 +2,7 @@ import { expect, test, type CDPSession, type Locator, type Page } from '@playwri
 import { passStartScreen } from './helpers/start-screen';
 import type { Insets, Rect } from '../src/game/core/hud-layout';
 import { watchForPageErrors } from './helpers/journey/app';
+import { openSettings, openSettingsGroup } from './helpers/journey/settings';
 import { waitForMainMenu } from './helpers/main-menu';
 import { SHIELDED, touch } from './helpers/touch';
 import { useRealRenderer } from './helpers/photoreal';
@@ -183,14 +184,14 @@ test('a third touch on the button beside the aim thumb fires the secondary, and 
   expect(errors).toEqual([]);
 });
 
-/** Opens the hot keys screen from the main menu; gives back its swap switch. */
+/** Opens the controls in the menu's settings; gives back their swap switch. */
 async function openBindings(page: Page) {
   await page.goto('/');
   await passStartScreen(page);
   await waitForMainMenu(page);
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await openSettings(page);
+  await openSettingsGroup(page, 'Controls');
   const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
-  await settings.getByRole('button', { name: 'HotKey Options' }).click();
   return { settings, swap: settings.getByRole('switch', { name: 'Swap sticks' }) };
 }
 
@@ -208,19 +209,11 @@ test('the button shows only while the tank has a secondary weapon', async ({ pag
   await touch(session, 'touchEnd');
 });
 
-test('swapped on the hot keys screen, the right half moves and the left half aims', async ({
-  page,
-}) => {
+test('swapped in the settings, the right half moves and the left half aims', async ({ page }) => {
   const { settings, swap } = await openBindings(page);
   await expect(swap).toHaveAttribute('aria-checked', 'false');
-  // Leaving without saving discards it, as it does a binding.
   await swap.click();
   await expect(swap).toHaveAttribute('aria-checked', 'true');
-  await settings.getByRole('button', { name: 'Back without saving' }).click();
-  await settings.getByRole('button', { name: 'HotKey Options' }).click();
-  await expect(swap).toHaveAttribute('aria-checked', 'false');
-  await swap.click();
-  await settings.getByRole('button', { name: 'Back to settings' }).click();
   await settings.getByRole('button', { name: 'DONE' }).click();
   // A new load of the page reads the stored profile.
   const session = await startRun(page);
@@ -316,24 +309,22 @@ for (const phone of [
       }
     });
 
-    test('the swap switch is on the hot keys screen, whole and clear of the boxes', async ({
+    test('the swap switch is in the settings, whole, in the safe area and clear of the boxes', async ({
       page,
     }) => {
       await emulateInsets(page, insets);
       const { settings, swap } = await openBindings(page);
-      const field = swap.locator('.settings-field');
-      await expect(field).toHaveText('OFF');
-      // The screen slides in; a trial tap waits for it to stand still.
+      await expect(swap).not.toBeChecked();
+      // Brings it into view, where the list has to scroll for it.
       await swap.click({ trial: true });
-      const box = (await swap.boundingBox())!,
-        shown = (await settings.boundingBox())!;
-      expect(box.x).toBeGreaterThanOrEqual(0);
-      expect(box.x + box.width).toBeLessThanOrEqual(width);
-      expect(box.y + box.height).toBeLessThanOrEqual(shown.y + shown.height);
-      for (const other of await settings.getByRole('button', { name: /^Change |Save|Back/ }).all())
+      const box = (await swap.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(insets.left);
+      expect(box.x + box.width).toBeLessThanOrEqual(width - insets.right);
+      expect(box.y + box.height).toBeLessThanOrEqual(height - insets.bottom);
+      for (const other of await settings.getByRole('button', { name: /^Change |Restore/ }).all())
         expect(apart(box, (await other.boundingBox())!)).toBe(true);
       await swap.tap();
-      await expect(field).toHaveText('ON');
+      await expect(swap).toBeChecked();
     });
   });
 }

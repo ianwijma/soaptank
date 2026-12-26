@@ -49,6 +49,21 @@ test('Settings begins fading immediately but lock actions for31 Run calls', () =
   advance(menu, 30);
   expect(menu.titleAlpha).toBeGreaterThanOrEqual(1);
 });
+test('a menu that is still fading out can turn back, and is free at once', () => {
+  const menu = new MainMenuMotion();
+  advance(menu, 96);
+  menu.open();
+  advance(menu, 8);
+  const { controlAlpha } = menu;
+  expect(controlAlpha).toBeLessThan(1);
+  menu.turnBack();
+  expect(menu).toMatchObject({ parked: false, busy: false });
+  menu.advance();
+  expect(menu.controlAlpha).toBeGreaterThan(controlAlpha);
+  advance(menu, 40);
+  expect(menu).toMatchObject({ parked: false, busy: false });
+  expect(menu.controlAlpha).toBeGreaterThanOrEqual(1);
+});
 test('Play glow keeps floating-point overshoot/reversal and continues behind overlays', () => {
   const menu = new MainMenuMotion();
   advance(menu, 39);

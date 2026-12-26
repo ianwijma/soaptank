@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { passStartScreen } from './helpers/start-screen';
+import { openSettings, openSettingsGroup } from './helpers/journey/settings';
 import { waitForMainMenu } from './helpers/main-menu';
 
 test('real keyboard events preserve logical aliases, direction priority and Space latches', async ({
@@ -120,9 +121,9 @@ test('the right button fires once bound, with no context menu; a conflicting bin
   await page.goto('/');
   await passStartScreen(page);
   await waitForMainMenu(page);
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await openSettings(page);
+  await openSettingsGroup(page, 'Controls');
   const dialog = page.getByRole('dialog', { name: 'Settings', exact: true });
-  await dialog.getByRole('button', { name: 'HotKey Options' }).click();
   const fire = dialog.getByRole('button', { name: 'Change fire key' });
   await expect(fire).toContainText('LEFT CLICK');
   await fire.click();
@@ -139,7 +140,6 @@ test('the right button fires once bound, with no context menu; a conflicting bin
   await expect(dialog.getByRole('alert')).toHaveText(
     'RIGHT CLICK stays with Fire. Pick another for Map.',
   );
-  await dialog.getByRole('button', { name: 'Back to settings' }).click();
   await dialog.getByRole('button', { name: 'DONE' }).click();
   expect(
     await page.evaluate(() => {

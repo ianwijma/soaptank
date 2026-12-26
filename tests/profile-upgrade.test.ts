@@ -259,7 +259,7 @@ test('the pointer names actions an imported profile lost to a duplicate or Escap
     JSON.stringify({ version: 3, settings: { h5: 'Escape', h7: 'KeyW' } }),
   );
   expect(file.ok && unsetKeysNotice(file.profile.settings)).toBe(
-    'NO KEY SET FOR PAUSE AND FIRE: SEE SETTINGS, HOTKEY OPTIONS',
+    'NO KEY SET FOR PAUSE AND FIRE: SEE SETTINGS, CONTROLS',
   );
 });
 

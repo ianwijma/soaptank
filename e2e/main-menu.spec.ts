@@ -53,9 +53,6 @@ test(`menu retains intro countdown, parent fades and 31-frame action guard`, asy
   await expect(menu).toHaveAttribute('data-menu-parked', 'false');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await expect(overlay).toHaveAttribute('disabled', '');
-  const scrim = overlay.locator('.modal-scrim');
-  await expect(scrim).toHaveCSS('backdrop-filter', 'none');
-  await expect(scrim).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   // A forced click on DONE is ignored while the overlay is disabled.
   await page.locator('.settings-screen [aria-label="DONE"]').click({ force: true });
   await expect(overlay.locator('.settings-screen')).toBeVisible();
@@ -83,15 +80,15 @@ test(`menu retains intro countdown, parent fades and 31-frame action guard`, asy
   await advance(5);
   await advance(5);
   await advance(1);
-  const efficiency = page.getByRole('group', {
-    name: 'Efficiency Mode (Slow Computers)',
-    exact: true,
-  });
-  await efficiency.getByRole('radio', { name: 'On', exact: true }).check();
+  // (By keyboard: the fixtures have no styles of the UI kit, whose parts then never stand still.)
+  await page.getByRole('button', { name: 'Picture', exact: true }).press('Enter');
+  const efficiency = page.getByRole('switch', { name: 'Efficiency mode', exact: true });
+  await efficiency.press('Enter');
+  await expect(efficiency).toBeChecked();
   const frozenBackground = await bitmap();
   await advance(100);
   expect(await bitmap()).toBe(frozenBackground);
-  await efficiency.getByRole('radio', { name: 'Off', exact: true }).check();
+  await efficiency.press('Enter');
   await advance(20);
   expect(await bitmap()).not.toBe(frozenBackground);
   expect(errors).toEqual([]);

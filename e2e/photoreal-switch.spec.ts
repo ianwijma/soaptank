@@ -4,6 +4,7 @@ import { contextsAtRest, expectFewContexts } from './helpers/contexts';
 import { gamePicture } from './helpers/game-picture';
 import { enterRunFromLanding, useRealPictures, useRealRenderer } from './helpers/photoreal';
 import { openGame } from './helpers/journey/app';
+import { openSettings, openSettingsGroup } from './helpers/journey/settings';
 import { waitForMainMenu } from './helpers/main-menu';
 import { withWorld } from './helpers/wide-window';
 
@@ -67,11 +68,12 @@ const savedRun = (page: Page) =>
 /** Picks Classic in the settings, as a player does while the row is still there (step 13). */
 async function chooseClassic(page: Page) {
   await openGame(page);
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await openSettings(page);
+  await openSettingsGroup(page, 'Picture');
   await page
     .getByRole('dialog', { name: 'Settings', exact: true })
-    .getByRole('radio', { name: 'Classic', exact: true })
-    .check();
+    .getByRole('button', { name: 'Classic', exact: true })
+    .click();
   await expect(page.locator('html')).toHaveAttribute('data-look', 'classic');
 }
 
