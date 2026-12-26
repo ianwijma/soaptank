@@ -231,7 +231,7 @@ test.describe('upright phone layout', () => {
       expectSafe(box, (await control.getAttribute('aria-label'))!);
       expect(box.width).toBeGreaterThan(70);
     }
-    const title = await textOf(page, '.foam-title');
+    const title = await boxOf(page, '.foam-title canvas');
     expectSafe(title, 'title');
     expect(title.height).toBeGreaterThan(50);
     expectSafe(await boxOf(page, '.menu-version'), 'version');

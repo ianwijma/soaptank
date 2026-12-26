@@ -1,3 +1,5 @@
+import type { LooseBubbles } from './loose-bubbles';
+
 /**
  * The foam of the home menu (decision 293): one lump of bubbles. Bubbles that press together share a
  * flat wall, as real foam does: each is a circle cut by the walls it shares, so growing or popping
@@ -257,6 +259,8 @@ export interface ShownFoam {
   y: number;
   /** How much of it shows, 0 to 1. */
   alpha: number;
+  /** What drifts and bursts round it. */
+  loose: LooseBubbles;
 }
 export const foamLayer: {
   shown: ShownFoam | null;

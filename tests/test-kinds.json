@@ -115,6 +115,7 @@
     "feedback-details.test.ts": "engine",
     "feedback-form.test.ts": "engine",
     "feedback-config.test.ts": "engine",
+    "loose-bubbles.test.ts": "presentation",
     "menu-foam.test.ts": "presentation",
     "menu-reef.test.ts": "presentation",
     "feedback-client.test.ts": "engine",
