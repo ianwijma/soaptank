@@ -1,6 +1,6 @@
 # Spec: photoreal is the only look
 
-Ian's answers are decisions **275 to 291**, and **298 to 303** (step 12 and the cannon's charge), in `docs/decisions.md`. Where this spec differs, the decisions win.
+Ian's answers are decisions **275 to 291**, and **298 to 304** (step 12, the cannon's charge and the home menu), in `docs/decisions.md`. Where this spec differs, the decisions win.
 
 Line numbers and counts were read at `cb0b6cc1` (PR #455). Later commits moved some lines a little.
 Already done, not part of this work: releasing the chooser renderer no longer breaks the game (`a68227da`, PR #455), and a chooser failure never marks the game as failed (`a7664d6c`).
@@ -338,6 +338,8 @@ Limit: **2 live contexts at rest, never more than 3** (decision 297; it was neve
 
 **The reef behind the menus** (`C/menu-reef.tsx`, `P/menu-reef-view.ts`; decision 296, first part: no flights between screens yet). The game's own `ReefView`, laid out by the same table as the loading pictures (`src/game/render/menu-reef.ts`), so it fades in over the still picture at the same place. Its context is given back in the step that starts a run or opens the editor, and while the page is hidden. Lost or failed: the still picture is left, and it is made again after 3 s [value], 3 times at most. It stands still with reduced motion, in Efficiency Mode, and when the middle one of the first 20 frames takes more than 60 ms or 5 in a row take more than 100 ms [values]. A device whose graphics are worked out by the processor (known by the chip's name from the start check) keeps the still picture. The test build has none.
 
+**Home as foam** (`C/foam-menu.tsx`, `src/game/render/menu-foam.ts`, `P/menu-foam-view.ts`; decision 293, first part: the name is still plain letters, and there are no loose bubbles yet). The foam is drawn by the reef's renderer, over the reef, so it needs no context of its own; the picture maker draws the tank inside Play, the one the button starts with (a saved run's latest, else the starter). The buttons are ordinary buttons that stay in place while what stands on them moves with the foam. Without a live reef each has a plain bubble in CSS, and there are no small ones to pop. Reduced motion and Efficiency Mode: no sway, and it is drawn only when something changed.
+
 ### The shared maker
 
 `P/thumbnail.ts` becomes a general maker: a design or live pose, a size, a scale, a centre and zoom, drawn into a 2D canvas the caller owns. Users: choosers, portrait, editor canvas, part icons.
@@ -473,15 +475,15 @@ Budget: this group under 8 minutes on a runner [value]. If it does not fit, trim
   | `pause-backdrop` | the held-picture check no longer covers the panel's own pixels | the browser's blur differs between screenshots |
   | `damage` | the damaged player equals the full enemy | the sides have different colours; each is compared with itself |
 
-- **The Massive Cannon's charge** (decisions 298 and 302, "Boiling muzzle"): `cannon-charge-pack.ts` and `cannon-charge-layer.ts`. The barrel's three rings heat up and bubbles boil out of the muzzle until the shot blows them apart. All charging cannons share one instanced draw call (at most 37 small quads each, 48 cannons), read from the circles the gun is drawn from, so it turns, fades and goes with the part. It follows the pending shot through a small record on the gun (`simulation/shot-charges.ts`, drawing only, not saved), which moves only on steps that can fire the shot: a paused game, an open menu or a repair hold stands still, and the burst comes with the shot. The pending shot's own clock also runs while paused and wraps there, so after a pause the shot may come sooner or later than before it, which stays so (decision 303); the boil never shrinks meanwhile. Reduced motion and Efficiency Mode hold the boil still, and reduced motion also leaves out the blowing apart. Cards and editor pictures show the gun at rest.
+- **The Massive Cannon's charge** (decisions 298 and 302, "Boiling muzzle"): `cannon-charge-pack.ts` and `cannon-charge-layer.ts`. The barrel's three rings heat up and bubbles boil out of the muzzle until the shot blows them apart. All charging cannons share one instanced draw call (at most 37 small quads each, 48 cannons), read from the circles the gun is drawn from, so it turns, fades and goes with the part. It follows the pending shot through a small record on the gun (`simulation/shot-charges.ts`, drawing only, not saved), which moves only on steps that can fire the shot: a paused game, an open menu or a repair hold stands still, and the burst comes with the shot. The pending shot's own clock also runs while paused and wraps there, so after a pause the shot may come sooner or later than before it, which stays so (decision 304); the boil never shrinks meanwhile. Reduced motion and Efficiency Mode hold the boil still, and reduced motion also leaves out the blowing apart. Cards and editor pictures show the gun at rest.
 - **Faults found in photoreal and fixed**: the Massive Cannon (3008) jumped 26 or 46 px forward in about half of its charges, and the Sapper Drone (4012) could jump as well, because their art adds or takes away bubbles and the gun sat on the biggest one; now it stays on the part's own bubble. A flak was still painted after its fuse; a gun's collar stayed when its tank had phased out; the film's time did not follow the render clock.
 - **Not a fault**: the ally mine is always visible, where the old looks let it blink (decision 301). It goes off in either half of the blink.
 
 **As built in steps 13 and 14**
 - The `Look` type, the setting and every `look=` are gone. A fixture's address is read by `tools/fixtures/query.ts`.
-- Deleted specs: `field-disc`, `settings-look` (`settings-reduced-motion` takes its place) and `under-avatar-paint`. Deleted unit tests: `beam-view` and `look-compare`.
+- Deleted specs: `field-disc`, `settings-look` (`settings-reduced-motion` takes its place), `under-avatar-paint`, and with the orb menu `menu-look` and `menu-pointer` (`foam-menu` checks the keyboard and the focus ring). Deleted unit tests: `beam-view`, `look-compare` and `menu-hit`.
 - The walk over a part's bubbles (`TankView`, `SymbolView.walkBubbles`) and the part art stay: the film gets the gun's bubble from them (`gunBubble` in `R/tank-shapes.ts`, `FILM_OWN`).
-- The menu overhaul (decisions 292 to 297) replaces the glass menu and HUD. `menu-look` and `hud-glass` change again when its screens arrive.
+- The menu overhaul (decisions 292 to 297) replaces the glass panels and HUD. `hud-glass` changes again when its screens arrive.
 
 ---
 
@@ -518,6 +520,7 @@ Done. No field is new.
 | Gold ring set | `R/dewdrop-weapon.ts` | only the deleted tank sprites used it |
 | Old portrait, drawn part icon, mini-map dots | `R/old-portrait.ts`, the editor | |
 | Drawn chooser pictures, `paintShapes` | the `TankCardRenderer` and `PictureCache` classes in `C/tank-card-renderer.ts`, the old branches of `C/tank-preview.tsx` | |
+| The menu of round orbs | `C/main-menu.tsx`, its styles, fixture and tests | the foam menu (`C/foam-menu.tsx`, decision 293) is the home |
 | Classic background gradient and its data | `R/main-background-view.ts`, `src/game/data/main-background.json` | the water stays |
 | Look comparison tool | `tools/look-compare.ts`, its test and `look:compare` in `package.json` | |
 | Fixtures of the drop look | `field-disc`, `under-avatar-paint`, `heavy-shot`, `projectiles`, `hit-effect`, `dewdrop-tanks`, `dewdrop-atlas` | `perf-tanks` and `bench:tanks` measure the photoreal tank views only |
@@ -651,7 +654,7 @@ Side by side: 2b and 3 after 2a, one after the other where they share `loading-s
 
 ### `docs/decisions.md`
 
-Done. Decisions 275 to 291 and 298 to 303 are in, and the older rows are marked:
+Done. Decisions 275 to 291 and 298 to 304 are in, and the older rows are marked:
 
 | Decision | Mark |
 | --- | --- |

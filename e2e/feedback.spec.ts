@@ -12,24 +12,27 @@ async function play(page: Page) {
     .click();
   await expect(page.locator('.game-canvas canvas')).toBeVisible();
 }
-test('sound, gesture resume, P/Escape, draw size, guide and centered creator button', async ({
+test('sound, gesture resume, P/Escape, draw size, guide and the menu round Play', async ({
   page,
 }) => {
   await watchAudio(page);
   await page.goto('/');
   await passStartScreen(page);
   await expect(page.locator('.main-menu')).toHaveAttribute('data-menu-parked', 'false');
-  const create = page.getByRole('button', { name: 'Enemy tank creator' });
-  const box = await create.boundingBox(),
-    icon = await create.locator('svg').boundingBox();
-  expect(Math.abs(box!.x + box!.width / 2 - icon!.x - icon!.width / 2)).toBeLessThan(1);
-  expect(Math.abs(box!.y + box!.height / 2 - icon!.y - icon!.height / 2)).toBeLessThan(1);
-  const playBox = await page.getByRole('button', { name: 'Play', exact: true }).boundingBox();
-  const libraryBox = await page
-    .getByRole('button', { name: 'My tanks', exact: true })
-    .boundingBox();
-  expect(box!.x).toBeGreaterThan(playBox!.x + playBox!.width);
-  expect(libraryBox!.x + libraryBox!.width).toBeLessThan(playBox!.x);
+  // Play in the middle, My tanks on its left and the Workshop on its right (decision 293).
+  const middle = async (name: string) => {
+    const box = (await page.getByRole('button', { name, exact: true }).boundingBox())!;
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2, r: box.width / 2 };
+  };
+  const [playAt, tanksAt, workshopAt] = [
+    await middle('Play'),
+    await middle('My tanks'),
+    await middle('Workshop'),
+  ];
+  expect(playAt.x).toBeCloseTo(page.viewportSize()!.width / 2, 0);
+  expect(tanksAt.x).toBeLessThan(playAt.x - playAt.r);
+  expect(workshopAt.x).toBeGreaterThan(playAt.x + playAt.r);
+  expect(Math.abs(tanksAt.y - workshopAt.y)).toBeLessThan(3);
   await page.screenshot();
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('slider', { name: 'Draw size' }).fill('1.5');

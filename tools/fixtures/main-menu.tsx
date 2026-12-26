@@ -1,10 +1,11 @@
 import { StrictMode, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { MainMenu } from '../../src/components/main-menu';
+import { FoamMenu } from '../../src/components/foam-menu';
 import { SettingsPanel } from '../../src/components/settings-panel';
 import { MainMenuMotion } from '../../src/game/core/main-menu';
 import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
 import type { Settings } from '../../src/game/core/types';
+import { STARTER } from '../../src/game/data/catalog';
 import { NO_FIELD_LIGHT } from '../../src/game/core/world-light';
 import { StageRuntime } from '../../src/game/services/stage-runtime';
 import { MainBackground } from '../../src/components/main-background';
@@ -67,12 +68,14 @@ function MenuFixture({
   return (
     <>
       <MainBackground stage={stage} />
-      <MainMenu
+      <FoamMenu
         stage={stage}
         motion={motion}
         covered={overlay !== null}
-        // `?main=continue`: a saved run, so that New game stands under the main button.
-        main={new URLSearchParams(location.search).get('main') === 'continue' ? 'continue' : 'play'}
+        main="play"
+        replaceable={false}
+        workshopNew={false}
+        tank={STARTER}
         overlayRoot={overlayRoot}
         onAction={(name) => {
           reportAction(name);

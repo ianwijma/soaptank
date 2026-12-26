@@ -180,7 +180,7 @@ import {
 } from '@/game/services/feedback-files';
 import { GameViewport, shownHudLayout } from './game-viewport';
 import { MainStage } from './main-stage';
-import { MainMenu } from './main-menu';
+import { FoamMenu } from './foam-menu';
 import { MainMenuMotion } from '@/game/core/main-menu';
 import { GameHud } from './game-hud';
 import { SettingsPanel } from './settings-panel';
@@ -2761,7 +2761,9 @@ export default function GameShell() {
               />
             ) : null}
             {pack && profile && screen === 'menu' ? (
-              <MainMenu
+              <FoamMenu
+                // The tank the main button starts with: the saved run's, else a new run's.
+                tank={(continues && profile.progression.at(-1)) || STARTER}
                 stage={stage}
                 motion={menuMotion}
                 covered={

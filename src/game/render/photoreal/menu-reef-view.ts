@@ -1,9 +1,11 @@
 import { autoDetectRenderer, Container, type WebGLRenderer } from 'pixi.js';
 import { NO_FIELD_LIGHT } from '../../core/world-light';
 import { fieldBaseRadius } from '../../core/field-radius';
+import type { ShownFoam } from '../menu-foam';
 import { menuReefPlace } from '../menu-reef';
 import type { Field } from '../../core/types';
 import { loseCanvasContext, requireContext } from '../context-probe';
+import { MenuFoamView } from './menu-foam-view';
 import { loadReefSteps, ReefView } from './reef';
 
 /** An ordinary field, for the open sand in the middle. */
@@ -16,7 +18,7 @@ export interface MenuReef {
   readonly lost: boolean;
   /**
    * Draws the window's part of the reef (`menuReefPlace`), `sway` CSS pixels off its place. With
-   * `still` the light stands still, `efficient` also draws it coarser.
+   * `still` the light stands still, `efficient` also draws it coarser. `show` brings it on the canvas.
    */
   draw(
     size: { width: number; height: number; pixelRatio: number },
@@ -24,6 +26,8 @@ export interface MenuReef {
     still: boolean,
     efficient: boolean,
   ): void;
+  /** Lays the menu's foam over the reef as it was last drawn, and shows both. */
+  show(foam: ShownFoam | null, seconds: number): void;
   /** Gives the context back at once. */
   release(): void;
 }
@@ -57,11 +61,14 @@ export async function createMenuReef(signal: AbortSignal): Promise<MenuReef> {
     throw error;
   }
   const stage = new Container(),
-    reef = new ReefView(renderer);
+    reef = new ReefView(renderer),
+    bubbles = new MenuFoamView();
   reef.setKeys(pictures);
-  stage.addChild(reef.root);
+  stage.addChild(reef.root, bubbles.root);
   let lost = false,
-    released = false;
+    released = false,
+    scale = 1,
+    ratio = 1;
   canvas.addEventListener('webglcontextlost', () => (lost = true));
   const release = () => {
     if (released) return;
@@ -70,6 +77,7 @@ export async function createMenuReef(signal: AbortSignal): Promise<MenuReef> {
     try {
       // (The pictures go with it.)
       reef.destroy();
+      bubbles.destroy();
       stage.destroy();
     } catch {
       // Whatever is left goes with the context.
@@ -93,6 +101,8 @@ export async function createMenuReef(signal: AbortSignal): Promise<MenuReef> {
     },
     draw({ width, height, pixelRatio }, sway, still, efficient) {
       const place = menuReefPlace(width, height);
+      scale = place.scale;
+      ratio = pixelRatio;
       // In reef pixels, so the stage needs no scale of its own: the reef takes its sharpness from the
       // scale of the last picture, and a still reef has only one.
       renderer.resize(place.width, place.height, pixelRatio * place.scale);
@@ -115,6 +125,9 @@ export async function createMenuReef(signal: AbortSignal): Promise<MenuReef> {
         ],
         still,
       );
+    },
+    show(foam, seconds) {
+      bubbles.update(foam, scale, ratio, seconds);
       renderer.render({ container: stage });
     },
     release,
