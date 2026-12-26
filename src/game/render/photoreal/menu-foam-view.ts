@@ -76,10 +76,10 @@ void main() {
   float thick = clamp(-d1 / (5. * uUnit), 0., 1.);
   seen = over(seen, mix(vec3(.56, .7, .75), vec3(.12, .25, .3), thick), .66 * smoothstep(-px, px, wet));
 
-  // Dark water inside, so that what floats there stands out.
+  // Clear as glass (decision 303): only a breath of dark water inside, more toward the edge.
   float away = clamp(length(v + r * vec2(.2, .25)) / r, 0., 1.);
   vec4 body = over(vec4(0.), mix(vec3(.08, .23, .27), vec3(.045, .14, .18), away),
-    mix(mix(.12, .5, kind.x), mix(.3, .74, kind.x), away));
+    mix(mix(.08, .1, kind.x), mix(.2, .22, kind.x), away));
   body = film(body, max(d1, 0.), r, turn, float(own), c.w, kind.y);
   finalColor = mix(seen, body, smoothstep(-px, px, d1)) * uAlpha;
 }`;
