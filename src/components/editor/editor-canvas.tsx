@@ -274,7 +274,7 @@ export function EditorCanvas({
         });
       element.dataset.picture = made.current ? 'ready' : 'loading';
       // The loader is for a canvas with no picture at all, while one may still come.
-      setPicturePending(!made.drawn && !picture.current.spent());
+      setPicturePending(!made.drawn && !picture.current.gaveUp());
     }
     drawHitRings(ctx, view, viewport, dpr, parts);
     drawInvalidOutlines(

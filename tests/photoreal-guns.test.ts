@@ -362,6 +362,31 @@ const table = parseGunManifest(
   JSON.parse(readFileSync(join(PHOTOREAL, 'gun-models.json'), 'utf8')),
 )!;
 
+test('a gun whose load fails is named apart from one still loading, and an arrival is told', async () => {
+  const warn = spyOn(console, 'warn').mockImplementation(() => {});
+  const guns = new GunLive(),
+    inner = guns as unknown as {
+      models: GunModels;
+      load: (id: number) => Promise<unknown>;
+    };
+  inner.models.set(table);
+  let arrive = () => {};
+  inner.load = (id) =>
+    id === 2001
+      ? Promise.reject(new Error('broken file'))
+      : new Promise((done) => (arrive = () => done(fakeGun(7))));
+  const told: number[] = [];
+  guns.onLoad = (type) => told.push(type);
+  expect(guns.status([2001, 2002])).toBe('waiting');
+  await flush();
+  expect(guns.status([2001, 2002])).toBe('failed');
+  expect([guns.failedGuns, [...guns.lostGuns].sort()]).toEqual([[2001], [2001, 2002]]);
+  arrive();
+  await flush();
+  expect(told).toEqual([2002]);
+  warn.mockRestore();
+});
+
 test('every weapon of the model table has a glb that parses and a valid tint', () => {
   expect(table).not.toBeNull();
   const ids = Object.keys(table.models);

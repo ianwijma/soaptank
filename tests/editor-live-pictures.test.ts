@@ -34,6 +34,7 @@ function fakeLive() {
     subscribe: () => () => {},
     clear: () => void (state.holds = false),
     spent: () => false,
+    gaveUp: () => false,
     release: () => void (state.holds = false),
   };
   return { live, state };

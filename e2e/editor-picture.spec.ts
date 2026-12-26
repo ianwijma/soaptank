@@ -260,6 +260,36 @@ test('a lost picture context keeps the sand, and the tank comes back', async ({ 
   expect(errors).toEqual([]);
 });
 
+test('a gun that cannot be had leaves the tank drawn without it, and comes once it loads', async ({
+  page,
+}) => {
+  const errors = watchForPageErrors(page);
+  await useRealPictures(page);
+  const gun = '**/photoreal/guns/2006.glb*';
+  await page.route(gun, (route) => route.abort());
+  await openTank(page, {
+    ...tank,
+    parts: [
+      part('a', -80, 0),
+      part('b', -55, 10),
+      { ...part('g', 70, 0), type: 2006, radius: 17.325 },
+    ],
+  });
+  await ready(page);
+  await expect(page.locator('.editor-canvas .tank-loader')).toHaveCount(0);
+  const without = await around(page, { x: 70, y: 0 }, 30);
+  // The gun's bubble is there, without a gun.
+  expect(without.filter((v, i) => i % 4 === 3 && v > 40).length).toBeGreaterThan(100);
+  await page.unroute(gun);
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect
+    .poll(async () => changed(without, await around(page, { x: 70, y: 0 }, 30)), {
+      timeout: 90000,
+    })
+    .toBeGreaterThan(200);
+  expect(errors).toEqual([]);
+});
+
 /** The page can be hidden and shown by the test (the picture maker is let go while hidden). */
 async function fakeVisibility(page: Page) {
   await page.addInitScript(() => {
@@ -642,6 +672,28 @@ test('a picture maker that never starts leaves cards and parts by name, and heal
   await expect(page.locator('.game-canvas canvas')).toBeVisible({ timeout: 90000 });
   await page.locator('.game-canvas').focus();
   await visitAdjacentFieldAndReturn(page);
+  // The maker the menu's picture was drawn with lives 10 s more: broken before that, it would
+  // still draw the cards.
+  await expect
+    .poll(
+      () =>
+        page.evaluate(
+          () =>
+            (
+              window as unknown as { __seen: { contexts: WebGL2RenderingContext[] } }
+            ).__seen.contexts.filter((gl) => {
+              const sheet = gl.canvas as HTMLCanvasElement;
+              return (
+                !gl.isContextLost() &&
+                !sheet.isConnected &&
+                sheet.width > 0 &&
+                sheet.dataset.kitSheet === undefined
+              );
+            }).length,
+        ),
+      { timeout: 30000 },
+    )
+    .toBe(0);
   await broken(page, true);
 
   const edit = page.getByRole('button', { name: 'Edit your tank', exact: true }),
