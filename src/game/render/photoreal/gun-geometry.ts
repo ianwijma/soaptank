@@ -36,6 +36,8 @@ export interface GunGeometry {
   /** How far the housing reaches from the pivot, in units (see `bodyRadiusOf`). */
   bodyRadius: number;
   extent: GunExtent;
+  /** The corners of its shape from above (see `outlineOf`). */
+  outline: Float32Array;
   /** The blurred top-down silhouette, RGBA bytes with the coverage in alpha, `GUN_MASK_SIZE` square. */
   mask: Uint8Array;
 }
@@ -84,6 +86,30 @@ export function bodyRadiusOf(positions: Float32Array): number {
     if (positions[i]! <= BARREL_START)
       far = Math.max(far, Math.hypot(positions[i]!, positions[i + 1]!));
   return far || 1;
+}
+
+/**
+ * The convex outline of the gun seen from above, as x, y pairs in units: its few outermost vertices.
+ * However the gun is turned, it reaches no further than these.
+ */
+export function outlineOf(positions: Float32Array): Float32Array {
+  const points: [number, number][] = [];
+  for (let i = 0; i < positions.length; i += 3) points.push([positions[i]!, positions[i + 1]!]);
+  points.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  // One side of the outline, from the first point to the last; the other is the same, backwards.
+  const side = (from: [number, number][]) => {
+    const kept: [number, number][] = [];
+    for (const p of from) {
+      for (; kept.length > 1; kept.pop()) {
+        const a = kept[kept.length - 2]!,
+          b = kept[kept.length - 1]!;
+        if ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]) > 0) break;
+      }
+      kept.push(p);
+    }
+    return kept;
+  };
+  return new Float32Array([...side(points), ...side(points.reverse())].flat());
 }
 
 /** A blurred top-down silhouette of the triangles, as RGBA bytes (alpha is the coverage). */
@@ -211,6 +237,7 @@ export function buildGunGeometry(mesh: GltfMeshData): GunGeometry {
     triangles: sorted.length / 3,
     bodyRadius: bodyRadiusOf(positions),
     extent,
+    outline: outlineOf(positions),
     mask: footprintMask(positions, sorted, extent, margin),
   };
 }

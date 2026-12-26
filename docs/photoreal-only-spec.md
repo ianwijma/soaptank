@@ -345,6 +345,7 @@ Limit: **2 live contexts at rest, never more than 3** (decision 297; it was neve
 ### The shared maker
 
 `P/thumbnail.ts` becomes a general maker: a design or live pose, a size, a scale, a centre and zoom, drawn into a 2D canvas the caller owns. Users: choosers, portrait, editor canvas, part icons.
+- Framing of a tank card (decisions 270 and 309): the tank's bubbles fill the box. When a gun would cross the edge, the tank is centred with its guns, and made smaller only as far as it must be to leave 1 px (`fitRequest`, on the real shape of each gun as it is turned). A tank that is whole anyway stays exactly as it was. It is measured on the still pose, once every gun is in, so a card has one framing: nothing is shown before, and a playing card keeps it. A gun's soft shadow may reach the edge. Part icons use the same function with 3 px of room, the shadow included.
 - Order of work: the visible live picture (portrait or editor) first, then icons and cards in view, then the rest.
 - Lost or failed maker: throw it away, make a new one, ask again, with growing pauses. Boxes keep their loader meanwhile. After 5 failures in a row nothing more is tried and the boxes stand without a loader, until a new occasion: a screen or window with pictures opened (also over one that is open), the page shown again, back online, or the game repaired. A failure while the game's own picture is being repaired does not count.
 - Interrupted by a release (page hidden) is not a failure: the picture is asked again when the page is back.
@@ -678,7 +679,8 @@ Done. Decisions 275 to 291 and 298 to 306 are in, and the older rows are marked:
 | 161, 164, 165, 173 | no longer apply: that drop art is gone, and nothing stands in for a loading gun (287) |
 | 168 | the drop and its trail are gone; the end effect stays |
 | 142, 143 | in part: the XP bubbles, the hit effects and the menu's bubbles are still Dewdrop; the glass-capsule menu and HUD stay until 294 is built |
-| Unchanged | 89 and 130 (consent, files left out), 132 and 133 (error text cut, not cleaned), 170 (reduced motion), 200 (20 MB), 247, 269, 270, 272, 274 |
+| 270 | refined by 309: a tank whose gun would cross the edge of its card is a little smaller |
+| Unchanged | 89 and 130 (consent, files left out), 132 and 133 (error text cut, not cleaned), 170 (reduced motion), 200 (20 MB), 247, 269, 272, 274 |
 
 ### Other
 

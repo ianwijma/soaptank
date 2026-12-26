@@ -22,7 +22,7 @@ import {
 import { photorealBytes, photorealJson, photorealPathOf } from './file-loader';
 import type { FilmMatrix, FilmTank } from '../tank-film-hook';
 import { renderTimeMs } from '../render-clock';
-import { forEachCollar } from './collars';
+import { barrelHeading, forEachCollar } from './collars';
 import { fixedGunRadius } from './gun-rest';
 import { readGltfMesh, type GltfImage } from './gltf-lite';
 import {
@@ -53,6 +53,39 @@ const SHADOW_DX = 0.1;
 const SHADOW_DY = 0.14;
 /** How far the shadow's soft edge shows past the gun's own, in the same units. */
 const SHADOW_BLUR = 0.25;
+
+/**
+ * How far a gun reaches from its pivot, per unit of its fixed radius, when its part is turned by
+ * `angle` (radians): drawn as `forEachCollar` and the shader place it, with its own heading.
+ * `modelScale` is the table's scale of the model.
+ */
+export function turnedGunBox(
+  outline: Float32Array,
+  type: number,
+  modelScale: number,
+  angle: number,
+  shadow: boolean,
+): GunBox {
+  const k = BASE_BOOST * modelScale,
+    turn = angle + barrelHeading(type),
+    cos = Math.cos(turn) * k,
+    sin = Math.sin(turn) * k,
+    box = { minX: 0, maxX: 0, minY: 0, maxY: 0 };
+  for (let i = 0; i < outline.length; i += 2) {
+    const x = outline[i]! * cos - outline[i + 1]! * sin,
+      y = outline[i]! * sin + outline[i + 1]! * cos;
+    box.minX = Math.min(box.minX, x);
+    box.maxX = Math.max(box.maxX, x);
+    box.minY = Math.min(box.minY, y);
+    box.maxY = Math.max(box.maxY, y);
+  }
+  if (shadow) {
+    // The blurred shadow falls to the lower right, past the gun itself, however it is turned.
+    box.maxX += (SHADOW_DX + SHADOW_BLUR) * k;
+    box.maxY += (SHADOW_DY + SHADOW_BLUR) * k;
+  }
+  return box;
+}
 
 /** Compiles and links the gun shader once on `gl`, as the driver will, and says whether it works. */
 export function gunShaderWorks(gl: WebGL2RenderingContext): { ok: boolean; log: string } {
@@ -93,8 +126,8 @@ interface GunAsset extends CachedGun {
   readonly cpuBytes: number;
   /** How far the housing reaches, in units (for the fit inside the bubble). */
   readonly bodyRadius: number;
-  /** How far the whole gun reaches from its pivot, in units (for the fit inside an icon). */
-  readonly extent: GunBox;
+  /** The corners of the whole gun from above, in units (for the fit inside a picture). */
+  readonly outline: Float32Array;
   /** Triangles one instance draws. */
   readonly triangles: number;
   /**
@@ -155,7 +188,7 @@ async function decode(image: GltfImage | undefined, base: string): Promise<Image
 class LiveGun implements GunAsset {
   readonly triangles: number;
   readonly bodyRadius: number;
-  readonly extent: GunBox;
+  readonly outline: Float32Array;
   readonly bytes: number;
   readonly cpuBytes: number;
   private readonly bitmaps: ImageBitmap[];
@@ -174,7 +207,7 @@ class LiveGun implements GunAsset {
   ) {
     this.triangles = geometry.triangles;
     this.bodyRadius = geometry.bodyRadius;
-    this.extent = geometry.extent;
+    this.outline = geometry.outline;
     this.bitmaps = [bitmaps.base, bitmaps.normal, bitmaps.orm];
     // The three decoded maps, and the copy of the geometry the buffers keep.
     this.cpuBytes =
@@ -567,21 +600,12 @@ export class GunLive {
   }
 
   /**
-   * How far a loaded gun and its shadow reach from the pivot, per unit of its fixed radius; null
-   * while it is not in.
+   * How far a loaded gun reaches from the pivot when its part is turned by `angle`, per unit of its
+   * fixed radius, with its shadow when asked; null while it is not in.
    */
-  boxOf(type: number): GunBox | null {
+  boxOf(type: number, angle: number, shadow: boolean): GunBox | null {
     const asset = this.cache.want(type, renderTimeMs());
-    if (!asset) return null;
-    const k = BASE_BOOST * this.models.scale(type),
-      { minX, maxX, minY, maxY } = asset.extent;
-    return {
-      minX: minX * k,
-      // The blurred shadow falls to the lower right, past the gun itself.
-      maxX: maxX * k + (SHADOW_DX + SHADOW_BLUR) * k,
-      minY: minY * k,
-      maxY: maxY * k + (SHADOW_DY + SHADOW_BLUR) * k,
-    };
+    return asset && turnedGunBox(asset.outline, type, this.models.scale(type), angle, shadow);
   }
 
   /** The world light now, once per draw. */

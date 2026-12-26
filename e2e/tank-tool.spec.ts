@@ -97,6 +97,23 @@ test('tank:render draws the photoreal picture, not the flat one', async ({}, inf
     for (let x = 0; x <= last; x++) if (at(x, y).b > at(x, y).r + 10) blue++;
   expect(blue).toBeGreaterThan(2000);
 
+  // A card shows every gun whole (decision 309): Trident's long barrels in front and its gun that
+  // points backward end inside the edge, where only a soft shadow may be.
+  const card = await draw('card', 'Trident', '--background', 'none', '--size', '390');
+  // `rear`: where the gun at the back ends, halfway up the left side. Without that gun about 30
+  // pixels there are solid, with it 240.
+  const steel = { edge: 0, rear: 0, all: 0 };
+  for (let y = 0; y < card.height; y++)
+    for (let x = 0; x < card.width; x++) {
+      if (card.data[(y * card.width + x) * 4 + 3]! < 245) continue;
+      steel.all++;
+      if (x === 0 || y === 0 || x === card.width - 1 || y === card.height - 1) steel.edge++;
+      if (x < 30 && Math.abs(y - card.height / 2) <= 12) steel.rear++;
+    }
+  expect(steel.all).toBeGreaterThan(2000);
+  expect(steel.rear).toBeGreaterThan(120);
+  expect(steel.edge).toBe(0);
+
   // A gun that cannot be had: an error that names it, never a picture without it.
   const files = info.outputPath('photoreal-files');
   cpSync(`${root}/public/photoreal`, files, { recursive: true });

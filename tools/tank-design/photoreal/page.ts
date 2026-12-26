@@ -146,6 +146,7 @@ async function measure(design: TankDesign, bubbles?: TankBubble[]) {
     const canvas = await draw(
       {
         ...posed(design, bubbles),
+        fit: undefined,
         width: MEASURE_SIZE,
         height: MEASURE_SIZE,
         pixelRatio: 1,
@@ -169,46 +170,6 @@ async function measure(design: TankDesign, bubbles?: TankBubble[]) {
       );
   }
   throw new Error(`${design.name}: too large to measure`);
-}
-
-/**
- * A card is framed on the bubbles alone, so it can cut a long barrel off. Only then the tank is
- * drawn a little smaller here than on its card, and centred. Measured on a drawing with room round
- * it: the maker's own `fit` takes every gun as pointing forward.
- */
-async function wholeTank(request: PictureRequest, name: string): Promise<PictureRequest> {
-  const { width, height, scale, originX, originY } = request;
-  const roomy = await draw(
-    {
-      ...request,
-      width: width * 2,
-      height: height * 2,
-      pixelRatio: ARTWORK_SCALE,
-      originX: originX + width / 2,
-      originY: originY + height / 2,
-      background: 'none',
-    },
-    name,
-  );
-  const box = litBox(roomy, name);
-  // In the picture's own CSS pixels.
-  const minX = box.minX / ARTWORK_SCALE - width / 2,
-    maxX = (box.maxX + 1) / ARTWORK_SCALE - width / 2,
-    minY = box.minY / ARTWORK_SCALE - height / 2,
-    maxY = (box.maxY + 1) / ARTWORK_SCALE - height / 2;
-  if (minX >= 0 && minY >= 0 && maxX <= width && maxY <= height) return request;
-  const margin = 3,
-    smaller = Math.min(
-      1,
-      (width - 2 * margin) / (maxX - minX),
-      (height - 2 * margin) / (maxY - minY),
-    );
-  return {
-    ...request,
-    scale: scale * smaller,
-    originX: width / 2 - ((minX + maxX) / 2 - originX) * smaller,
-    originY: height / 2 - ((minY + maxY) / 2 - originY) * smaller,
-  };
 }
 
 function scaledDown(picture: HTMLCanvasElement, width: number, height: number) {
@@ -239,29 +200,38 @@ async function paint(job: PaintJob) {
   // The maker rounds the canvas up to whole pixels: a quarter pixel less gives exactly `width`.
   const pixelRatio = (width - 0.25) / cssWidth;
   const size = { width: cssWidth, height: cssHeight, pixelRatio };
+  // The square of a card in the middle of the picture, in drawn pixels.
+  const card = Math.min(width, height),
+    left = pxPerUnit === undefined ? Math.floor((width - card) / 2) : 0,
+    top = pxPerUnit === undefined ? Math.floor((height - card) / 2) : 0;
   const request: PictureRequest = {
     ...base,
-    ...size,
     ...(pxPerUnit === undefined
-      ? {
-          originX: base.originX + (cssWidth - CARD) / 2,
-          originY: base.originY + (cssHeight - CARD) / 2,
-        }
-      : { scale: pxPerUnit / resolution, originX: cssWidth / 2, originY: cssHeight / 2 }),
+      ? // As the card is asked for: the maker frames it, and fits it, the same.
+        { pixelRatio: (card - 0.25) / CARD }
+      : {
+          ...size,
+          fit: undefined,
+          scale: pxPerUnit / resolution,
+          originX: cssWidth / 2,
+          originY: cssHeight / 2,
+        }),
     time: job.time,
-    ...(job.game ? { background: { ...size, offsetX: 0, offsetY: 0 }, light: NO_FIELD_LIGHT } : {}),
+    ...(job.game
+      ? {
+          background: { ...size, offsetX: left / resolution, offsetY: top / resolution },
+          light: NO_FIELD_LIGHT,
+        }
+      : {}),
   };
-  let picture = await draw(
-    pxPerUnit === undefined ? await wholeTank(request, design.name) : request,
-    design.name,
-  );
-  litBox(picture, design.name);
-  if (job.game) {
-    const sand = document.createElement('canvas');
-    maker.paintSand!(sand, size);
-    sand.getContext('2d')!.drawImage(picture, 0, 0);
-    picture = sand;
-  }
+  const tank = await draw(request, design.name);
+  litBox(tank, design.name);
+  let picture = document.createElement('canvas');
+  picture.width = width;
+  picture.height = height;
+  // (The sand sizes the canvas itself; a wrong size is caught below.)
+  if (job.game) maker.paintSand!(picture, size);
+  picture.getContext('2d')!.drawImage(tank, left, top);
   if (picture.width !== width || picture.height !== height)
     throw new Error(`${design.name}: ${picture.width}x${picture.height}, not ${width}x${height}`);
   if (over > 1) picture = scaledDown(picture, job.width, job.height);

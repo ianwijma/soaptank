@@ -71,7 +71,8 @@ export const PICTURE_LIGHT = 0.55;
 /**
  * Where a tank sits in a square of `size` pixels (decision 270): the scale and the centre of its
  * real bounds (its bubbles, not its parts' reach from the origin), so it fills the box and is
- * centred in it, whatever its shape.
+ * centred in it, whatever its shape. A tank whose gun would cross the edge is then made smaller by
+ * the maker (`fitRequest`, decision 309).
  */
 export function pictureFrame(
   design: Pick<TankDesign, 'parts'>,
@@ -148,11 +149,19 @@ export interface PictureRequest {
    * bubbles show without one.
    */
   without?: readonly number[];
-  /** An icon: shrink and centre what would cross the edge (`fitRequest`), once the guns are in. */
-  fit?: boolean;
+  /** Shrink and centre what would cross the edge (`fitRequest`), once the guns are in. */
+  fit?: FitKind;
+  /**
+   * The still pose the fit is measured on, while a tank plays: its frames keep the framing of its
+   * still picture. The picture's own circles when not given.
+   */
+  still?: FilmCircles;
 }
 
-/** How far a gun model reaches from its pivot, per unit of its fixed radius. */
+/** What is fitted: a tank card's picture, or a part's icon. */
+export type FitKind = 'card' | 'icon';
+
+/** How far a gun model reaches from its pivot as it is turned, per unit of its fixed radius. */
 export interface GunBox {
   minX: number;
   maxX: number;
@@ -160,25 +169,44 @@ export interface GunBox {
   maxY: number;
 }
 
-/** The room a fitted picture keeps free at its edges, CSS pixels: an icon's thickening needs it. */
-const FIT_MARGIN = 3;
+/**
+ * What counts as crossing the edge, in CSS pixels. `keep`: what stays this far inside the edge is
+ * left as asked. `margin`: the room at the edges once it is fitted (an icon's thickening needs 3).
+ * `shadow`: whether a gun's soft shadow must be inside too.
+ */
+const FITS: Record<FitKind, { keep: number; margin: number; shadow: boolean }> = {
+  icon: { keep: 3, margin: 3, shadow: true },
+  // A tank that is whole on its card stays exactly as it was; the others shrink no more than needed.
+  card: { keep: 0, margin: 1, shadow: false },
+};
 
 /**
  * A picture with nothing across its edge. What the film draws is measured: every bubble, and for a
- * weapon only the bubble that holds its gun, with the gun model round it, which reaches further
- * than the old art the size rule was measured on. What fits where it is stays as asked; else it is
- * centred, and made smaller only as far as it must be.
+ * weapon only the bubble that holds its gun, with the gun model round it as it is turned, which
+ * reaches further than the old art the size rule was measured on. What fits where it is stays as
+ * asked; else it is centred, and made smaller only as far as it must be. `gunBox` answers for a
+ * weapon's gun turned by an angle in radians; null when there is none to draw (its bubble counts).
  */
 export function fitRequest(
   request: PictureRequest,
-  gunBox: (type: number) => GunBox | null,
+  gunBox: (type: number, angle: number, shadow: boolean) => GunBox | null,
 ): PictureRequest {
-  const { circles, width, height, scale, originX, originY } = request;
+  const { width, height, scale, originX, originY } = request,
+    circles = request.still ?? request.circles,
+    { keep, margin, shadow } = FITS[request.fit ?? 'icon'];
   const boxes: GunBox[] = [],
-    guns = new Map<number, { x: number; y: number; r: number; type: number }>();
+    guns = new Map<number, { x: number; y: number; r: number; type: number; angle: number }>();
   for (let i = 0; i < circles.count; i++) {
     const at = (field: number) => circles.circles[i * FILM_STRIDE + field]!;
-    const circle = { x: at(FILM_X), y: at(FILM_Y), r: at(FILM_R), type: at(FILM_TYPE) };
+    const circle = {
+      x: at(FILM_X),
+      y: at(FILM_Y),
+      r: at(FILM_R),
+      type: at(FILM_TYPE),
+      angle: at(FILM_ANGLE),
+    };
+    // A stored turn can be so large that it has no sine: what it places is nowhere, and not drawn.
+    if (!Number.isFinite(circle.x + circle.y + circle.r)) continue;
     if (circle.type < 2000)
       boxes.push({
         minX: circle.x - circle.r,
@@ -188,8 +216,9 @@ export function fitRequest(
       });
     else if (at(FILM_OWN)) guns.set(at(FILM_PART), circle);
   }
-  for (const [index, { x, y, r, type }] of guns) {
-    const reach = gunBox(type),
+  for (const [index, { x, y, r, type, angle }] of guns) {
+    const box = request.without?.includes(type) ? null : gunBox(type, angle, shadow),
+      reach = box && Object.values(box).every(Number.isFinite) ? box : null,
       size = fixedGunRadius(type, request.design.parts[index]?.scale, r);
     boxes.push({
       minX: x + Math.min(-r, (reach?.minX ?? 0) * size),
@@ -204,23 +233,25 @@ export function fitRequest(
     minY = Math.min(...boxes.map((b) => b.minY)),
     maxY = Math.max(...boxes.map((b) => b.maxY));
   if (
-    originX + minX * scale >= FIT_MARGIN &&
-    originX + maxX * scale <= width - FIT_MARGIN &&
-    originY + minY * scale >= FIT_MARGIN &&
-    originY + maxY * scale <= height - FIT_MARGIN
+    originX + minX * scale >= keep &&
+    originX + maxX * scale <= width - keep &&
+    originY + minY * scale >= keep &&
+    originY + maxY * scale <= height - keep
   )
     return request;
   const fitted = Math.min(
     scale,
-    (width - 2 * FIT_MARGIN) / (maxX - minX),
-    (height - 2 * FIT_MARGIN) / (maxY - minY),
+    (width - 2 * margin) / (maxX - minX),
+    (height - 2 * margin) / (maxY - minY),
   );
-  return {
-    ...request,
+  const placed = {
     scale: fitted,
     originX: width / 2 - ((minX + maxX) / 2) * fitted,
     originY: height / 2 - ((minY + maxY) / 2) * fitted,
   };
+  return fitted > 0 && Object.values(placed).every(Number.isFinite)
+    ? { ...request, ...placed }
+    : request;
 }
 
 /** A still picture of the sand: its size in CSS pixels and the canvas pixels per CSS pixel. */
@@ -311,6 +342,7 @@ export function stillRequest(
     thicken: true,
     background: 'none',
     uploads,
+    fit: 'card',
   };
 }
 
@@ -466,11 +498,15 @@ export function iconRequest(
     scale: iconScale(design.parts[0]!.type, tankShapes(design), size),
     originX: size / 2,
     originY: size / 2,
-    fit: true,
+    fit: 'icon',
   };
 }
 
-/** The same picture at another moment of the tank's animation (the pose's bubbles). */
+/** The same picture, framed the same, at another moment of the tank's animation (its bubbles). */
 export function frameRequest(base: PictureRequest, bubbles: readonly TankBubble[]): PictureRequest {
-  return { ...base, circles: filmCircles(base.design, bubbles) };
+  return {
+    ...base,
+    circles: filmCircles(base.design, bubbles),
+    still: base.still ?? base.circles,
+  };
 }
