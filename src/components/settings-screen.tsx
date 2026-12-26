@@ -13,7 +13,7 @@ import {
   type SettingKey,
 } from '@/game/core/settings-screen';
 import type { Settings } from '@/game/core/types';
-import { Chip, Panel, Pill, Segments, Slider, Toggle, Well } from './kit/kit';
+import { Chip, Panel, Pill, Segments, Slider, Toggle, Water, Well } from './kit/kit';
 import { useBindingChoice, useDrawSize, volumeInput, type BindingBox } from './settings-parts';
 import './settings-screen.css';
 import { Dialog, Icon } from './ui';
@@ -67,13 +67,13 @@ function Picture({ settings, onChange }: Part) {
           <output aria-hidden="true">{size.shown}×</output>
         </span>
       </Line>
-      {SETTING_ROWS.map(({ key, short, values, labels }) =>
+      {SETTING_ROWS.map(({ key, label: name, values, labels }) =>
         key === 'shake' || key === 'efficient' ? (
-          <Toggle key={key} label={short} on={settings[key]} onChange={(on) => choose(key, on)} />
+          <Toggle key={key} label={name} on={settings[key]} onChange={(on) => choose(key, on)} />
         ) : (
-          <Line key={key} name={short}>
+          <Line key={key} name={name}>
             <Segments
-              label={short}
+              label={name}
               options={labels.map((label) => ({ value: label, label }))}
               value={labels[(values as readonly unknown[]).indexOf(settings[key])]!}
               onChange={(label) =>
@@ -167,28 +167,39 @@ function Controls({ settings, onChange }: Part) {
 const PARTS = { sound: Sound, picture: Picture, controls: Controls };
 
 /**
- * The settings of the main menu: three groups, each on a panel, with their names beside it (above it
- * on a phone held upright). It fills the window beside the stage, like My tanks, and lies above home in
- * the reef. Everything is in force at once; there is nothing to save.
+ * The settings: three groups, each on a panel, with their names beside it (above it on a phone held
+ * upright). They fill the window beside the stage. From the main menu they lie above home in the reef;
+ * during a run they lie over the paused game, in the game's clear glass (decision 294). Everything is
+ * in force at once; there is nothing to save.
  */
 export function SettingsScreen({
   settings,
   onChange,
   onClose,
   onAccount,
+  duringRun,
 }: Part & {
   onClose: () => void;
-  /** Opens the account dialog (log in, log out). */
-  onAccount: () => void;
+  /** Opens the account dialog (log in, log out). Left out during a run. */
+  onAccount?: () => void;
+  /** Over a paused run: the pause key leaves the settings and goes on playing. */
+  duringRun?: { pauseKey: string; onPlayOn: () => void };
 }) {
   const [group, setGroup] = useState<Group>('sound'),
     // Counts the times another window was opened over it. The group starts anew then: a box that still
     // waits for a key would take what is typed there.
     [covers, setCovers] = useState(0),
     Shown = PARTS[group];
-  return (
-    <div className="settings-window" data-menu-place="settings">
-      <Dialog title="Settings" onClose={onClose} className="stage-dialog settings-screen">
+  const screen = (
+    <div className="settings-window" data-menu-place={duringRun ? undefined : 'settings'}>
+      <Dialog
+        title="Settings"
+        onClose={onClose}
+        // Not among the controls, where that key may just be the one to change.
+        closeKey={group === 'controls' ? undefined : duringRun?.pauseKey || undefined}
+        onShortcutClose={duringRun?.onPlayOn}
+        className="stage-dialog settings-screen"
+      >
         <header className="settings-top">
           <Pill data-round aria-label="DONE" onClick={onClose}>
             <Icon name="back" size={20} />
@@ -196,15 +207,17 @@ export function SettingsScreen({
           <span className="settings-name" aria-hidden="true">
             SETTINGS
           </span>
-          <Pill
-            className="settings-account"
-            onClick={() => {
-              setCovers(covers + 1);
-              onAccount();
-            }}
-          >
-            Account
-          </Pill>
+          {onAccount ? (
+            <Pill
+              className="settings-account"
+              onClick={() => {
+                setCovers(covers + 1);
+                onAccount();
+              }}
+            >
+              Account
+            </Pill>
+          ) : null}
         </header>
         <div className="settings-middle">
           <nav className="settings-groups" aria-label="Groups of settings">
@@ -224,4 +237,5 @@ export function SettingsScreen({
       </Dialog>
     </div>
   );
+  return duringRun ? <Water kind="clear">{screen}</Water> : screen;
 }

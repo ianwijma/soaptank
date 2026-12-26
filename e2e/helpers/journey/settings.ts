@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 import { waitForMainMenu } from '../main-menu';
 
-/** The settings of the main menu. (In a run they are the pause screen's own, with other controls.) */
+/** The settings: the same screen from the main menu and over a paused run. */
 export type Setting = 'Screen shake' | 'Efficiency mode';
 export type Volume = 'Music' | 'Sound';
 

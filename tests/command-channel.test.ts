@@ -50,11 +50,6 @@ const allowed: { file: string; receiver: string; why: string }[] = [
     why: 'the menu background animation (StageRuntime), not the World',
   },
   {
-    file: 'components/settings-panel.tsx',
-    receiver: 'SETTINGS_SCREEN',
-    why: 'layout data for the pause screen, whose key happens to be named pause',
-  },
-  {
     file: 'game/services/audio.ts',
     receiver: 'context',
     why: 'AudioContext.resume, not the World',

@@ -29,7 +29,7 @@ export function SecondaryHelpPanel({
       by pressing{' '}
       {binding === 'Space'
         ? 'the spacebar'
-        : hotkeyLabel(binding) || 'a key you set in HotKey Options'}
+        : hotkeyLabel(binding) || 'a key you set in Settings, Controls'}
       )
     </>
   );

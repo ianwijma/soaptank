@@ -152,52 +152,77 @@ test('Restore defaults brings every binding and both switches back', async ({ pa
   await expect(swap).not.toBeChecked();
   await expect(assist).toBeChecked();
 });
-test('on the pause screen, BACK or Escape from the hotkeys discards the unsaved bindings', async ({
+test('during a run the same settings lie over the paused game, and the pause key resumes from them', async ({
   page,
 }) => {
+  test.setTimeout(90000);
   await page.goto('/');
   await passStartScreen(page);
   await waitForMainMenu(page);
-  const dialog = page.getByRole('dialog', { name: 'Settings', exact: true });
-  const open = dialog.getByRole('button', { name: 'HotKey Options' });
-  const up = dialog.getByRole('button', { name: 'Change move up key' });
-  const savedUp = () =>
-    page.evaluate(
-      () => JSON.parse(localStorage.getItem('soaptank.profile.v1')!).settings.h1 as string,
-    );
-  const change = async () => {
-    await open.click();
-    await expect(up).toContainText('W');
-    await up.click();
-    await page.keyboard.press('KeyI');
-    await expect(up).toContainText('I');
-  };
-  const expectDiscarded = async () => {
-    await expect(open).toBeVisible();
-    expect(await savedUp()).toBe('KeyW');
-    await open.click();
-    await expect(up).toContainText('W');
-    await expect(up).toHaveAttribute('aria-pressed', 'false');
-    await dialog.getByRole('button', { name: 'Back without saving' }).click();
-  };
-
   await page.getByRole('button', { name: 'Enemy sources', exact: true }).click();
   await page
     .getByRole('dialog', { name: 'Enemy sources' })
     .getByRole('button', { name: 'PLAY', exact: true })
     .click();
   await page.getByRole('button', { name: 'Pause game' }).click({ timeout: 30000 });
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await change();
-  await dialog.getByRole('button', { name: 'Back without saving' }).click();
-  await expectDiscarded();
-  await change();
+  const paused = page.getByRole('dialog', { name: 'Paused', exact: true }),
+    dialog = page.getByRole('dialog', { name: 'Settings', exact: true });
+  await openSettings(page);
+  // One dialog at a time, without an account, in the game's clear glass.
+  await expect(page.getByRole('dialog')).toHaveCount(1);
+  await expect(dialog.getByRole('button', { name: 'Account' })).toHaveCount(0);
+  await expect(dialog.locator('.settings-sheet')).toHaveAttribute('data-water', 'clear');
+  await openSettingsGroup(page, 'Controls');
+  const up = dialog.getByRole('button', { name: 'Change move up key' });
+  await up.click();
+  await page.keyboard.press('KeyI');
+  await expect(up).toHaveText('I');
   // The first Escape stops the choosing, the second leaves; neither resumes the run.
   await page.keyboard.press('Escape');
   await expect(up).toHaveAttribute('aria-pressed', 'false');
-  await expect(up).toBeVisible();
+  // Among the controls the pause key does nothing: it may be the one to change.
+  await page.keyboard.press('KeyP');
+  await expect(dialog).toBeVisible();
   await page.keyboard.press('Escape');
-  await expectDiscarded();
+  await expect(dialog).toHaveCount(0);
+  await expect(paused).toBeFocused();
+  await openSettings(page);
+  await page.keyboard.press('KeyP');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  // The game goes on, with the new key.
+  await page.locator('.game-canvas').focus();
+  await page.keyboard.down('KeyI');
+  await expect(page.locator('#map-description')).toContainText('Position (0, -1)', {
+    timeout: 15000,
+  });
+  await page.keyboard.up('KeyI');
+});
+test('a pause bound to a mouse button resumes from the settings too, with no pause screen in between', async ({
+  page,
+}) => {
+  test.setTimeout(90000);
+  await seedProfile(page, { version: 3, settings: { h5: 'Mouse1' } });
+  await startGame(page);
+  await page.getByRole('button', { name: 'Enemy sources', exact: true }).click();
+  await page
+    .getByRole('dialog', { name: 'Enemy sources' })
+    .getByRole('button', { name: 'PLAY', exact: true })
+    .click();
+  await page.getByRole('button', { name: 'Pause game' }).click({ timeout: 30000 });
+  await openSettings(page);
+  // Its glass must not come back while the game's picture lights up again: looked at every frame.
+  await page.evaluate(() => {
+    const look = () => {
+      if (document.querySelector('.pause-screen:not(.pause-covered)'))
+        (window as any).glassSeen = true;
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  await page.locator('.settings-sheet').click({ button: 'middle' });
+  await expect(page.locator('.settings-window')).toHaveCount(0);
+  await expect(page.locator('.pause-screen')).toHaveCount(0);
+  expect(await page.evaluate(() => (window as any).glassSeen)).toBeUndefined();
 });
 /** Loads the game with `record` as the first profile, unless the game has saved over it. */
 async function seedProfile(page: Page, record: object) {
@@ -268,66 +293,9 @@ test('the pointer goes once every action has a key, and an import can bring it b
     'NO KEY SET FOR PAUSE AND FIRE: SEE SETTINGS, CONTROLS',
   );
 });
-/**
- * The player's tank stays in the middle of the view behind the pause settings: neither volume
- * slider may reach it, at the default draw size of a desktop (2) and of a phone (1).
- */
-for (const device of [
-  { name: 'desktop', drawSize: 2, use: { viewport: { width: 1200, height: 1000 } } },
-  {
-    name: 'phone',
-    drawSize: 1,
-    use: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true },
-  },
-])
-  test(`the pause sliders are clear of the tank on a ${device.name}`, async ({ browser }) => {
-    test.setTimeout(120000);
-    const context = await browser.newContext(device.use);
-    const page = await context.newPage();
-    await startGame(page);
-    await page.getByRole('button', { name: 'Enemy sources', exact: true }).click();
-    await page
-      .getByRole('dialog', { name: 'Enemy sources' })
-      .getByRole('button', { name: 'PLAY', exact: true })
-      .click();
-    await expect(page.locator('.game-canvas canvas')).toBeVisible();
-    await page.getByRole('button', { name: 'Pause game' }).click();
-    await page.getByRole('button', { name: 'Settings', exact: true }).click();
-    const sliders = ['Music volume', 'Sound volume'].map((name) =>
-      page.getByRole('slider', { name }),
-    );
-    // The pieces slide in; wait until they stand still.
-    let before = '';
-    await expect
-      .poll(
-        async () => {
-          const now = JSON.stringify(await Promise.all(sliders.map((s) => s.boundingBox())));
-          const still = now === before;
-          before = now;
-          return still;
-        },
-        { intervals: [1000], timeout: 60000 },
-      )
-      .toBe(true);
-    // A tank of the first tier is 36 game pixels across.
-    const { width, height } = device.use.viewport,
-      radius = 18 * device.drawSize;
-    for (const slider of sliders) {
-      const box = (await slider.locator('..').boundingBox())!;
-      const apart =
-        box.y + box.height <= height / 2 - radius ||
-        box.y >= height / 2 + radius ||
-        box.x + box.width <= width / 2 - radius ||
-        box.x >= width / 2 + radius;
-      expect(apart, `${JSON.stringify(box)} is clear of the tank`).toBe(true);
-    }
-    await context.close();
-  });
-test(`paused settings retain row identities and gate hotkeys on the shared stage`, async ({
+test(`the settings over the pause screen hold it and the tank information, frame by frame`, async ({
   page,
 }) => {
-  // CI records 15–19s pointer/presentation waits across these Settings/Info visits.
-  // Keep the complete shared-clock and focus proof within one time budget.
   test.setTimeout(150000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -339,24 +307,13 @@ test(`paused settings retain row identities and gate hotkeys on the shared stage
     page.getByRole('button', { name: `Advance${n} frames`, exact: true }).dispatchEvent('click');
   const y = (selector: string) =>
     page.locator(selector).evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).f);
-  const title = '[data-settings-piece="settings:Title_mc"]',
-    music = '[data-settings-piece="settings:Music_mc"]';
   await advance(100);
-  const originalDialog = await page
-    .getByRole('dialog', { name: 'Paused', exact: true })
-    .elementHandle();
-  const node = await page.locator(title).elementHandle();
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await advance(1);
-  expect(await y(title)).toBe(289.4);
-  expect(await y(music)).toBe(340.45);
   await advance(100);
   const dialog = page.getByRole('dialog', { name: 'Settings', exact: true });
-  expect(await dialog.evaluate((node, old) => node === old, originalDialog)).toBe(true);
+  await expect(page.getByRole('dialog')).toHaveCount(1);
   for (const [selector, depth] of [
-    ['[data-settings-page="settings"]', '7'],
     ['.tank-info-screen', '79'],
-    ['[data-settings-page="hotkeys"]', '117'],
     ['[data-pause-piece="btnPlay_mc"]', '164'],
     ['[data-pause-piece="btnSettings_mc"]', '167'],
     ['[data-pause-piece="btn3_mc"]', '170'],
@@ -366,22 +323,9 @@ test(`paused settings retain row identities and gate hotkeys on the shared stage
       depth,
     );
   await page.locator('#stage').screenshot();
-  await dialog.getByRole('button', { name: 'HotKey Options' }).click();
-  await advance(1);
-  expect(await y('[data-settings-piece="hotkeys:Title_mc"]')).toBe(516.8);
-  expect(await y(title)).toBeGreaterThan(-170.05);
-  await advance(100);
-  await dialog.getByRole('button', { name: 'Back to settings' }).click();
-  await advance(100);
   await dialog.getByRole('button', { name: 'DONE' }).click();
-  await advance(5);
-  expect(await y(title)).toBeGreaterThan(-100);
-  expect(await page.locator(title).evaluate((el, old) => el === old, node)).toBe(true);
-  await advance(20);
-  const settingsExitY = await y(title);
+  await advance(100);
   await page.getByRole('button', { name: 'Tank info', exact: true }).click();
-  await advance(20);
-  expect(await y(title)).toBe(settingsExitY);
   await advance(100);
   await page.getByRole('button', { name: 'BACK', exact: true }).click();
   await advance(20);
@@ -398,11 +342,7 @@ test(`paused settings retain row identities and gate hotkeys on the shared stage
     .evaluate((node) => getComputedStyle(node).opacity);
   expect(Number(layerAlpha)).toBeGreaterThan(0);
   expect(Number(layerAlpha)).toBeLessThan(1);
-  expect(
-    await page
-      .locator('.settings-layers')
-      .evaluate((node) => node.parentElement?.classList.contains('pause-button-layer')),
-  ).toBe(true);
+  await expect(dialog).toHaveCount(0);
   await advance(100);
   await expect(page.locator('#stage')).toHaveAttribute('data-world-mode', 'playing');
   expect(errors).toEqual([]);

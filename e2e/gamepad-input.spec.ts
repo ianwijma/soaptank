@@ -154,14 +154,13 @@ test("a gamepad's aim bends toward an enemy, and not with aim assist off", async
   const paused = page.getByRole('dialog', { name: 'Paused', exact: true });
   await expect(paused).toBeVisible();
   await button(page, 9, false);
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await openSettings(page);
+  await openSettingsGroup(page, 'Controls');
   const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
-  await settings.getByRole('button', { name: 'HotKey Options' }).click();
   const assist = settings.getByRole('switch', { name: 'Aim assist' });
   await expect(assist).toBeChecked();
   await assist.click();
   await expect(assist).not.toBeChecked();
-  await settings.getByRole('button', { name: 'Back to settings' }).click();
   await settings.getByRole('button', { name: 'DONE' }).click();
   await page.getByRole('button', { name: 'PLAY', exact: true }).click();
   await expect(paused).toHaveCount(0);

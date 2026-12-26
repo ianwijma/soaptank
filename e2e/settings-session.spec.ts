@@ -17,12 +17,6 @@ async function load(page: Page) {
     timeout: 60000,
   });
 }
-/** A pair of buttons of the pause screen's settings. */
-const paused = (page: Page, setting: string, value: 'On' | 'Off') =>
-  page
-    .getByRole('group', { name: setting, exact: true })
-    .getByRole('radio', { name: value, exact: true });
-const EFFICIENCY = 'Efficiency Mode (Slow Computers)';
 async function pauseRun(page: Page) {
   await page.getByRole('button', { name: 'Enemy sources', exact: true }).click();
   await page
@@ -58,9 +52,9 @@ test(`efficiency lasts for the session and its coupled settings are saved`, asyn
   await expectSetting(page, 'Efficiency mode', true);
   await closeSettings(page);
   await pauseRun(page);
-  await expect(paused(page, EFFICIENCY, 'On')).toBeChecked();
+  await expectSetting(page, 'Efficiency mode', true);
   expect(await backgroundBitmap()).toBe(efficientBackground);
-  await paused(page, EFFICIENCY, 'Off').check();
+  await chooseSetting(page, 'Efficiency mode', false);
   // Forced efficiency Off resumes particles while the existing pause layer stays mounted.
   await expect.poll(backgroundBitmap).not.toBe(efficientBackground);
   await expect(page.locator('.pause-button-layer')).toHaveCount(1);
@@ -90,13 +84,4 @@ test(`efficiency takes the screen shake along, and leaves the volumes`, async ({
   await chooseSetting(page, 'Efficiency mode', false);
   await expectSetting(page, 'Screen shake', true);
   await expectVolume(page, 'Music', 40);
-  await closeSettings(page);
-  // On the pause screen a press on the chosen button does its work again.
-  await pauseRun(page);
-  await paused(page, 'Screen Shake', 'Off').check();
-  await paused(page, EFFICIENCY, 'Off').click();
-  await expect(paused(page, 'Screen Shake', 'On')).toBeChecked();
-  await paused(page, 'Screen Shake', 'On').focus();
-  await page.keyboard.press('ArrowLeft');
-  await expect(paused(page, 'Screen Shake', 'Off')).toBeChecked();
 });
