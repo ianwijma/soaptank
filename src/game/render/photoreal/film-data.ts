@@ -4,7 +4,8 @@
 //
 // One bubble is `TEXELS` RGBA32F texels in one row of the texture (texel x = 0..4, row = bubble):
 //   0: centre x, centre y, radius (all in the film layer's units), tint (0 player, 1 enemy, 2 piñata)
-//   1: seed (0..1, stable per bubble), alpha (0..1, the bubble's visibility), spare, spare
+//   1: seed (0..1, stable per bubble), alpha (0..1, the bubble's visibility), status colour strength
+//      (0 none) and its amber share (`status-mark.ts`, body bubbles only)
 //   2: neighbours 0..3 (indices of other bubbles in this texture, -1 = none)
 //   3: neighbours 4..7
 //   4: the shape (package 5): oval x, oval y (the two-lobed wobble, `R (1 + x cos 2t + y sin 2t)`),
@@ -25,6 +26,7 @@ import {
   FILM_Y,
   type FilmMatrix,
 } from '../tank-film-hook';
+import type { StatusMark } from './status-mark';
 
 /** Texels per bubble, and floats per bubble. */
 export const FILM_TEXELS = 6;
@@ -32,7 +34,7 @@ export const FILM_FLOATS = FILM_TEXELS * 4;
 /**
  * Where the pop texel starts (package 6, `pop.ts`): texel 5 holds stretch (0..1, the film swells and
  * thins), tear progress (0..1, a hole crosses the bubble), the tear's origin angle in the layer, and
- * a spare. All zero for a bubble that is not popping.
+ * the status colours' time (`status-mark.ts`). The first three are zero for a bubble that is not popping.
  */
 export const FILM_POP_AT = 20;
 /** Where the shape texel starts in a bubble's floats. */
@@ -199,8 +201,8 @@ export function packTank(
   shapes: Float32Array | null = null,
   /** Per circle (index in `circles`): the pop state, `POP_FLOATS` (4) each (`pop.ts`). */
   pops: Float32Array | null = null,
-  /** PROTOTYPE: the status marking (1 infected, 2 sticky, 3 both). */
-  mark = 0,
+  /** The tank's status colour (`status-mark.ts`); none for gun bubbles. */
+  mark: StatusMark | null = null,
 ): number {
   const scale = Math.sqrt(Math.abs(matrix.a * matrix.d - matrix.b * matrix.c));
   const room = Math.max(0, Math.min(guns ? cache.guns : cache.bodies, limit - base));
@@ -218,8 +220,8 @@ export function packTank(
     out[at + 3] = tint;
     out[at + 4] = bubbleSeed(uid, circles[o + FILM_PART]!);
     out[at + 5] = circles[o + FILM_ALPHA]!;
-    out[at + 6] = mark;
-    out[at + 7] = 0;
+    out[at + 6] = mark ? mark.strength : 0;
+    out[at + 7] = mark ? mark.amber : 0;
     for (let k = 0; k < MAX_NEIGHBOURS; k++) {
       const n = cache.list[i * MAX_NEIGHBOURS + k]!;
       // A neighbour that did not fit in the texture is none.
@@ -227,6 +229,7 @@ export function packTank(
     }
     for (let k = 0; k < 4; k++) out[at + FILM_SHAPE_AT + k] = shapes ? shapes[i * 4 + k]! : 0;
     for (let k = 0; k < 4; k++) out[at + FILM_POP_AT + k] = pops ? pops[i * 4 + k]! : 0;
+    out[at + FILM_POP_AT + 3] = mark ? mark.time : 0;
   }
   return room;
 }
