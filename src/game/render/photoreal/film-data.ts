@@ -199,6 +199,8 @@ export function packTank(
   shapes: Float32Array | null = null,
   /** Per circle (index in `circles`): the pop state, `POP_FLOATS` (4) each (`pop.ts`). */
   pops: Float32Array | null = null,
+  /** PROTOTYPE: the status marking (1 infected, 2 sticky, 3 both). */
+  mark = 0,
 ): number {
   const scale = Math.sqrt(Math.abs(matrix.a * matrix.d - matrix.b * matrix.c));
   const room = Math.max(0, Math.min(guns ? cache.guns : cache.bodies, limit - base));
@@ -216,7 +218,8 @@ export function packTank(
     out[at + 3] = tint;
     out[at + 4] = bubbleSeed(uid, circles[o + FILM_PART]!);
     out[at + 5] = circles[o + FILM_ALPHA]!;
-    out[at + 6] = out[at + 7] = 0;
+    out[at + 6] = mark;
+    out[at + 7] = 0;
     for (let k = 0; k < MAX_NEIGHBOURS; k++) {
       const n = cache.list[i * MAX_NEIGHBOURS + k]!;
       // A neighbour that did not fit in the texture is none.

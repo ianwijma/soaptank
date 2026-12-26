@@ -127,6 +127,84 @@ float glint(float ang, float rn, float Rp, float a0, float hw, float r0, float t
     return along * exp(-dr * dr);
 }
 
+// PROTOTYPE: status markings (two options, not decided). q: the point in the bubble (-1..1, y down),
+// Rp: the bubble's radius in device pixels, seed per bubble, t seconds. Each returns a premultiplied
+// colour with its alpha, drawn over the film.
+vec4 over(vec4 under, vec3 c, float a) { return vec4(c * a + under.rgb * (1.0 - a), a + under.a * (1.0 - a)); }
+float aa(float d, float Rp) { return clamp(0.5 - d * Rp, 0.0, 1.0); }
+
+// A, "coloured film": green mould patches / a violet syrup filling the lower half.
+vec4 markA(vec2 q, float rn, float Rp, float seed, float t, float inf, float stk) {
+    vec4 o = vec4(0.0);
+    // The outer band stays the film's own, so the side colour is still read.
+    float inner = 1.0 - smoothstep(0.66, 0.84, rn);
+    if (stk > 0.5) {
+        float level = q.y + 0.02 - 0.09 * sin(q.x * 4.2 + seed * 19.0 + t * 1.3);
+        float fill = clamp(level * Rp + 0.5, 0.0, 1.0);
+        o = over(o, vec3(0.47, 0.30, 0.96), (0.16 + 0.60 * fill) * inner);
+        o = over(o, vec3(0.93, 0.90, 1.00), exp(-pow(level * Rp / 1.3, 2.0)) * 0.95 * inner);
+    }
+    if (inf > 0.5) {
+        float s = seed * 40.0;
+        // Marbled: stripes bent by two slow waves.
+        vec2 w = q + 0.30 * vec2(sin(q.y * 4.7 + s + t * 0.4), sin(q.x * 5.3 + s * 1.7 - t * 0.3));
+        float n = sin((w.x + w.y * 0.7) * 7.5 + s) + 0.5 * sin((w.y - w.x * 0.5) * 6.0 + s * 2.3);
+        float vein = smoothstep(0.15, 0.75, n);
+        o = over(o, vec3(0.50, 0.95, 0.10), 0.40 * inner);
+        o = over(o, vec3(0.12, 0.45, 0.02), vein * 0.74 * inner);
+    }
+    return o;
+}
+
+// B, "germs and goo": spiky germs swimming inside / honey poured over the top, dripping down.
+vec4 markB(vec2 q, float Rp, float seed, float t, float inf, float stk) {
+    vec4 o = vec4(0.0);
+    if (stk > 0.5) {
+        // The pooled cap, then three drips: a neck (a capsule) with a round drop at its end.
+        float d = q.y - (-0.36 + 0.10 * sin(q.x * 5.0 + seed * 13.0));
+        for (int i = 0; i < 3; i++) {
+            float fi = float(i);
+            float x = (fi - 1.0) * 0.44 + 0.10 * sin(seed * 31.0 + fi * 2.4);
+            float len = 0.14 + 0.54 * fract(seed * 7.3 + fi * 0.41);
+            vec2 g = q - vec2(x, -0.40);
+            float neck = length(g - vec2(0.0, clamp(g.y, 0.0, len))) - 0.12;
+            float one = min(neck, length(g - vec2(0.0, len)) - 0.165);
+            // A soft join, as a thick liquid has.
+            float h = clamp(0.5 + 0.5 * (d - one) / 0.16, 0.0, 1.0);
+            d = mix(d, one, h) - 0.16 * h * (1.0 - h);
+        }
+        d = max(d, length(q) - 0.91);
+        float c = aa(d, Rp);
+        float edge = c * (1.0 - aa(d + 1.6 / Rp, Rp));
+        o = over(o, vec3(1.00, 0.63, 0.04), c * 0.90);
+        o = over(o, vec3(0.45, 0.22, 0.00), edge * 0.85);
+        float shine = exp(-pow((length(q) - 0.74) * Rp / 1.6, 2.0)) * smoothstep(0.1, 0.8, -q.y - 0.3 * q.x);
+        o = over(o, vec3(1.00, 0.97, 0.75), shine * c * 0.9);
+    }
+    if (inf > 0.5) {
+        // Germs: a round body with knobs on short stalks (the virus shape).
+        int germs = Rp < 26.0 ? 1 : (Rp < 60.0 ? 2 : 3);
+        float gr = Rp < 26.0 ? 0.56 : (Rp < 60.0 ? 0.40 : 0.32);
+        for (int i = 0; i < 3; i++) {
+            if (i >= germs) break;
+            float fi = float(i);
+            float a = seed * 6.28 + fi * 6.28 / float(germs) + t * 0.35;
+            vec2 g = q - vec2(cos(a), sin(a)) * (germs == 1 ? 0.14 : 0.45);
+            float sect = 6.2832 / 7.0;
+            float ang = mod(atan(g.y, g.x) + t * 0.5 + seed * 9.0, sect) - 0.5 * sect;
+            vec2 p = length(g) * vec2(cos(ang), sin(ang));
+            float d = length(g) - gr * 0.62;
+            d = min(d, length(p - vec2(gr * 0.98, 0.0)) - gr * 0.19);
+            d = min(d, max(abs(p.y) - gr * 0.08, p.x - gr * 0.98));
+            o = over(o, vec3(0.02, 0.18, 0.00), aa(d - 1.4 / Rp, Rp));
+            o = over(o, vec3(0.50, 0.96, 0.08), aa(d, Rp));
+            o = over(o, vec3(0.12, 0.44, 0.02), aa(length(g - gr * vec2(0.22, 0.12)) - gr * 0.17, Rp));
+            o = over(o, vec3(0.12, 0.44, 0.02), aa(length(g + gr * vec2(0.20, 0.20)) - gr * 0.12, Rp));
+        }
+    }
+    return o;
+}
+
 void main() {
     vec2 P = vP;
     vec2 d = P - vA.xy;
@@ -289,6 +367,16 @@ void main() {
     float A = 1.0 - (1.0 - va) * (1.0 - ra) * (1.0 - shade);
     A = max(A, max(max(curl * 0.7, bead * 0.9), flash * 0.4));
     vec3 rgb = tc * va + deep * ra * (1.0 - va) + add + (refr - bg0) * (1.0 - A);
+    // PROTOTYPE: uLook.w is the marking option (0 none, 1 A, 2 B), vB.z the statuses.
+    if (uLook.w > 0.5 && vB.z > 0.5) {
+        float inf = step(0.5, mod(vB.z, 2.0));
+        float stk = step(1.5, vB.z);
+        vec4 mk = uLook.w < 1.5 ? markA(q, rn, Rp, vB.x, uLook.y, inf, stk)
+                                : markB(q, Rp, vB.x, uLook.y, inf, stk);
+        float dim = mix(0.82, 1.0, L);
+        rgb = rgb * (1.0 - mk.a) + mk.rgb * dim + vec3(0.9) * hl * hlK * mk.a * 0.6;
+        A = mk.a + A * (1.0 - mk.a);
+    }
     float k = cov * vB.y;
     finalColor = vec4(max(rgb, 0.0) * k, A * k);}`;
 

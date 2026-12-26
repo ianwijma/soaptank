@@ -41,6 +41,16 @@ import { ChargeLayer } from './cannon-charge-layer';
 import { PopShaderLayer } from './pop-layer';
 import { renderTimeMs } from '../render-clock';
 
+// PROTOTYPE (status marking options, not decided): which marking the film draws for infected and
+// sticky tanks. Set `window.__soaptankStatusLook` to 'a' or 'b'; unset draws none, as now.
+const statusLook = () => {
+  const look = (globalThis as { __soaptankStatusLook?: 'a' | 'b' }).__soaptankStatusLook;
+  return look === 'a' ? 1 : look === 'b' ? 2 : 0;
+};
+/** 1 infected, 2 sticky, 3 both. */
+const markOf = (tank: FilmTank) =>
+  (tank.status && tank.status.infect > 0 ? 1 : 0) + (tank.status && tank.status.sticky > 0 ? 2 : 0);
+
 /** Reused for every tank. */
 const chargeMotion = { boil: true, burst: true };
 
@@ -240,7 +250,7 @@ export class ShaderFilm implements TankFilmHook {
       scene.light,
       scene.time ?? renderTimeMs() / 1000,
       scene.lens ? 1 : 0,
-      0,
+      statusLook(),
     ]);
     uniforms.update();
   }
@@ -294,6 +304,7 @@ export class ShaderFilm implements TankFilmHook {
     circles = shaped.circles;
     const shapes = shaped.shapes;
     const tint = tintOf(tank);
+    const mark = markOf(tank);
     this.live.addTank(tank, matrix, circles, count, unshaped);
     // The charge sits where the gun is: the same circles, so it turns, fades and goes with it.
     const { rules } = this.motion;
@@ -316,6 +327,7 @@ export class ShaderFilm implements TankFilmHook {
       MAX_FILM_BUBBLES - this.gunCount,
       shapes,
       popped.pop,
+      mark,
     );
     if (cache.guns > 0) {
       const need = (this.gunCount + cache.guns) * FILM_FLOATS;
@@ -337,6 +349,7 @@ export class ShaderFilm implements TankFilmHook {
         MAX_FILM_BUBBLES - this.count,
         shapes,
         popped.pop,
+        mark,
       );
     }
     this.collars.addTank(this.atlas, matrix, circles, count);

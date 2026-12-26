@@ -54,6 +54,8 @@ export interface FilmTank {
     charge?: ShotCharge;
   }[];
   dead?: boolean;
+  /** PROTOTYPE: frames left of the statuses the film marks (a `Tank` has them). */
+  status?: { infect: number; sticky: number };
 }
 
 /** A 2D matrix in Pixi's layout: x' = a x + c y + tx, y' = b x + d y + ty. */
