@@ -78,6 +78,8 @@ That first run (51752717077) had slice 17 at 14 min 35 s and slice 12 at 12 min 
 
 On 2026-12-25 the fixture specs moved to photoreal (step 12 of `docs/photoreal-only-spec.md`) and three tests were added: two in `beam-look` (slice 2) and one in `hud-glass` (slice 8). Only the counts were set right (`69:57:23:77:46:49:60:90:124:21:23:50:72:50:31:19:85:140`, 1086 tests that run), so that every cut stays where it was; checked with `--list --shard`. The fixture specs now draw photoreal in software, which takes longer, and that is not measured on a runner yet: cut again after the first run.
 
+On 2026-12-26 the old looks were deleted (steps 13 and 14 of `docs/photoreal-only-spec.md`): 23 tests went and 6 came under new or changed names. Only the counts were set right (`69:52:23:76:45:49:59:88:124:18:23:48:71:49:31:19:85:140`, 1069 tests that run, 1 always skipped), so that every cut stays where it was; checked with `--list --shard` for each slice. The times are not measured on a runner yet: cut again after the first run.
+
 **The default window** stays 1200x1000 CSS pixels. Measured locally on 2026-12-04 over `journey-play`, `edit-flow`, `pause-backdrop`, `upgrade-backdrop`, `game`, `feedback`, `app-frame` and `profile-selector`: 1100x900 (the stage at exactly scale 2) was within 10% of 1200x1000 on each, and not faster in total, so the window's pixels are not what the slices spend their time on.
 
 Runner speed varies. One earlier run took 6 minutes, because the two slowest pause tests shared a slice and both ran twice as slow as usual. They are now in separate slices. If a run is slower than the last measurement above, look at the slowest tests in its summary first.

@@ -1,5 +1,7 @@
 # Package 7b: pinch-off journey view (photoreal test)
 
+**History in part.** Photoreal is the only look (decision 275): there is no "switch off" picture, and `field-gates.ts` and `field-under-avatar-view.ts`, named below, are deleted.
+
 Status: brief for a coder (2026-12-17). Parent: `docs/photoreal-test-spec.md` section 8, package 7b. Decisions 246-251 and 210-223 apply (`docs/decisions.md`).
 Rules are in (7a: `src/game/simulation/journey-steps.ts`, `Transit.plannedSteps` / `Transit.start` in `simulation/world.ts:138-152`, eased tick `:2103-2134`). This package is render-only.
 
