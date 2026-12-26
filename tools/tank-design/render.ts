@@ -1,8 +1,25 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import sharp from 'sharp';
-import { contactSheetSvg, tankLabels, type SheetItem } from './lib/contact-sheet';
-import { PLACEMENT_SQUARE, tankFrameSvgs, tankStripSvg, tankSvg } from './lib/render-svg';
+import sharp, { type OverlayOptions } from 'sharp';
+import {
+  contactSheetSvg,
+  sheetLayout,
+  sheetRingsSvg,
+  tankLabels,
+  type SheetItem,
+  type SheetOptions,
+} from './lib/contact-sheet';
+import { DEFAULT_BACKGROUND, parseRenderOptions, type RenderOptions } from './lib/render-options';
+import {
+  labelHeight,
+  PLACEMENT_SQUARE,
+  tankBubbleFrames,
+  tankFrameSvgs,
+  tankStripSvg,
+  tankSvg,
+  textColorOn,
+  type TankSvgOptions,
+} from './lib/render-svg';
 import { parseItems, parseRowBreaks } from './lib/sheet-spec';
 import { styleFigureLines, styleFlags, styleLabel, styleMetrics } from './lib/style';
 import { houseEntries, houseReference, referenceEntries, firstBoss } from './lib/style-house';
@@ -16,14 +33,17 @@ import {
   type LoadedTank,
   type TankGroup,
 } from './lib/tank-load';
+import type { Painter } from './photoreal/painter';
 
 /*
  * bun run tank:render <id|code|file.json> [--out x.png] [--size 512] [--ring]
  * bun run tank:render --sheet players|enemies|bosses|all --out x.png
  * bun run tank:render --ids a,b,c --out x.png      (a custom sheet)
  * bun run tank:render --files a.json,b.json --out x.png
- * Also: --facts (print the facts as JSON), --facts-out file.json, --columns n, --cell px,
- * --title text, --same-scale (the default for sheets), --items, --row-breaks.
+ * Also: --flat, --side, --background, --no-label, --facts (print the facts as JSON),
+ * --facts-out file.json, --columns n, --cell px, --title text, --same-scale (the default for
+ * sheets), --items, --row-breaks.
+ * Pictures are photoreal (the game's own picture maker, in headless Chromium) unless --flat.
  */
 
 const USAGE = `Usage:
@@ -37,6 +57,12 @@ const USAGE = `Usage:
     start a new row on a custom sheet, e.g. 3,7 gives rows of tanks 0-2, 3-6 and 7 on.
     An entry may end in @label (text after the last @): "file:/p.json@A (round 2)" shows
     "A (round 2) · <name>" as the first label line. No file needs editing.
+  Picture: photoreal, as the game draws the tank (needs Chromium: bunx playwright install chromium).
+    --flat draws the flat bubble drawing instead: fast, no browser. An .svg is always flat.
+    --side player|enemy (default player, as on every tank card; photoreal only)
+    --background none|game|#rgb|#rrggbb (default #101a2b; game = the sand, photoreal only)
+    --no-label leaves the text off a single tank (also left off with none and below size 200).
+    --size 16-4096, --cell 64-2048.
   Sheets: --rings draws each tank's tier ring (faint dashed circle) at the shared scale;
     with --square, tier 5+ tanks also get the +-283.5 placement square (faint dotted, clipped
     to the cell). Labels show "T8 · 50 parts · 6 animated" (parts 1501-1505, limbs included).
@@ -68,38 +94,29 @@ const USAGE = `Usage:
     --style-ref --out-json file.json computes the metrics of every built-in tank and the range.
   Options: --facts-out file.json --columns n --cell px --title text`;
 
-const args = process.argv.slice(2);
-const flags = new Map<string, string>();
-const positional: string[] = [];
-const BOOLEAN = new Set([
-  'ring',
-  'facts',
-  'same-scale',
-  'code',
-  'strip',
-  'style-ref',
-  'style-labels',
-  'rings',
-  'square',
-]);
-for (let i = 0; i < args.length; i++) {
-  const arg = args[i];
-  if (arg.startsWith('--')) {
-    const key = arg.slice(2);
-    flags.set(key, BOOLEAN.has(key) ? 'true' : (args[++i] ?? ''));
-  } else positional.push(arg);
-}
-const flag = (name: string) => flags.get(name);
-
 function fail(message: string): never {
   console.error(`${message}\n\n${USAGE}`);
   process.exit(1);
 }
 
+let options: RenderOptions;
+try {
+  options = parseRenderOptions(process.argv.slice(2));
+} catch (error) {
+  fail((error as Error).message);
+}
+const { flag, positional } = options;
+
 function loadArg(arg: string): LoadedTank {
-  const tank = arg.endsWith('.json')
-    ? loadTank(JSON.parse(readFileSync(arg, 'utf8')) as object)
-    : loadTank(arg);
+  let tank: LoadedTank;
+  try {
+    tank = arg.endsWith('.json')
+      ? loadTank(JSON.parse(readFileSync(arg, 'utf8')) as object)
+      : loadTank(arg);
+  } catch (error) {
+    const message = (error as Error).message;
+    throw new Error(arg.endsWith('.json') ? `${arg}: ${message}` : message);
+  }
   if (tank.warning) console.error(`warning: ${arg}: ${tank.warning}`);
   return tank;
 }
@@ -109,6 +126,32 @@ async function writeImage(svg: string, out: string) {
   if (out.endsWith('.svg')) writeFileSync(out, svg);
   else await sharp(Buffer.from(svg)).png().toFile(out);
   console.error(`wrote ${out}`);
+}
+
+/** Every frame as a PNG, joined as the pages of an animated WebP (frame time 1/12 s). */
+async function writeAnimation(pages: Buffer[], out: string) {
+  mkdirSync(dirname(out), { recursive: true });
+  await sharp(pages, { join: { animated: true } })
+    .webp({ loop: 0, delay: new Array(pages.length).fill(83) })
+    .toFile(out);
+  console.error(`wrote ${out}`);
+}
+
+/** One browser for the whole command; Playwright is only loaded when a picture needs it. */
+async function photoreal(tanks: number, draw: (painter: Painter) => Promise<void>) {
+  const { openPainter } = await import('./photoreal/painter');
+  const started = performance.now();
+  const painter = await openPainter();
+  const ready = performance.now();
+  try {
+    await draw(painter);
+  } finally {
+    await painter.close();
+  }
+  const seconds = (ms: number) => (ms / 1000).toFixed(1);
+  console.error(
+    `drew ${tanks} tanks in ${seconds(performance.now() - started)} s (browser start ${seconds(ready - started)} s)`,
+  );
 }
 
 function writeJson(path: string, value: unknown) {
@@ -195,6 +238,50 @@ function sheetEntries(): Entry[] {
   return entries;
 }
 
+/** A sheet with the photoreal tanks laid on the SVG of everything else, all at one scale. */
+async function photorealSheet(
+  out: string,
+  entries: Entry[],
+  items: SheetItem[],
+  sheetOptions: SheetOptions,
+) {
+  const { cell } = sheetOptions;
+  const game = options.background === 'game';
+  const designs = entries.map((e) => ({ ...e.design, name: e.name }));
+  await photoreal(items.length, async (painter) => {
+    const reaches: number[] = [];
+    for (const design of designs) reaches.push(await painter.measure(design));
+    const pxPerUnit =
+      (cell / 2 - 6) / Math.max(10, ...reaches, ...items.map((item) => item.ring ?? 0));
+    const scaled: SheetOptions = {
+      ...sheetOptions,
+      pxPerUnit,
+      background: game ? DEFAULT_BACKGROUND : options.background,
+    };
+    const layers: OverlayOptions[] = [];
+    for (const { index, drawX, drawY } of sheetLayout(items, scaled).cells) {
+      const input = await painter.paint({
+        design: designs[index]!,
+        width: cell,
+        height: cell,
+        pxPerUnit,
+        side: options.side,
+        game,
+        time: 0,
+      });
+      layers.push({ input, left: drawX, top: drawY });
+    }
+    // The sand covers the rings under it, so they go on again.
+    if (game && items.some((item) => item.ring || item.square))
+      layers.push({ input: Buffer.from(sheetRingsSvg(items, scaled)), left: 0, top: 0 });
+    const base = contactSheetSvg(items, { ...scaled, shapes: false });
+    const png = await sharp(Buffer.from(base)).composite(layers).png().toBuffer();
+    mkdirSync(dirname(out), { recursive: true });
+    writeFileSync(out, png);
+    console.error(`wrote ${out}`);
+  });
+}
+
 async function sheet() {
   let entries = sheetEntries();
   if (!entries.length) fail('Nothing to draw.');
@@ -242,15 +329,15 @@ async function sheet() {
   });
   const out = flag('out');
   if (out) {
-    const columns = Number(flag('columns') ?? (grouped ? 8 : Math.min(3, items.length)));
-    const cell = Number(flag('cell') ?? (grouped ? 230 : 420));
-    const svg = contactSheetSvg(items, {
-      columns,
-      cell,
+    const sheetOptions: SheetOptions = {
+      columns: options.columns ?? (grouped ? 8 : Math.min(3, items.length)),
+      cell: options.cell ?? (grouped ? 230 : 420),
       rowBreaks,
       title: flag('title') ?? (flag('sheet') ? `Soap Tank ${flag('sheet')}` : undefined),
-    });
-    await writeImage(svg, out);
+      background: options.background,
+    };
+    if (options.flat) await writeImage(contactSheetSvg(items, sheetOptions), out);
+    else await photorealSheet(out, entries, items, sheetOptions);
   }
   const wanted = flag('facts-out');
   const rows = entries.map((e, i) => ({
@@ -264,38 +351,119 @@ async function sheet() {
   if (!out && !wanted && !flag('facts')) fail('Give --out, --facts or --facts-out.');
 }
 
-async function single() {
-  const tank = loadArg(positional[0]);
-  const { facts } = factsWithStyle(tank.design);
-  const size = Number(flag('size') ?? 512);
-  const ring = flag('ring') ? facts.ring : undefined;
-  const out = flag('out');
-  const drawing = {
+/** One tank, or its frames, as the game draws it. */
+async function photorealSingle(
+  out: string,
+  tank: LoadedTank,
+  label: string[],
+  ring: number | undefined,
+) {
+  const { size, frames, background } = options;
+  const design = { ...tank.design, name: tank.name };
+  const game = background === 'game';
+  const behind = game ? DEFAULT_BACKGROUND : background;
+  const height = size - labelHeight(label.length);
+  const poses = frames ? tankBubbleFrames(design, frames, options.step) : [undefined];
+  await photoreal(1, async (painter) => {
+    // A ring or an animation needs the origin in the middle, at one scale; else it is a card.
+    let pxPerUnit: number | undefined;
+    if (ring || frames) {
+      let reach = 0;
+      for (const pose of poses)
+        reach = Math.max(reach, await painter.measure(design, pose?.bubbles));
+      pxPerUnit = (Math.min(size, height) / 2 - 6) / Math.max(10, reach, ring ?? 0);
+    }
+    const svg: TankSvgOptions = {
+      size,
+      pxPerUnit: pxPerUnit ?? 1,
+      ring,
+      label,
+      textColor: textColorOn(behind),
+    };
+    const none = { parts: [] };
+    const base = Buffer.from(
+      tankSvg(none, { ...svg, background: behind === 'none' ? undefined : behind }),
+    );
+    // The sand covers the ring under it, so it goes on again (without the text).
+    const above =
+      game && ring
+        ? [{ input: Buffer.from(tankSvg(none, { ...svg, label: label.map(() => '') })) }]
+        : [];
+    const pages: Buffer[] = [];
+    for (const pose of poses) {
+      const input = await painter.paint({
+        design,
+        bubbles: pose?.bubbles,
+        width: size,
+        height,
+        pxPerUnit,
+        side: options.side,
+        game,
+        time: pose ? pose.frame / 60 : 0,
+      });
+      pages.push(
+        await sharp(base)
+          .composite([{ input, left: 0, top: 0 }, ...above])
+          .png()
+          .toBuffer(),
+      );
+    }
+    if (frames && !flag('strip')) return writeAnimation(pages, out);
+    const image =
+      pages.length === 1
+        ? pages[0]!
+        : await sharp({
+            create: {
+              width: size * pages.length,
+              height: size,
+              channels: 4,
+              background: { r: 0, g: 0, b: 0, alpha: 0 },
+            },
+          })
+            .composite(pages.map((input, i) => ({ input, left: i * size, top: 0 })))
+            .png()
+            .toBuffer();
+    mkdirSync(dirname(out), { recursive: true });
+    writeFileSync(out, image);
+    console.error(`wrote ${out}`);
+  });
+}
+
+async function flatSingle(
+  out: string,
+  tank: LoadedTank,
+  label: string[],
+  ring: number | undefined,
+) {
+  const { size, frames, step, background } = options;
+  const drawing: TankSvgOptions = {
     size,
     ring,
-    background: '#101a2b',
-    label: tankLabels(tank.name, facts).slice(0, 3),
+    background: background === 'none' ? undefined : background,
+    label,
+    textColor: textColorOn(background),
   };
-  const frames = flag('frames') ? Math.max(1, Math.floor(Number(flag('frames')))) : 0;
-  const step = Math.max(1, Math.floor(Number(flag('step') ?? 5)));
-  if (out && frames) {
-    if (flag('strip')) await writeImage(tankStripSvg(tank.design, frames, step, drawing), out);
-    else if (out.endsWith('.webp')) {
-      // Every frame as a PNG, then joined as the pages of an animated WebP (frame time 1/12 s).
-      const pages = await Promise.all(
-        tankFrameSvgs(tank.design, frames, step, drawing).map((svg) =>
-          sharp(Buffer.from(svg)).png().toBuffer(),
-        ),
-      );
-      mkdirSync(dirname(out), { recursive: true });
-      await sharp(pages, { join: { animated: true } })
-        .webp({ loop: 0, delay: new Array(frames).fill(83) })
-        .toFile(out);
-      console.error(`wrote ${out}`);
-    } else fail('--frames needs --out x.webp (animated) or --strip with a .png/.svg --out.');
-  } else if (out) {
-    await writeImage(tankSvg(tank.design, drawing), out);
-  }
+  if (!frames) return writeImage(tankSvg(tank.design, drawing), out);
+  if (flag('strip')) return writeImage(tankStripSvg(tank.design, frames, step, drawing), out);
+  const pages = await Promise.all(
+    tankFrameSvgs(tank.design, frames, step, drawing).map((svg) =>
+      sharp(Buffer.from(svg)).png().toBuffer(),
+    ),
+  );
+  await writeAnimation(pages, out);
+}
+
+async function single() {
+  const out = flag('out');
+  if (out && options.frames && !flag('strip') && !out.endsWith('.webp'))
+    fail('--frames needs --out x.webp (animated) or --strip with a .png/.svg --out.');
+  const tank = loadArg(positional[0]!);
+  const { facts } = factsWithStyle(tank.design);
+  const ring = flag('ring') ? facts.ring : undefined;
+  // Three lines of text need room, and there is nothing to read them against on "none".
+  const labelled = !flag('no-label') && options.background !== 'none' && options.size >= 200;
+  const label = labelled ? tankLabels(tank.name, facts).slice(0, 3) : [];
+  if (out) await (options.flat ? flatSingle : photorealSingle)(out, tank, label, ring);
   if (flag('facts-out')) writeJson(flag('facts-out')!, facts);
   if (flag('facts')) console.log(JSON.stringify(facts, null, 2));
   const codeOut = flag('code-out');
@@ -312,17 +480,28 @@ async function single() {
     fail('Give --out, --facts, --facts-out, --code or --code-out.');
 }
 
-if (flag('style-ref')) await styleRef();
-else if (flag('sheet') || flag('ids') || flag('files') || flag('items')) await sheet();
-else if (positional.length) await single();
-else if (flag('facts-out') && !positional.length) {
-  writeJson(
-    flag('facts-out')!,
-    builtInTanks().map(({ group, design }) => ({
-      id: design.id,
-      name: design.name,
-      group,
-      facts: factsWithStyle(design).facts,
-    })),
-  );
-} else fail('Give a tank or --sheet.');
+async function main() {
+  for (const note of options.notes) console.error(note);
+  if (flag('style-ref')) await styleRef();
+  else if (flag('sheet') || flag('ids') || flag('files') || flag('items')) await sheet();
+  else if (positional.length) await single();
+  else if (flag('facts-out')) {
+    writeJson(
+      flag('facts-out')!,
+      builtInTanks().map(({ group, design }) => ({
+        id: design.id,
+        name: design.name,
+        group,
+        facts: factsWithStyle(design).facts,
+      })),
+    );
+  } else fail('Give a tank or --sheet.');
+}
+
+// A bad input is one line, not a stack trace; the usage text is for wrong flags.
+try {
+  await main();
+} catch (error) {
+  console.error((error as Error).message);
+  process.exit(1);
+}

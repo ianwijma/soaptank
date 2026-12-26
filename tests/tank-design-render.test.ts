@@ -3,11 +3,13 @@ import { AVATARS, ENEMIES } from '../src/game/data/catalog';
 import { editorSaveCheck } from '../src/game/simulation/editor-validation';
 import {
   contactSheetSvg,
+  sheetLayout,
+  sheetRingsSvg,
   sheetRows,
   tankLabels,
   wrapLabel,
 } from '../tools/tank-design/lib/contact-sheet';
-import { readFileSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { tankSvg } from '../tools/tank-design/lib/render-svg';
 import { parseItems, parseRowBreaks } from '../tools/tank-design/lib/sheet-spec';
@@ -141,6 +143,38 @@ test('the CLI writes the picture', () => {
   expect(run.exitCode).toBe(0);
   expect(readFileSync(svgOut, 'utf8')).toContain('<ellipse');
   rmSync(svgOut);
+});
+
+test('a wrong input is one line and no file; an unknown flag shows the usage', () => {
+  const out = `${tmpdir()}/tank-design-render-${process.pid}.png`;
+  const cli = (...args: string[]) => {
+    const run = Bun.spawnSync(['bun', 'tools/tank-design/render.ts', ...args, '--out', out], {
+      cwd: new URL('..', import.meta.url).pathname,
+    });
+    return { code: run.exitCode, text: run.stderr.toString().trim() };
+  };
+  const missing = cli('nothing-here.json');
+  expect(missing.code).toBe(1);
+  expect(missing.text.split('\n')).toHaveLength(1);
+  expect(missing.text).toStartWith('nothing-here.json: ');
+  const unknown = cli('A10000055', '--bogus');
+  expect(unknown.code).toBe(1);
+  expect(unknown.text).toContain('Unknown option --bogus.');
+  expect(unknown.text).toContain('Usage:');
+  expect(existsSync(out)).toBe(false);
+});
+
+test('a sheet without shapes keeps its layout, rings and labels', () => {
+  const items = [{ design: maelstrom, labels: ['M'], ring: 100 }];
+  const options = { columns: 1, cell: 200 };
+  const bare = contactSheetSvg(items, { ...options, shapes: false, background: 'none' });
+  expect(bare).not.toContain('<ellipse');
+  expect(bare).not.toContain('<rect');
+  expect(bare).toContain('<circle');
+  expect(bare).toContain('>M</text>');
+  const [cell] = sheetLayout(items, options).cells;
+  expect(bare).toContain(`<svg x="${cell!.drawX}" y="${cell!.drawY}" width="200"`);
+  expect(sheetRingsSvg(items, options)).not.toContain('<text');
 });
 
 test('sheetRows wraps by columns and starts rows at the breaks', () => {

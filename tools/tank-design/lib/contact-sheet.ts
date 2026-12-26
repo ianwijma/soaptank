@@ -1,5 +1,5 @@
 import type { TankDesign } from '../../../src/game/core/types';
-import { designExtent, esc, tankGroup } from './render-svg';
+import { designExtent, esc, tankGroup, textColorOn } from './render-svg';
 import type { TankFacts } from './tank-facts';
 
 /*
@@ -26,9 +26,12 @@ export interface SheetOptions {
   title?: string;
   /** Item indexes that start a new row (besides the columns wrapping). */
   rowBreaks?: number[];
+  /** A #colour, or "none" for a transparent sheet without panels. */
   background?: string;
   /** Faint ring radius drawn behind each tank, game px. */
   ring?: number;
+  /** false leaves the tanks out (their pictures are laid on top); rings and squares stay. */
+  shapes?: boolean;
 }
 
 const FONT = 12;
@@ -93,9 +96,30 @@ export function sharedScale(items: SheetItem[], cell: number): number {
   );
 }
 
-export function contactSheetSvg(items: SheetItem[], options: SheetOptions): string {
+export interface SheetCell {
+  /** The item's index. */
+  index: number;
+  /** The top left of the cell. */
+  x: number;
+  y: number;
+  /** The top left of its drawing area (`cell` px square). */
+  drawX: number;
+  drawY: number;
+}
+
+export interface SheetLayout {
+  width: number;
+  height: number;
+  cellWidth: number;
+  cellHeight: number;
+  labelLines: number;
+  maxChars: number;
+  cells: SheetCell[];
+}
+
+/** Where everything on a sheet goes. */
+export function sheetLayout(items: SheetItem[], options: SheetOptions): SheetLayout {
   const { cell } = options;
-  const pxPerUnit = options.pxPerUnit ?? sharedScale(items, cell);
   const rows = sheetRows(items.length, options.columns, options.rowBreaks);
   const columns = Math.max(1, ...rows.map((r) => r.length));
   const cellWidth = cell + PAD * 2;
@@ -109,34 +133,77 @@ export function contactSheetSvg(items: SheetItem[], options: SheetOptions): stri
   const titleHeight = options.title ? 44 : 0;
   const width = columns * cellWidth;
   const height = titleHeight + rows.length * cellHeight;
-  const parts: string[] = [
-    `<rect width="${width}" height="${height}" fill="${esc(options.background ?? '#101a2b')}"/>`,
-  ];
-  if (options.title)
-    parts.push(
-      `<text x="${PAD}" y="30" font-family="sans-serif" font-size="22" font-weight="bold" fill="#ffffff">${esc(options.title)}</text>`,
-    );
-  rows.forEach((row, r) =>
-    row.forEach((index, c) => {
-      const item = items[index];
+  const cells = rows.flatMap((row, r) =>
+    row.map((index, c) => {
       const x = c * cellWidth;
       const y = titleHeight + r * cellHeight;
-      parts.push(
-        `<rect x="${x + 2}" y="${y + 2}" width="${cellWidth - 4}" height="${cellHeight - 4}" rx="8" fill="#16243b" stroke="#2a3b57"/>`,
-        // Clipped to the drawing area, so a big square does not run into the next cell.
-        `<svg x="${x + PAD}" y="${y + PAD}" width="${cell}" height="${cell}" overflow="hidden">${tankGroup(item.design, cell / 2, cell / 2, pxPerUnit, item.ring ?? options.ring, item.square)}</svg>`,
-      );
-      const lines = item.labels
-        .flatMap((l, k) =>
-          wrapLabel(l, maxChars).map((text) => ({ text, color: item.labelColors?.[k] })),
-        )
-        .slice(0, labelLines);
-      lines.forEach((line, i) =>
-        parts.push(
-          `<text x="${x + cellWidth / 2}" y="${y + PAD + cell + 16 + i * LINE}" text-anchor="middle" font-family="sans-serif" font-size="${FONT}" font-weight="${i === 0 ? 'bold' : 'normal'}" fill="${line.color ?? (i === 0 ? '#ffffff' : '#c3d0e2')}">${esc(line.text)}</text>`,
-        ),
-      );
+      return { index, x, y, drawX: x + PAD, drawY: y + PAD };
     }),
   );
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${parts.join('')}</svg>`;
+  return { width, height, cellWidth, cellHeight, labelLines, maxChars, cells };
+}
+
+/** One tank's drawing area: clipped, so a big square does not run into the next cell. */
+function drawingArea(
+  item: SheetItem,
+  { drawX, drawY }: SheetCell,
+  options: SheetOptions,
+  pxPerUnit: number,
+  shapes: boolean,
+): string {
+  const { cell } = options;
+  const design = shapes ? item.design : { parts: [] };
+  return `<svg x="${drawX}" y="${drawY}" width="${cell}" height="${cell}" overflow="hidden">${tankGroup(design, cell / 2, cell / 2, pxPerUnit, item.ring ?? options.ring, item.square)}</svg>`;
+}
+
+const svgOf = ({ width, height }: SheetLayout, parts: string[]) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${parts.join('')}</svg>`;
+
+/** Only the rings and squares, to lay over pictures that have a background of their own. */
+export function sheetRingsSvg(items: SheetItem[], options: SheetOptions): string {
+  const pxPerUnit = options.pxPerUnit ?? sharedScale(items, options.cell);
+  const layout = sheetLayout(items, options);
+  return svgOf(
+    layout,
+    layout.cells.map((c) => drawingArea(items[c.index]!, c, options, pxPerUnit, false)),
+  );
+}
+
+export function contactSheetSvg(items: SheetItem[], options: SheetOptions): string {
+  const { cell } = options;
+  const pxPerUnit = options.pxPerUnit ?? sharedScale(items, cell);
+  const layout = sheetLayout(items, options);
+  const { width, height, cellWidth, cellHeight, labelLines, maxChars } = layout;
+  const background = options.background ?? '#101a2b';
+  const none = background === 'none';
+  // The standard dark sheet keeps its panels and colours; another colour is the panels' too.
+  const standard = background === '#101a2b';
+  const ink = standard ? undefined : textColorOn(background);
+  const parts: string[] = none
+    ? []
+    : [`<rect width="${width}" height="${height}" fill="${esc(background)}"/>`];
+  if (options.title)
+    parts.push(
+      `<text x="${PAD}" y="30" font-family="sans-serif" font-size="22" font-weight="bold" fill="${ink ?? '#ffffff'}">${esc(options.title)}</text>`,
+    );
+  for (const place of layout.cells) {
+    const item = items[place.index]!;
+    const { x, y } = place;
+    if (!none)
+      parts.push(
+        `<rect x="${x + 2}" y="${y + 2}" width="${cellWidth - 4}" height="${cellHeight - 4}" rx="8" fill="${standard ? '#16243b' : esc(background)}" stroke="#2a3b57"/>`,
+      );
+    parts.push(drawingArea(item, place, options, pxPerUnit, options.shapes !== false));
+    const lines = item.labels
+      .flatMap((l, k) =>
+        wrapLabel(l, maxChars).map((text) => ({ text, color: item.labelColors?.[k] })),
+      )
+      .slice(0, labelLines);
+    lines.forEach((line, i) =>
+      parts.push(
+        `<text x="${x + cellWidth / 2}" y="${y + PAD + cell + 16 + i * LINE}" text-anchor="middle" font-family="sans-serif" font-size="${FONT}" font-weight="${i === 0 ? 'bold' : 'normal'}" fill="${line.color ?? ink ?? (i === 0 ? '#ffffff' : '#c3d0e2')}">${esc(line.text)}</text>`,
+      ),
+    );
+  }
+  return svgOf(layout, parts);
 }

@@ -6,8 +6,8 @@ import { esc, tankGroup } from './render-svg';
 
 /*
  * Pure: the comparison sheet of one fit, as SVG text. Five panels: the source picture, the mask the
- * fit aimed at, the bubble render, an overlay (mask tinted, bubbles outlined) and the tank as the
- * game draws it (facing right). The first four are turned back to the picture's orientation so
+ * fit aimed at, the bubble render, an overlay (mask tinted, bubbles outlined) and the flat drawing
+ * facing right, as in the game. The first four are turned back to the picture's orientation so
  * they can be compared by eye.
  */
 
@@ -115,7 +115,7 @@ export function compareSvg(input: CompareInput): string {
     inTank(2, tankGroup(input.design, 0, 0, 1)) +
     frame(3, 'overlay') +
     inTank(3, `<path d="${maskPath}" fill="#3b82f6" fill-opacity="0.55"/>${bubbleOutlines}`) +
-    frame(4, 'in game (faces right)') +
+    frame(4, 'flat drawing (faces right)') +
     inTank(4, ringCircle(fit.ring) + tankGroup(input.design, 0, 0, 1), false) +
     text +
     `</svg>`
