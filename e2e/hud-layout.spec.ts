@@ -1,8 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
+import { useRealRenderer } from './helpers/photoreal';
 import type { HudShow } from '../tools/fixtures/hud-layout';
 import type { HudLayout, Rect } from '../src/game/core/hud-layout';
 
 test.use({ viewport: { width: 1400, height: 1000 } });
+// Every `show` builds a new photoreal renderer, about 4 s on a CI runner with software GL, and one
+// test needs 17 of them.
+test.describe.configure({ timeout: 180000 });
 
 interface Report {
   layout: HudLayout;
@@ -38,9 +42,11 @@ const VIEWS = [
 /** The edit slider at rest in the compact map's mode: x 24 and bounds from hud-geometry.json. */
 const SLIDER = { x: 12, y: 112, width: 122, height: 24 };
 
-async function open(page: Page) {
+/** `unpainted`: for the tests that read places and sizes only, never `drawn` or `hash`. */
+async function open(page: Page, options: { unpainted?: boolean } = {}) {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
+  if (options.unpainted) await useRealRenderer(page, options);
   await page.goto('http://127.0.0.1:3102/');
   await page.getByLabel('Fixture').selectOption('hud-layout');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
@@ -133,7 +139,7 @@ test('every HUD piece and its hit area is where the layout puts it', async ({ pa
 });
 
 test('a long name of wide letters ends before the bubble count', async ({ page }) => {
-  const errors = await open(page);
+  const errors = await open(page, { unpainted: true });
   const name = 'W'.repeat(25);
   // A 390 wide phone, and views that give the panel its 390 and 300 widths.
   for (const view of [phone(390, 844), desktop(416, 600), desktop(320, 600)]) {
@@ -217,7 +223,7 @@ test('clicks land on the drawn pause button, minimap and edit slider', async ({ 
 });
 
 test('the secondary weapon help and tank information are centred on the view', async ({ page }) => {
-  const errors = await open(page);
+  const errors = await open(page, { unpainted: true });
   const help = async (view: HudShow) => {
     await show(page, { ...view, screen: 'help' });
     return [await box(page, '.secondary-help-copy'), await box(page, '.secondary-help-close')];

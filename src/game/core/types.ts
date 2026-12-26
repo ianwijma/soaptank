@@ -115,7 +115,18 @@ export interface StatusDecoration {
   duration: number;
   marks: (Vec & { angle: number; frame: number })[];
 }
+/** How far a charging shot is, for the drawing only (`simulation/shot-charges.ts`). */
+export interface ShotCharge {
+  /** The pending shot's clock, 0 up to `total`, where it leaves. */
+  frame: number;
+  total: number;
+  /** Steps the charge has run: the clock of its movement. */
+  steps: number;
+  /** Steps since the shot left; -1 before. */
+  shot: number;
+}
 export interface GunState {
+  charge?: ShotCharge;
   part: TankPart;
   counter: number;
   angle: number;

@@ -264,7 +264,7 @@ export function fireGun(world: World, t: Tank, gun: GunState, input: InputFrame)
   }
   if (id === 3008) {
     triggerMassiveCharge(gun, t.artAge, world.poses.phase(t)?.frame);
-    world.scheduleShot(t, gun, 26);
+    world.shotCharges.add(world.scheduleShot(t, gun, 26));
     if (t.side !== 'enemy') gun.counter = spec.rate;
     return;
   }
