@@ -56,7 +56,8 @@ export interface FilmTank {
   dead?: boolean;
   /**
    * What the status colours read (`photoreal/status-mark.ts`, decision 307): the frames left of
-   * each, the tank's age in steps, when its infection began and whether it is the game's own boss.
+   * each, the tank's art age and the art age at which its infection began, and whether it is the
+   * game's own boss.
    * A `Tank` has them; a card's tank does not, so it is drawn healthy.
    */
   status?: { infect: number; sticky: number };

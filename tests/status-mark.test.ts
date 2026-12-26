@@ -31,15 +31,16 @@ const infect = (tank: Tank, ago = 100) => {
   tank.status.infect = Infinity;
   tank.infectStartedAt = tank.artAge - ago;
 };
-const read = (marks: StatusMarks, tank: Tank, moving = true) => ({
-  ...marks.read(tank, moving, newStatusMark()),
+/** `steps` stands in for the rules' step count: by default it runs with the tank's art age. */
+const read = (marks: StatusMarks, tank: Tank, moving = true, steps = tank.artAge) => ({
+  ...marks.read(tank, steps, moving, newStatusMark()),
 });
 
 describe('the colour of an infected or a sticky tank (decision 307)', () => {
   test('a healthy tank has none, and a card’s tank with no status has none', () => {
     const marks = new StatusMarks();
     expect(read(marks, tankOf()).strength).toBe(0);
-    expect(marks.read({ uid: 1, side: 'player' }, true, newStatusMark()).strength).toBe(0);
+    expect(marks.read({ uid: 1, side: 'player' }, 0, true, newStatusMark()).strength).toBe(0);
   });
 
   test('infected is green and sticky amber, on a player, an enemy, an ally and the piñata', () => {
@@ -114,6 +115,24 @@ describe('the colour of an infected or a sticky tank (decision 307)', () => {
     expect(read(marks, tank).strength).toBe(1);
   });
 
+  test('a second hit while it fades out lets the colour rise from where it is', () => {
+    const marks = new StatusMarks(),
+      tank = tankOf();
+    tank.status.sticky = 50;
+    read(marks, tank);
+    tank.artAge += 47;
+    tank.status.sticky = 3;
+    expect(read(marks, tank).strength).toBeCloseTo(0.3);
+    const seen: number[] = [];
+    tank.status.sticky = 81;
+    for (let i = 0; i < 8; i++) {
+      tank.artAge++;
+      tank.status.sticky--;
+      seen.push(read(marks, tank).strength);
+    }
+    expect(seen).toEqual([0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1, 1]);
+  });
+
   test('after a graphics repair or skipped frames the colour is simply there', () => {
     const tank = tankOf();
     tank.status.sticky = 50;
@@ -138,11 +157,10 @@ describe('the colour of an infected or a sticky tank (decision 307)', () => {
     expect(read(marks, boss)).toMatchObject({ strength: 1, amber: 0 });
   });
 
-  test('a paused game holds the colour, and reduced motion or Efficiency Mode hold its flow', () => {
+  test('reduced motion and Efficiency Mode hold the flow; else it runs with the steps', () => {
     const marks = new StatusMarks(),
       tank = tankOf();
-    infect(tank, 2);
-    expect(read(marks, tank)).toEqual(read(marks, tank));
+    infect(tank);
     const before = read(marks, tank);
     tank.artAge += 50;
     expect(read(marks, tank).time).toBeCloseTo(before.time + 1);
@@ -156,15 +174,50 @@ describe('the colour of an infected or a sticky tank (decision 307)', () => {
     }
   });
 
+  test('a paused game and the upgrade menu hold a fade half way, and the flow', () => {
+    for (const [hold, frame, goOn] of [
+      ['pause', (w: World) => w.step(emptyInput()), (w: World) => w.resume()],
+      ['upgrade', (w: World) => w.artworkFrame(), (w: World) => w['flow'].closeUpgrade()],
+    ] as const)
+      for (const status of ['infect', 'sticky'] as const) {
+        const world = new World([], [], 1),
+          marks = new StatusMarks(),
+          player = world.player,
+          now = (film = marks) => read(film, player, true, world.stats.frames),
+          at = `${hold}, ${status}`;
+        applyProjectileStatus(world, player, status);
+        for (let i = 0; i < 4; i++) {
+          world.step(emptyInput());
+          now();
+        }
+        const still = now();
+        expect(still.strength, at).toBeGreaterThan(0);
+        expect(still.strength, at).toBeLessThan(1);
+        if (hold === 'pause') world.pause();
+        else world['flow'].openUpgrade();
+        const age = player.artAge;
+        for (let i = 0; i < 500; i++) frame(world);
+        // The art age ran on all the while.
+        expect(player.artAge - age, at).toBe(500);
+        expect(now(), at).toEqual(still);
+        // A film built during the hold shows the same moment of the flow.
+        expect(now(new StatusMarks()).time, at).toBe(still.time);
+        goOn(world);
+        world.step(emptyInput());
+        expect(now().strength, at).toBeCloseTo(still.strength + 1 / MARK_FADE_STEPS);
+        expect(now().time, at).toBeCloseTo(still.time + 1 / 50);
+      }
+  });
+
   test('the colour follows a real run: it lands, counts down and leaves', () => {
     const world = new World([], [], 1),
       marks = new StatusMarks();
     applyProjectileStatus(world, world.player, 'sticky');
     world.step(emptyInput());
-    expect(read(marks, world.player).amber).toBe(1);
+    expect(read(marks, world.player, true, world.stats.frames).amber).toBe(1);
     for (let i = 0; i < 90; i++) world.step(emptyInput());
     expect(world.player.status.sticky).toBe(0);
-    expect(read(marks, world.player).strength).toBe(0);
+    expect(read(marks, world.player, true, world.stats.frames).strength).toBe(0);
   });
 
   test('the film gets it for body bubbles only', () => {

@@ -398,8 +398,8 @@ All users of `TankPreview` follow this change: upgrade panel, tank code dialog, 
 
 **Infected and sticky tanks (307).** The film's colours say it: green while infected, amber while sticky, infected over sticky. The middle of each bubble stays clear and its outermost line keeps the side's colour. `P/status-mark.ts` picks colour, strength and time for one tank; `P/film-shader-source.ts` (`statusColour`) draws it in the film's own draw call, on body bubbles only. A healthy tank costs one branch.
 
-- It fades in and out over 10 simulation steps (0.2 s), so a paused game holds it. After a repair it is simply there.
-- The colours flow with the tank's age. Reduced motion and Efficiency Mode keep the colours and stop the flow.
+- It fades in and out over 10 steps of the rules (0.2 s). Fade and flow count `world.stats.frames`, not the tank's art age, which runs on in pause and menus: paused, in the upgrade menu or in a collapse they stand still. A second sticky hit during the fade out rises from where it is. After a repair an older status is simply there.
+- The colours flow with those steps. Reduced motion and Efficiency Mode keep the colours and stop the flow.
 - The game's own boss shows no amber: a sticky shot does not slow it, though its count never runs out (`simulation/world.ts`, `tickActor`). Its infection shows green.
 - Cards, the portrait and the editor draw the healthy tank.
 - Tests: `tests/status-mark.test.ts`, `e2e/status-colours.spec.ts`.
