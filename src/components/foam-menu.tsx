@@ -7,6 +7,7 @@ import {
   foamLayer,
   homeLayout,
   homeSeats,
+  restingAt,
   restingPlaces,
   type FoamTouch,
 } from '@/game/render/menu-foam';
@@ -166,7 +167,8 @@ function FoamMenu({
           at = foam.middle(cell),
           face = node.firstElementChild as HTMLElement;
         if (size > 0.9 && cell.seat.id === 'play_btn') setGrown(true);
-        node.style.visibility = size < 0.4 ? 'hidden' : 'visible';
+        // Only what stands on it: the button is there from the menu's first moment.
+        face.style.visibility = size < 0.4 ? 'hidden' : 'visible';
         face.style.transform = `translate(${(at.x - place.x).toFixed(1)}px, ${(at.y - place.y).toFixed(1)}px) scale(${size.toFixed(3)})`;
       }
       presentMenuOverlay(overlayRoot.current, motion, covered);
@@ -218,7 +220,13 @@ function FoamMenu({
    * there is for the bubble on whose side of the wall it is.
    */
   const pressed = (event: { clientX: number; clientY: number }, id: MenuAction): MenuAction => {
-    const owner = foam.at(event.clientX - layout.x, event.clientY - layout.y)?.seat;
+    // (At rest, as the buttons are, also while the bubbles still grow.)
+    const owner = restingAt(
+      homeSeats(offersNew),
+      layout.scale,
+      event.clientX - layout.x,
+      event.clientY - layout.y,
+    );
     return BUTTONS.find((button) => owner?.id === button.id)?.id ?? id;
   };
   const waits = main === 'loading';

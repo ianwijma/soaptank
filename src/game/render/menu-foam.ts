@@ -218,13 +218,21 @@ export function homeSeats(newGame: boolean): FoamSeat[] {
   return [...buttons, ...suds.slice(newGame ? SUDS_FOR_NEW_GAME : 0)];
 }
 
-/** Where the middle of every bubble lies while the lump is at rest, by seat. */
-export function restingPlaces(seats: readonly FoamSeat[], scale: number) {
+/** The lump at rest. */
+function resting(seats: readonly FoamSeat[], scale: number) {
   const foam = new Foam(seats);
   foam.scale = scale;
   foam.settle();
+  return foam;
+}
+/** Where the middle of every bubble lies while the lump is at rest, by seat. */
+export function restingPlaces(seats: readonly FoamSeat[], scale: number) {
+  const foam = resting(seats, scale);
   return new Map(foam.cells.map((cell) => [cell.seat.id, foam.middle(cell)]));
 }
+/** Whose place this is while the lump is at rest. */
+export const restingAt = (seats: readonly FoamSeat[], scale: number, x: number, y: number) =>
+  resting(seats, scale).at(x, y)?.seat;
 
 /** Where the name and the lump lie in a window, CSS pixels. */
 export function homeLayout(width: number, height: number) {

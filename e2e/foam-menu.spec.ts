@@ -16,7 +16,7 @@ async function openHome(page: Page) {
   await passStartScreen(page);
   await waitForMainMenu(page, { creatorGuide: 'keep' });
   await expect(button(page, 'Enemy sources')).toBeEnabled();
-  await expect(page.locator('.foam-button:visible')).toHaveCount(7);
+  await expect(page.locator('.foam-face:visible')).toHaveCount(7);
 }
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const settings = (page: Page) => page.getByRole('dialog', { name: 'Settings', exact: true });
@@ -50,11 +50,30 @@ test('the keyboard walks from Play to Settings, with a ring, and Enter opens it 
   await expect
     .poll(() => settings(page).evaluate((dialog) => dialog.contains(document.activeElement)))
     .toBe(true);
-  await expect(page.locator('.foam-button:visible')).toHaveCount(0);
+  await expect(page.locator('.foam-face:visible')).toHaveCount(0);
   await page.getByRole('button', { name: 'DONE' }).click();
   await expect(settings(page)).toHaveCount(0);
-  await expect(page.locator('.foam-button:visible')).toHaveCount(7);
+  await expect(page.locator('.foam-face:visible')).toHaveCount(7);
   expect(errors).toEqual([]);
+});
+
+test('every button is there the moment the menu is, before its bubble has grown', async ({
+  page,
+}) => {
+  // How many buttons a player can reach in the very step that lets the menu in.
+  await page.addInitScript(() => {
+    new MutationObserver(() => {
+      const menu = document.querySelector<HTMLElement>('.foam-menu[data-menu-parked="false"]');
+      if (!menu || 'reachable' in window) return;
+      queueMicrotask(() => {
+        (window as any).reachable ??= [...menu.querySelectorAll('.foam-button')].filter(
+          (node) => getComputedStyle(node).visibility === 'visible' && !node.closest('[inert]'),
+        ).length;
+      });
+    }).observe(document, { subtree: true, childList: true, attributes: true });
+  });
+  await openHome(page);
+  expect(await page.evaluate(() => (window as any).reachable)).toBe(7);
 });
 
 test('a second press while the menu fades does nothing', async ({ page }) => {

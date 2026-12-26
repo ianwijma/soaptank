@@ -37,12 +37,12 @@
 .foam-button {
   position: absolute;
   border-radius: 50%;
-  visibility: hidden;
 }
 /* What moves with the bubble; the button itself stays put. */
 .foam-face {
   position: absolute;
   inset: 0;
+  visibility: hidden;
   display: flex;
   flex-direction: column;
   align-items: center;
