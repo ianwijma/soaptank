@@ -86,6 +86,12 @@ test('without a graphics chip every button has a plain bubble, and works', async
       .locator('.foam-play .foam-face')
       .evaluate((face) => getComputedStyle(face, '::before').opacity);
   expect(await plain()).toBe('1');
+  // Nothing moves over or under the reef's picture: such a device takes up to a second for a frame.
+  await expect(page.locator('.main-background')).toHaveCount(0);
+  const face = page.locator('.foam-play .foam-face');
+  await expect(face).toHaveCSS('transform', 'matrix(1, 0, 0, 1, 0, 0)', { timeout: 30000 });
+  await page.waitForTimeout(1000);
+  await expect(face).toHaveCSS('transform', 'matrix(1, 0, 0, 1, 0, 0)', { timeout: 100 });
   await page.getByRole('button', { name: 'My tanks', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'MY TANKS' })).toBeVisible();
 });

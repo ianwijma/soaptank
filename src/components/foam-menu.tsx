@@ -137,7 +137,10 @@ function FoamMenu({
         foamLayer.version++;
       }
       const alpha = Math.max(0, Math.min(1, motion.controlAlpha)),
-        moved = foam.step(last ? time - last : 0, time, shut ? null : pointer, calm, touch);
+        // Plain bubbles do not sway: on a device without a graphics chip every frame that moves
+        // anything over the reef's picture is a slow one.
+        still = calm || !foamLayer.painted,
+        moved = foam.step(last ? time - last : 0, time, shut ? null : pointer, still, touch);
       last = time;
       const shown = { foam, x: layout.x, y: layout.y, alpha },
         was = foamLayer.shown;
