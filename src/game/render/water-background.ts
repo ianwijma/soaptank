@@ -1,5 +1,5 @@
 /**
- * The water of the new look: the approved mock background of boards 23-25, ported 1:1 from
+ * The water background: the approved mock background of boards 23-25, ported 1:1 from
  * `background(g, d, ctx)` in design/style-lab/styles/_film-kit.js (the non-radial case) with its
  * numbers from `dewdropPalette(light)`. Pure canvas-2D drawing: no Pixi, no state. Render only:
  * nothing in core, simulation or rules may import this file. Decisions 143 and 148, plan

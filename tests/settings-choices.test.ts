@@ -140,31 +140,28 @@ test('a choice keeps the draw size, chosen or not', () => {
   }
 });
 
-test('Look and Reduced motion are the two rows after Efficiency, with their choices (169-172)', () => {
+test('Reduced motion is the row after Efficiency, with its choices (169-172)', () => {
   const keys = SETTING_ROWS.map((row) => row.key);
-  expect(keys.slice(keys.indexOf('efficient') + 1)).toEqual(['look', 'reducedMotion']);
-  const [look, motion] = SETTING_ROWS.slice(-2);
-  expect([look.label, motion.label]).toEqual(['Look', 'Reduced motion']);
-  expect(look.labels).toEqual(['Classic', 'New']);
-  expect(look.values).toEqual(['classic', 'new']);
+  expect(keys.slice(keys.indexOf('efficient') + 1)).toEqual(['reducedMotion']);
+  const motion = SETTING_ROWS.at(-1)!;
+  expect(motion.label).toBe('Reduced motion');
   expect(motion.labels).toEqual(['Device', 'Off', 'On']);
   expect(motion.values).toEqual([null, false, true]);
 });
 
-test('choosing a look or a reduced motion writes only that setting', () => {
-  const before = { ...DEFAULT_SETTINGS, look: 'new' as const, reducedMotion: null };
-  expect(changeSetting(before, 'look', 'classic')).toEqual({ ...before, look: 'classic' });
+test('choosing a reduced motion writes only that setting', () => {
+  const before = { ...DEFAULT_SETTINGS, reducedMotion: null };
   for (const value of [true, false, null])
     expect(changeSetting(before, 'reducedMotion', value)).toEqual({
       ...before,
       reducedMotion: value,
     });
   // Device is what a stored null shows as chosen: the row's first value.
-  const [, motion] = SETTING_ROWS.slice(-2);
+  const motion = SETTING_ROWS.at(-1)!;
   expect(motion.values.findIndex((value) => value === before.reducedMotion)).toBe(0);
 });
 
-test("the pause screen's six rows stand in order, never overlapping", () => {
+test("the pause screen's five rows stand in order, never overlapping", () => {
   // 50 px apart, ending above HotKey Options.
   const pause = SETTINGS_SCREEN.pause.settings.pieces;
   const ys = [
@@ -172,15 +169,13 @@ test("the pause screen's six rows stand in order, never overlapping", () => {
     'Sounds_mc',
     'ScreenShake_mc',
     'EfficientMode_mc',
-    'Look_mc',
     'ReducedMotion_mc',
   ].map((name) => pause.find((p) => p.name === name)!.y);
-  for (let i = 1; i < ys.length; i++) expect(ys[i] - ys[i - 1]).toBe(50);
+  expect(ys).toEqual([-104, -54, -4, 46, 96]);
   const hot = pause.find((p) => p.name === 'btnHotkeys_mc')!;
-  expect(ys[5] - 11.2 + 28).toBeLessThan(hot.y + hot.bounds.y);
-  expect(pause.find((p) => p.name === 'Look_mc')!.children.map((c) => c.name)).toContain('l2');
+  expect(ys[4] - 11.2 + 28).toBeLessThan(hot.y + hot.bounds.y);
   // Each row's background reaches the right edge of its last button (a button is 74.4 px wide).
-  for (const name of ['EfficientMode_mc', 'Look_mc', 'ReducedMotion_mc']) {
+  for (const name of ['EfficientMode_mc', 'ReducedMotion_mc']) {
     const row = pause.find((p) => p.name === name)!,
       background = row.children.find((c) => c.name === 'depth1')!,
       last = row.children.filter((c) => c.frames === 3).at(-1)!;

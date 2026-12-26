@@ -1,6 +1,5 @@
 // The photoreal test's arena edge: the arena is the inside of one giant soap bubble (decision 213).
-// In place of the field's blue disc and of the closed wave arena's ring (`field-disc.ts`,
-// `field-gates.ts`), each drawn field gets its bubble wall: a faint pale veil over the reef inside,
+// Each drawn field gets its bubble wall: a faint pale veil over the reef inside,
 // and along the wall a band of film (`arena-film.webp`: the bubble's own colours, soft rise at the
 // wall, slow fall inward, pale bands). Decision 230: the wall also reads as a clear bubble. A thin
 // bright line (about 2 px, thin-film tint, uneven along the angle) sits at the wall, a soap-colour
@@ -154,7 +153,7 @@ interface FieldPlacement {
 }
 
 export class ArenaFilm {
-  /** Goes where the field gates go, above the field discs. */
+  /** The walls: above the reef, below the captions and the tanks. */
   readonly root = new Container();
   private nodes = new Map<Field, Mesh<Geometry, Shader>>();
   /** The key of the fallback bubble's node (`setBubble`); it is no field. */
@@ -322,7 +321,7 @@ export class ArenaFilm {
 
   /**
    * The journey's fallback (when its own shader cannot run): a film bubble of radius `r` at (x, y)
-   * in place of the rules' flat disc, or null for none. Not a wall: the tanks never press on it.
+   * round the avatar, or null for none. Not a wall: the tanks never press on it.
    */
   setBubble(at: { x: number; y: number; r: number; alpha?: number } | null) {
     if (!at) {

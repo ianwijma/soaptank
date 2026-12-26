@@ -79,13 +79,12 @@ test.describe('everything about the tank, in one area with the log', () => {
     await expect(detail(page).getByText('Secondary', { exact: true })).toBeVisible();
   });
 
-  // The page has no `data-look` (it is outside the game's shell): its picture is photoreal. The test
-  // build's maker draws plain circles in one blue, which no drawn art does.
-  test('the picture is the photoreal one, though the page names no look', async ({ page }) => {
+  // The page is outside the game's shell. The test build's maker draws plain circles in one blue,
+  // which no drawn art does.
+  test('the picture is the photoreal one', async ({ page }) => {
     await open(page);
     const picture = page.locator('.mod-picture canvas.tank-preview');
     await expect(picture).toHaveAttribute('data-picture', 'ready');
-    expect(await page.locator('html').getAttribute('data-look')).toBeNull();
     expect(
       await picture.evaluate((node) => {
         const canvas = node as HTMLCanvasElement;

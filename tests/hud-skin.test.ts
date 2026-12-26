@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { parseFixtureQuery } from '../tools/fixtures/look';
+import { parseFixtureQuery } from '../tools/fixtures/query';
 import { cachedHudSkin, hudSkin, hudSkinFor } from '../src/game/render/hud-skin';
 import { PANEL_RGB, UI_LIGHT_SWITCH, dewdropPalette } from '../src/game/render/dewdrop-palette';
 import { pinWorldLight } from '../src/game/render/world-light-source';
@@ -34,16 +34,14 @@ test('the cache gives the same skin for the same quantised light', () => {
   expect(cachedHudSkin(0.5)).not.toBe(cachedHudSkin(0.7));
 });
 
-test('the renderer wiring: a skin only in the new look, from the field light', () => {
+test('the renderer wiring: the skin of the field light', () => {
   const world = new World([], [], 1);
-  expect(hudSkinFor('classic', world)).toBeNull();
-  const start = hudSkinFor('new', world)!;
+  const start = hudSkinFor(world);
   expect(start).toBe(cachedHudSkin(1));
   expect(start.uiLight).toBe(true);
   pinWorldLight(0);
   try {
-    expect(hudSkinFor('classic', world)).toBeNull();
-    expect(hudSkinFor('new', world)!.uiLight).toBe(false);
+    expect(hudSkinFor(world).uiLight).toBe(false);
   } finally {
     pinWorldLight(null);
   }

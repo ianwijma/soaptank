@@ -39,15 +39,6 @@ const shot = (kind: ProjectileKind, over: Partial<ShotInput> = {}): ShotInput =>
 const kindsOf = (look: string) =>
   (Object.keys(SHOT_LOOK) as ProjectileKind[]).filter((k) => SHOT_LOOK[k] === look);
 
-test('the batch refuses every kind that keeps its own look', () => {
-  const batch = new ShotBatch();
-  batch.begin();
-  for (const kind of kindsOf('today'))
-    expect(batch.add(PLACE, shot(kind), undefined, 1)).toBe(false);
-  expect(batch.bodies).toBe(0);
-  expect(batch.wakes).toBe(0);
-});
-
 test('the batch takes every slug kind', () => {
   const batch = new ShotBatch();
   batch.begin();

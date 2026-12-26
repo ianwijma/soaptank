@@ -484,7 +484,7 @@ for (const phone of [
       await page.getByRole('button', { name: 'Settings', exact: true }).tap();
       expect(await expectLaidOut(page, phone, MENU_SETTINGS_PIECES)).toBe(8);
       await openSettingsGroup(page, 'Picture');
-      expect(await expectLaidOut(page, phone, MENU_SETTINGS_PIECES)).toBe(14);
+      expect(await expectLaidOut(page, phone, MENU_SETTINGS_PIECES)).toBe(12);
       expect(errors).toEqual([]);
     });
 

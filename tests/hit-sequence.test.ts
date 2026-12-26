@@ -84,7 +84,7 @@ test('round-8 colour rule at light 0, 0.5 and 1', () => {
   expect(hintColor(0)).not.toBe(hintColor(1));
 });
 
-test('collapse ring strokes: classic-like in the dark, pale over a hint in light water', () => {
+test('collapse ring strokes: the collapse colour in the dark, pale over a hint in light water', () => {
   const out = newRingStroke();
   collapseRingStroke(0, 0, out);
   expect(out.paleAlpha).toBe(0);
@@ -225,11 +225,10 @@ test('a burst that left the field and a beam record draw nothing here', () => {
   });
 });
 
-test('ingest is a no-op for the classic look and without an env', () => {
+test('ingest is a no-op without an env or a record', () => {
   const fx = new FxSystem();
-  fx.ingest([rec('hit'), rec('degrade'), rec('pop')], 'classic', 0, env(0));
-  fx.ingest([rec('hit')], 'new', 0);
-  fx.ingest([], 'new', 0, env(0));
+  fx.ingest([rec('hit'), rec('degrade'), rec('pop')], 0);
+  fx.ingest([], 0, env(0));
   expect(fx.liveSprites).toBe(0);
   expect(fx.container.children.length).toBe(0);
 });

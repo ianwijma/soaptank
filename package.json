@@ -20,7 +20,6 @@
     "test:e2e:smoke": "bun run test:e2e e2e/game.spec.ts --grep 'smoke path:'",
     "photoreal:files": "bun tools/photoreal-files.ts",
     "fixtures": "bun tools/visual-fixtures.ts",
-    "look:compare": "bun tools/look-compare.ts",
     "bench:tanks": "bun tools/bench-tanks.ts",
     "convert-builtin-tanks": "bun tools/builtin-tanks/convert.ts",
     "tank:render": "bun tools/tank-design/render.ts",

@@ -22,9 +22,9 @@ export class TacticalHudView {
    */
   update(
     state: TacticalHudState,
-    shifts?: HudShifts,
+    shifts: HudShifts | undefined,
     view: ViewGeometry = viewGeometry(),
-    skin: HudSkin | null = null,
+    skin: HudSkin,
   ) {
     this.draw(state, shifts, view, skin);
   }
@@ -32,10 +32,10 @@ export class TacticalHudView {
     state: TacticalHudState,
     shifts: HudShifts | undefined,
     view: ViewGeometry,
-    skin: HudSkin | null,
+    skin: HudSkin,
   ) {
-    // No plate here: the marks sit on the bare water, so in the new look the ink follows its light.
-    const ink = skin?.waterInk ?? 0xffffff;
+    // No plate here: the marks sit on the bare water, so the ink follows its light.
+    const ink = skin.waterInk;
     const ring = radarRing(view);
     const g = this.paint.clear();
     for (const ally of state.allies) {

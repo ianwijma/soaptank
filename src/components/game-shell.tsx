@@ -9,10 +9,9 @@ import {
   useSyncExternalStore,
   type CSSProperties,
 } from 'react';
-import { DEFAULT_SETTINGS } from '@/game/core/constants';
 import { firePanelHeight } from '@/game/core/hud';
 import type { AssetPack } from '@/game/assets/asset-pack';
-import type { Look, Profile, Settings, TankDesign } from '@/game/core/types';
+import type { Profile, Settings, TankDesign } from '@/game/core/types';
 import { AVATARS, ENEMIES, STARTER } from '@/game/data/catalog';
 import { builtInRemixDraft } from '@/game/core/remix-mark';
 import { newEnemyTank } from '@/game/simulation/new-tank';
@@ -139,11 +138,7 @@ import { installGameLog, logLine } from '@/game/services/game-log';
 import { encodeTankCode } from '@/game/services/tank-code';
 import { findSavedRun, savesForNewRun, type SavedRun } from '@/game/services/continue-run';
 import { restoreCheckpoint } from '@/game/simulation/checkpoint-restore';
-import {
-  PHOTOREAL_DEPTH_EVENT,
-  isPhotorealDepth,
-  photorealWanted,
-} from '@/game/core/photoreal-switch';
+import { PHOTOREAL_DEPTH_EVENT, isPhotorealDepth } from '@/game/core/photoreal-switch';
 import { photorealSwitch } from '@/game/services/photoreal-store';
 import {
   adoptInRunSave,
@@ -187,7 +182,7 @@ import {
 } from '@/game/services/feedback-files';
 import { GameViewport, shownHudLayout } from './game-viewport';
 import { MainStage } from './main-stage';
-import { HomeMenu } from './foam-menu';
+import { FoamMenu } from './foam-menu';
 import { MainMenuMotion } from '@/game/core/main-menu';
 import { GameHud } from './game-hud';
 import { SettingsScreen } from './settings-screen';
@@ -483,10 +478,10 @@ export default function GameShell() {
   const arenaSwitches = useRef<{ invulnerable: boolean; enemyFire: boolean } | null>(null);
   // A run and the test arena are both a world on the stage, at the draw size.
   const inPlay = screen === 'game' || screen === 'arena';
-  // The reef behind the menus (decision 296), in the photoreal look. Still where something covers it:
-  // a world on the stage (which needs the graphics context) and the editor's own sand.
+  // The reef behind the menus (decision 296). Still where something covers it: a world on the stage
+  // (which needs the graphics context) and the editor's own sand.
   const menuReef =
-    pack && profile?.settings.look === 'new' && startLook.backdrop
+    pack && profile && startLook.backdrop
       ? inPlay || screen === 'creator'
         ? 'still'
         : 'live'
@@ -623,13 +618,12 @@ export default function GameShell() {
   const [profileClass] = useState(() => new ProfileClassAllowance());
   // The photoreal switch, read once at boot (docs/photoreal-test-spec.md, section 12). Only the
   // developer's test mode (`?photoreal=1`) makes every run a test run: nothing of it is saved, and a
-  // depth in the address places the first run there. In `auto` photoreal is just the New look.
+  // depth in the address places the first run there.
   const [photoreal] = useState(photorealSwitch);
   const testMode = photoreal.mode === 'test';
   const pendingDepth = useRef(testMode ? photoreal.depth : null);
-  // The world whose first frame is up: where photoreal is wanted its HUD shows from then on, not
-  // before (the player sees the menu, then photoreal with its HUD; never the HUD over the old look).
-  // The viewport reports the first picture in every case, so a fallback releases the HUD too.
+  // The world whose first frame is up: its HUD shows from then on, not before (the player sees the
+  // menu, then the game with its HUD).
   const [framedWorld, setFramedWorld] = useState<World | null>(null);
   // Which Play the profile in state belongs to. Everything that changes the profile later (a tank
   // file read after a slow disk, a world's progression callback) remembers the session it started
@@ -789,20 +783,6 @@ export default function GameShell() {
     // The game loads its profile when Play is pressed (`startProfile`).
     stage.background.efficient = loadProfile().settings.efficient;
   }, [stage]);
-  // The look of the background (menu, editor and run alike): the start screen's profile first, the
-  // played profile's once there is one.
-  const stageLook = useRef<Look>(DEFAULT_SETTINGS.look);
-  useEffect(() => {
-    stageLook.current = loadProfile().settings.look;
-    stage.look = () => stageLook.current;
-    return () => {
-      stage.look = () => DEFAULT_SETTINGS.look;
-    };
-  }, [stage]);
-  const profileLook = profile?.settings.look;
-  useEffect(() => {
-    if (profileLook) stageLook.current = profileLook;
-  }, [profileLook]);
   useEffect(() => {
     // Cancels every right-click the page gets to see. Firefox's Shift + right-click opens its
     // native menu without a `contextmenu` event, so the browser still owns that one.
@@ -833,16 +813,6 @@ export default function GameShell() {
     views.refresh();
     refreshAll();
   }, [views, chosenDrawSize]);
-  // The look is on the page, so the menu and HUD styles can follow it (`html[data-look='new']`).
-  // Before Play loads the profile into state, the stored one decides, so the menu and its dialogs
-  // already wear the look the player chose.
-  const chosenLook = profile?.settings.look;
-  useLayoutEffect(() => {
-    document.documentElement.dataset.look = chosenLook ?? loadProfile().settings.look;
-    return () => {
-      delete document.documentElement.dataset.look;
-    };
-  }, [chosenLook]);
   // Reduced motion is on the page too: the player's choice, else the device's, live (decision 150).
   const chosenReducedMotion = profile?.settings.reducedMotion;
   useLayoutEffect(() => {
@@ -1145,12 +1115,11 @@ export default function GameShell() {
   }
   function settingsChange(settings: Settings, control?: SettingControl) {
     if (control === 'efficiency') stage.background.efficient = settings.efficient;
-    // Efficiency, the look and reduced motion save the game data at once. Normal settings stay live
-    // until the settings close (or another save); a chosen draw size saves immediately.
+    // Efficiency and reduced motion save the game data at once. Normal settings stay live until
+    // the settings close (or another save); a chosen draw size saves immediately.
     updateProfile(
       (p) => ({ ...p, settings }),
       control === 'efficiency' ||
-        control === 'look' ||
         control === 'reducedMotion' ||
         settings.drawSize !== profile?.settings.drawSize,
     );
@@ -2825,9 +2794,8 @@ export default function GameShell() {
               />
             ) : null}
             {pack && profile && (screen === 'menu' || leavingHome !== null) ? (
-              <HomeMenu
+              <FoamMenu
                 left={screen !== 'menu'}
-                look={profile.settings.look}
                 // The tank the main button starts with: the saved run's, else a new run's.
                 tank={(continues && profile.progression.at(-1)) || STARTER}
                 stage={stage}
@@ -2914,8 +2882,7 @@ export default function GameShell() {
                     setFramedWorld(world);
                   }}
                 />
-                {photorealWanted(photoreal.mode, profile.settings.look) &&
-                framedWorld !== world ? null : (
+                {framedWorld !== world ? null : (
                   <GameHud
                     world={world}
                     layout={hudPlacement}

@@ -24,7 +24,7 @@ export function MainBackground({
     stage.background.setArea(view.size);
     // Without an alpha (the first paint) the particles are where they are now.
     const draw = (alpha = 1) => {
-      view.setLook(stage.look(), stage.backgroundLight(alpha));
+      view.setLight(stage.backgroundLight(alpha));
       view.draw(stage.background, stage.cameraLag(alpha));
     };
     draw();

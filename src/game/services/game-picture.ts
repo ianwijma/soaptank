@@ -105,6 +105,7 @@ export class GamePicture<R extends PictureRenderer = PictureRenderer> {
   private destroyed = false;
   private kept = 0;
   private repair: Repair;
+  /** A renderer with its layer was up: step A of a repair has something to attach again. */
   private hadLayer = false;
   private disarm?: () => void;
   private unlisten: (() => void)[] = [];
@@ -127,7 +128,7 @@ export class GamePicture<R extends PictureRenderer = PictureRenderer> {
     private readonly options: GamePictureOptions<R>,
     private readonly env: PictureHost = browser,
   ) {
-    this.repair = new Repair(() => this.current?.photoreal ?? this.hadLayer);
+    this.repair = new Repair(() => !!this.current || this.hadLayer);
   }
 
   /** The renderer that draws now; none while a new one is being made. */
@@ -390,7 +391,7 @@ export class GamePicture<R extends PictureRenderer = PictureRenderer> {
       case 'healthy':
         this.still?.remove();
         this.release();
-        this.hadLayer = this.current?.photoreal ?? false;
+        this.hadLayer = !!this.current;
         if (this.starting) {
           this.starting = false;
           this.options.onStarted?.();
@@ -469,7 +470,7 @@ export class GamePicture<R extends PictureRenderer = PictureRenderer> {
       if (attempt !== this.dropped) return;
       this.building = undefined;
       this.current = renderer;
-      this.hadLayer = renderer.photoreal;
+      this.hadLayer = true;
       // Unseen until whole, like a layer that was attached again. At the start the canvas stays
       // hidden until `show`.
       renderer.unsee();

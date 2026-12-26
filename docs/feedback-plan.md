@@ -4,7 +4,7 @@ Status: decisions confirmed (2026-12-06). They are listed in `docs/decisions.md`
 
 ## 1. Goal
 
-A Feedback button in the menus and the pause panel. The player writes a message. The game sends it, with a screenshot, the save and game details, to the backend, and the backend opens an issue in the private feedback repository (today `ianwijma/soaptank-feedback`, set by an environment variable of the backend, #119). Later, a triage agent, run by hand, groups new reports into issues in the main `soaptank` repository and links both ways.
+A Feedback button in the menus and the pause panel. The same form also opens from the loading screen and the crash pop-up (decisions 279, 280 and 282; section 5, "Reports about loading and crashes"). The player writes a message. The game sends it, with a screenshot, the save and game details, to the backend, and the backend opens an issue in the private feedback repository (today `ianwijma/soaptank-feedback`, set by an environment variable of the backend, #119). Later, a triage agent, run by hand, groups new reports into issues in the main `soaptank` repository and links both ways.
 
 ## 2. Verdict per item
 
@@ -91,6 +91,19 @@ All from what the code has today, unless marked "to add".
 | Profile  | Slot number, profile format version                                                                                                    | `src/game/services/profile-slots.ts`                                                                                                                                                                                              |
 | Errors   | Last 20 console errors and unhandled errors with time                                                                                  | `src/game/services/error-capture.ts`: wraps `console.error` and listens to `error` and `unhandledrejection`; the game details' `errors`, oldest first, each `time`, `kind` and `message` (no stack, at most 500 characters, #132) |
 | Files    | Screenshot, profile file, run checkpoint (always sent, #6; section 6)                                                                  | Canvas, localStorage, IndexedDB                                                                                                                                                                                                   |
+
+### Reports about loading and crashes
+
+The details are in `docs/photoreal-only-spec.md`, sections 3 and 4b.
+
+| | Loading screen | Crash pop-up |
+| --- | --- | --- |
+| Button | "Report a problem", when loading takes long, there is no connection, files keep failing, or a retry of "cannot start" fails | "Report" (`components/crash-host.tsx`) |
+| Message and category | "Loading issue", Bug (editable) | "Game crash" (editable), no category |
+| Extra group | `loading`: state, progress, failed files, retries, device check | `crash`: fault, stacks, repair steps, recent log |
+| Files | none (the game has not started) | picture, save and run |
+
+Both show rows for the error, the graphics chip, the browser and the game version, and "Show everything" opens the exact details text that is sent.
 
 **Errors:** the 20 are one list of both kinds together (UNCONFIRMED reading). Decided (#132): each message is cut at 500 characters when it is caught, so the list stays small and one error cannot push out the others; when the details would still pass the backend's limit (32 KB) the oldest errors are dropped until they fit. Decided (#133): messages are not scrubbed; they go as they are (unlike the page address, which loses its query and fragment).
 

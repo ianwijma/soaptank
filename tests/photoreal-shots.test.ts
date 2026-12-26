@@ -58,8 +58,7 @@ const KINDS: ProjectileKind[] = [
 
 test('the mapping table covers every projectile kind exactly once', () => {
   expect(Object.keys(SHOT_LOOK).sort()).toEqual([...KINDS].sort());
-  for (const kind of KINDS)
-    expect(['slug', 'torpedo', 'special', 'today']).toContain(shotLook(kind));
+  for (const kind of KINDS) expect(['slug', 'torpedo', 'special']).toContain(shotLook(kind));
 });
 
 const SPECIAL: ProjectileKind[] = [
@@ -79,14 +78,13 @@ const SPECIAL: ProjectileKind[] = [
   'builder',
 ];
 
-test('decisions 205 and 206 mapping: slugs, torpedoes, 14 special kinds, none left as today', () => {
+test('decisions 205 and 206 mapping: slugs, torpedoes, 14 special kinds', () => {
   const of = (look: string): string[] => KINDS.filter((k) => shotLook(k) === look).sort();
   expect(of('slug')).toEqual(
     ['shell', 'pierce', 'ricochet', 'leech', 'star', 'spin', 'cluster'].sort(),
   );
   expect(of('torpedo')).toEqual(['seeker', 'orbital', 'rocket', 'infect'].sort());
   expect(of('special')).toEqual([...SPECIAL].sort());
-  expect(of('today')).toEqual([]);
 });
 
 test('every special kind has its own object number and a drawn size that reads on a phone', () => {
@@ -121,8 +119,8 @@ test('orientation follows the velocity direction, degrees to radians', () => {
   expect(shotAngle(-180)).toBeCloseTo(-Math.PI);
 });
 
-test('drawn size follows the New look radius, bounded, and a plain slug reads at phone scale', () => {
-  // A plain slug (New-look radius 6) is the phone floor at phone scales.
+test('drawn size follows the art radius, bounded, and a plain slug reads at phone scale', () => {
+  // A plain slug (art radius 6) is the phone floor at phone scales.
   expect(shotUnit(REF_RADIUS, 0.4)).toBeCloseTo(BASE_UNIT, 5);
   expect(shotUnit(REF_RADIUS, 0.6)).toBeCloseTo(BASE_UNIT, 5);
   expect(shotUnit(15, 0.5)).toBeGreaterThan(shotUnit(REF_RADIUS, 0.5));
@@ -153,7 +151,7 @@ const drawnUnit = (id: number, fieldScale: number) => {
   return shotUnit(newLookRadius(b as unknown as ShotInput), fieldScale);
 };
 
-test('shot sizes keep the New look ratios to the Machine Gun slug at every zoom (decision 227)', () => {
+test('shot sizes keep their radius ratios to the Machine Gun slug at every zoom (decision 227)', () => {
   for (const fieldScale of [0.5, 1])
     for (const id of [3008, 2002, 2005]) {
       const want = shotRadius(weaponShot(id)) / shotRadius(weaponShot(2003)),

@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { MainMenuMotion } from '@/game/core/main-menu';
-import type { Look, TankDesign } from '@/game/core/types';
+import type { TankDesign } from '@/game/core/types';
 import { FoamTitle } from '@/game/render/foam-title';
 import { homeObstacles, LooseBubbles } from '@/game/render/loose-bubbles';
 import { homeAway, menuCamera } from '@/game/render/menu-camera';
@@ -20,7 +20,6 @@ import type { StageRuntime } from '@/game/services/stage-runtime';
 import { deviceRead } from '@/game/services/start-failure';
 import './foam-menu.css';
 import { LegalLinks } from './legal-links';
-import { MainMenu, presentMenuOverlay, type MenuAction } from './main-menu';
 import { TankPreview } from './tank-preview';
 import { Icon } from './ui';
 import { buildVersionLabel } from './version-label';
@@ -37,11 +36,13 @@ const BUTTONS = [
   { id: 'workshop_btn', label: 'Workshop', word: 'Workshop', icon: 'workshop' },
   { id: 'settings_btn', label: 'Settings', word: 'Settings', icon: 'settings' },
 ] as const satisfies readonly {
-  id: MenuAction;
+  id: string;
   label: string;
   word: string;
   icon: string | null;
 }[];
+
+export type MenuAction = (typeof BUTTONS)[number]['id'];
 
 /** The card's size of the tank's picture: a card shows a small tank small, whatever its own size. */
 const TANK_SIZE = 96;
@@ -58,29 +59,28 @@ const awayNow = (left = false) =>
     height: window.innerHeight,
   });
 
-/** Home, in the look the player chose. */
-export function HomeMenu({
-  look,
-  tank,
-  left,
-  onPop,
-  ...props
-}: { look: Look } & Parameters<typeof FoamMenu>[0]) {
-  return look === 'new' ? (
-    <FoamMenu tank={tank} left={left} onPop={onPop} {...props} />
-  ) : (
-    <MainMenu {...props} />
-  );
+/** What lies over the menu takes no input while the menu moves, and has the focus after that. */
+function presentMenuOverlay(
+  root: HTMLFieldSetElement | null,
+  motion: MainMenuMotion,
+  covered: boolean,
+) {
+  if (!root) return;
+  const wasBlocked = root.disabled;
+  root.disabled = motion.busy;
+  root.dataset.menuBusy = String(motion.busy);
+  if (wasBlocked && !motion.busy && covered && !root.contains(document.activeElement))
+    root.querySelector<HTMLElement>('[role="dialog"]')?.focus();
 }
 
 /**
- * Home in the photoreal look (decision 293): the name written in suds, one lump of foam with a button
- * on each large bubble and the player's tank inside Play, small bubbles between them and loose ones
- * around, to pop. The foam and the loose bubbles are drawn with the reef behind them (`foamLayer`,
- * `MenuReef`); without a live reef every button shows a plain bubble of its own, and only the name is
- * left to pop. The menu's fades and guards are `MainMenuMotion`'s, as in the classic menu.
+ * Home (decision 293): the name written in suds, one lump of foam with a button on each large bubble
+ * and the player's tank inside Play, small bubbles between them and loose ones around, to pop. The
+ * foam and the loose bubbles are drawn with the reef behind them (`foamLayer`, `MenuReef`); without a
+ * live reef every button shows a plain bubble of its own, and only the name is left to pop. The
+ * menu's fades and guards are `MainMenuMotion`'s.
  */
-function FoamMenu({
+export function FoamMenu({
   stage,
   motion,
   covered,
@@ -96,9 +96,14 @@ function FoamMenu({
   stage: StageRuntime;
   motion: MainMenuMotion;
   covered: boolean;
-  /** See `MainMenu`: what the main button does. */
+  /**
+   * What the main button does. `continue`: there is a run to go on with, and New game has its own
+   * bubble. `loading`: the saved run is still being looked for, and the button takes no press.
+   */
   main: 'loading' | 'play' | 'continue';
+  /** There is a saved run that cannot be continued: New game is there too. */
   replaceable: boolean;
+  /** A weekly pack the player has not opened is out: the Workshop button wears a "NEW" tag. */
   workshopNew: boolean;
   /** The tank the main button starts with. */
   tank: TankDesign;

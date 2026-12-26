@@ -6,7 +6,6 @@
   top: calc(var(--view-top) * -1);
   width: var(--view-width);
   height: var(--view-height);
-  transform: none;
 }
 .foam-space {
   position: absolute;

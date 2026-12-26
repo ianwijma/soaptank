@@ -8,7 +8,6 @@ test(`turret shields follow owner polling and retain old hit instances`, async (
   const status = page.locator('#status');
   await expect(status).toContainText('Ready', { timeout: 60000 });
   const proof = JSON.parse((await status.getAttribute('data-turret-protection'))!);
-  expect(proof.removedFilm).toBe(true);
   expect(proof.films).toBe(1);
   expect(proof.oldKey).toBe('shield-hit:turret:launcher:1');
   expect(proof.currentKey).toBe('shield-hit:turret:launcher:2');
@@ -31,13 +30,11 @@ test(`turret shields follow owner polling and retain old hit instances`, async (
   });
   for (const panel of proof.panels) {
     const films = panel.clips.filter((clip: { kind: string }) => clip.kind === 'film');
-    expect(panel.painted).toEqual(films.map((clip: { key: string }) => clip.key));
-    // Photoreal: one dome per film, at its size (65 while unmeasured); no bubble sprite.
+    // One dome per film, at its size (65 while unmeasured).
     expect(panel.domes).toEqual(
       films.map((clip: { diameter: number | null }) => (clip.diameter ?? 65) / 2),
     );
     expect(panel.bubbles).toBeGreaterThan(0);
-    expect(panel.sprites).toBe(0);
   }
   expect(errors).toEqual([]);
 });

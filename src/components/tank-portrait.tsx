@@ -6,7 +6,6 @@ import { VISIBLE_AREA } from '@/game/core/constants';
 import type { Tank } from '@/game/core/types';
 import { NO_FIELD_LIGHT } from '@/game/core/world-light';
 import type { RenderScaleSource } from '@/game/services/render-scale';
-import { photorealPicturesWantedNow } from '@/game/services/photoreal-store';
 import type { StageRuntime } from '@/game/services/stage-runtime';
 import { GuardedDraw } from './guarded-draw';
 import { useOffscreenResolution } from './offscreen-resolution';
@@ -28,7 +27,6 @@ interface PortraitProps {
 
 /** The current mounted tank above the blurred field; child clips keep their stage clock. */
 export function TankPortrait(props: PortraitProps) {
-  const [photoreal] = useState(photorealPicturesWantedNow);
   return (
     <PictureBoundary
       fallback={
@@ -38,7 +36,7 @@ export function TankPortrait(props: PortraitProps) {
       }
       spent={<span className="tank-portrait" aria-label={label(props.tank)} role="img" />}
     >
-      {photoreal ? <PhotorealPortrait {...props} /> : <DrawnPortrait {...props} />}
+      <PhotorealPortrait {...props} />
     </PictureBoundary>
   );
 }
@@ -173,41 +171,6 @@ function PhotorealPortrait(props: PortraitProps) {
       {!pictured && slow && !error && !gaveUp ? (
         <span className="tank-loader" aria-hidden="true" />
       ) : null}
-      {error ? failure : null}
-    </span>
-  );
-}
-
-/** The portrait of a chosen old look (`game/render/old-portrait.ts`). */
-function DrawnPortrait(props: PortraitProps) {
-  const { pack, poses, tank, stage } = props;
-  const host = useRef<HTMLSpanElement>(null);
-  const resolution = useResolution(props);
-  const [error, setError] = useState(false);
-  useEffect(() => {
-    let cancelled = false;
-    let dispose: (() => void) | undefined;
-    async function start() {
-      const { createOldPortrait } = await import('@/game/render/old-portrait');
-      if (cancelled) return;
-      const portrait = await createOldPortrait(tank, pack, poses, stage, resolution);
-      if (cancelled) return portrait.destroy();
-      dispose = portrait.destroy;
-      portrait.canvas.setAttribute('aria-hidden', 'true');
-      portrait.canvas.style.width = `${VISIBLE_AREA.width}px`;
-      portrait.canvas.style.height = `${VISIBLE_AREA.height}px`;
-      host.current?.appendChild(portrait.canvas);
-    }
-    void start().catch(() => {
-      if (!cancelled) setError(true);
-    });
-    return () => {
-      cancelled = true;
-      dispose?.();
-    };
-  }, [pack, poses, tank, stage, resolution]);
-  return (
-    <span ref={host} className="tank-portrait" aria-label={label(tank)} role="img">
       {error ? failure : null}
     </span>
   );

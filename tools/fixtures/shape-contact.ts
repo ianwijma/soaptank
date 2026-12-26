@@ -52,8 +52,8 @@ export async function showShapeContact(pack: AssetPack, host: HTMLElement) {
     before: boolean;
     after: boolean;
     restored: boolean;
-    beforeViews: number;
-    afterViews: number;
+    beforeDomes: number;
+    afterDomes: number;
     logicalStateRetained: boolean;
   }[] = [];
   const checkMembership = (tank: Tank, kind: TankChild, point: { x: number; y: number }) => {
@@ -67,13 +67,12 @@ export async function showShapeContact(pack: AssetPack, host: HTMLElement) {
           forcefieldReady: tank.forcefieldReady,
         });
     try {
-      view.update(tank);
-      const beforeViews = view.container.children.filter((child) => child.label === kind).length,
+      // What the view hands the dome: the circles of the shields the tank shows.
+      const beforeDomes = rig.draw([view, tank]).domes.length,
         before = hitTest(poses, tank, point.x, point.y),
         state = logical();
       removeTankChild(tank, kind);
-      view.update(tank);
-      const afterViews = view.container.children.filter((child) => child.label === kind).length,
+      const afterDomes = rig.draw([view, tank]).domes.length,
         after = hitTest(poses, tank, point.x, point.y),
         logicalStateRetained = state === logical();
       addTankChild(tank, kind);
@@ -83,8 +82,8 @@ export async function showShapeContact(pack: AssetPack, host: HTMLElement) {
         before,
         after,
         restored: hitTest(poses, tank, point.x, point.y),
-        beforeViews,
-        afterViews,
+        beforeDomes,
+        afterDomes,
         logicalStateRetained,
       });
     } finally {

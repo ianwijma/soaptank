@@ -63,13 +63,6 @@ test('settings migrate safely without accepting unknown fields or arbitrary hotk
   expect(validateSettings({ fps: 10000 })).not.toHaveProperty('fps');
   expect(validateSettings({ h1: 'ArrowUp' }).h1).toBe('ArrowUp');
 });
-test('the look is only classic or new, and anything else is the default (new)', () => {
-  expect(validateSettings({}).look).toBe('new');
-  expect(validateSettings({ look: 'new' }).look).toBe('new');
-  expect(validateSettings({ look: 'classic' }).look).toBe('classic');
-  for (const bad of ['Classic', 'neon', '', 1, null, true, {}])
-    expect(validateSettings({ look: bad }).look).toBe('new');
-});
 test('reduced motion is a boolean or null (follow the device)', () => {
   expect(validateSettings({}).reducedMotion).toBeNull();
   expect(validateSettings({ reducedMotion: true }).reducedMotion).toBe(true);

@@ -3,7 +3,6 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import ts from 'typescript';
 import { SIMULATION_BOX, VISIBLE_AREA } from '../src/game/core/constants';
-import paint from '../src/game/data/main-background.json';
 
 // The simulation box and the visible area start at the same size, but they are two separate
 // numbers so one can change without the other (docs/v2-plan.md, section 5, phase 4).
@@ -123,14 +122,9 @@ test(':root carries the visible area, equal to VISIBLE_AREA', () => {
     expect(css.split(`${name}:`).length - 1).toBe(1);
 });
 
-// The stylesheet's gradients and the background canvas's are one picture: the same two end colours,
-// so there is no step where the canvas (the box's rectangle, grown to the window) ends.
-test('the gradients behind the stage have the colours of the background canvas', () => {
-  const stops = paint.fill.stops.filter(
-    (stop, i, all) => i === 0 || stop.ratio !== all[i - 1].ratio,
-  );
-  const colours = stops.slice(0, 2).map((stop) => `rgb(${stop.color.join(' ')})`);
-  expect(colours).toEqual(['rgb(7 163 180)', 'rgb(6 61 96)']);
+// The stylesheet's two gradients behind the stage are one picture: the same two end colours.
+test('the gradients behind the stage have the same two colours', () => {
+  const colours = ['rgb(7 163 180)', 'rgb(6 61 96)'];
   for (const selector of ['.stage-frame', '.stage-background']) {
     const body = cssRules.find(
       (rule) => rule.selector === selector && rule.body.includes('gradient'),

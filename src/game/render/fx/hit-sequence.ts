@@ -1,5 +1,5 @@
 /**
- * The numbers and curves of the new look's hit sequence (art-direction step 8, decisions 144, 145,
+ * The numbers and curves of the hit sequence (art-direction step 8, decisions 144, 145,
  * 149, 156, 157, 159-161). Pure: no Pixi, no DOM, so a test can run all of it. Port of the mock's
  * `HIT.framesV2` (design/style-lab/lib/scene.js) and the film kit's `impact` and `pop`.
  *
@@ -108,7 +108,7 @@ export interface RingStroke {
   width: number;
 }
 export const newRingStroke = (): RingStroke => ({ paleAlpha: 0, hintAlpha: 0, width: 1 });
-/** The collapse ring in the new look: a pale stroke over a film-colour hint, same width as classic. */
+/** The collapse ring: a pale stroke over a film-colour hint. */
 export function collapseRingStroke(progress: number, wL: number, out: RingStroke): RingStroke {
   const fade = 1 - progress;
   out.paleAlpha = paleAlpha(0.95 * fade, wL);
@@ -199,7 +199,7 @@ export const popDotAlpha = (k: number, n: number, wL: number): number => {
 };
 
 /** An `h` degrees, `s`/`l` percent colour as a Pixi number (the mock's `hc` without alpha). */
-export function hslColor(h: number, s: number, l: number): number {
+function hslColor(h: number, s: number, l: number): number {
   const S = s / 100,
     L = l / 100,
     k = (n: number) => (n + h / 30) % 12,

@@ -1,5 +1,7 @@
 # Photoreal playable test: spec
 
+**This document is mostly history.** Photoreal is the only look (decision 275). Sections 2, 3 and 12 say what holds now; `docs/photoreal-only-spec.md` is the spec. The other sections, the work packages and the coder briefs included, describe the playable test as it was planned and built.
+
 Status: proposal (2026-12-17). Answers open question 1 in `docs/open-questions.md` with "a small playable test behind a switch".
 Follows decisions 137-143, 157, 170-175, 246-250 and 210-223 (`docs/decisions.md`; 246, 247 and 223 are the coordinator's answers worked in below; 250 picks the rendering route). Lab sources: `design/photoreal-lab/README.md`, `live/FEASIBILITY.md`, `live/journeys/journeys.js`.
 
@@ -10,27 +12,20 @@ Without the switch the game, its download and its tests stay exactly as today.
 
 ## 2. The switch
 
-- URL parameter `?photoreal=1` (any page that starts a run). Read once at boot in `src/game/core/app-frame.ts`, kept in `sessionStorage` (`soaptank.photoreal`) so in-app navigation keeps it; `?photoreal=0` clears it.
-- Not a setting, not in the profile, not in `Look` (`core/types.ts:426`). Settings, menus and HUD are untouched (decision 222 applies only to a real build).
-- Code: everything lives in a new folder `src/game/render/photoreal/`, loaded with one dynamic `import()` inside the switch branch in `pixi-renderer.ts`. Assets live in `public/photoreal/` and are fetched only by that module. Without the switch: no extra chunk, no extra request (checked by an e2e test).
-- Extra parameters (only with the switch): `depth=0|20|40|60` (start depth, see 7), `film=shader|sprite` (rendering route, see 3; default `shader`).
+- The switch chooses no look. `?photoreal=1` is the developer's test mode (see 12).
+- It is read once at boot (`src/game/services/photoreal-store.ts`) and kept in `sessionStorage` (`soaptank.photoreal`), so in-app navigation keeps it for the tab. There is no `?photoreal=0`.
+- Not a setting, not in the profile.
+- Extra parameter, only in test mode: `depth=0|20|40|60` (start depth, see 7).
 
-## 3. Rendering route (decided: B, live film shader; A is the fallback)
+## 3. Rendering route (B, the live film shader)
 
-**Route A is gone** (decision 286, 2026-12-23; `docs/photoreal-only-spec.md`, section 6): no baked sprite tanks or guns, no `film=` or `guns=`. A device that cannot draw route B gets "cannot start". What this document says about route A is history.
+**Route A (baked sprites) is gone** (decision 286, 2026-12-23; `docs/photoreal-only-spec.md`, section 6): no baked sprite tanks or guns, no `film=` or `guns=`. A device that cannot draw route B gets "cannot start". Where this document speaks of route A, it is history.
 
-Decision 250: the live film shader (route B) is the default. The phone speed page (`design/photoreal-lab/live/phone-test/`) held 60 fps with 400 live-film bubbles on the user's iPhone; slower phones were not measured. Baked sprites (route A) stay as the fallback: when WebGL2 is missing, when a shader fails to compile or link, and with `film=sprite`. Package 8 builds B; package 3 is the fallback and is kept simple.
-
-|                  | A. Baked sprites + light by alpha                                                                                                                                                                                                                                   | B. Per-tank film shader (lab route)                                                                                                        |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| How              | Blender-baked Soap film bubble frames (transparent film, rim, highlight) in one atlas; 2 Sprites per bubble like Dewdrop today (`tank-view.ts:76-126`); world light sets the film/highlight layer alpha (no colour tint, so 157's reason holds); blue/pink baked in | One `Mesh` + custom `Shader` per tank over its bounds, bubble data in a uniform block; needs a half-res blurred background `RenderTexture` |
-| Draw calls       | Same as today: one atlas, auto-batched; about 3-6 per frame for tanks                                                                                                                                                                                               | 1 per tank + 2 blur passes; 40 tanks = 40+ calls                                                                                           |
-| Phone (measured) | Fill rate as Dewdrop today                                                                                                                                                                                                                                          | iPhone (iOS 18.7, Apple GPU): 60 fps with 13, 80 and 400 bubbles on the phone page; slower phones not measured                             |
-| Look loss        | No shared walls, no lensing, wobble only as squash/skew, dent as sprite squash + ripple overlay                                                                                                                                                                     | Full lab look                                                                                                                              |
-
-- Efficiency Mode: route A only (forces `film=sprite`), no wobble, no ripple animation, background without cross-fade (nearest key image), max 12 tiny bubbles per pop/journey. Journey length unchanged.
-- Reduced motion (`reduced-motion.ts`): no bubble wobble in fights, no dent/ripple, pops are a fade. The journey plays in full, same length and animation (decision 246). Kept separate from Efficiency Mode.
-- Route B falls back to A when WebGL2 is missing or a shader fails to compile or link; the readout then shows route A and the reason.
+- Decision 250 picks route B: one `Mesh` and a custom `Shader` per tank, bubble data in a uniform block.
+- Measured on the phone speed page (`design/photoreal-lab/live/phone-test/`): the user's iPhone (iOS 18.7, Apple GPU) holds 60 fps with 13, 80 and 400 live-film bubbles. Slower phones are not measured.
+- Draw calls, as estimated for route B: 1 per tank and 2 blur passes; 40 tanks are 40 calls or more.
+- Efficiency Mode: no wobble, no ripple animation, at most 12 tiny bubbles in a journey. Journey length unchanged.
+- Reduced motion (`reduced-motion.ts`): no bubble wobble in fights, no dent or ripple, pops are a fade. The journey plays in full, same length and animation (decision 246). Kept separate from Efficiency Mode.
 - Route B keeps every shader under WebGL2's minimum of 224 fragment uniform vectors (iPhone and low-end Android promise no more).
 
 ## 4. Longer journey: planned transit length in the sim (switch only)
@@ -203,53 +198,21 @@ Files:
 - without the option: all existing tests and `bun run test:recorded` unchanged; encoded header of an existing recording is byte-identical.
   Done when: the tests above, `bun run check`, `bun run test:recorded` and `bun run test:e2e` are green; `bun run format` is run; no file under `src/game/render` changed.
 
-## 12. Shipping as the New look (decisions 267, 268)
+## 12. Photoreal is the only look (decision 275)
 
-Status: spec (2026-12-22). Carries out 222, 267 and 268; 147, 171, 172 (`Look: Classic / New`) and 203 hold. Where sections 1, 2, 7 and 9 say "switch only" or "no settings entry", this section replaces them.
+`docs/photoreal-only-spec.md` is the spec.
 
-### 12.1 Who sees what
+| Who | Sees |
+| --- | --- |
+| Every player | The photoreal look. No readout, no depth buttons. Runs save, count and report |
+| A device that cannot draw it | "cannot start", on the loading screen. No fallback look |
+| `?photoreal=1` (developer test mode, any build) | The same look, plus the readout, the depth buttons and `depth=`. Each run is a test run: nothing is saved |
 
-| Case                                                      | Game, journey, choosers                                                                                 |
-| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| Look = Classic                                            | Classic, unchanged. No `photoreal` chunk, no `/photoreal/` request, no GL context for pictures          |
-| Look = New, photoreal starts                              | Photoreal look, no readout, no depth buttons; runs save, count and report as any run                    |
-| Look = New, photoreal cannot start (12.3)                 | Today's drop-style New look, quietly (no message), for the rest of the tab session                      |
-| `?photoreal=0` (developer override, any build)            | Drop-style New look for the tab (kept in `sessionStorage`), whatever the look; Classic stays Classic    |
-| `?photoreal=1` (developer test mode, any build, as today) | Photoreal in the New look only (Classic stays Classic), plus readout, depth buttons, `depth=`, `film=`, `journey`, test run (nothing saved) |
+- The test mode is not shown to players.
+- `window.__soaptankPhotoreal` is set while the photoreal layer is attached (tests).
+- A failure is repaired, not replaced by another look (`docs/photoreal-only-spec.md`, sections 4 and 4b).
+- Planned journey (section 4, rule option `journey`): only test mode has it. A player's run has today's 55-step crossing, with the pinch-off picture (decision 216) drawn over it at the pace the rules move the tank (`docs/photoreal-journey-spec.md`, round 5).
 
-- `?photoreal=` is not shown anywhere to players. With no parameter and nothing stored, the mode is `auto`: photoreal exactly when the look is New.
-- The readout and depth buttons exist only in test mode (`?photoreal=1`). `window.__soaptankPhotoreal` stays set whenever the photoreal module is attached (tests).
-- Planned journey (section 4, rule option `journey`): stays tied to test mode until the user decides (open, see 12.6). In `auto` mode the run has `journey: false`, so the rules are exactly today's. The pinch-off picture (decision 216) is drawn over today's 55-step crossing too, at the pace the rules move the tank (`docs/photoreal-journey-spec.md`, round 5); until 2026-12-24 it was not, and the tank then travelled with no bubble at all.
+### Open
 
-### 12.2 Code
-
-- `core/photoreal-switch.ts`: `parsePhotoreal` returns `mode: 'auto' | 'off' | 'test'` instead of `on` (`photoreal=1` -> `test`, `photoreal=0` -> `off`, else stored `'1'`/`'0'`, else `auto`); `store` is `'1'`, `'0'` or null. `depth`/`film` only in `test`. New pure `photorealWanted(mode, look, failed): boolean` = look `new` and (`test` or (`auto` and not failed)). Classic players never get photoreal, whatever the address.
-- `services/photoreal-store.ts`: also keeps the tab's "photoreal failed" mark (`sessionStorage['soaptank.photoreal.failed']`, `markPhotorealFailed()`, `photorealFailed()`; module variable as backup when storage throws).
-- `components/game-viewport.tsx`: `renderer.photoreal = photorealWanted(mode, look, photorealFailed())` from the current look; readout only in `test`.
-- `render/pixi-renderer.ts` and `render/photoreal/index.ts`: every failure path ends in `disablePhotoreal` (layers off, drop-style New draws) and calls a `onPhotorealFailed` hook the viewport wires to `markPhotorealFailed()`, except in `test` mode where today's behaviour (route A on no WebGL2) stays:
-  - no WebGL2: do not attach (drop-style), mark failed;
-  - import or attach throws, or the 8 s first-frame wait times out or reports `failed`: detach, show the canvas in the normal look, mark failed (today a timeout keeps the handle and late pictures still replace it; that ends);
-  - 3 draws in a row throw (`DrawFailures`): as today, plus mark failed.
-  - A failed film shader still falls back to route A inside the photoreal look (unchanged).
-- Look changes mid-run: New -> Classic detaches the photoreal layers at once (not marked failed); Classic -> New shows the drop-style New look until the next game start (renderer `init`), which attaches photoreal.
-- `components/game-shell.tsx`: every `photoreal.on` that gates saving, profile writes, uses reports, `testRun`, `journey`, `depth` and the depth jump becomes `mode === 'test'`. The "HUD waits for the first photoreal frame" gate follows the renderer actually attaching photoreal (any mode), and is released on fallback.
-- Choosers (`tank-preview.tsx`, `photoreal-pictures*.ts`): `photorealOn` = `photorealWanted(mode, current look, failed)`; the look comes from the profile settings (`document.documentElement.dataset.look` is set by `game-shell.tsx:714`). A picture that fails keeps the old picture as today (5 s); no WebGL2 or a lost context marks failed.
-- Service worker (`src/app/sw.js/worker.js`, `precache.ts`): the install precache still leaves out `photoreal` chunks and `/photoreal/` assets (Classic never downloads them). New: the worker stores a `photoreal` chunk or a `/photoreal/` file in the current version's cache when the page fetches it (cache on fetch, same cache name, same cleanup on a new version), so a New-look player gets them offline after the first load. Nothing else is cached on fetch.
-
-### 12.3 Fallback (decision 268)
-
-Fails = no WebGL2, the module or its files fail to load, not ready within 8 s, or the draw keeps throwing. Then: drop-style New look, no message, no console error beyond today's `console.warn`, and the tab's failed mark keeps later runs and the choosers on drop-style until the tab closes. The drop-style New look code stays only as this fallback (and for `?photoreal=0`).
-
-### 12.4 Tests
-
-- Unit: `tests/photoreal-switch.test.ts` (modes, store values, `photorealWanted` table incl. failed), failed mark store, renderer fallback paths (each failure marks failed and detaches; timeout no longer keeps the handle), chooser gate by look, precache list unchanged and worker cache-on-fetch rule (pure helper `cacheOnFetch(path)`), `tests/photoreal-guns.test.ts:511` adapted.
-- e2e `e2e/photoreal-switch.spec.ts` (renamed `e2e/photoreal-look.spec.ts` if simpler): Look New, no parameter -> photoreal attached, no readout, run saves a checkpoint; Look Classic -> no `photoreal` chunk or `/photoreal/` request; `/photoreal/` requests aborted -> drop-style look, HUD shows, no readout, a second run in the tab does not request `/photoreal/` again; `?photoreal=0` -> no photoreal; `?photoreal=1` -> readout and depth jump as today.
-- Other e2e specs that depend on the drop-style picture (screenshots, colour probes) open with `?photoreal=0` (or set `sessionStorage['soaptank.photoreal']='0'` by `addInitScript` through a helper in `e2e/helpers/photoreal.ts`); baselines are not regenerated for them.
-
-### 12.5 Done when
-
-Tests above green, `bun run check`, affected `bun run test:e2e`, `bun run format`; before/after phone pictures (Look New, game and chooser).
-
-### 12.6 Open
-
-- QUESTION (user): does the planned journey (longer transit, rule option `journey`) come with the New look? Options: (a) every New-look run gets it (the look then changes the rules; recorded in the replay header, a restored run takes it from the look at restore); (b) it stays in test mode only and the photoreal look shows today's crossing (with the pinch-off picture, at today's pace); (c) every run gets it, Classic too. Suggested: (a). Built as (b) until answered.
+- QUESTION (user): does the planned journey (longer transit, rule option `journey`) come to every run? Options: (a) yes, the rules change for every player; (b) it stays in test mode only. Built as (b) until answered.

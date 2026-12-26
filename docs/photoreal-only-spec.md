@@ -1,6 +1,6 @@
 # Spec: photoreal is the only look
 
-Ian's answers are decisions **275 to 291**, and **298 to 302** (step 12 and the cannon's charge), in `docs/decisions.md`. Where this spec differs, the decisions win.
+Ian's answers are decisions **275 to 291**, and **298 to 306** (step 12, the cannon's charge, the home menu and its settings), in `docs/decisions.md`. Where this spec differs, the decisions win.
 
 Line numbers and counts were read at `cb0b6cc1` (PR #455). Later commits moved some lines a little.
 Already done, not part of this work: releasing the chooser renderer no longer breaks the game (`a68227da`, PR #455), and a chooser failure never marks the game as failed (`a7664d6c`).
@@ -336,11 +336,11 @@ Same `FeedbackDialog`. Message "Game crash" (editable), no category picked, as i
 
 Limit: **2 live contexts at rest, never more than 3** (decision 297; it was never more than 2). One for the game, one shared picture maker, and one small one for the UI kit's bubbles, made when a part has to be painted and given back 3 s [value] after the last painting. The start check releases its own. A browser test counts them.
 
-**The reef behind the menus** (`C/menu-reef.tsx`, `P/menu-reef-view.ts`; decision 296). Home, My tanks, the workshop, the settings and the enemy sources each have a spot of their own in it, and the camera (`src/game/render/menu-camera.ts`) flies from one to the next in 1.2 to 1.5 s [values]; home, My tanks and the workshop move with it. It flies only over a live reef that moves: otherwise the next screen is there at once, over home's part of the reef. A run, the arena and the editor open without a flight, because they need the reef's graphics context. The game's own `ReefView`, laid out by the same table as the loading pictures (`src/game/render/menu-reef.ts`), so it fades in over the still picture at the same place. Its context is given back in the step that starts a run or opens the editor, and while the page is hidden. Lost or failed: the still picture is left, and it is made again after 3 s [value], 3 times at most. It stands still with reduced motion, in Efficiency Mode, and when the middle one of the first 20 frames takes more than 60 ms or 5 in a row take more than 100 ms [values]. A device whose graphics are worked out by the processor (known by the chip's name from the start check) keeps the still picture. The Classic look and the test build have none.
+**The reef behind the menus** (`C/menu-reef.tsx`, `P/menu-reef-view.ts`; decision 296). Home, My tanks, the workshop, the settings and the enemy sources each have a spot of their own in it, and the camera (`src/game/render/menu-camera.ts`) flies from one to the next in 1.2 to 1.5 s [values]; home, My tanks and the workshop move with it. It flies only over a live reef that moves: otherwise the next screen is there at once, over home's part of the reef. A run, the arena and the editor open without a flight, because they need the reef's graphics context. The game's own `ReefView`, laid out by the same table as the loading pictures (`src/game/render/menu-reef.ts`), so it fades in over the still picture at the same place. Its context is given back in the step that starts a run or opens the editor, and while the page is hidden. Lost or failed: the still picture is left, and it is made again after 3 s [value], 3 times at most. It stands still with reduced motion, in Efficiency Mode, and when the middle one of the first 20 frames takes more than 60 ms or 5 in a row take more than 100 ms [values]. A device whose graphics are worked out by the processor (known by the chip's name from the start check) keeps the still picture. The test build has none.
 
-**Home as foam** (`C/foam-menu.tsx`, `src/game/render/menu-foam.ts`, `P/menu-foam-view.ts`; decision 293). The name is written in small bubbles (`src/game/render/foam-title.ts`) on a canvas of its own, and loose bubbles drift round the menu (`src/game/render/loose-bubbles.ts`, `P/loose-bubbles-view.ts`). Loose bubbles, the small ones of the foam and pieces of the name can be popped, with a sound and droplets, and come back. The foam is drawn by the reef's renderer, over the reef, so it needs no context of its own; the picture maker draws the tank inside Play, the one the button starts with (a saved run's latest, else the starter). The buttons are ordinary buttons that stay in place while what stands on them moves with the foam. Without a live reef each has a plain bubble in CSS, and only the name is there to pop. Reduced motion and Efficiency Mode: no sway, no drifting, no droplets, and it is drawn only when something changed. The Classic look keeps its own menu (`C/main-menu.tsx`).
+**Home as foam** (`C/foam-menu.tsx`, `src/game/render/menu-foam.ts`, `P/menu-foam-view.ts`; decision 293). The name is written in small bubbles (`src/game/render/foam-title.ts`) on a canvas of its own, and loose bubbles drift round the menu (`src/game/render/loose-bubbles.ts`, `P/loose-bubbles-view.ts`). Loose bubbles, the small ones of the foam and pieces of the name can be popped, with a sound and droplets, and come back. The foam is drawn by the reef's renderer, over the reef, so it needs no context of its own; the picture maker draws the tank inside Play, the one the button starts with (a saved run's latest, else the starter). The buttons are ordinary buttons that stay in place while what stands on them moves with the foam. Without a live reef each has a plain bubble in CSS, and only the name is there to pop. Reduced motion and Efficiency Mode: no sway, no drifting, no droplets, and it is drawn only when something changed.
 
-**The settings of the menu** (`C/settings-screen.tsx`; decisions 304 and 305). They fill the window beside the stage, like My tanks, and come in with the camera. Made of the UI kit, in both looks. The pause screen keeps its own panel (`C/settings-panel.tsx`) with its Save button until its turn in the overhaul; what the two share is in `C/settings-parts.tsx`.
+**The settings of the menu** (`C/settings-screen.tsx`; decisions 304 and 305). They fill the window beside the stage, like My tanks, and come in with the camera. Made of the UI kit. The pause screen keeps its own panel (`C/settings-panel.tsx`) with its Save button until its turn in the overhaul; what the two share is in `C/settings-parts.tsx`.
 
 ### The shared maker
 
@@ -381,7 +381,7 @@ All users of `TankPreview` follow this change: upgrade panel, tank code dialog, 
 - `C/editor/part-icon.tsx`: photoreal still per part, cached by part and pixel ratio, same loader box. Light, normal and dark bubble parts look the same; only the name tells them apart (291).
 - All 75 weapons have a gun model [read, by comparing the ID lists].
 - **Check first**: copy the maker's canvas straight into the 2D canvas. Film light can be brighter than its opacity; the choosers correct that pixel by pixel (`straightPixels`), which is too slow for a live canvas. If the direct copy shows pale edges, draw the backdrop colour inside the maker for the editor and portrait.
-- The editor minimap (`editor-minimap.tsx`) stays a map: ring, view frame and jump on click. In the New look its tank is the photoreal picture from the same maker, twice as opaque so it reads at a few pixels, painted at most 5 times a second during a drag, and only once the parts settle where a map paint takes over 12 ms (it would hold the drag up); an old look keeps the dots.
+- The editor minimap (`editor-minimap.tsx`) stays a map: ring, view frame and jump on click. Its tank is the photoreal picture from the same maker, twice as opaque so it reads at a few pixels, painted at most 5 times a second during a drag, and only once the parts settle where a map paint takes over 12 ms (it would hold the drag up).
 
 ---
 
@@ -408,7 +408,7 @@ All users of `TankPreview` follow this change: upgrade panel, tank code dialog, 
 | --- | --- | --- |
 | Pictures | blue circles | `useRealPictures` (`window.__soaptankRealPictures`) |
 | Game | blue circles | `useRealRenderer` (`window.__soaptankRealRenderer`): the photoreal game. With `{ unpainted: true }` the whole renderer runs but WebGL fills no triangle, so it is fast in any window: only for specs that read what it publishes (`data-hud-*`, `data-art-*`, the canvas size), never a pixel |
-| Fixture page | photoreal (step 12) | the old looks, only for the tests listed under "As built in step 12" |
+| Fixture page | photoreal | none |
 
 **What it draws**: a flat background and one plain blue circle per bubble (tanks and XP bubbles), on a 2D canvas. No WebGL, no files, no animation of its own. Chooser, portrait and editor pictures are blue circles too. The HTML HUD is real. Not drawn: shots, effects, walls, the fields' lettering, and the HUD parts that live on the canvas (minimap, bars, health rings). So `data-hud-*` and `data-art-*` are not on its canvas; `data-test-look` is. `data-captions` and `data-avatar` on `.game-canvas` work as with the real one.
 
@@ -456,27 +456,16 @@ Budget: this group under 8 minutes on a runner [value]. If it does not fit, trim
 - The slices were cut again in `e138b4d2` (longest 625 s, limit 900 s). CI time won by the test renderer is **unknown until measured**: record slice times before and after, then cut again.
 
 **As built in step 11**
-- Real-game specs that still use an old look on purpose, because the choice is still there: `settings-look`, three "Look Classic" and two `?photoreal=0` tests in `photoreal-switch`, one Classic test in `tank-cards` (go with step 13); the "an old look keeps" tests in `editor-canvas` and `editor-picture` (go with step 14).
 - `data-art-density` is always empty in photoreal: the player's tank has no artwork pictures there. The bucket (`data-art-bucket`) and `data-art-extra` still work and are what the specs check.
 - The minimap's glass paints exactly its rectangle. Classic had an outline 2.5 wide round it (`MAP_STROKE`).
 - The photoreal layer wraps the draw calls of its context (`P/draw-counter.ts`) and puts back what it found when it is attached again: a spec that counts draws must patch `WebGL2RenderingContext.prototype` before the game starts.
 
 **As built in step 12**
-- The fixtures page is photoreal, and its server gives out `public/photoreal/`. Without `look=` a bare `GameRenderer` on that page draws the **drop** look, so a fixture never makes one itself:
+- The fixtures page is photoreal, and its server gives out `public/photoreal/`:
   - `tools/fixtures/fixture-renderer.ts` gives the game renderer. `settle(world)` waits for the first whole picture as the game does; a draw before it, or one that is not whole, throws.
-  - `tools/fixtures/photoreal-tanks.ts` gives lone `TankView`s with the film, guns and domes. The one place that passes them a look.
+  - `tools/fixtures/photoreal-tanks.ts` gives lone `TankView`s with the film, guns and domes.
   - `tools/fixtures/picture-pixels.ts` counts what something paints: the photoreal ground is opaque, so it is the difference from the same scene without it. `?reducedMotion=1&renderTime=1000` holds the scene still.
-- **Tests that stay on an old look** (each marked `Old look only`):
-
-  | Test | Covers | Goes with step |
-  | --- | --- | --- |
-  | `menu-look`: "the classic look keeps the flat menu orbs" | Classic's orb styles | 13 |
-  | `hud-glass`: "the glass capsules differ from classic …" | the HUD without a skin | 13 |
-  | `beam-look`: "beam look scene has three beams …" (3) and "the damage beam reads pink …" (2) | `R/beam-view.ts`, Classic's beam line | 14 |
-  | `field-disc` (whole file and fixture) | `R/field-disc.ts` | 14 |
-  | `under-avatar-paint`: its `gameControls` part; `photorealPoses` checks the poses and stays while the views do | the flat bubble of `R/field-under-avatar-view.ts` | 14 |
-
-- **Deleted specs**: none. **Reduced checks**:
+- **Deleted specs** in step 12: none. **Reduced checks**:
 
   | Spec | What went | Why |
   | --- | --- | --- |
@@ -488,75 +477,82 @@ Budget: this group under 8 minutes on a runner [value]. If it does not fit, trim
   | `pause-backdrop` | the held-picture check no longer covers the panel's own pixels | the browser's blur differs between screenshots |
   | `damage` | the damaged player equals the full enemy | the sides have different colours; each is compared with itself |
 
-- **For step 13**: `parseFixtureQuery`, `apply-look.ts` and `oldLookRenderer` read or set the look. The two tests above go; `menu-look`'s other test checks `html[data-look]`. The menu overhaul (decisions 292 to 297) replaces the glass menu and HUD: `menu-look`, `hud-glass` and the `html[data-look='new']` rules change again when its screens arrive, so check what is left of them first.
-- **For step 14**: every projectile kind is drawn by the photoreal shot layer; none falls through to the drop code. `visibleBubbleSprites` (`bubble-sprites.ts`), `tank-look.ts` and `beamStats` go with the sprites. Fixtures no spec opens are still on the drop look: `heavy-shot`, `projectiles`, `hit-effect`, `dewdrop-tanks`, `perf-tanks`; their users are `tools/look-compare.ts` and `tools/bench-tanks.ts`.
-  The walk over a part's bubbles (`TankView`, `SymbolView.walkBubbles`) and the part art stay: the film gets the gun's bubble from them (`gunBubble` in `R/tank-shapes.ts`, `FILM_OWN`).
-- **The Massive Cannon's charge** (decisions 298 and 302, "Boiling muzzle"): `cannon-charge-pack.ts` and `cannon-charge-layer.ts`. The barrel's three rings heat up and bubbles boil out of the muzzle until the shot blows them apart. All charging cannons share one instanced draw call (at most 37 small quads each, 48 cannons), read from the circles the gun is drawn from, so it turns, fades and goes with the part. It follows the pending shot through a small record on the gun (`simulation/shot-charges.ts`, drawing only, not saved), which moves only on steps that can fire the shot: a paused game, an open menu or a repair hold stands still, and the burst comes with the shot. The pending shot's own clock also runs while paused and wraps there, so after a pause the shot may come sooner or later than before it; the boil never shrinks meanwhile. Reduced motion and Efficiency Mode hold the boil still, and reduced motion also leaves out the blowing apart. Cards and editor pictures show the gun at rest.
+- **The Massive Cannon's charge** (decisions 298 and 302, "Boiling muzzle"): `cannon-charge-pack.ts` and `cannon-charge-layer.ts`. The barrel's three rings heat up and bubbles boil out of the muzzle until the shot blows them apart. All charging cannons share one instanced draw call (at most 37 small quads each, 48 cannons), read from the circles the gun is drawn from, so it turns, fades and goes with the part. It follows the pending shot through a small record on the gun (`simulation/shot-charges.ts`, drawing only, not saved), which moves only on steps that can fire the shot: a paused game, an open menu or a repair hold stands still, and the burst comes with the shot. The pending shot's own clock also runs while paused and wraps there, so after a pause the shot may come sooner or later than before it, which stays so (decision 306); the boil never shrinks meanwhile. Reduced motion and Efficiency Mode hold the boil still, and reduced motion also leaves out the blowing apart. Cards and editor pictures show the gun at rest.
 - **Faults found in photoreal and fixed**: the Massive Cannon (3008) jumped 26 or 46 px forward in about half of its charges, and the Sapper Drone (4012) could jump as well, because their art adds or takes away bubbles and the gun sat on the biggest one; now it stays on the part's own bubble. A flak was still painted after its fuse; a gun's collar stayed when its tank had phased out; the film's time did not follow the render clock.
 - **Not a fault**: the ally mine is always visible, where the old looks let it blink (decision 301). It goes off in either half of the blink.
 
-**Old pixel checks**: a spec that checks a rule through Classic pixels reads the world state instead, or becomes a unit test. A spec that only checks Classic or drop art is deleted together with that art. List every deleted spec in the PR.
+**As built in steps 13 and 14**
+- The `Look` type, the setting and every `look=` are gone. A fixture's address is read by `tools/fixtures/query.ts`.
+- Deleted specs: `field-disc`, `settings-look` (`settings-reduced-motion` takes its place), `under-avatar-paint`, and with the orb menu `menu-look` and `menu-pointer` (`foam-menu` checks the keyboard and the focus ring). Deleted unit tests: `beam-view`, `look-compare` and `menu-hit`.
+- The walk over a part's bubbles (`TankView`, `SymbolView.walkBubbles`) and the part art stay: the film gets the gun's bubble from them (`gunBubble` in `R/tank-shapes.ts`, `FILM_OWN`).
+- The menu overhaul (decisions 292 to 297) replaces the glass panels and HUD. `hud-glass` changes again when its screens arrive.
 
 ---
 
 ## 8. Saved `look` field (276)
 
-- `validateSettings` (`core/profile-validation.ts:164`) stops reading `look`. It copies known fields only, so the old value is ignored and gone at the next save. Profile version stays 13: a version 14 would make an older build refuse the profile after a rollback.
+Done. No field is new.
+
+- `validateSettings` (`core/profile-validation.ts`) does not read `look`. It copies known fields only, so an old value is ignored and gone at the next save. Profile version stays 13: a version 14 would make an older build refuse the profile after a rollback.
 - Upgrade step 12 to 13 (`profile-upgrade.ts`) stays. Imported profile files with `look` still load.
-- `sessionStorage` keys `soaptank.photoreal = '0'` and `soaptank.photoreal.failed` are ignored and removed once.
+- The two `sessionStorage` keys: `soaptank.photoreal = '0'` and `soaptank.photoreal.failed` are ignored and removed (`services/photoreal-store.ts`).
 - No notice to Classic players.
 - The server holds no look setting [read].
-- Tests: a version 13 profile with `classic`, with `new`, with rubbish, and without the field.
+- Tests: `tests/profile-storage.test.ts`.
 
 ---
 
 ## 9. Deleting the old looks (275)
 
-### Delete
+### Deleted
 
-| What | Where | Note |
+| What | Where it was | Note |
 | --- | --- | --- |
-| Look type, setting, default | `core/types.ts` (`Look`, `Settings.look`), `core/constants.ts:40`, `core/profile-validation.ts:164` | section 8 |
-| Look row in both settings screens | `core/settings-screen.ts:40-69` (menu layout), `:84`, `:127`, `:253-261`, `:352` | the lift of 94 px becomes 47 px: rows move, so a before/after picture is needed |
-| Failed mark, `auto` and `off` modes, `?photoreal=0` | `core/photoreal-switch.ts`, `services/photoreal-store.ts` | the `test` mode (`?photoreal=1`: readout, depth) stays for developers |
-| `stage.look`, `html[data-look]` | `C/game-shell.tsx:672-685`, `:715-724`, `services/stage-runtime.ts:52` | CSS loses its `[data-look='new']` prefix in the same change |
-| Fallback switch-over | `R/pixi-renderer.ts`, `disablePhotoreal` and its callers, and the guard of the fallback draw from `a68227da` | replaced by repair (step 5), not just removed |
-| Classic shots, pickups | `R/pixi-renderer.ts:1072-1125`, `:1196-1222`, `R/projectile-view.ts` | |
-| Drop shots | `R/dewdrop-shot-view.ts`, `pixi-renderer.ts:633-645`, `:1066-1071`, `:1133-1143` | only after section 6 settled shot overflow and shot-layer failure |
-| Drop beam and its splash | `R/beam-view.ts`, `R/fx/beam-splash.ts` | photoreal draws both beam kinds itself (`P/shots-map.ts`) |
-| Flat arena | `R/field-disc.ts`, `R/field-gates.ts` | already hidden when photoreal is ready |
-| Flat bubble under the avatar | `R/field-under-avatar-view.ts` | the `underAvatars` container also carries `avatarShown` for phones: keep that flag |
-| Drop tank sprites | `R/tank-view.ts:497-573`, `:656-667` (body and film sprites), flat shield `:424-436`, `:457-461` | |
-| Drawn chooser pictures | the `TankCardRenderer` class and `cardRenderer` in `C/tank-card-renderer.ts`; the old branches of `C/tank-preview.tsx` | only the class: see Keep |
-| `paintShapes` | `C/tank-card-renderer.ts` | its last users (editor canvas, icons) go in step 9; delete it if a search confirms that |
+| Look type, setting, default | `core/types.ts`, `core/constants.ts`, `core/profile-validation.ts` | section 8 |
+| Look row in both settings screens | `core/settings-screen.ts` | the menu page's lifted rows stand 47 px lower (lift 47, was 94). In pause only Reduced motion moves (50 px up), because both volume sliders must stay clear of the tank (`e2e/settings-screen.spec.ts`) |
+| Failed mark, `off` mode, `?photoreal=0` | `core/photoreal-switch.ts`, `services/photoreal-store.ts` | the modes are `auto` and `test`. `test` (`?photoreal=1`: readout, depth) stays for developers |
+| `stage.look`, `html[data-look]` | `C/game-shell.tsx`, `services/stage-runtime.ts`, `globals.css` | |
+| Fallback switch-over | `disablePhotoreal` and its callers in `R/pixi-renderer.ts` | repair takes its place (step 5) |
+| Classic shots and pickups | `R/pixi-renderer.ts`, `R/projectile-view.ts` | |
+| Drop shots | `R/dewdrop-shot-view.ts` | |
+| Drop beam and its splash | `R/beam-view.ts`, `R/fx/beam-splash.ts` | photoreal draws both beam kinds itself (`P/shots-map.ts`). The textures that hit effects shared with `beam-splash.ts` are in `R/fx/bake.ts` |
+| Flat arena | `R/field-disc.ts`, `R/field-gates.ts` | |
+| Flat bubble under the avatar | `R/field-under-avatar-view.ts` | the `avatarShown` flag for phones stays |
+| Drop tank sprites and flat shield | `R/tank-view.ts` | |
+| Gold ring set | `R/dewdrop-weapon.ts` | only the deleted tank sprites used it |
+| Old portrait, drawn part icon, mini-map dots | `R/old-portrait.ts`, the editor | |
+| Drawn chooser pictures, `paintShapes` | the `TankCardRenderer` and `PictureCache` classes in `C/tank-card-renderer.ts`, the old branches of `C/tank-preview.tsx` | |
+| The menu of round orbs | `C/main-menu.tsx`, its styles, fixture and tests | the foam menu (`C/foam-menu.tsx`, decision 293) is the home |
+| Classic background gradient and its data | `R/main-background-view.ts`, `src/game/data/main-background.json` | the water stays |
 | Look comparison tool | `tools/look-compare.ts`, its test and `look:compare` in `package.json` | |
+| Fixtures of the drop look | `field-disc`, `under-avatar-paint`, `heavy-shot`, `projectiles`, `hit-effect`, `dewdrop-tanks`, `dewdrop-atlas` | `perf-tanks` and `bench:tanks` measure the photoreal tank views only |
 
-### Change
+### Changed
 
 | Where | Change |
 | --- | --- |
-| `R/pixi-renderer.ts` | attach, detach and re-attach as one reusable step (the layer insertion is inline in `init`); drop all look branches |
+| `R/pixi-renderer.ts` | the layer attaches and detaches as one step (`attachLayer`, `detachLayer`); no look branches |
 | `C/game-viewport.tsx` | no `photorealWanted`; hold, repair and "cannot start" states |
-| `C/game-shell.tsx` | the HUD always waits for the first picture |
-| `R/tank-view.ts`, `R/symbol-view.ts` | keep the bubble walk, remove the "no bubbles = Classic" mode |
-| `R/hud-skin.ts`, `hud-view.ts`, `minimap-view.ts`, `tactical-hud-view.ts` | the skin is always there; remove the null (Classic) branches |
-| `R/main-background-view.ts` | remove the Classic gradient, keep the water |
-| `R/combat-effects-view.ts:105-120`, `R/fx/fx-system.ts:286` | remove the look argument, keep the "new" branch |
-| `src/app/globals.css` about `:3067-3240` | `html[data-look='new']` rules become the normal rules |
-| `tools/bench-tanks.ts`, `tools/tank-design/render.ts`, `lib/render-svg.ts`, `tools/fixtures/look.ts`, `apply-look.ts` | lose their look choice. Check that the `tank-from-image` skill still works with the render tool |
+| `C/game-shell.tsx` | the HUD waits for the first picture |
+| `R/tank-view.ts`, `R/symbol-view.ts` | the bubble walk stays; the mode without bubbles is gone |
+| `R/hud-skin.ts`, `hud-view.ts`, `minimap-view.ts`, `tactical-hud-view.ts` | the skin is always there |
+| `R/combat-effects-view.ts`, `R/fx/fx-system.ts` | no look argument |
+| `src/app/globals.css` | the glass rules are the normal rules |
+| `tools/bench-tanks.ts`, `tools/fixtures/` | no look choice |
+| `tools/tank-design` | keeps its flat drawing, its default before. `--look` and `--light` are gone |
 
-### Keep: looks old, but is still used
+### Kept: looks old, but is still used
 
-| Code | Who still uses it |
+| Code | Who uses it |
 | --- | --- |
-| `R/dewdrop-atlas.ts`, `dewdrop-palette.ts`, `dewdrop-weapon.ts` | `P/film-atlas.ts`, `P/collars.ts`, `P/pop-layer.ts`; hit effects; HUD colours |
-| `R/dewdrop-tank.ts` | photoreal tank view (colours, side); only parts of it are drop-only |
-| `R/dewdrop-drops.ts`, `R/dewdrop-sprites.ts` | the XP bubbles are still these drops, with the photoreal glow added |
-| `R/dewdrop-shots.ts` | `shotRadius` in `P/shot-pack.ts`, `pickupRadius` in the renderer |
-| `R/fx/*` except `beam-splash.ts` | hit, degrade, pop and heavy-burst effects run in photoreal too |
-| `R/water-background.ts` | the menu and editor background |
+| `R/dewdrop-atlas.ts`, `dewdrop-palette.ts` | `P/film-atlas.ts` (size classes), hit effects, HUD colours |
+| `R/dewdrop-tank.ts` | the colours, the size class and the matrix maths |
+| `R/dewdrop-drops.ts`, `R/dewdrop-sprites.ts` | the XP bubble's drop, with the photoreal glow added |
+| `R/dewdrop-shots.ts` | the art radius of shots and pickups (`P/shot-pack.ts`, the renderer) |
+| `R/fx/*` | hit, degrade, pop and heavy-burst effects run in photoreal too |
+| `R/water-background.ts` | the menu background |
 | `R/tank-shapes.ts` | hit tests, photoreal pictures, asset pack, world poses |
-| From `tank-card-renderer.ts`: `cardKey`, `PictureCache`, card clock | `C/photoreal-pictures.ts`, editor animation |
+| From `tank-card-renderer.ts`: `cardKey`, card clock | `C/photoreal-pictures.ts`, `C/tank-preview.tsx`, editor animation |
 | `AssetPack`, `art-buckets.ts`, `art-textures.ts`, `symbol-view.ts`, `glow-filter.ts`, `color-filter.ts` | parts that are not bubbles, and the bubble walk itself. Some may turn out unused later [inferred]; do not delete in this job |
 | Minimap, HUD, tactical HUD, edit slider, captions | same views in every look |
 | Feedback screenshot | `renderer.present()` reads the game canvas |
@@ -564,14 +560,14 @@ Budget: this group under 8 minutes on a runner [value]. If it does not fit, trim
 
 ### Every old way out of photoreal
 
-Each of these must end in photoreal, a loader or the loading screen.
+Each of these ends in photoreal, a loader or the loading screen. All 22 are checked in the code after step 14.
 
 | # | Trigger at the base | Goes to |
 | --- | --- | --- |
 | 1 | No WebGL2 | "cannot start" (2a) |
-| 2 | Photoreal code does not load, or takes over 8 s | loader retries (1); no limit (2a) |
+| 2 | Photoreal code does not load, or takes over 8 s | when the game opens: retried (1); at a run's start: quick tries, then "cannot start" (5); no time limit (2a) |
 | 3 | Attach throws at the start | quick tries, then "cannot start" (2a, 5) |
-| 4 | Reef, arena film or atlas fails to load | loader retries (1) |
+| 4 | Reef, arena film or atlas fails to load | loader retries the download (1); a picture that still fails in the renderer is repaired (5) |
 | 5 | Not ready within 8 s | no limit (2a) |
 | 6 | The wait itself throws | as 3 |
 | 7 | 3 failed draws in a row | repair (5) |
@@ -585,8 +581,8 @@ Each of these must end in photoreal, a loader or the loading screen.
 | 15 | Journey shader fails | plain slide, stays |
 | 16 | Reef or film not ready at draw time | stays behind the hidden canvas or frozen picture (5) |
 | 17 | Chooser picture not made yet | loader box (7) |
-| 18 | One picture takes over 5 s | retry (7) |
-| 19 | Picture maker cannot start | retry (7) |
+| 18 | One picture takes over 5 s | retry (7); after 5 tries an empty box until a new occasion |
+| 19 | Picture maker cannot start | retry (7); after 5 tries an empty box until a new occasion |
 | 20 | Picture context lost | new maker (7) |
 | 21 | `?photoreal=0` or stored `'0'` | gone (13) |
 | 22 | Pixi cannot start at all | "cannot start" (2a) |
@@ -639,6 +635,8 @@ Built before PR 2 (steps 7 to 9, then 4 to 6). Step 7 needed only one piece of s
 
 ### PR 5: Old looks out (last)
 
+Built. The slice times of step 15 are not measured on a runner yet.
+
 | Step | Files | Needs | Tests | Done when |
 | --- | --- | --- | --- | --- |
 | **13. Setting and field** | section 8; `core/settings-screen.ts`, `stage-runtime.ts`, `globals.css`, `hud-skin.ts`, `main-background-view.ts` | 11, 12 | profile unit tests; settings specs | settings before/after picture; no `data-look` |
@@ -658,32 +656,35 @@ Side by side: 2b and 3 after 2a, one after the other where they share `loading-s
 
 ### `docs/decisions.md`
 
-Decisions 275 to 291 and 298 to 302 are in. In step 15, mark the older rows:
+Done. Decisions 275 to 291 and 298 to 306 are in, and the older rows are marked:
 
-| Decision | Change |
+| Decision | Mark |
 | --- | --- |
-| 147, 172, 222, 267, 268 | replaced by 275 |
+| 147, 172, 222, 267, 268 | replaced by 275 (172: the Look wording) |
 | 153, 171, 223 | no longer apply (default look, one-time move, hidden switch) |
-| 169 | the Look row goes; the Reduced motion row stays |
+| 169 | the Look row is gone; the Reduced motion row stays |
 | 237 | added to by 284: always photoreal, and no old picture while waiting |
 | 250, and the sprite part of 201 | in part: no baked-sprite fallback (286) |
 | 3 | in part: report button also on the loading screen and in the crash pop-up |
-| 161 | the gold ring no longer stands in for a loading gun (287) |
-| 137 to 139, 141 to 143, 164 to 166 | check one by one: they describe the drop look. Mark as history only where the art is gone (143 also covers the menu and HUD, which stay). 140 (world light) stays |
+| 161, 164, 165, 173 | no longer apply: that drop art is gone, and nothing stands in for a loading gun (287) |
+| 168 | the drop and its trail are gone; the end effect stays |
+| 142, 143 | in part: the XP bubbles, the hit effects and the menu's bubbles are still Dewdrop; the glass-capsule menu and HUD stay until 294 is built |
 | Unchanged | 89 and 130 (consent, files left out), 132 and 133 (error text cut, not cleaned), 170 (reduced motion), 200 (20 MB), 247, 269, 270, 272, 274 |
 
 ### Other
 
-| File | Change |
+Done.
+
+| File | What changed |
 | --- | --- |
-| `docs/photoreal-test-spec.md` | section 12 (look switch, fallback) and section 3 (route A) replaced |
-| `docs/art-direction-plan.md` | the look choice ends |
-| `docs/architecture.md` | "Offline", start screen, renderer, picture maker. "The game has no other files" is already wrong |
-| `docs/feedback-plan.md`, `docs/feedback.md` | new entry points, `loading` and `crash` groups, "Show everything" |
-| `docs/delivery.md` | two test builds, slice weights |
+| `docs/photoreal-test-spec.md` | section 12 (look switch, fallback) and section 3 (route A) are short notes |
+| `docs/art-direction-plan.md` | the look choice has ended |
+| `docs/architecture.md` | offline, start screen, renderer, picture maker |
+| `docs/feedback-plan.md`, `docs/feedback.md` | entry points, `loading` and `crash` groups, "Show everything" |
+| `docs/delivery.md` | two builds, slice weights |
 | `docs/deployment.md` | the test build is never deployed |
-| `docs/open-questions.md` | remove answered items |
-| `C/legal-text.ts` | the text in section 4b (step 3). "On your device" may name the stored game files |
+| `docs/open-questions.md` | no change: it holds no open item |
+| `C/legal-text.ts` | the text in section 4b (step 3). "On your device" does not name the stored game files |
 
 ---
 

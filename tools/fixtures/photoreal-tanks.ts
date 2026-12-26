@@ -16,16 +16,12 @@ import { ShaderFilm } from '../../src/game/render/photoreal/film-shader';
 import { GunLive } from '../../src/game/render/photoreal/gun-live';
 import { ShieldLayer } from '../../src/game/render/photoreal/shield-layer';
 import { TankView } from '../../src/game/render/tank-view';
-import { visibleBubbleSprites } from './bubble-sprites';
-import { fixtureTankLook } from './tank-look';
 
 /** Guns that are not up after this long (ms) are a failure. */
 const GUNS_MS = 30000;
 
 export async function photorealTanks(app: Application, pack: AssetPack, textures: ArtTextures) {
-  const renderer = app.renderer as WebGLRenderer,
-    tankLook = fixtureTankLook(renderer.resolution);
-  if (!tankLook.look) throw new Error('A photoreal fixture cannot run with look=classic');
+  const renderer = app.renderer as WebGLRenderer;
   const atlas = await loadFilmAtlas(),
     motion = new FilmMotion();
   motion.setRules(motionRules(true, true));
@@ -79,8 +75,7 @@ export async function photorealTanks(app: Application, pack: AssetPack, textures
     film.endFrame();
     shields.endFrame();
     app.render();
-    const sprites = shown.reduce((sum, [view]) => sum + visibleBubbleSprites(view), 0);
-    return { bubbles, sprites, domes };
+    return { bubbles, domes };
   };
 
   return {
@@ -97,7 +92,7 @@ export async function photorealTanks(app: Application, pack: AssetPack, textures
     },
     /** A tank view that draws photoreal; the caller places its container and destroys it. */
     view(design: TankDesign, poses: PoseReader) {
-      const view = new TankView(design, pack, textures, poses, tankLook.look);
+      const view = new TankView(design, pack, textures, poses);
       view.film = film;
       view.shieldHook = shields;
       tanks.addChild(view.container);
@@ -123,17 +118,12 @@ export async function photorealTanks(app: Application, pack: AssetPack, textures
     /** One frame of these views, and what the film and the dome got for it. */
     draw(...shown: [TankView, Tank][]) {
       const drawn = frame(shown);
-      if (!drawn.bubbles || drawn.sprites)
-        throw new Error(
-          `Not a photoreal picture: ${drawn.bubbles} film bubbles, ${drawn.sprites} sprites`,
-        );
+      if (!drawn.bubbles) throw new Error('Not a photoreal picture: no film bubbles');
       return drawn;
     },
     /** As `draw`, for a frame which may hold no bubble (a wiped tank, or no tank at all). */
     drawBare(...shown: [TankView, Tank][]) {
-      const drawn = frame(shown);
-      if (drawn.sprites) throw new Error(`Not a photoreal picture: ${drawn.sprites} sprites`);
-      return drawn;
+      return frame(shown);
     },
     /** Destroy the views first. */
     destroy() {
@@ -141,7 +131,6 @@ export async function photorealTanks(app: Application, pack: AssetPack, textures
       guns.destroy();
       shields.destroy();
       atlas.destroy();
-      tankLook.destroy();
       root.destroy({ children: true });
     },
   };

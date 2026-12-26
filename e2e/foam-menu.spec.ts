@@ -5,7 +5,8 @@ import { waitForMainMenu } from './helpers/main-menu';
 import { passStartScreen } from './helpers/start-screen';
 
 // The buttons of home as foam (decision 293): keyboard, focus, the guards of the fade and the shared
-// walls. How the foam looks is in `shipped/menu-foam.spec.ts`; the classic menu has its fixture.
+// walls. How the foam looks is in `shipped/menu-foam.spec.ts`; the intro countdown and the frame
+// count of the guard are in `main-menu.spec.ts`, on the fixture.
 test.describe.configure({ mode: 'parallel' });
 const WIDTH = 1280,
   HEIGHT = 800;

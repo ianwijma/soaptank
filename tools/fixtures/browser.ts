@@ -1,6 +1,5 @@
-import './apply-look';
+import './apply-light-motion-time';
 import { showLowerEffectPaint } from './lower-effect-paint';
-import { showUnderAvatarPaint } from './under-avatar-paint';
 import { showEffectOwnershipProof } from './effect-ownership';
 import { setFieldFixtureLayout } from './field-layout';
 import { showActorRenderOwnership } from './actor-render-ownership';
@@ -16,7 +15,6 @@ import { showHealerTargets } from './healer-targets';
 import { showHealerLifecycle } from './healer-lifecycle';
 import { showBeamContracts } from './beam-contracts';
 import { showBeamLook } from './beam-look';
-import { showHitEffect } from './hit-effect';
 import { showActorBehaviors } from './actor-behaviors';
 import { showPhasing } from './phasing';
 import { showSvgMasks } from './svg-masks';
@@ -43,11 +41,7 @@ import { showWinScreen } from './screens';
 import { showDegradationProof } from './degradation';
 import { showCrossingProof, showNestedCrossingProof } from './crossing';
 import { showPickupProof } from './pickups';
-import { showDewdropAtlas } from './dewdrop-atlas';
-import { showDewdropTanks } from './dewdrop-tanks';
 import { showPerfTanks } from './perf-tanks';
-import { showHeavyShotProof } from './heavy-shot';
-import { showProjectilesProof } from './projectiles';
 import { showPickupOwnership } from './pickup-ownership';
 import { showPlayerClocks } from './player-clocks';
 import { showCombatEffectsProof } from './combat-effects';
@@ -62,7 +56,6 @@ import { showScreenEffectsProof } from './screen-effects';
 import { showMainEffects } from './main-effects';
 import { showCollapseProof } from './collapse';
 import { showGlowProof } from './glows';
-import { showFieldDiscProof } from './field-disc';
 import { showPartsProof } from './parts';
 import { showMountedArt } from './mounted-art';
 import { showTurretProtection } from './turret-protection';
@@ -71,7 +64,7 @@ import { showForcefieldOrder } from './forcefield-order';
 import { showShapeContact } from './shape-contact';
 import { showForcefieldLifecycle } from './forcefield-lifecycle';
 import { showPartMotion } from './part-motion';
-import { parseFixtureQuery } from './look';
+import { parseFixtureQuery } from './query';
 
 const fixture = document.querySelector<HTMLSelectElement>('#fixture')!;
 const stage = document.querySelector<HTMLDivElement>('#stage')!;
@@ -141,11 +134,6 @@ async function reset() {
     status.textContent = 'Ready';
     return;
   }
-  if (fixture.value === 'under-avatar-paint') {
-    status.dataset.underAvatarPaint = JSON.stringify(await showUnderAvatarPaint(pack, stage));
-    status.textContent = 'Ready · under-avatar paint controls';
-    return;
-  }
   if (fixture.value === 'actor-render-ownership') {
     status.dataset.actorRenderOwnership = JSON.stringify(
       await showActorRenderOwnership(pack, stage),
@@ -173,13 +161,6 @@ async function reset() {
     status.dataset.beamLook = JSON.stringify(run.proof);
     unmountScreen = run.unmount;
     status.textContent = 'Ready · Beam look: core, sheath, splash';
-    return;
-  }
-  if (fixture.value === 'hit-effect') {
-    const run = await showHitEffect(pack, stage);
-    status.dataset.hitEffect = JSON.stringify(run.proof);
-    unmountScreen = run.unmount;
-    status.textContent = 'Ready · Hit effect: contact, squash, blow-off, pop ring';
     return;
   }
   if (fixture.value === 'healer-targets') {
@@ -296,11 +277,6 @@ async function reset() {
     status.textContent = 'Ready · all gun and behavior module silhouettes';
     return;
   }
-  if (fixture.value === 'field-disc') {
-    status.dataset.fieldDisc = JSON.stringify(await showFieldDiscProof(stage));
-    status.textContent = 'Ready · the field disc against its picture';
-    return;
-  }
   if (fixture.value === 'glows') {
     const proof = await showGlowProof(pack, stage);
     status.dataset.glows = JSON.stringify(proof);
@@ -398,34 +374,10 @@ async function reset() {
     status.textContent = 'Ready · retained pickup ownership';
     return;
   }
-  if (fixture.value === 'dewdrop-atlas') {
-    status.textContent = 'Baking dewdrop atlas…';
-    status.dataset.dewdropAtlas = JSON.stringify(await showDewdropAtlas(stage));
-    status.textContent = 'Ready · dewdrop atlas against the mock';
-    return;
-  }
-  if (fixture.value === 'dewdrop-tanks') {
-    status.textContent = 'Baking dewdrop tanks…';
-    status.dataset.dewdropTanks = JSON.stringify(await showDewdropTanks(pack, stage));
-    status.textContent = 'Ready · tanks in the dewdrop look at three lights';
-    return;
-  }
   if (fixture.value === 'perf-tanks') {
     status.textContent = 'Starting perf tanks…';
     unmountScreen = await showPerfTanks(pack, stage);
     status.textContent = 'Ready · ten tier 8 tanks running live, window.__perfTanks';
-    return;
-  }
-  if (fixture.value === 'projectiles') {
-    const proof = await showProjectilesProof(pack, stage);
-    status.dataset.projectiles = JSON.stringify(proof);
-    status.textContent = 'Ready · normal shots in the Dewdrop look';
-    return;
-  }
-  if (fixture.value === 'heavy-shot') {
-    const proof = await showHeavyShotProof(pack, stage);
-    status.dataset.heavyShot = JSON.stringify(proof);
-    status.textContent = 'Ready · heavy shot: wobble, trail, burst per cause';
     return;
   }
   if (fixture.value === 'pickups') {

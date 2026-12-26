@@ -8,8 +8,6 @@ test(`shield mounts retain independent artwork and callback ownership`, async ({
   const status = page.locator('#status');
   await expect(status).toContainText('Ready', { timeout: 60000 });
   const proof = JSON.parse((await status.getAttribute('data-shield-ownership'))!);
-  expect(proof.retainedB).toBe(true);
-  expect(proof.removedA).toBe(true);
   expect(proof.measurements).toBe(2);
   expect(proof.latestHit).toBe('shield-hit:b');
   expect(proof.pending).toBe(0);
@@ -39,18 +37,13 @@ test(`shield mounts retain independent artwork and callback ownership`, async ({
     films(4).map((clip: { key: string; diameter: number }) => [clip.key, clip.diameter]),
   ).toEqual([['shield-film:a:2', 90]]);
   for (const panel of proof.panels) {
-    const expected = panel.clips
-      .filter((clip: { kind: string }) => clip.kind === 'film')
-      .map((clip: { key: string }) => clip.key);
-    expect(panel.painted).toEqual(expected);
-    // Photoreal: one dome per film, at its size; the film draws the bubbles, no sprite does.
+    // One dome per film, at its size; the film draws the bubbles.
     expect(panel.domes).toEqual(
       panel.clips
         .filter((clip: { kind: string }) => clip.kind === 'film')
         .map((clip: { diameter: number }) => clip.diameter / 2),
     );
     expect(panel.bubbles).toBeGreaterThan(0);
-    expect(panel.sprites).toBe(0);
   }
   expect(errors).toEqual([]);
 });

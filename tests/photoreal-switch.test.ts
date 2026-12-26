@@ -2,14 +2,10 @@ import { beforeEach, expect, test } from 'bun:test';
 import {
   parsePhotoreal,
   PHOTOREAL_AUTO,
-  photorealWanted,
-  type PhotorealMode,
   type PhotorealSwitch,
 } from '../src/game/core/photoreal-switch';
-import type { Look } from '../src/game/core/types';
 import {
   photorealSwitch,
-  photorealPicturesWantedNow,
   readPhotorealStored,
   resetPhotorealSwitch,
   writePhotorealStored,
@@ -17,26 +13,25 @@ import {
 
 test('the switch parses the address and the stored value', () => {
   const test_: PhotorealSwitch = { mode: 'test', depth: null, store: '1' };
-  const off: PhotorealSwitch = { mode: 'off', depth: null, store: '0' };
   const rows: [string, string | null, PhotorealSwitch][] = [
     ['', null, PHOTOREAL_AUTO],
     ['?photoreal=1', null, test_],
     ['photoreal=1', null, test_],
     ['', '1', test_],
-    ['', '0', off],
+    ['', '0', PHOTOREAL_AUTO],
     ['?other=1', '1', test_],
-    ['?photoreal=0', '1', off],
-    ['?photoreal=0', null, off],
+    ['?photoreal=0', '1', test_],
+    ['?photoreal=0', null, PHOTOREAL_AUTO],
     ['?photoreal=1', '0', test_],
-    ['?photoreal=0&depth=40', null, off],
+    ['?photoreal=0&depth=40', null, PHOTOREAL_AUTO],
     ['?photoreal=2', null, PHOTOREAL_AUTO],
     ['?photoreal=2', '1', test_],
-    ['?photoreal=2', '0', off],
+    ['?photoreal=2', '0', PHOTOREAL_AUTO],
     ['', 'yes', PHOTOREAL_AUTO],
     ['?depth=40', null, PHOTOREAL_AUTO],
     ['?photoreal=1&depth=40', null, { ...test_, depth: 40 }],
     ['?depth=60', '1', { ...test_, depth: 60 }],
-    ['?depth=60', '0', off],
+    ['?depth=60', '0', PHOTOREAL_AUTO],
     ['?photoreal=1&depth=0', null, { ...test_, depth: 0 }],
     ['?photoreal=1&depth=30', null, test_],
     ['?photoreal=1&depth=-20', null, test_],
@@ -48,18 +43,6 @@ test('the switch parses the address and the stored value', () => {
 
 test('with nothing asked the mode is auto, with no depth and nothing stored', () => {
   expect(PHOTOREAL_AUTO).toEqual({ mode: 'auto', depth: null, store: null });
-});
-
-test('photoreal is never wanted in Classic; in New always, except with the drop switch', () => {
-  const looks: Look[] = ['classic', 'new'];
-  const rows: [PhotorealMode, Look, boolean][] = [];
-  for (const look of looks) {
-    rows.push(['test', look, look === 'new']);
-    rows.push(['off', look, false]);
-    rows.push(['auto', look, look === 'new']);
-  }
-  for (const [mode, look, expected] of rows)
-    expect([mode, look, photorealWanted(mode, look)]).toEqual([mode, look, expected]);
 });
 
 // The store is the tab's `sessionStorage`; a test double stands in for it.
@@ -91,7 +74,6 @@ const blocked = {
 beforeEach(() => {
   resetPhotorealSwitch();
   (globalThis as { sessionStorage?: unknown }).sessionStorage = new MemoryStorage();
-  delete (globalThis as { document?: unknown }).document;
   delete (globalThis as { window?: unknown }).window;
 });
 
@@ -99,8 +81,6 @@ test('the store keeps and clears the switch, and never throws', () => {
   expect(readPhotorealStored()).toBeNull();
   writePhotorealStored('1');
   expect(readPhotorealStored()).toBe('1');
-  writePhotorealStored('0');
-  expect(readPhotorealStored()).toBe('0');
   writePhotorealStored(null);
   expect(readPhotorealStored()).toBeNull();
   (globalThis as { sessionStorage?: unknown }).sessionStorage = blocked;
@@ -109,20 +89,17 @@ test('the store keeps and clears the switch, and never throws', () => {
   expect(() => writePhotorealStored(null)).not.toThrow();
 });
 
-test('the choosers read the look on the page: only a named Classic look is not photoreal', () => {
-  (globalThis as { window?: unknown }).window = { location: { search: '' } };
-  const html = { dataset: {} as Record<string, string> };
-  (globalThis as { document?: unknown }).document = { documentElement: html };
-  // A page outside the game's shell names no look (decision 275).
-  expect(photorealPicturesWantedNow()).toBe(true);
-  html.dataset.look = 'classic';
-  expect(photorealPicturesWantedNow()).toBe(false);
-  html.dataset.look = 'new';
-  expect(photorealPicturesWantedNow()).toBe(true);
+test("a tab's stored '0' and failed mark are removed at boot (decision 276)", () => {
+  (globalThis as { window?: unknown }).window = { location: { search: '?photoreal=0' } };
+  writePhotorealStored('0');
+  sessionStorage.setItem('soaptank.photoreal.failed', '1');
+  expect(photorealSwitch().mode).toBe('auto');
+  expect(readPhotorealStored()).toBeNull();
+  expect(sessionStorage.getItem('soaptank.photoreal.failed')).toBeNull();
 });
 
-test('the pictures read the switch of the address too', () => {
-  (globalThis as { window?: unknown }).window = { location: { search: '?photoreal=0' } };
-  expect(photorealSwitch().mode).toBe('off');
-  expect(photorealPicturesWantedNow()).toBe(false);
+test('a blocked store does not stop the boot', () => {
+  (globalThis as { window?: unknown }).window = { location: { search: '?photoreal=1' } };
+  (globalThis as { sessionStorage?: unknown }).sessionStorage = blocked;
+  expect(photorealSwitch().mode).toBe('test');
 });

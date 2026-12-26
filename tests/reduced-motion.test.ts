@@ -18,8 +18,7 @@ afterEach(() => {
   g.window = realWindow;
 });
 
-test('the defaults: the new look and reduced motion follows the device', () => {
-  expect(DEFAULT_SETTINGS.look).toBe('new');
+test('the default: reduced motion follows the device', () => {
   expect(DEFAULT_SETTINGS.reducedMotion).toBeNull();
 });
 

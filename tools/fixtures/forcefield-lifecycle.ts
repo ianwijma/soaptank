@@ -84,14 +84,10 @@ export async function showForcefieldLifecycle(pack: AssetPack, host: HTMLElement
       shown = bytesOf(frame);
     draw();
     const again = bytesOf(stage());
-    // What protection paints: the picture against the same one with the dome layer and the view's
-    // own forcefield child (which a detached forcefield does not have) left out.
-    const flat = tankView.container.children.find((child) => child.label === 'forcefield');
+    // What protection paints: the picture against the same one with the dome layer left out.
     rig.shields.visible = false;
-    if (flat) flat.visible = false;
     const without = bytesOf(stage());
     rig.shields.visible = true;
-    if (flat) flat.visible = true;
     const index = panels.length,
       x = (index % 2) * 275,
       y = Math.floor(index / 2) * 150;

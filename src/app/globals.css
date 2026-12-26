@@ -20,8 +20,8 @@
   --safe-bottom: 0px;
   --safe-left: 0px;
   /*
-   * The new look's glass (decisions 142, 143, 147): used only under html[data-look='new'], at the
-   * end of this file. Panels are glass capsules, round buttons are Dewdrop bubbles. Kept subtle.
+   * The glass (decisions 142, 143), used by the rules at the end of this file. Panels are glass
+   * capsules, round buttons are Dewdrop bubbles. Kept subtle.
    */
   --glass-fill: rgb(14 38 52 / 0.55);
   /* The fill where backdrop-filter is missing. */
@@ -229,23 +229,16 @@ p {
 }
 /*
  * A phone held upright: these screens use only the middle of the 550x450 box, so they are shown at
- * the draw size where that middle fits the width, not shrunk with the whole box. The main menu
- * needs 300 stage pixels (`--upright-zoom`); pause, settings and tank information need 360
- * (`--upright-wide`; the start screen covers the window and sizes itself), after the arrangement at the end of this file. Each variable is that
- * scale over the one the box is shown at. A box is scaled with its content, so it still clips what
- * waits outside it.
+ * the draw size where that middle fits the width, not shrunk with the whole box. Pause, settings and
+ * tank information need 360 stage pixels (`--upright-wide`; the start screen covers the window and
+ * sizes itself), after the arrangement at the end of this file. The variable is that scale over the
+ * one the box is shown at. A box is scaled with its content, so it still clips what waits outside it.
  */
 @media (orientation: portrait) and (pointer: coarse) and (max-device-width: 599px) {
   .site-shell {
-    --upright-zoom: calc(
-      min(var(--draw-size), tan(atan2(100dvw, 300px))) / min(var(--draw-size), var(--safe-fit))
-    );
     --upright-wide: calc(
       min(var(--draw-size), tan(atan2(100dvw, 360px))) / min(var(--draw-size), var(--safe-fit))
     );
-  }
-  .main-menu {
-    transform: scale(var(--upright-zoom));
   }
   /* The pause panel itself stays shrunk to the window, as over any run; its one layer is scaled,
      and clips what waits outside the box in its place. The layer holds settings and tank
@@ -257,14 +250,9 @@ p {
     overflow: clip;
     transform: scale(var(--upright-wide));
   }
-  /* The pause button in a run, as a round button like the menu's and the pause screen's. Its size
+  /* The pause button in a run is a bubble like the pause screen's, in white. Its size
      is the HUD layout's (`UPRIGHT_PAUSE_SIZE`). */
   .game-hud .pause-hit {
-    border-radius: 50%;
-    background: #a2d8e955;
-    box-shadow:
-      0 0 10px #c9faff33,
-      inset 0 0 9px #c9fdff40;
     color: #fff;
   }
   .game-hud .pause-hit svg {
@@ -277,9 +265,8 @@ p {
   inset: 0;
   overflow: clip;
   /*
-   * The background's own gradient (the stops of src/game/data/main-background.json, which
-   * tests/stage-size.test.ts keeps equal), laid out over the box and held beyond it, so it runs on
-   * to the window's edges and is one picture with the background canvas drawn over it.
+   * The colour behind the stage until the background canvas is drawn over it: a gradient laid out
+   * over the box and held beyond it, so it runs on to the window's edges.
    */
   --stage-height: calc(var(--visible-height) * var(--stage-fit));
   background: linear-gradient(
@@ -358,8 +345,8 @@ p {
  * A wide window (a desktop, a phone held sideways) has little room under the main menu's buttons
  * and plenty beside them. There the menu's stack keeps to the bottom left corner, narrower than
  * the space beside the buttons. The foam reaches 278 of its own pixels from the middle, at the scale
- * of `homeLayout` (`render/menu-foam.ts`); the classic menu reaches less. A window that is nearly
- * square has no room beside them: there the stack stays under them, as in an upright one.
+ * of `homeLayout` (`render/menu-foam.ts`). A window that is nearly square has no room beside them:
+ * there the stack stays under them, as in an upright one.
  */
 @media (min-aspect-ratio: 5/4) {
   .notices[data-menu] {
@@ -771,123 +758,8 @@ p {
   opacity: 1;
   cursor: pointer;
 }
-.menu-title {
-  position: absolute;
-  z-index: 1;
-  top: 58px;
-  left: 25px;
-  width: 500px;
-  white-space: nowrap;
-}
-.menu-title .bubble-lettering {
-  font-size: 57px !important;
-  letter-spacing: -3.3px;
-  text-align: center;
-}
-.menu-orb {
-  cursor: inherit;
-  position: absolute;
-  z-index: 2;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: #a2d8e933;
-  border-radius: 50%;
-  box-shadow: inset 0 0 7px #c9fdff08;
-  color: #fff;
-}
-.menu-orb[data-menu-hovered='true'],
-.menu-orb:focus-visible {
-  background: #c9faff50;
-  box-shadow:
-    0 0 14px #c9faff33,
-    inset 0 0 12px #d1fbff22;
-}
-.menu-play {
-  left: 207px;
-  top: 174px;
-  width: 136px;
-  height: 104px;
-  background: radial-gradient(ellipse at 45% 50%, #b6e6ed88, #8bd6e655 60%, #9cecff33);
-  box-shadow:
-    0 0 13px #d8ffff33,
-    inset 0 0 14px #e5ffff11;
-}
-.menu-play svg {
-  filter: drop-shadow(0 0 4px #fff9);
-  margin-left: 8px;
-}
-.menu-continue {
-  flex-direction: column;
-}
-.menu-word {
-  font-size: 14px;
-  font-weight: bold;
-  letter-spacing: 1px;
-}
-/* The main button while the saved run is looked for. */
-.menu-waiting svg {
-  opacity: 0.35;
-}
-/* The second main button: smaller than Continue, in its colours, and 44 CSS pixels tall or more
-   on a phone held either way. */
-.menu-new-game {
-  background: radial-gradient(ellipse at 45% 50%, #b6e6ed77, #8bd6e648 60%, #9cecff2e);
-  box-shadow:
-    0 0 13px #d8ffff33,
-    inset 0 0 14px #e5ffff11;
-  font-size: 16px;
-  font-weight: bold;
-  letter-spacing: 1px;
-  white-space: nowrap;
-}
-.menu-new-game[data-menu-hovered='true'],
-.menu-new-game:focus-visible {
-  background: #c9faff70;
-}
-.menu-create {
-  left: 366px;
-  top: 229px;
-  width: 40px;
-  height: 31px;
-}
-.menu-create svg {
-  display: block;
-}
-.menu-library {
-  left: 146px;
-  top: 229px;
-  width: 42px;
-  height: 32px;
-}
-.menu-settings {
-  left: 184px;
-  top: 284px;
-  width: 40px;
-  height: 31px;
-}
-.menu-arena {
-  left: 256px;
-  top: 284px;
-  width: 40px;
-  height: 31px;
-}
-/* Where the Profiles button stood (decision 170 took it out): it mirrors Settings across Play. */
-.menu-workshop {
-  left: 328px;
-  top: 284px;
-  width: 40px;
-  height: 31px;
-}
-/* The Enemy sources button: above the Enemy tank creator, on the right of Play (UNCONFIRMED place). */
-.menu-sources {
-  left: 366px;
-  top: 185px;
-  width: 40px;
-  height: 31px;
-}
 /* "NEW" on the Workshop button while a weekly pack the player has not opened is out: the packs
-   page's own "New" pill (white glass, teal letters), at the orb's upper right. */
+   page's own "New" pill (white glass, teal letters), at the bubble's upper right. */
 .menu-new-tag {
   position: absolute;
   top: -14px;
@@ -1215,7 +1087,6 @@ p {
   top: 112px;
   width: 136px;
   padding: 12px;
-  border: 1px solid #b7ddeb66;
   border-radius: 6px;
   font:
     11px Arial,
@@ -1357,7 +1228,6 @@ p {
   margin: 0;
   padding: 4px 8px;
   border-radius: 6px;
-  background: #08171ee6;
   color: #e1f5f7;
   font:
     11px/1.4 Arial,
@@ -1660,17 +1530,11 @@ p {
   border: 0;
   border-radius: 50%;
   padding: 0;
-  background: #ffffff26;
-  color: white;
   font:
     12px Arial,
     sans-serif;
   cursor: pointer;
 }
-.tank-info-back:hover {
-  background: #ffffff19;
-}
-.tank-info-back:focus-visible,
 .win-screen-button:focus-visible {
   outline: 1px solid #fff;
   outline-offset: 2px;
@@ -1805,9 +1669,6 @@ p {
 .modal-scrim.pause-scrim {
   background: transparent;
   backdrop-filter: none;
-}
-.pause-orb:not(:has(img)) {
-  background: #a6d2e42e;
 }
 .pause-info {
   left: 377px;
@@ -2466,8 +2327,7 @@ html[data-reduced-motion='on'] *:after {
   background: none;
   transform-origin: 0 0;
 }
-.authored-settings .settings-row,
-.authored-settings .settings-single-group {
+.authored-settings .settings-row {
   border: 0;
   padding: 0;
   margin: 0;
@@ -2488,7 +2348,9 @@ html[data-reduced-motion='on'] *:after {
 .authored-settings .authored-action:focus-visible {
   outline: 0;
 }
-.authored-settings .authored-action:focus-visible .settings-hit,
+.authored-settings .authored-action:focus-visible .settings-hit {
+  opacity: 1;
+}
 .authored-settings .authored-option:has(input:focus-visible) {
   outline: 1px solid white;
   opacity: 1;
@@ -2710,7 +2572,6 @@ html[data-reduced-motion='on'] *:after {
 }
 .authored-settings .back-orb .settings-action {
   border-radius: 50%;
-  background: #a7bdd633;
   font:
     12px/37px Arial,
     sans-serif;
@@ -2811,37 +2672,13 @@ html[data-reduced-motion='on'] .menu-reef canvas {
     opacity: 0;
   }
 }
-/* The menu shows the background itself: nothing of its own behind it. (The start screen has its own reef.) */
-.main-menu.stage-background {
-  background: transparent;
-}
-.main-menu.stage-background:after,
+/* (The start screen has its own reef.) */
 .asset-gate.stage-background:after {
   display: none;
 }
 /* Not clipped to the box: the version label sits in the window's corner. */
-.main-menu.stage-background,
 .asset-gate.stage-background {
   overflow: visible;
-}
-.menu-rollover-caption {
-  position: absolute;
-  margin: 0;
-  text-align: center;
-  white-space: nowrap;
-  overflow: hidden;
-  font:
-    20px 'Arial Narrow',
-    Arial,
-    sans-serif;
-  color: #fff;
-  z-index: 2;
-  pointer-events: none;
-}
-.menu-rollover-caption img {
-  display: inline;
-  max-width: none;
-  vertical-align: top;
 }
 
 /*
@@ -3113,16 +2950,15 @@ html[data-reduced-motion='on'] .menu-reef canvas {
 }
 
 /*
- * The new look's menu and DOM HUD (art direction plan step 12; decisions 142, 143, 147, 153).
- * Paint only: nothing here moves or sizes an element. Classic has none of it.
+ * The bubbles and glass of the screens and the DOM HUD (art direction plan step 12; decisions 142,
+ * 143). Paint only: nothing here moves or sizes an element's box.
  */
 
 /* A Dewdrop bubble: highlight crescent, fresnel rim, pale body, one crisp rim line, film colour. */
-html[data-look='new'] .menu-orb,
-html[data-look='new'] .pause-orb:not(:has(img)),
-html[data-look='new'] .tank-info-back,
-html[data-look='new'] .authored-settings .back-orb .settings-action,
-html[data-look='new'] .pause-hit {
+.pause-orb:not(:has(img)),
+.tank-info-back,
+.authored-settings .back-orb .settings-action,
+.pause-hit {
   isolation: isolate;
   background:
     var(--bubble-highlight) 0 0 / 100% 100% no-repeat,
@@ -3132,11 +2968,10 @@ html[data-look='new'] .pause-hit {
     inset 0 0 0 1px rgb(225 250 255 / 0.5),
     0 2px 8px rgb(0 30 45 / 0.18);
 }
-html[data-look='new'] .menu-orb::before,
-html[data-look='new'] .pause-orb:not(:has(img))::before,
-html[data-look='new'] .tank-info-back::before,
-html[data-look='new'] .authored-settings .back-orb .settings-action::before,
-html[data-look='new'] .pause-hit::before {
+.pause-orb:not(:has(img))::before,
+.tank-info-back::before,
+.authored-settings .back-orb .settings-action::before,
+.pause-hit::before {
   content: '';
   position: absolute;
   inset: 0;
@@ -3147,18 +2982,9 @@ html[data-look='new'] .pause-hit::before {
   mask-image: radial-gradient(closest-side, transparent 72%, #000 90%, transparent 100%);
   opacity: 0.35;
 }
-/* Bigger bubbles: a richer body under the same highlight. */
-html[data-look='new'] .menu-play,
-html[data-look='new'] .menu-new-game {
-  background:
-    var(--bubble-highlight) 0 0 / 100% 100% no-repeat,
-    var(--bubble-rim),
-    radial-gradient(circle at 42% 38%, rgb(190 240 250 / 0.3), rgb(190 240 250 / 0.12) 72%);
-}
-html[data-look='new'] .menu-orb[data-menu-hovered='true'],
-html[data-look='new'] .pause-orb:not(:has(img)):hover,
-html[data-look='new'] .tank-info-back:hover,
-html[data-look='new'] .pause-hit:hover {
+.pause-orb:not(:has(img)):hover,
+.tank-info-back:hover,
+.pause-hit:hover {
   background:
     var(--bubble-highlight) 0 0 / 100% 100% no-repeat,
     var(--bubble-rim),
@@ -3169,27 +2995,21 @@ html[data-look='new'] .pause-hit:hover {
     0 2px 8px rgb(0 30 45 / 0.18);
 }
 /* Focus stays obvious whatever the hover style. */
-html[data-look='new'] .menu-orb:focus-visible,
-html[data-look='new'] .pause-orb:focus-visible,
-html[data-look='new'] .tank-info-back:focus-visible,
-html[data-look='new'] .authored-action:focus-visible .settings-action,
-html[data-look='new'] .pause-hit:focus-visible {
+.pause-orb:focus-visible,
+.tank-info-back:focus-visible,
+.authored-action:focus-visible .settings-action,
+.pause-hit:focus-visible {
   outline: 2px solid #fff;
   outline-offset: 2px;
 }
-/* The settings buttons show one ring, on the visible piece: not on the button, not on the hit box. */
-html[data-look='new'] .authored-settings .authored-action:focus-visible,
-html[data-look='new'] .authored-settings .authored-action:focus-visible .settings-hit {
-  outline: 0;
-}
 /* The pause button is round at every size. */
-html[data-look='new'] .pause-hit {
+.pause-hit {
   border-radius: 50%;
 }
 
 /* The words of the BACK bubbles: white on a darker body, the highlight kept to the upper left rim. */
-html[data-look='new'] .tank-info-back,
-html[data-look='new'] .authored-settings .back-orb .settings-action {
+.tank-info-back,
+.authored-settings .back-orb .settings-action {
   color: #fff;
   text-shadow: 0 1px 2px rgb(0 20 30 / 0.75);
   background:
@@ -3197,20 +3017,15 @@ html[data-look='new'] .authored-settings .back-orb .settings-action {
     var(--bubble-rim),
     radial-gradient(circle at 50% 50%, rgb(4 40 58 / 0.62), rgb(4 40 58 / 0.5) 75%);
 }
-html[data-look='new'] .tank-info-back:hover,
-html[data-look='new'] .authored-settings .authored-action:hover .settings-action {
+.tank-info-back:hover,
+.authored-settings .authored-action:hover .settings-action {
   background:
     var(--bubble-highlight) 0 0 / 55% 55% no-repeat,
     var(--bubble-rim),
     radial-gradient(circle at 50% 50%, rgb(8 60 82 / 0.62), rgb(8 60 82 / 0.5) 75%);
 }
-/* Over the reef the menu's words lie on light sand and on dark coral alike: white, with a dark shade
-   round them. */
-.menu-reef ~ .main-menu :is(.bubble-lettering, .menu-rollover-caption) {
-  text-shadow:
-    0 1px 2px rgb(4 24 36 / 0.55),
-    0 2px 12px rgb(4 24 36 / 0.6);
-}
+/* Over the reef the words in the window's corner lie on light sand and on dark coral alike: white,
+   with a dark shade round them. */
 .menu-reef ~ :is(.menu-version, .terms-links),
 .menu-reef ~ .terms-links a {
   color: #fff;
@@ -3220,32 +3035,13 @@ html[data-look='new'] .authored-settings .authored-action:hover .settings-action
     0 0 7px rgb(4 24 36 / 0.8);
 }
 /* The information screen's BACK bubble sits on the box's left edge: its paint moves in a little. */
-html[data-look='new'] .tank-info-back {
+.tank-info-back {
   translate: 6px 0;
-}
-
-/* The wide New game button is a glass pill, not a bubble. */
-html[data-look='new'] .menu-new-game,
-html[data-look='new'] .menu-new-game[data-menu-hovered='true'] {
-  border-radius: 999px;
-  background: var(--glass-highlight), var(--glass-fill-plate);
-  box-shadow:
-    inset 0 0 0 1px var(--glass-outline),
-    inset 0 0 0 2px var(--glass-edge-1),
-    inset 0 0 0 4px var(--glass-edge-2),
-    inset 0 0 0 7px var(--glass-edge-3),
-    0 2px 8px rgb(0 30 45 / 0.18);
-}
-html[data-look='new'] .menu-new-game[data-menu-hovered='true'] {
-  background: var(--glass-highlight), rgb(255 255 255 / 0.1);
-}
-html[data-look='new'] .menu-new-game::before {
-  content: none;
 }
 
 /* A glass capsule: top sheen over a faint fill, a pale outline, strokes inward from the edge. The
    minimap hint has no border to grow by: its outline is an inset line. */
-html[data-look='new'] .map-held-hint {
+.map-held-hint {
   background: var(--glass-highlight), var(--glass-fill-solid);
   box-shadow:
     inset 0 0 0 1px var(--glass-outline),
@@ -3255,7 +3051,7 @@ html[data-look='new'] .map-held-hint {
 }
 /* The draw size box: nearly clear glass, so it does not read as a dark box. The legend sits on the
    border, which is the box's own, and the strokes inside it are kept clear of the legend's line. */
-html[data-look='new'] .authored-settings .draw-size {
+.authored-settings .draw-size {
   background: var(--glass-highlight), var(--glass-fill-plate);
   border: 1px solid var(--glass-outline);
   box-shadow:
@@ -3266,8 +3062,8 @@ html[data-look='new'] .authored-settings .draw-size {
 /* The box-sized screens (pause, settings, information) are glass too, light enough for the game and
    the menu background to show through. Their box has no border (the panel's pieces are placed from
    its edge), so the outline and strokes are all inset lines. */
-html[data-look='new'] .stage-dialog.pause-screen,
-html[data-look='new'] .stage-dialog.tank-info-screen {
+.stage-dialog.pause-screen,
+.stage-dialog.tank-info-screen {
   background: var(--glass-highlight), var(--glass-fill-light-solid);
   box-shadow:
     inset 0 0 0 1px var(--glass-outline),
@@ -3276,15 +3072,15 @@ html[data-look='new'] .stage-dialog.tank-info-screen {
     inset 0 0 0 7px var(--glass-edge-3);
 }
 @supports (backdrop-filter: blur(1px)) {
-  html[data-look='new'] .map-held-hint {
+  .map-held-hint {
     background: var(--glass-highlight), var(--glass-fill);
     backdrop-filter: blur(6px);
   }
-  html[data-look='new'] .authored-settings .draw-size {
+  .authored-settings .draw-size {
     backdrop-filter: blur(6px);
   }
-  html[data-look='new'] .stage-dialog.pause-screen,
-  html[data-look='new'] .stage-dialog.tank-info-screen {
+  .stage-dialog.pause-screen,
+  .stage-dialog.tank-info-screen {
     background: var(--glass-highlight), var(--glass-fill-light);
     backdrop-filter: blur(4px);
   }

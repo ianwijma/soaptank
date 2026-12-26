@@ -190,15 +190,6 @@ test('the mini-map shows the picture of the tank, not dots', async ({ page }) =>
   expect(errors).toEqual([]);
 });
 
-// Goes with the drop art (`docs/photoreal-only-spec.md`, step 14).
-test('an old look keeps the dots in the mini-map', async ({ page }) => {
-  await page.addInitScript(() => sessionStorage.setItem('soaptank.photoreal', '0'));
-  await openBigTank(page, bigTank());
-  await expect(page.locator('.editor-minimap canvas')).toBeVisible();
-  await expect.poll(() => mapPixels(page, DOT_BLUE)).toBeGreaterThan(20);
-  expect(await mapPixels(page, MAKER_BLUE)).toBe(0);
-});
-
 /** The drawing as a picture, to tell whether it moves on. */
 const picture = (page: Page) =>
   page.locator('.editor-canvas-draw').evaluate((c) => (c as HTMLCanvasElement).toDataURL());

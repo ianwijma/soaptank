@@ -545,7 +545,7 @@ void main() {
     float outD = max(haloSd(k, p), 0.0);
     float halo = exp(-(outD * outD) / 0.16) * (1.0 - smoothstep(0.7, 1.0, outD));
     o = o + vec4(gTr * halo * 0.85, halo * 0.4) * (1.0 - o.a);
-    // Polish 4: the apocalypse shell glows orange as in the old look, wide and strong, for either side.
+    // Polish 4: the apocalypse shell glows orange, wide and strong, for either side.
     if (k == 10) {
         float fire = exp(-(outD * outD) / 0.3) * (1.0 - smoothstep(0.9, 1.3, outD));
         o = o + vec4(vec3(1.0, 0.42, 0.08) * fire * 0.9, fire * 0.5) * (1.0 - o.a);

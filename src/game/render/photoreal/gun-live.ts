@@ -605,7 +605,7 @@ export class GunLive {
       circles,
       count,
       (place) => {
-        // A fixed size: the part's New-look radius and design scale (decision 227), not the
+        // A fixed size: the part's drawn radius and design scale (decision 227), not the
         // animated circle. The margin below (3 radii) holds the biggest reach, 1.9 x 1.25.
         place.radius =
           fixedGunRadius(place.type, designParts?.[place.part]?.scale, place.radius / layerScale) *

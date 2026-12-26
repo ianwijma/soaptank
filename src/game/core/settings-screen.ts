@@ -29,19 +29,17 @@ const BUTTON_STEP = 74.4;
 const labelWidth = (text: string) => round2(text.length * 6.5 + 2);
 
 /**
- * The pause screen's settings page with the two rows of decision 169 under Efficiency Mode: Look (two
- * buttons) and Reduced motion (three). They are derived from the authored Efficiency row, so the
- * artwork's geometry file stays as it came. The four authored rows move up to a 50 px pitch (the authored 52 to 55, a little closer) so that six rows end where the
- * authored four ended, above HotKey Options. Music stands where its raise (26 px, for the tank to
- * show between the sliders) took it: the tank now shows through all of the glass.
+ * The pause screen's settings page with the row of decision 169 under Efficiency Mode: Reduced motion
+ * (three buttons). It is derived from the authored Efficiency row, so the artwork's geometry file
+ * stays as it came. The rows are at a 50 px pitch (the authored 52 to 55, a little closer), the first
+ * at -104, so that both volume sliders are clear of the player's tank in the middle of the view.
  */
 const PAUSE_ROW_Y = {
   Music_mc: -104,
   Sounds_mc: -54,
   ScreenShake_mc: -4,
   EfficientMode_mc: 46,
-  Look_mc: 96,
-  ReducedMotion_mc: 146,
+  ReducedMotion_mc: 96,
 } as const;
 function pauseSettings(base: SettingsLayout): SettingsLayout {
   const authored = base.pieces.find((p) => p.name === 'EfficientMode_mc')!;
@@ -83,7 +81,6 @@ function pauseSettings(base: SettingsLayout): SettingsLayout {
     pieces.findIndex((p) => p.name === 'EfficientMode_mc') + 1,
     0,
     // The pause screen's headings have no colon (the authored ones: "Screen Shake").
-    row('Look_mc', ['l1', 'l2'], 'Look'),
     row('ReducedMotion_mc', ['r1', 'r2', 'r3'], 'Reduced motion'),
   );
   return { ...base, pieces };
@@ -184,8 +181,8 @@ export const VOLUME_ROWS = [
 ] as const;
 /**
  * The choices, in the order of the screens. `short` is their name in the menu's settings; `label` and
- * `names`, a row's buttons, are the pause screen's, each with the `labels` and `values` of the same index
- * (decisions 169 to 172: Look is Classic / New, Reduced motion is Device / Off / On, Device being null).
+ * `names`, a row's buttons, are the pause screen's, each with the `labels` and `values` of the same
+ * index (decisions 169 to 172: Reduced motion is Device / Off / On, Device being null).
  */
 export const SETTING_ROWS = [
   {
@@ -205,15 +202,6 @@ export const SETTING_ROWS = [
     names: ['v2', 'v1'],
     values: [false, true],
     labels: ['Off', 'On'],
-  },
-  {
-    name: 'Look_mc',
-    key: 'look',
-    label: 'Look',
-    short: 'Look',
-    names: ['l1', 'l2'],
-    values: ['classic', 'new'],
-    labels: ['Classic', 'New'],
   },
   {
     name: 'ReducedMotion_mc',
@@ -305,7 +293,6 @@ export class SettingsMotion {
           'Sounds_mc',
           'ScreenShake_mc',
           'EfficientMode_mc',
-          'Look_mc',
           'ReducedMotion_mc',
           'btnHotkeys_mc',
           'btnBack_mc',

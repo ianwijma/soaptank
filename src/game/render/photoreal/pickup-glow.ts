@@ -2,8 +2,8 @@
 // are hard to follow, so each pickup that moves gets a soft additive glow and a short streak behind
 // it. Two pooled sprites per moving pickup, two shared generated textures, one additive batch; no
 // allocation per frame. The pickups are read, never changed. The renderer adds `layer` to its
-// pickup art once (only with the photoreal look attached) and, while the new look draws pickups,
-// calls `begin`, `add` per drawn pickup, `end`.
+// pickup art once, when the layer is attached, and each draw calls `begin`, `add` per drawn pickup,
+// `end`.
 
 import { Container, Sprite, Texture } from 'pixi.js';
 import { GLOW_MIN, PickupHistory, trailOf } from './pickup-trail';

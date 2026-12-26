@@ -1,16 +1,11 @@
 import { displayAlpha } from './display-values';
-import geometry from '../data/main-menu-geometry.json';
 
-export const MAIN_MENU = geometry;
-
-/** Main menu motion: the title countdown, the control fade in and out, and the play-button glow. */
+/** Main menu motion: the title countdown and the control fade in and out. */
 export class MainMenuMotion {
   age = 0;
   parked = true;
   controlAlpha = 0;
   titleAlpha = 1;
-  glowStrength = 0;
-  private glowStep = 0.05;
   private titleCounter = 95;
   private direction: 'in' | 'out' = 'in';
   private delay = -1;
@@ -47,8 +42,6 @@ export class MainMenuMotion {
       this.parked = true;
       this.delay = -1;
     }
-    this.glowStrength += this.glowStep;
-    if (this.glowStrength > 2 || this.glowStrength < 0) this.glowStep *= -1;
     const fade = (alpha: number) =>
       this.direction === 'in'
         ? alpha < 1

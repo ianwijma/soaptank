@@ -45,9 +45,9 @@ export async function showCombatEffectsProof(host: HTMLElement) {
   };
   try {
     const world = new World([], [], 1);
-    // The view as the game drives it: the look in play, in the field's light.
+    // The view as the game drives it: in the field's light.
     const show = (effects: Parameters<CombatEffectsView['update']>[0]) =>
-      view.update(effects, [], 'new', fieldLight(world));
+      view.update(effects, [], fieldLight(world));
     const trail = world.addCombatEffect(
       { x: 180, y: 60 },
       'rocketTrail',

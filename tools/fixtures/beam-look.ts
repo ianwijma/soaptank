@@ -2,18 +2,25 @@ import { importAvatarFixture } from './avatar-attachments';
 import { importActorFixtures } from './actor-attachments';
 import { setFieldFixtureLayout } from './field-layout';
 import { fixtureEnemy } from './fixture-enemy';
-import { parseFixtureQuery } from './look';
+import { parseFixtureQuery } from './query';
 import type { AssetPack } from '../../src/game/assets/asset-pack';
 import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
 import type { FxRecord, Tank } from '../../src/game/core/types';
 import { FieldVisit } from '../../src/game/core/field-visit';
 import { STARTER } from '../../src/game/data/catalog';
 import type { GameRenderer } from '../../src/game/render/pixi-renderer';
-import { fixtureRenderer, oldLookRenderer } from './fixture-renderer';
+import { fixtureRenderer } from './fixture-renderer';
 import { pinRenderTime } from '../../src/game/render/render-clock';
 import { fieldLight } from '../../src/game/render/world-light-source';
 import { createTank } from '../../src/game/simulation/tank';
 import { World, emptyInput } from '../../src/game/simulation/world';
+
+/** A point of the field in stage px: the field's transform for shots, then the view's. */
+function stagePoint(renderer: GameRenderer, world: World, x: number, y: number) {
+  const t = renderer.motion(world, 1).layer(world.field, 'bullet'),
+    p = renderer.projectiles.toGlobal({ x: t.x + x * t.scale, y: t.y + y * t.scale });
+  return { x: p.x, y: p.y };
+}
 
 /**
  * What each beam paints: the screen with the beams against the screen without them. For every
@@ -39,15 +46,16 @@ function beamPaint(renderer: GameRenderer, world: World) {
     again = read();
   world.bullets = bullets;
   const shown = read();
-  const layer = renderer.projectiles.children[0];
   return beams.map((b) => {
     const angle = (b.angle * Math.PI) / 180,
       length = b.beamLength ?? 0,
-      from = layer.toGlobal({ x: b.x, y: b.y }),
-      to = layer.toGlobal({
-        x: b.x + Math.cos(angle) * length,
-        y: b.y + Math.sin(angle) * length,
-      }),
+      from = stagePoint(renderer, world, b.x, b.y),
+      to = stagePoint(
+        renderer,
+        world,
+        b.x + Math.cos(angle) * length,
+        b.y + Math.sin(angle) * length,
+      ),
       size = Math.hypot(to.x - from.x, to.y - from.y),
       ux = (to.x - from.x) / size,
       uy = (to.y - from.y) / size;
@@ -94,17 +102,13 @@ function beamPaint(renderer: GameRenderer, world: World) {
   });
 }
 
-/** The renderer's own count of what the beam view shows; null until the beam view exists. */
-type BeamStats = () => { beams: number; ropes: number; splash: boolean } | null;
-
 /**
  * One field with three beams at a readable size: a damage beam in contact with an enemy about 240
- * px away (the splash), a second damage beam that reaches the wall and hits nothing, and a heal
- * beam from a healer to a wounded ally. Photoreal, unless the address names a `?look=` (the old
- * looks' own tests). Honours `?light=`. The world is stepped to a state where both the damage and
- * the heal beam touched on the last step, the render clock is pinned and the picture is drawn a
- * few times on it, then everything stops: the capture is the same every run. `unmount` releases
- * the clock and the renderer.
+ * px away, a second damage beam that reaches the wall and hits nothing, and a heal beam from a
+ * healer to a wounded ally. Honours `?light=`. The world is stepped to a state where both the
+ * damage and the heal beam touched on the last step, the render clock is pinned and the picture is
+ * drawn a few times on it, then everything stops: the capture is the same every run. `unmount`
+ * releases the clock and the renderer.
  */
 export async function showBeamLook(pack: AssetPack, host: HTMLElement) {
   const query = parseFixtureQuery(location.search),
@@ -143,16 +147,9 @@ export async function showBeamLook(pack: AssetPack, host: HTMLElement) {
   world.field.enemies = [target, healer, patient];
   importActorFixtures(world);
   setFieldFixtureLayout(world);
-  let renderer: GameRenderer;
-  // Old look only: goes with step 14. A `?look=` asks for Classic's line or the drop beam.
-  const oldLook = new URLSearchParams(location.search).has('look');
-  if (oldLook) renderer = await oldLookRenderer(pack, host);
-  else {
-    const photoreal = await fixtureRenderer(pack, host);
-    // Before the first step: a draw empties the FX records.
-    await photoreal.settle(world);
-    renderer = photoreal;
-  }
+  const renderer = await fixtureRenderer(pack, host);
+  // Before the first step: a draw empties the FX records.
+  await renderer.settle(world);
   const fire = { ...emptyInput(), fire: true },
     isBeam = (kind: string) => kind === 'beam' || kind === 'healBeam';
   // The FX buffer is peeked at, not drained: the renderer's first draw must still receive the
@@ -181,7 +178,7 @@ export async function showBeamLook(pack: AssetPack, host: HTMLElement) {
   stepToContact(240);
   // A frozen render clock makes every capture the same. The picture is rendered at three pinned
   // times, each right after a sim step with both beams touching (the drained records carry the
-  // contact), so the splash rings are caught mid-life.
+  // contact), so the beams' effects are caught mid-life.
   const FRAME_MS = [2000, 2160, 2320];
   for (let f = 0; f < FRAME_MS.length; f++) {
     if (f > 0) stepToContact(8);
@@ -194,24 +191,12 @@ export async function showBeamLook(pack: AssetPack, host: HTMLElement) {
     .map((r) => r.angle);
   const healing = contactOn(patient);
   renderer.draw(world, DEFAULT_SETTINGS);
-  // Field points in stage px: the shot layer carries the field's transform and the view's.
-  const shotLayer = renderer.projectiles.children[0];
-  const toStage = (x: number, y: number) => {
-    const p = shotLayer.toGlobal({ x, y });
-    return { x: p.x, y: p.y };
-  };
-  const stats = () => {
-    const read = (renderer as unknown as { beamStats?: BeamStats }).beamStats;
-    return read ? read.call(renderer) : null;
-  };
+  const toStage = (x: number, y: number) => stagePoint(renderer, world, x, y);
   const proof = {
-    photoreal: !oldLook,
-    look: query.look,
     light: query.light ?? fieldLight(world),
     beams: world.bullets.filter((b) => isBeam(b.kind)).length,
     contact,
     frames,
-    beamView: stats(),
     // The beams, for the pixel checks: start and end in stage px, and whether the beam touches.
     shots: world.bullets
       .filter((b) => isBeam(b.kind))
@@ -228,8 +213,7 @@ export async function showBeamLook(pack: AssetPack, host: HTMLElement) {
               : touching.some((angle) => Math.abs(angle - b.angle) < 0.01),
         };
       }),
-    stage: { width: renderer.app.screen.width, height: renderer.app.screen.height },
-    paint: oldLook ? [] : beamPaint(renderer, world),
+    paint: beamPaint(renderer, world),
     // Where the touched tanks stand, in stage px: a beam's end must lie on its tank.
     contacts: { beam: toStage(target.x, target.y), healBeam: toStage(patient.x, patient.y) },
   };

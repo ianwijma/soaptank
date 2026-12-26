@@ -1,12 +1,12 @@
 import { expect, test } from 'bun:test';
-import { parseFixtureField, parseFixtureQuery } from '../tools/fixtures/look';
+import { parseFixtureField, parseFixtureQuery } from '../tools/fixtures/query';
 
-test('no query: no fixture, the default (new) look', () => {
-  expect(parseFixtureQuery('')).toEqual({ look: 'new' });
+test('no query: no fixture and nothing pinned', () => {
+  expect(parseFixtureQuery('')).toEqual({});
 });
 
-test('look=classic gives the classic look', () => {
-  expect(parseFixtureQuery('?fixture=x&look=classic')).toEqual({ fixture: 'x', look: 'classic' });
+test('fixture= names the fixture', () => {
+  expect(parseFixtureQuery('?fixture=svg-masks')).toEqual({ fixture: 'svg-masks' });
 });
 
 test('reducedMotion=1|0 forces it, anything else follows the device', () => {
@@ -23,19 +23,6 @@ test('renderTime= pins the clock, anything else leaves it running', () => {
     expect(parseFixtureQuery(bad)).not.toHaveProperty('renderTime');
 });
 
-test('the fixture and the new look come from the query', () => {
-  expect(parseFixtureQuery('?fixture=svg-masks&look=new')).toEqual({
-    fixture: 'svg-masks',
-    look: 'new',
-  });
-});
-
-test('an invalid look is the default (new)', () => {
-  expect(parseFixtureQuery('?look=neon').look).toBe('new');
-  expect(parseFixtureQuery('?look=').look).toBe('new');
-  expect(parseFixtureQuery('?look=classic').look).toBe('classic');
-});
-
 test('field= is col,row', () => {
   expect(parseFixtureField('?field=60,0')).toEqual({ col: 60, row: 0 });
   expect(parseFixtureField('?field=-3,12')).toEqual({ col: -3, row: 12 });
@@ -44,5 +31,5 @@ test('field= is col,row', () => {
 });
 
 test('an empty fixture name is no fixture', () => {
-  expect(parseFixtureQuery('?fixture=')).toEqual({ look: 'new' });
+  expect(parseFixtureQuery('?fixture=')).toEqual({});
 });

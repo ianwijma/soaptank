@@ -1,23 +1,13 @@
 import { expect, test } from 'bun:test';
-import {
-  mean,
-  median,
-  minimum,
-  parseArgs,
-  percentDiff,
-  percentile,
-  runOrder,
-  withinLimit,
-} from '../tools/bench-tanks';
+import { mean, median, minimum, parseArgs, percentile, runOrder } from '../tools/bench-tanks';
 
-test('parses the flags and defaults to 10 repeats, 60 warm up and 150 timed frames, 4x, 110%', () => {
-  expect(parseArgs([])).toEqual({ runs: 10, warmup: 60, frames: 150, throttle: 4, limit: 110 });
+test('parses the flags and defaults to 10 repeats, 60 warm up and 150 timed frames, 4x', () => {
+  expect(parseArgs([])).toEqual({ runs: 10, warmup: 60, frames: 150, throttle: 4 });
   expect(parseArgs(['--runs', '2', '--frames', '5', '--url', 'http://x'])).toEqual({
     runs: 2,
     warmup: 60,
     frames: 5,
     throttle: 4,
-    limit: 110,
     url: 'http://x',
   });
 });
@@ -43,13 +33,6 @@ test('mean, minimum, median and nearest rank percentile', () => {
   expect(percentile([], 95)).toBeNaN();
 });
 
-test('percent difference and the limit', () => {
-  expect(percentDiff(110, 100)).toBeCloseTo(10);
-  expect(percentDiff(90, 100)).toBeCloseTo(-10);
-  expect(withinLimit(110, 100, 110)).toBe(true);
-  expect(withinLimit(110.1, 100, 110)).toBe(false);
-});
-
-test('each repeat runs classic, new, then the classic control', () => {
-  expect(runOrder(2)).toEqual(['classic', 'new', 'control', 'classic', 'new', 'control']);
+test('each repeat runs the tanks, then the control', () => {
+  expect(runOrder(2)).toEqual(['tanks', 'control', 'tanks', 'control']);
 });

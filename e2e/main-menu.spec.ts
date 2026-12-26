@@ -45,20 +45,26 @@ test(`menu retains intro countdown, parent fades and 31-frame action guard`, asy
   };
   await expect(menu).toHaveAttribute('data-menu-parked', 'true');
   await page.locator('#stage').screenshot();
+  const controls = page.locator('.main-menu-controls'),
+    title = page.locator('.foam-title');
+  const titleAlpha = async () => Number(await title.evaluate((node) => node.style.opacity));
+  // By keyboard: the fixture's stage is not the window the foam is laid out in.
+  const openSettings = () =>
+    page.getByRole('button', { name: 'Settings', exact: true }).press('Enter');
   await advance(95);
   expect(await bitmap()).not.toBe(initialBackground);
   await expect(menu).toHaveAttribute('data-menu-parked', 'true');
-  expect(Number(await menu.getAttribute('data-control-alpha'))).toBeGreaterThanOrEqual(1);
+  await expect(controls).toHaveCSS('opacity', '1');
   await advance(1);
   await expect(menu).toHaveAttribute('data-menu-parked', 'false');
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await openSettings();
   await expect(overlay).toHaveAttribute('disabled', '');
   // A forced click is ignored while the overlay is disabled, as in the dialogs of the game's own menu.
   // (There the settings are not in the overlay: `settings-screen.spec.ts` closes them at once.)
   await page.locator('.settings-screen [aria-label="DONE"]').click({ force: true });
   await expect(overlay.locator('.settings-screen')).toBeVisible();
   await advance(20);
-  expect(Number(await menu.getAttribute('data-title-alpha'))).toBeLessThan(0.05);
+  expect(await titleAlpha()).toBeLessThan(0.05);
   await advance(5);
   await advance(5);
   await expect(menu).toHaveAttribute('data-menu-busy', 'true');
@@ -73,10 +79,10 @@ test(`menu retains intro countdown, parent fades and 31-frame action guard`, asy
   await expect(menu).toHaveAttribute('data-menu-parked', 'false');
   await advance(20);
   await advance(5);
-  expect(Number(await menu.getAttribute('data-title-alpha'))).toBeGreaterThanOrEqual(1);
+  expect(await titleAlpha()).toBeGreaterThanOrEqual(1);
   await page.locator('#stage').screenshot();
   await advance(100);
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await openSettings();
   await advance(20);
   await advance(5);
   await advance(5);

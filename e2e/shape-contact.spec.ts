@@ -14,8 +14,8 @@ test(`contact follows geometric shapes and attached protection rather than paint
   writeFileSync(testInfo.outputPath('shape-contact.json'), JSON.stringify(proof, null, 2) + '\n');
   expect(proof.membership).toHaveLength(1);
   for (const control of proof.membership) {
-    expect(control.beforeViews).toBeGreaterThan(0);
-    expect(control.afterViews).toBe(0);
+    expect(control.beforeDomes).toBeGreaterThan(0);
+    expect(control.afterDomes).toBe(0);
     expect([control.before, control.after, control.restored, control.logicalStateRetained]).toEqual(
       [true, false, true, true],
     );

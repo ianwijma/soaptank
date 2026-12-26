@@ -1,6 +1,6 @@
 // The photoreal shield (docs/photoreal-test-spec.md, decision 232): each shield circle drawn as a
 // soap-film dome (a thin iridescent rim, a faint film body, a highlight) at the same centre and
-// radius as today's flat circle, and where a shot hit it a ripple that spreads over the film, a
+// radius the tank view gives, and where a shot hit it a ripple that spreads over the film, a
 // short sheen at the point and a few droplets. The numbers are in `shield-state.ts`; this file only
 // draws them, with one `Graphics` cleared and redrawn each frame (a few shields at most).
 // Render only: nothing here reads or writes the rules.
@@ -60,7 +60,7 @@ export class ShieldLayer implements TankShieldHook {
   private reduced = false;
   private destroyed = false;
 
-  /** `ready` says whether the photoreal look is in (the film is active): only then today's circle goes. */
+  /** `ready` says whether the film is in: only then are the domes drawn. */
   constructor(private readonly ready: () => boolean = () => true) {
     this.root.addChild(this.g);
   }
