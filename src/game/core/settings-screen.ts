@@ -25,54 +25,14 @@ export interface SettingsLayout {
 const round2 = (n: number) => Math.round(n * 100) / 100;
 /** One authored Off/On button's width on the page (a 93 px symbol at 0.8): the step of a button row. */
 const BUTTON_STEP = 74.4;
-/** A label's box width for `text`: the menu's size 10 is about 5.5 px a letter, pause's 12 about 6.5. */
-const labelWidth = (text: string, letter = 5.5) => round2(text.length * letter + 2);
+/** A label's box width for `text`: its size 12 is about 6.5 px a letter. */
+const labelWidth = (text: string) => round2(text.length * 6.5 + 2);
 
 /**
- * The menu's settings page with the row of decision 169 under Efficiency Mode: Reduced motion
+ * The pause screen's settings page with the row of decision 169 under Efficiency Mode: Reduced motion
  * (three buttons). It is derived from the authored Efficiency row, so the artwork's geometry file
- * stays as it came. The four authored rows are lifted by one row pitch (47 px, the authored pitch)
- * to make room, which puts the stack's last row where Efficiency stood: nothing moves below it
- * (HotKey Options, Back) and the first label stays under the title.
- */
-function menuSettings(base: SettingsLayout): SettingsLayout {
-  const lift = 47;
-  const lifted = new Set([
-    ...['m1', 'm2', 's1', 's2', 'v1', 'v2', 'e1', 'e2'],
-    ...['depth29', 'depth30', 'depth31', 'depth36'],
-    ...['depth81', 'depth82', 'depth83', 'depth84', 'depth88', 'depth89', 'depth90', 'depth91'],
-  ]);
-  const pieces = base.pieces.map((p) => (lifted.has(p.name) ? { ...p, y: round2(p.y - lift) } : p));
-  const button = pieces.find((p) => p.name === 'e1')!,
-    label = pieces.find((p) => p.name === 'depth36')!;
-  const row = (names: string[], labelName: string, text: string, y: number): SettingsElement[] => [
-    ...names.map((name, i) => ({
-      ...structuredClone(button),
-      name,
-      x: round2(button.x + i * BUTTON_STEP),
-      y,
-    })),
-    {
-      ...structuredClone(label),
-      name: labelName,
-      y: round2(y - (button.y - label.y)),
-      bounds: { ...label.bounds, width: labelWidth(text) },
-      label: { ...label.label!, text },
-    },
-  ];
-  const after = pieces.findIndex((p) => p.name === 'depth36') + 1;
-  pieces.splice(
-    after,
-    0,
-    ...row(['r1', 'r2', 'r3'], 'ReducedMotionLabel', 'Reduced motion:', round2(button.y + 47)),
-  );
-  return { ...base, pieces };
-}
-
-/**
- * The pause screen's settings page, the same row under Efficiency Mode. The rows are at a 50 px
- * pitch (the authored 52 to 55, a little closer), the first at -104, so that both volume sliders
- * are clear of the player's tank in the middle of the view.
+ * stays as it came. The rows are at a 50 px pitch (the authored 52 to 55, a little closer), the first
+ * at -104, so that both volume sliders are clear of the player's tank in the middle of the view.
  */
 const PAUSE_ROW_Y = {
   Music_mc: -104,
@@ -108,7 +68,7 @@ function pauseSettings(base: SettingsLayout): SettingsLayout {
         })),
         {
           ...structuredClone(heading),
-          bounds: { ...heading.bounds, width: labelWidth(text, 6.5) },
+          bounds: { ...heading.bounds, width: labelWidth(text) },
           label: { ...heading.label!, text },
         },
       ],
@@ -125,11 +85,8 @@ function pauseSettings(base: SettingsLayout): SettingsLayout {
   );
   return { ...base, pieces };
 }
-export const SETTINGS_SCREEN: Record<
-  'menu' | 'pause',
-  Record<'settings' | 'hotkeys', SettingsLayout>
-> = {
-  menu: { ...geometry.menu, settings: menuSettings(geometry.menu.settings) },
+/** The authored pages of the pause screen. (The menu's settings are a page of their own: `SettingsScreen`.) */
+export const SETTINGS_SCREEN: { pause: Record<'settings' | 'hotkeys', SettingsLayout> } = {
   pause: { ...geometry.pause, settings: pauseSettings(geometry.pause.settings) },
 };
 /** The bindable actions as the screen lists them, down the first column and then the second. */
@@ -195,7 +152,7 @@ export function unsetKeysNotice(settings: Settings) {
   if (!names.length) return '';
   const last = names.pop()!;
   const list = names.length ? `${names.join(', ')} AND ${last}` : last;
-  return `NO KEY SET FOR ${list}: SEE SETTINGS, HOTKEY OPTIONS`;
+  return `NO KEY SET FOR ${list}: SEE SETTINGS, CONTROLS`;
 }
 
 /** The bindings in `settings`: every action's key and pad button. */
@@ -223,17 +180,17 @@ export const VOLUME_ROWS = [
   { key: 'soundVolume', name: 'Sound volume', places: ['s1', 's2'] },
 ] as const;
 /**
- * The rows of choices, in the order of the screen. `names` are a row's buttons in the pause screen's
- * group, `menuNames` in the menu's flat page, each with the `labels` and `values` of the same index
- * (decisions 169 to 172: Reduced motion is Device / Off / On, Device being null).
+ * The choices, in the order of the screens. `short` is their name in the menu's settings; `label` and
+ * `names`, a row's buttons, are the pause screen's, each with the `labels` and `values` of the same
+ * index (decisions 169 to 172: Reduced motion is Device / Off / On, Device being null).
  */
 export const SETTING_ROWS = [
   {
     name: 'ScreenShake_mc',
     key: 'shake',
     label: 'Screen Shake',
+    short: 'Screen shake',
     names: ['v1', 'v2'],
-    menuNames: ['v1', 'v2'],
     values: [false, true],
     labels: ['Off', 'On'],
   },
@@ -241,8 +198,8 @@ export const SETTING_ROWS = [
     name: 'EfficientMode_mc',
     key: 'efficient',
     label: 'Efficiency Mode (Slow Computers)',
+    short: 'Efficiency mode',
     names: ['v2', 'v1'],
-    menuNames: ['e1', 'e2'],
     values: [false, true],
     labels: ['Off', 'On'],
   },
@@ -250,8 +207,8 @@ export const SETTING_ROWS = [
     name: 'ReducedMotion_mc',
     key: 'reducedMotion',
     label: 'Reduced motion',
+    short: 'Reduced motion',
     names: ['r1', 'r2', 'r3'],
-    menuNames: ['r1', 'r2', 'r3'],
     values: [null, false, true],
     labels: ['Device', 'Off', 'On'],
   },

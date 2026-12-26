@@ -24,6 +24,11 @@ export class MainMenuMotion {
     this.direction = 'in';
     return true;
   }
+  /** Back at any time: a menu that is still going comes back from where it is. */
+  turnBack() {
+    this.delay = -1;
+    this.back();
+  }
   advance() {
     this.age++;
     if (this.titleCounter > 0) this.titleCounter--;

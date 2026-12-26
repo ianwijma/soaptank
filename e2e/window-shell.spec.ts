@@ -3,6 +3,7 @@ import { expectHeld, holdStart, passStartScreen, releaseStart } from './helpers/
 import { DRAW_SIZE_STEP, defaultDrawSize } from '../src/game/core/draw-size';
 import { stageResolution } from '../src/game/render/sharpness';
 import { startNewGame } from './helpers/journey/play';
+import { openSettings, openSettingsGroup } from './helpers/journey/settings';
 import { waitForMainMenu } from './helpers/main-menu';
 import { useRealRenderer } from './helpers/photoreal';
 import { stageScale } from './helpers/stage-scale';
@@ -75,7 +76,8 @@ test.describe('a chosen draw size at 1920x1080', () => {
     await page.goto('/');
     await passStartScreen(page);
     await waitForMainMenu(page);
-    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await openSettings(page);
+    await openSettingsGroup(page, 'Picture');
     await expect(slider(page)).toBeVisible();
   };
 

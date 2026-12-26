@@ -1,8 +1,10 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { openSettings, openSettingsGroup } from './helpers/journey/settings';
 import { passStartScreen } from './helpers/start-screen';
 import { waitForMainMenu } from './helpers/main-menu';
 
-// The hot keys screen on a phone: every KEY and PAD box whole, readable and under the finger.
+// The controls of the menu's settings on a phone: every key and gamepad box whole, readable and under
+// the finger, wherever the list has to be scrolled to for it.
 
 // Each test is its own group, so CI's slices (cut by group) can cut inside this file.
 test.describe.configure({ mode: 'parallel' });
@@ -11,35 +13,40 @@ async function openBindings(page: Page) {
   await page.goto('/');
   await passStartScreen(page);
   await waitForMainMenu(page);
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
-  await settings.getByRole('button', { name: 'HotKey Options' }).click();
-  // The screen slides in; a trial tap waits for it to stand still.
-  await settings.getByRole('button', { name: 'Change map gamepad button' }).click({ trial: true });
-  return settings;
+  await openSettings(page);
+  await openSettingsGroup(page, 'Controls');
+  return page.getByRole('dialog', { name: 'Settings', exact: true });
 }
 
 /** What is wrong with each box of the list, in words; empty when all are whole and tappable. */
 const faults = (settings: Locator) =>
   settings.evaluate((dialog) => {
     const found: string[] = [],
-      shown = dialog.getBoundingClientRect(),
+      list = dialog.querySelector('.settings-lines')!,
       within = (a: DOMRect, b: DOMRect) =>
         a.left >= b.left - 0.5 &&
         a.top >= b.top - 0.5 &&
         a.right <= b.right + 0.5 &&
         a.bottom <= b.bottom + 0.5,
       window_ = new DOMRect(0, 0, innerWidth, innerHeight);
-    for (const row of dialog.querySelectorAll<HTMLElement>('.binding-row')) {
-      const name = row.getAttribute('aria-label')!,
-        field = row.querySelector<HTMLElement>('.settings-field')!,
-        box = field.getBoundingClientRect();
-      if (!within(box, row.getBoundingClientRect())) found.push(`${name}: box leaves its row`);
-      if (!within(box, shown) || !within(box, window_)) found.push(`${name}: box off the screen`);
-      if (field.scrollHeight > field.clientHeight) found.push(`${name}: text cut in height`);
-      if (field.scrollWidth > field.clientWidth) found.push(`${name}: text cut in width`);
-      const under = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
-      if (!under || !row.contains(under)) found.push(`${name}: box cannot be tapped`);
+    for (const box of dialog.querySelectorAll<HTMLElement>('.settings-key, .kit-toggle')) {
+      const name = box.getAttribute('aria-label') ?? box.textContent!;
+      box.scrollIntoView({ block: 'nearest' });
+      const place = box.getBoundingClientRect(),
+        text = box.querySelector('.settings-code');
+      if (!within(place, list.getBoundingClientRect())) found.push(`${name}: leaves the list`);
+      if (!within(place, window_)) found.push(`${name}: off the screen`);
+      if (place.height < 38) found.push(`${name}: too low for a finger`);
+      if (text) {
+        const range = document.createRange();
+        range.selectNodeContents(text);
+        if (!within(range.getBoundingClientRect(), place)) found.push(`${name}: text cut`);
+      }
+      const under = document.elementFromPoint(
+        place.x + place.width / 2,
+        place.y + place.height / 2,
+      );
+      if (!under || !box.contains(under)) found.push(`${name}: cannot be tapped`);
     }
     return found;
   });
@@ -47,57 +54,54 @@ const faults = (settings: Locator) =>
 for (const [name, width, height] of [
   ['landscape', 844, 390],
   ['portrait', 390, 844],
+  ['small', 320, 568],
 ] as const)
   test.describe(`phone ${name}`, () => {
     const size = { width, height };
     test.use({ viewport: size, screen: size, isMobile: true, hasTouch: true });
 
-    test('every key and pad box of the hot keys screen is whole and tappable', async ({ page }) => {
+    test('every key and gamepad box is whole and tappable', async ({ page }) => {
       const settings = await openBindings(page);
-      // Nine actions, a key box and a pad box each, and two switches: the swap of the touch
-      // sticks and aim assist.
-      await expect(settings.locator('.binding-row')).toHaveCount(20);
+      // Nine actions, a key box and a gamepad box each.
+      await expect(settings.locator('.settings-key')).toHaveCount(18);
       expect(await faults(settings)).toEqual([]);
-      // A pad box stands level with its key box.
-      const level = async (label: string) =>
-        (await settings
-          .getByRole('button', { name: label })
-          .locator('.settings-field')
-          .boundingBox())!.y;
-      expect(await level('Change fire gamepad button')).toBeCloseTo(
-        await level('Change fire key'),
-        0,
-      );
-      // And with the longest names a key box and a pad box can show, in every box.
+      // The two boxes of an action stand level.
+      const top = async (label: string) =>
+        (await settings.getByRole('button', { name: label }).boundingBox())!.y;
+      expect(await top('Change fire gamepad button')).toBeCloseTo(await top('Change fire key'), 0);
+      // And with the longest names there are, in every box.
       await settings.evaluate((dialog) => {
-        for (const row of dialog.querySelectorAll('.binding-row:not(.binding-swap)'))
-          row.querySelector('.settings-field')!.textContent = row.matches('.binding-pad')
-            ? 'D-RIGHT'
-            : 'MIDDLE CLICK';
+        for (const box of dialog.querySelectorAll('.settings-key'))
+          box.querySelector('.settings-code')!.textContent = box.matches('[data-binding]')
+            ? 'MIDDLE CLICK'
+            : 'D-RIGHT';
       });
       expect(await faults(settings)).toEqual([]);
     });
 
-    test('Aim assist stands under Swap sticks, clear of the buttons below', async ({ page }) => {
+    test('the header, the groups and the panel lie in the window, clear of each other', async ({
+      page,
+    }) => {
       const settings = await openBindings(page);
-      // The longest refusal, which has to stand beside that sixth row.
-      await settings.evaluate((dialog) => {
-        dialog.querySelector('.binding-refusal')!.textContent =
-          'RIGHT CLICK stays with Secondary fire. Pick another for Move down.';
-      });
-      const rect = async (selector: string) =>
-        (await settings.locator(selector).last().boundingBox())!;
-      const swap = await rect('.binding-grid > :nth-child(10)'),
-        added = await rect('.binding-grid > :nth-child(11)'),
-        refusal = await rect('.binding-refusal'),
-        save = (await settings.getByRole('button', { name: 'Back to settings' }).boundingBox())!;
-      await expect(settings.locator('.binding-grid > :nth-child(11)')).toContainText('Aim assist');
-      expect(added.x).toBeCloseTo(swap.x, 0);
-      expect(added.y).toBeGreaterThanOrEqual(swap.y + swap.height);
-      for (const [what, box] of Object.entries({ added, refusal }))
-        expect(box.y + box.height, `${what} ends above Save Settings`).toBeLessThanOrEqual(
-          save.y + 0.5,
-        );
-      expect(refusal.x + refusal.width).toBeLessThanOrEqual(added.x);
+      const boxes = await Promise.all(
+        ['.settings-top', '.settings-groups', '.settings-sheet'].map(
+          async (selector) => (await settings.locator(selector).boundingBox())!,
+        ),
+      );
+      for (const [i, a] of boxes.entries()) {
+        expect(a.x).toBeGreaterThanOrEqual(0);
+        expect(a.y).toBeGreaterThanOrEqual(0);
+        expect(a.x + a.width).toBeLessThanOrEqual(width);
+        expect(a.y + a.height).toBeLessThanOrEqual(height);
+        for (const b of boxes.slice(i + 1))
+          expect(
+            a.x + a.width <= b.x ||
+              b.x + b.width <= a.x ||
+              a.y + a.height <= b.y ||
+              b.y + b.height <= a.y,
+          ).toBe(true);
+      }
+      const account = (await settings.getByRole('button', { name: 'Account' }).boundingBox())!;
+      expect(account.x + account.width).toBeLessThanOrEqual(width);
     });
   });

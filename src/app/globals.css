@@ -240,9 +240,6 @@ p {
       min(var(--draw-size), tan(atan2(100dvw, 360px))) / min(var(--draw-size), var(--safe-fit))
     );
   }
-  .stage-dialog.settings-screen {
-    transform: scale(calc(var(--panel-scale, 1) * var(--upright-wide)));
-  }
   /* The pause panel itself stays shrunk to the window, as over any run; its one layer is scaled,
      and clips what waits outside the box in its place. The layer holds settings and tank
      information too, so it takes their scale throughout: nothing changes size when they open. */
@@ -760,10 +757,6 @@ p {
 .main-menu-overlay[data-menu-busy='true'] button:disabled {
   opacity: 1;
   cursor: pointer;
-}
-.main-menu-overlay .modal-scrim:has(.settings-screen) {
-  background: transparent;
-  backdrop-filter: none;
 }
 /* "NEW" on the Workshop button while a weekly pack the player has not opened is out: the packs
    page's own "New" pill (white glass, teal letters), at the bubble's upper right. */
@@ -2334,8 +2327,7 @@ html[data-reduced-motion='on'] *:after {
   background: none;
   transform-origin: 0 0;
 }
-.authored-settings .settings-row,
-.authored-settings .settings-single-group {
+.authored-settings .settings-row {
   border: 0;
   padding: 0;
   margin: 0;
@@ -2709,7 +2701,7 @@ html[data-reduced-motion='on'] .menu-reef canvas {
   .sources-pane + .sources-pane {
     margin-top: 12px;
   }
-  /* Settings, from the menu (`.settings-screen`) and from pause: one column. The rows now start
+  /* Settings, from pause: one column. The rows now start
      right under the title (decision 169), so the draw size box stands in the room left of them
      (stage pixels 95 to 201) instead of above them. */
   .authored-settings .draw-size {
@@ -2718,37 +2710,16 @@ html[data-reduced-motion='on'] .menu-reef canvas {
     padding-inline: 6px;
   }
   /* `.settings-volume`: a volume slider takes the place of a row's two options. */
-  .settings-screen :is(.authored-option, .settings-copy, .settings-volume) {
-    translate: 34px 0;
-  }
   .pause-screen :is(.authored-option, .settings-copy, .settings-volume) {
     translate: 1px 0;
   }
-  .settings-screen .settings-title {
-    translate: -16px 0;
-  }
   .pause-screen .settings-title {
     translate: -17px 0;
-  }
-  .settings-screen [data-settings-page='hotkeys'] .settings-title {
-    translate: -23px 0;
-  }
-  .settings-screen [data-settings-page='settings'] .authored-action:not(.back-orb) {
-    translate: -8px 0;
-  }
-  .settings-screen .back-orb {
-    translate: 80px 0;
-  }
-  .settings-screen .settings-account {
-    translate: -76px 0;
   }
   .pause-screen .back-orb {
     translate: 69px 0;
   }
   /* "Save Settings", below the narrower binding list. */
-  .settings-screen [data-settings-page='hotkeys'] .authored-action {
-    translate: -6px 19px;
-  }
   .pause-screen [data-settings-page='hotkeys'] .authored-action {
     translate: 3px 9px;
   }
@@ -3054,7 +3025,7 @@ html[data-reduced-motion='on'] .menu-reef canvas {
     radial-gradient(circle at 50% 50%, rgb(8 60 82 / 0.62), rgb(8 60 82 / 0.5) 75%);
 }
 /* Over the reef the words in the window's corner lie on light sand and on dark coral alike: white,
-   with a dark shade round them. The settings' glass is as dark as the kit's, for the same reason. */
+   with a dark shade round them. */
 .menu-reef ~ :is(.menu-version, .terms-links),
 .menu-reef ~ .terms-links a {
   color: #fff;
@@ -3062,9 +3033,6 @@ html[data-reduced-motion='on'] .menu-reef canvas {
     0 0 1px rgb(4 24 36 / 0.9),
     0 0 3px rgb(4 24 36 / 0.9),
     0 0 7px rgb(4 24 36 / 0.8);
-}
-.menu-reef ~ * .stage-dialog.settings-screen {
-  background: var(--glass-highlight), rgb(10 40 52 / 0.72);
 }
 /* The information screen's BACK bubble sits on the box's left edge: its paint moves in a little. */
 .tank-info-back {
@@ -3095,7 +3063,6 @@ html[data-reduced-motion='on'] .menu-reef canvas {
    the menu background to show through. Their box has no border (the panel's pieces are placed from
    its edge), so the outline and strokes are all inset lines. */
 .stage-dialog.pause-screen,
-.stage-dialog.settings-screen,
 .stage-dialog.tank-info-screen {
   background: var(--glass-highlight), var(--glass-fill-light-solid);
   box-shadow:
@@ -3113,7 +3080,6 @@ html[data-reduced-motion='on'] .menu-reef canvas {
     backdrop-filter: blur(6px);
   }
   .stage-dialog.pause-screen,
-  .stage-dialog.settings-screen,
   .stage-dialog.tank-info-screen {
     background: var(--glass-highlight), var(--glass-fill-light);
     backdrop-filter: blur(4px);

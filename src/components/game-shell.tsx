@@ -185,7 +185,7 @@ import { MainStage } from './main-stage';
 import { FoamMenu } from './foam-menu';
 import { MainMenuMotion } from '@/game/core/main-menu';
 import { GameHud } from './game-hud';
-import { SettingsPanel } from './settings-panel';
+import { SettingsScreen } from './settings-screen';
 import { EditorScreen } from './editor/editor-screen';
 import { WorkshopScreen } from './workshop/workshop-screen';
 import { usePackList } from './workshop/use-packs';
@@ -2023,7 +2023,9 @@ export default function GameShell() {
     }
   }
   function closeOverlay() {
-    if (screen === 'menu' && !menuMotion.back()) return;
+    // The settings are beside the stage, so nothing holds their Back while the menu still fades.
+    if (screen === 'menu' && overlay === 'settings') menuMotion.turnBack();
+    else if (screen === 'menu' && !menuMotion.back()) return;
     if (overlay === 'settings' && screen === 'menu' && profile) persist(profile);
     setOverlay(null);
   }
@@ -3073,14 +3075,6 @@ export default function GameShell() {
                 }
               }}
             >
-              {pack && settings && overlay === 'settings' && !inPlay ? (
-                <SettingsPanel
-                  settings={settings}
-                  onChange={settingsChange}
-                  onClose={closeOverlay}
-                  onAccount={() => setAccountOpen(true)}
-                />
-              ) : null}
               {pack && profile && overlay === 'new-game' ? (
                 <Dialog title="Start a new game?" onClose={closeOverlay}>
                   <p>Your saved run will be replaced when the new game starts.</p>
@@ -3129,6 +3123,15 @@ export default function GameShell() {
           </MainStage>
         </div>
       </div>
+      {/* The menu's settings fill the window, beside the stage. (In play they are the pause screen's.) */}
+      {pack && settings && screen === 'menu' && overlay === 'settings' ? (
+        <SettingsScreen
+          settings={settings}
+          onChange={settingsChange}
+          onClose={closeOverlay}
+          onAccount={() => setAccountOpen(true)}
+        />
+      ) : null}
       {/* The account pill sits in the window's corner on the menu; its dialog spans the window. */}
       {pack && profile && screen === 'menu' && overlay === null ? (
         <AccountPill session={account} onOpen={() => setAccountOpen(true)} covered={accountOpen} />

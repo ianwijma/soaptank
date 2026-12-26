@@ -1,8 +1,9 @@
 import { waitForMainMenu } from './helpers/main-menu';
+import { chooseSetting, openSettings, openSettingsGroup } from './helpers/journey/settings';
 import { passStartScreen } from './helpers/start-screen';
 import { expect, test, type Page } from '@playwright/test';
 
-test(`menu settings use authored frames and commit hotkeys on Back, refusing conflicts`, async ({
+test(`the menu's settings are in force at once, and refuse a key that is taken`, async ({
   page,
 }) => {
   const errors: string[] = [];
@@ -10,17 +11,8 @@ test(`menu settings use authored frames and commit hotkeys on Back, refusing con
   await page.goto('/');
   await passStartScreen(page);
   await waitForMainMenu(page);
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await openSettings(page);
   const dialog = page.getByRole('dialog', { name: 'Settings', exact: true });
-  const efficiency = dialog.getByRole('group', {
-    name: 'Efficiency Mode (Slow Computers)',
-    exact: true,
-  });
-  await efficiency.getByRole('radio', { name: 'On', exact: true }).check();
-  await expect(efficiency.getByRole('radio', { name: 'On', exact: true })).toBeChecked();
-  await efficiency.getByRole('radio', { name: 'Off', exact: true }).check();
-  await expect(efficiency.getByRole('radio', { name: 'Off', exact: true })).toBeChecked();
-  await expect(dialog.getByRole('radio', { name: /FPS/ })).toHaveCount(0);
   const musicVolume = dialog.getByRole('slider', { name: 'Music volume' }),
     soundVolume = dialog.getByRole('slider', { name: 'Sound volume' });
   await expect(musicVolume).toHaveValue('100');
@@ -30,29 +22,10 @@ test(`menu settings use authored frames and commit hotkeys on Back, refusing con
   await page.keyboard.press('ArrowLeft');
   await expect(musicVolume).toHaveAttribute('aria-valuetext', '30%');
   await expect(soundVolume).toHaveAttribute('aria-valuetext', '90%');
-  // The sliders stand where the Music and Sound switches were, which are gone: under their
-  // headings, in the column of the other switches and above them.
-  for (const name of ['Music', 'Sound'])
-    await expect(dialog.getByRole('group', { name, exact: true })).toHaveCount(0);
-  const shake = dialog.getByRole('group', { name: 'Screen Shake', exact: true });
-  const off = (await shake.getByRole('radio', { name: 'Off', exact: true }).boundingBox())!,
-    on = (await shake.getByRole('radio', { name: 'On', exact: true }).boundingBox())!;
-  let above = 0;
-  for (const [slider, heading] of [
-    [musicVolume, 'Music:'],
-    [soundVolume, 'Sound:'],
-  ] as const) {
-    const label = (await dialog.getByText(heading, { exact: true }).boundingBox())!,
-      box = (await slider.boundingBox())!;
-    expect(box.x).toBeGreaterThanOrEqual(off.x - 1);
-    expect(box.x + box.width).toBeLessThan(on.x + on.width);
-    expect(box.y).toBeGreaterThanOrEqual(label.y + label.height - 2);
-    expect(box.y).toBeGreaterThan(above);
-    above = box.y + box.height;
-  }
-  expect(above).toBeLessThan(off.y);
+  await chooseSetting(page, 'Efficiency mode', true);
+  await chooseSetting(page, 'Efficiency mode', false);
   await dialog.screenshot();
-  await dialog.getByRole('button', { name: 'HotKey Options' }).click();
+  await openSettingsGroup(page, 'Controls');
   // All nine actions have a row.
   await expect(dialog.getByRole('button', { name: /^Change .* key$/ })).toHaveCount(9);
   const saved = () =>
@@ -60,11 +33,11 @@ test(`menu settings use authored frames and commit hotkeys on Back, refusing con
   const up = dialog.getByRole('button', { name: 'Change move up key' });
   await up.click();
   await page.keyboard.press('ShiftRight');
+  await expect(up).toHaveText('SHIFT');
   await expect(up).toHaveAttribute('aria-pressed', 'true');
-  expect((await saved()).h1).toBe('KeyW');
   await dialog.getByRole('button', { name: 'Change move down key' }).click();
-  // The refusal has its own room: nothing below it moves.
-  const save = dialog.getByRole('button', { name: 'Back to settings' });
+  // The refusal lies over the foot of the panel: nothing moves for it.
+  const save = dialog.getByRole('button', { name: 'Restore defaults' });
   const place = await save.boundingBox();
   await page.keyboard.press('ShiftLeft');
   await expect(dialog.getByRole('alert')).toHaveText(
@@ -80,9 +53,13 @@ test(`menu settings use authored frames and commit hotkeys on Back, refusing con
   await pause.click();
   await page.keyboard.press('Semicolon');
   await dialog.screenshot();
-  await dialog.getByRole('button', { name: 'Back to settings' }).click();
-  expect((await saved()).h1).toBe('KeyW');
-  await dialog.getByRole('button', { name: 'DONE' }).click();
+  // The other groups and back: there is nothing to save. (While a box waits, Escape is its own.)
+  await openSettingsGroup(page, 'Sound');
+  await openSettingsGroup(page, 'Controls');
+  await expect(pause).toHaveAttribute('aria-pressed', 'false');
+  await expect(up).toHaveText('SHIFT');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
   const value = await saved();
   expect([value.h1, value.h2, value.h5]).toEqual(['ShiftLeft', 'KeyS', 'Semicolon']);
   expect([value.musicVolume, value.soundVolume]).toEqual([0.3, 0.9]);
@@ -104,11 +81,83 @@ test(`menu settings use authored frames and commit hotkeys on Back, refusing con
   expect([...(await saved()).h1]).toEqual([...'ShiftLeft']);
   expect(errors).toEqual([]);
 });
-test('leaving the hotkeys with BACK or Escape discards the unsaved bindings', async ({ page }) => {
+test('Back works while the menu still fades: home turns around, and is of use at once', async ({
+  page,
+}) => {
   await page.goto('/');
   await passStartScreen(page);
   await waitForMainMenu(page);
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
+  // In one task, so well within the half second of the fade.
+  for (let i = 0; i < 2; i++) {
+    const parked = await page.evaluate(async () => {
+      document.querySelector<HTMLElement>('[data-menu-control="settings_btn"]')!.click();
+      await new Promise(requestAnimationFrame);
+      const back = document.querySelector<HTMLElement>('.settings-window [aria-label="DONE"]')!,
+        before = document.querySelector<HTMLElement>('.foam-menu')!.dataset.menuParked;
+      back.click();
+      return before;
+    });
+    expect(parked).toBe('false');
+    await expect(settings).toHaveCount(0);
+    await expect(page.locator('.main-menu-controls')).toHaveCSS('opacity', '1');
+    await expect(page.locator('.foam-menu')).toHaveAttribute('data-menu-parked', 'false');
+  }
+  await page.getByRole('button', { name: 'My tanks', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'MY TANKS' })).toBeVisible();
+});
+test('a box that waits for a key takes nothing that is typed in the Account window', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await passStartScreen(page);
+  await waitForMainMenu(page);
+  await openSettings(page);
+  await openSettingsGroup(page, 'Controls');
+  const dialog = page.getByRole('dialog', { name: 'Settings', exact: true }),
+    fire = dialog.getByRole('button', { name: 'Change fire key' });
+  await fire.click();
+  await expect(fire).toHaveAttribute('aria-pressed', 'true');
+  await expect(fire).toHaveAccessibleDescription(/^LEFT CLICK Select a box/);
+  await dialog.getByRole('button', { name: 'Account', exact: true }).click();
+  const name = page.getByRole('textbox', { name: 'Your name' });
+  await name.fill('');
+  await name.pressSequentially('jk');
+  await expect(name).toHaveValue('jk');
+  await page.keyboard.press('Escape');
+  await expect(name).toHaveCount(0);
+  await expect(fire).toHaveText('LEFT CLICK');
+  await expect(fire).toHaveAttribute('aria-pressed', 'false');
+});
+test('Restore defaults brings every binding and both switches back', async ({ page }) => {
+  await page.goto('/');
+  await passStartScreen(page);
+  await waitForMainMenu(page);
+  await openSettings(page);
+  await openSettingsGroup(page, 'Controls');
+  const dialog = page.getByRole('dialog', { name: 'Settings', exact: true }),
+    up = dialog.getByRole('button', { name: 'Change move up key' }),
+    swap = dialog.getByRole('switch', { name: 'Swap sticks' }),
+    assist = dialog.getByRole('switch', { name: 'Aim assist' });
+  await up.click();
+  await page.keyboard.press('KeyI');
+  await expect(up).toHaveText('I');
+  await swap.click();
+  await assist.click();
+  await expect(swap).toBeChecked();
+  await expect(assist).not.toBeChecked();
+  await dialog.getByRole('button', { name: 'Restore defaults' }).click();
+  await expect(up).toHaveText('W');
+  await expect(up).toHaveAttribute('aria-pressed', 'false');
+  await expect(swap).not.toBeChecked();
+  await expect(assist).toBeChecked();
+});
+test('on the pause screen, BACK or Escape from the hotkeys discards the unsaved bindings', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await passStartScreen(page);
+  await waitForMainMenu(page);
   const dialog = page.getByRole('dialog', { name: 'Settings', exact: true });
   const open = dialog.getByRole('button', { name: 'HotKey Options' });
   const up = dialog.getByRole('button', { name: 'Change move up key' });
@@ -132,20 +181,6 @@ test('leaving the hotkeys with BACK or Escape discards the unsaved bindings', as
     await dialog.getByRole('button', { name: 'Back without saving' }).click();
   };
 
-  await change();
-  await dialog.getByRole('button', { name: 'Back without saving' }).click();
-  await expectDiscarded();
-
-  await change();
-  // The first Escape stops the choosing, the second leaves.
-  await page.keyboard.press('Escape');
-  await expect(up).toHaveAttribute('aria-pressed', 'false');
-  await expect(up).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expectDiscarded();
-
-  // The same over a paused run, where Escape must not resume it.
-  await dialog.getByRole('button', { name: 'DONE' }).click();
   await page.getByRole('button', { name: 'Enemy sources', exact: true }).click();
   await page
     .getByRole('dialog', { name: 'Enemy sources' })
@@ -157,7 +192,10 @@ test('leaving the hotkeys with BACK or Escape discards the unsaved bindings', as
   await dialog.getByRole('button', { name: 'Back without saving' }).click();
   await expectDiscarded();
   await change();
+  // The first Escape stops the choosing, the second leaves; neither resumes the run.
   await page.keyboard.press('Escape');
+  await expect(up).toHaveAttribute('aria-pressed', 'false');
+  await expect(up).toBeVisible();
   await page.keyboard.press('Escape');
   await expectDiscarded();
 });
@@ -174,7 +212,7 @@ async function startGame(page: Page) {
   await waitForMainMenu(page);
 }
 const pointer = (page: Page) => page.locator('.keys-notice');
-const secondaryUnset = 'NO KEY SET FOR SECONDARY FIRE: SEE SETTINGS, HOTKEY OPTIONS';
+const secondaryUnset = 'NO KEY SET FOR SECONDARY FIRE: SEE SETTINGS, CONTROLS';
 
 test('the pointer to an unset action stays across reloads until it is dismissed', async ({
   page,
@@ -205,14 +243,13 @@ test('the pointer goes once every action has a key, and an import can bring it b
   await seedProfile(page, { version: 2, settings: { h1: 'Space' } });
   await startGame(page);
   await expect(pointer(page)).toContainText(secondaryUnset);
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await openSettings(page);
+  await openSettingsGroup(page, 'Controls');
   const dialog = page.getByRole('dialog', { name: 'Settings', exact: true });
-  await dialog.getByRole('button', { name: 'HotKey Options' }).click();
   const secondary = dialog.getByRole('button', { name: 'Change secondary fire key' });
   await expect(secondary).toContainText('NOT SET');
   await secondary.click();
   await page.keyboard.press('KeyJ');
-  await dialog.getByRole('button', { name: 'Back to settings' }).click();
   await dialog.getByRole('button', { name: 'DONE' }).click();
   await waitForMainMenu(page);
   await expect(pointer(page)).toBeEmpty();
@@ -228,7 +265,7 @@ test('the pointer goes once every action has a key, and an import can bring it b
   );
   await startGame(page);
   await expect(pointer(page)).toContainText(
-    'NO KEY SET FOR PAUSE AND FIRE: SEE SETTINGS, HOTKEY OPTIONS',
+    'NO KEY SET FOR PAUSE AND FIRE: SEE SETTINGS, CONTROLS',
   );
 });
 /**
