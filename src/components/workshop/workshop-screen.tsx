@@ -107,7 +107,12 @@ export function WorkshopScreen({
     if (week !== null) onPacksSeen?.(week);
   }, [place.page, seenList, onPacksSeen]);
   return (
-    <div className="workshop-screen" data-testid="workshop-screen" data-place={place.page}>
+    <div
+      className="workshop-screen"
+      data-testid="workshop-screen"
+      data-place={place.page}
+      data-menu-place="workshop"
+    >
       <header className="wk-top">
         <Pill onClick={onBack}>
           <Icon name="back" size={20} />

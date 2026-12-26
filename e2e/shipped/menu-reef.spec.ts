@@ -95,6 +95,85 @@ test('the reef is live behind the menus, and gives its context back before a run
   expect(errors).toEqual([]);
 });
 
+test('the camera flies to My tanks and back, and the screens end where they belong', async ({
+  page,
+}) => {
+  test.setTimeout(150000);
+  const errors = watchForPageErrors(page);
+  // The test computer draws slowly, and over a slow reef nothing flies: the page's clock is held, and
+  // goes on by quick frames only.
+  await page.clock.install();
+  const run = async (until: () => Promise<boolean>, frames = 1500) => {
+    for (let i = 0; i < frames; i++) {
+      if (await until()) return;
+      await page.clock.runFor(32);
+    }
+    throw new Error('it did not get there');
+  };
+  await page.addInitScript(() => {
+    const gl = WebGL2RenderingContext.prototype,
+      read = gl.getParameter;
+    gl.getParameter = function (this: WebGL2RenderingContext, name: number) {
+      return name === 0x9246 ? 'A graphics chip' : read.call(this, name);
+    };
+  });
+  await page.goto('/');
+  await expect(page.locator('.menu-reef')).toBeAttached({ timeout: 60000 });
+  // (Well ahead: the clock still runs until the page hears of it.)
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 10000);
+  const at = (place: string) => async () =>
+      (await page.locator(`.menu-reef canvas[data-place="${place}"]`).count()) > 0,
+    left = (selector: string) =>
+      page.locator(selector).evaluate((node) => Math.round(node.getBoundingClientRect().left)),
+    menuIn = async () =>
+      (await page.locator('.foam-menu[data-menu-parked="false"]').count()) > 0 &&
+      (await at('home')());
+  await run(menuIn);
+  await page.locator('[data-menu-control="partsPacks_btn"]').evaluate((node: HTMLElement) => {
+    node.click();
+  });
+  // Off: My tanks is on its way from the left, and home, out of reach, leaves to the right.
+  await run(at('flying'));
+  await page.clock.runFor(200);
+  const library = page.getByTestId('library-screen');
+  expect(await left('.library-screen')).toBeLessThan(-100);
+  expect(await left('.foam-space')).toBeGreaterThan(20);
+  await expect(page.locator('.foam-menu')).toHaveAttribute('inert', '');
+  // With its words still on it.
+  await expect(page.locator('.foam-play .foam-word')).toHaveText('Play');
+  await run(at('tanks'), 100);
+  await page.clock.runFor(100);
+  expect(await left('.library-screen')).toBe(0);
+  await expect(library).toHaveCSS('translate', 'none');
+  await expect(page.locator('.foam-menu')).toHaveCount(0);
+  // And back.
+  await library.getByRole('button', { name: 'Back to main menu' }).evaluate((node: HTMLElement) => {
+    node.click();
+  });
+  await run(at('flying'));
+  await run(menuIn, 200);
+  await page.clock.runFor(100);
+  expect(await left('.foam-space')).toBe(0);
+  // The reef is lost halfway: My tanks is there at once, and home is not left lying over it.
+  await page.locator('[data-menu-control="partsPacks_btn"]').evaluate((node: HTMLElement) => {
+    node.click();
+  });
+  await run(at('flying'));
+  await page.clock.runFor(200);
+  await live(page).evaluate((canvas: HTMLCanvasElement) =>
+    canvas.getContext('webgl2')!.getExtension('WEBGL_lose_context')!.loseContext(),
+  );
+  await run(async () => (await live(page).count()) === 0, 20);
+  await page.clock.runFor(32);
+  expect(await left('.library-screen')).toBe(0);
+  expect(
+    await page
+      .locator('.foam-space')
+      .evaluateAll((all) => all.map((node) => node.getBoundingClientRect().left >= innerWidth)),
+  ).not.toContain(false);
+  expect(errors).toEqual([]);
+});
+
 test('without a graphics chip the still picture stays, and no reef is made', async ({ page }) => {
   await watchContexts(page);
   await openHome(page, { chip: false });

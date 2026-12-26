@@ -161,6 +161,8 @@ import {
 import type { UsableTank } from '@/game/simulation/usable-tanks';
 import { heardVolumes, unsetKeysNotice, type SettingControl } from '@/game/core/settings-screen';
 import { startLook } from '@/game/render/look';
+import { menuCamera, type MenuPlace } from '@/game/render/menu-camera';
+import { placeMenuScreens } from './menu-reef';
 import { AssetGate } from './asset-gate';
 import { LoadingAnnouncer } from './loading-screen';
 import { LOADING_WORDS } from '@/game/core/loading-state';
@@ -489,6 +491,30 @@ export default function GameShell() {
         ? 'still'
         : 'live'
       : null;
+  // Where the camera is in that reef: every menu screen has a spot of its own.
+  const menuPlace: MenuPlace =
+    screen === 'library'
+      ? 'tanks'
+      : screen === 'workshop'
+        ? 'workshop'
+        : screen !== 'menu' || overlay === null
+          ? 'home'
+          : overlay === 'settings'
+            ? 'settings'
+            : 'enemies';
+  // In the commit that shows the screen, so that it is never seen where it will end up.
+  useLayoutEffect(() => {
+    menuCamera.go(menuPlace, performance.now());
+    placeMenuScreens();
+  }, [menuPlace]);
+  // Home stays on until the camera has left it behind, with what it knew of the saved run: that is
+  // forgotten in the step that leaves home, and its buttons would change on their way out.
+  const [leavingHome, setLeavingHome] = useState<SavedRun['status'] | 'unknown' | null>(null);
+  useEffect(() => {
+    if (leavingHome === null) return;
+    const gone = setTimeout(() => setLeavingHome(null), menuCamera.left(performance.now()));
+    return () => clearTimeout(gone);
+  }, [leavingHome]);
   /** Opens the Feedback dialog from the menu or the pause panel; a run stays paused under it. */
   const openFeedback = (performance?: { message: string; file: Blob }) => {
     if (!profile) return;
@@ -1075,6 +1101,11 @@ export default function GameShell() {
       setMenuMotion(new MainMenuMotion());
       setMusicRequest({ mode: 'menu' });
     }
+    setLeavingHome(
+      screen === 'menu' && (next === 'library' || next === 'workshop') && menuCamera.flies
+        ? savedRun
+        : null,
+    );
     setScreen(next);
   }
   /**
@@ -2712,8 +2743,8 @@ export default function GameShell() {
     menuPacks.list.status === 'ready' && unseenWeek(menuPacks.list.value, packsSeen) !== null;
   // Continue also takes up a save of an older version, as far as the plan's fallback goes, and
   // the backup behind a newer one.
-  const continues =
-    savedRun === 'continue' || savedRun === 'outdated' || savedRun === 'older-backup';
+  const homeRun = leavingHome ?? savedRun,
+    continues = homeRun === 'continue' || homeRun === 'outdated' || homeRun === 'older-backup';
   // A run is never left unsaved without a word: the menu says what a run from Play would do, and
   // a run that is not saved says so while it goes on. This notice is also the only warning before
   // Continue replaces a save of another version.
@@ -2791,22 +2822,24 @@ export default function GameShell() {
                 onStuck={setStartStuck}
               />
             ) : null}
-            {pack && profile && screen === 'menu' ? (
+            {pack && profile && (screen === 'menu' || leavingHome !== null) ? (
               <HomeMenu
+                left={screen !== 'menu'}
                 look={profile.settings.look}
                 // The tank the main button starts with: the saved run's, else a new run's.
                 tank={(continues && profile.progression.at(-1)) || STARTER}
                 stage={stage}
                 motion={menuMotion}
                 covered={
+                  screen !== 'menu' ||
                   overlay !== null ||
                   updateDialogShown ||
                   accountOpen ||
                   importItems !== null ||
                   feedback !== null
                 }
-                main={savedRun === 'unknown' ? 'loading' : continues ? 'continue' : 'play'}
-                replaceable={savedRun === 'unusable' || savedRun === 'newer'}
+                main={homeRun === 'unknown' ? 'loading' : continues ? 'continue' : 'play'}
+                replaceable={homeRun === 'unusable' || homeRun === 'newer'}
                 workshopNew={newPack}
                 overlayRoot={menuOverlay}
                 onPop={(radius) => audio?.playPop(radius)}
