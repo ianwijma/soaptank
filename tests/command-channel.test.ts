@@ -50,9 +50,9 @@ const allowed: { file: string; receiver: string; why: string }[] = [
     why: 'the menu background animation (StageRuntime), not the World',
   },
   {
-    file: 'components/settings-panel.tsx',
-    receiver: 'SETTINGS_SCREEN',
-    why: 'layout data for the pause screen, whose key happens to be named pause',
+    file: 'components/game-shell.tsx',
+    receiver: 'pauseControls.current',
+    why: 'the pause screen, which fades out and then resumes the World by its command',
   },
   {
     file: 'game/services/audio.ts',

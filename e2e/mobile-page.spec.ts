@@ -346,11 +346,10 @@ const piecesOf = (page: Page, selector: string): Promise<Piece[]> =>
     const pieces: Piece[] = [];
     for (const element of document.querySelectorAll<HTMLElement>(selector)) {
       if (element.closest('[inert], [aria-hidden="true"]:not(.tank-info-field)')) continue;
-      // Text is measured where it is drawn, not by the width of its box. A control and the
-      // framed draw size box are measured whole.
+      // Text is measured where it is drawn, not by the width of its box. A control is measured whole.
       const control = element.matches('button, input');
       let box = element.getBoundingClientRect();
-      if (!control && !element.matches('.draw-size')) {
+      if (!control) {
         const range = document.createRange();
         range.selectNodeContents(element);
         box = range.getBoundingClientRect();
@@ -412,33 +411,14 @@ async function expectLaidOut(page: Page, phone: Phone, selector: string) {
   return pieces.length;
 }
 
-const MENU_SETTINGS_PIECES =
+const SETTINGS_PIECES =
   '.settings-top button, .settings-groups button, .settings-sheet h3, .settings-sheet button, ' +
   '.settings-sheet input';
-/** Of the pause screen. */
-const SETTINGS_PIECES =
-  '.authored-settings .settings-title, .authored-settings .settings-copy, .draw-size, ' +
-  '.authored-settings .authored-option input, .settings-volume input, ' +
-  '.authored-settings .authored-action .settings-action, .settings-account';
-const BINDING_PIECES =
-  '.authored-settings .settings-title, .binding-hint, .binding-row, .binding-refusal, ' +
-  '.binding-cancel, .restore-hotkeys, .authored-settings .authored-action .settings-action';
 const INFO_PIECES =
   '.tank-info-title, .tank-info-attributes b, .tank-info-category, .tank-info-back, ' +
   '[data-field="txtPrimaryWeapons_txt"], [data-field="txtSecondaryWeapons_txt"], ' +
   '[data-field="txtPassiveWeapons_txt"], .tank-info-attributes i';
 const HOME_LINKS = '.menu-version, .terms-links a';
-
-/** Opens the bindings, has one choice refused (the longest message), and checks the page. */
-async function expectBindingsLaidOut(page: Page, phone: Phone) {
-  await page.getByRole('button', { name: 'HotKey Options' }).tap();
-  await page.getByRole('button', { name: 'Change target lock key' }).tap();
-  await page.keyboard.press('Space');
-  await expect(page.locator('.binding-refusal')).toContainText('stays with');
-  // Escape ends the choosing; the message goes with it, so the pieces are checked first.
-  expect(await expectLaidOut(page, phone, BINDING_PIECES)).toBeGreaterThan(12);
-  await page.keyboard.press('Escape');
-}
 
 /**
  * Waits until the pause buttons have stopped moving in. A tap on a button that is still moving in
@@ -482,16 +462,13 @@ for (const phone of [
 
       // (The controls, whose list may scroll, are `bindings-layout.spec.ts`'s.)
       await page.getByRole('button', { name: 'Settings', exact: true }).tap();
-      expect(await expectLaidOut(page, phone, MENU_SETTINGS_PIECES)).toBe(8);
+      expect(await expectLaidOut(page, phone, SETTINGS_PIECES)).toBe(8);
       await openSettingsGroup(page, 'Picture');
-      expect(await expectLaidOut(page, phone, MENU_SETTINGS_PIECES)).toBe(14);
+      expect(await expectLaidOut(page, phone, SETTINGS_PIECES)).toBe(14);
       expect(errors).toEqual([]);
     });
 
     test('pause settings and tank information are whole and tappable', async ({ page }) => {
-      // Flaky at 390x844 and 360x640: the binding refusal stays empty after a tap and Space. To be
-      // fixed in https://github.com/ianwijma/soaptank/issues/156
-      test.fixme(true, 'flaky binding refusal, issue #156');
       const errors = watchForPageErrors(page);
       await emulateInsets(page, phone.insets);
       await beginRun(page);
@@ -503,9 +480,10 @@ for (const phone of [
       await settled(page);
       await paused.getByRole('button', { name: 'Settings', exact: true }).tap();
       await expect(tank).toHaveAttribute('data-avatar', 'hidden');
-      expect(await expectLaidOut(page, phone, SETTINGS_PIECES)).toBeGreaterThan(11);
-      await expectBindingsLaidOut(page, phone);
-      await page.getByRole('button', { name: 'Back without saving' }).tap();
+      // (One less than from the menu: no Account.)
+      expect(await expectLaidOut(page, phone, SETTINGS_PIECES)).toBe(7);
+      await openSettingsGroup(page, 'Picture');
+      expect(await expectLaidOut(page, phone, SETTINGS_PIECES)).toBe(13);
       await page.getByRole('button', { name: 'DONE' }).tap();
       await expect(tank).toHaveAttribute('data-avatar', 'shown');
       await paused.getByRole('button', { name: 'Tank info' }).tap();
@@ -603,7 +581,7 @@ test.describe('phone input', () => {
     await settled(page);
     // Held sideways, the tank stays behind the pause settings: only an upright phone drops it.
     await paused.getByRole('button', { name: 'Settings', exact: true }).tap();
-    await expect(page.getByRole('button', { name: 'HotKey Options' })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'Settings', exact: true })).toBeVisible();
     await expect(page.locator('.game-canvas')).toHaveAttribute('data-avatar', 'shown');
     expect(errors).toEqual([]);
   });

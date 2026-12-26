@@ -145,7 +145,8 @@ test('Look Classic chosen while paused replaces the held photoreal picture at on
   const held = await gamePicture(page);
   await paused.getByRole('button', { name: 'Settings', exact: true }).click();
   const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
-  await settings.getByRole('radio', { name: 'Classic', exact: true }).check();
+  await openSettingsGroup(page, 'Picture');
+  await settings.getByRole('button', { name: 'Classic', exact: true }).click();
   // Still paused: photoreal is gone, and the canvas shows a new picture, not the held film.
   expect(await withWorld(page, (world) => world.mode)).toBe('paused');
   await expect
