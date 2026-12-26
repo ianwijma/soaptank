@@ -509,7 +509,7 @@ Done. No field is new.
 | What | Where it was | Note |
 | --- | --- | --- |
 | Look type, setting, default | `core/types.ts`, `core/constants.ts`, `core/profile-validation.ts` | section 8 |
-| Look row in both settings screens | `core/settings-screen.ts` | the menu page's lifted rows stand 47 px lower (lift 47, was 94). In pause only Reduced motion moves (50 px up), because both volume sliders must stay clear of the tank (`e2e/settings-screen.spec.ts`) |
+| Look row in both settings screens | `core/settings-screen.ts` | the main menu's page with rows of its own is gone (decision 304: `C/settings-screen.tsx`). In pause only Reduced motion moves (50 px up), because both volume sliders must stay clear of the tank (`e2e/settings-screen.spec.ts`) |
 | Failed mark, `off` mode, `?photoreal=0` | `core/photoreal-switch.ts`, `services/photoreal-store.ts` | the modes are `auto` and `test`. `test` (`?photoreal=1`: readout, depth) stays for developers |
 | `stage.look`, `html[data-look]` | `C/game-shell.tsx`, `services/stage-runtime.ts`, `globals.css` | |
 | Fallback switch-over | `disablePhotoreal` and its callers in `R/pixi-renderer.ts` | repair takes its place (step 5) |
