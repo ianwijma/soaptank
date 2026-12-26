@@ -92,7 +92,8 @@ export const PICTURE_PAUSE_MAX_MS = 30000;
  * How often a picture whose gun fails is tried: then it is left alone (no timer, load or paint)
  * until a new occasion: opened again, the page shown again, `online`, or other guns. The maker
  * has as many tries in a row: then none is made until the page is shown again, `online`, a
- * screen with pictures opens, or the game's picture is whole after a repair.
+ * screen with pictures opens, or the game's picture is whole after a repair. A live picture that
+ * gives a gun up is painted without it until a try with it comes through.
  */
 export const PICTURE_TRIES = 5;
 /** The finished pictures are kept up to this many bytes of pixels (decision: 24 MB). */
@@ -253,6 +254,11 @@ export interface LivePictures {
    * paint. Its listeners are called when this starts.
    */
   spent(): boolean;
+  /**
+   * No picture is to come: the maker is given up, or this picture's guns are and it cannot be
+   * painted without them. The screen shows no loader.
+   */
+  gaveUp(): boolean;
   /** Lets the maker go (10 s later, if nothing else holds it). */
   release(): void;
 }
@@ -268,6 +274,10 @@ interface Tries {
 interface Listening extends Tries {
   /** The guns of its last paint: other ones start the tries again. */
   guns: string;
+  /** The guns it gave up: painted without them, until a try with them comes through. */
+  lost: readonly number[];
+  /** Since when a paint has been waiting for its guns (null: it is not). */
+  since: number | null;
   listeners: Set<() => void>;
   /** The last paint was not `ready`. */
   wants: boolean;
@@ -476,7 +486,9 @@ export class PhotorealPictures {
   hold(): () => void {
     // A screen with pictures opens again; or, with the maker given up, another view opens over one
     // that still holds it. A view holds once, as it mounts, so a re-render or a scroll asks nothing.
+    // Such a view also gives a live picture that gave up its guns new tries.
     if (this.holds++ === 0 || this.spent) this.retry();
+    else this.retryGivenUp();
     this.cancelIdle();
     this.warm();
     let released = false;
@@ -500,6 +512,8 @@ export class PhotorealPictures {
       wants: false,
       pending: null,
       guns: '',
+      lost: [],
+      since: null,
       failures: 0,
       notBefore: 0,
     };
@@ -511,23 +525,71 @@ export class PhotorealPictures {
       else if (result === 'waiting') this.tellLater(self, result);
       return result;
     };
-    /** A paint of this picture, unless it waits for its next try. */
-    const attempt = (paint: (maker: PictureMaker) => PaintResult): LivePaint => {
-      if (this.env.now() < self.notBefore) return 'failed';
-      const result = settle(this.paintLive(self, paint));
-      if (result === 'ready') {
-        self.failures = 0;
-        self.notBefore = 0;
-      } else if (result === 'failed') {
-        this.failedTry(self);
-        // The last try: nothing is left to tell or to make a maker for.
-        if (self.notBefore === Infinity) self.wants = false;
-        else this.tellLater(self, result);
+    type Paint = (maker: PictureMaker, without: readonly number[]) => PaintResult;
+    /** One paint leaving out `without`, with the guns it could not be painted for. */
+    const run = (paint: Paint, without: readonly number[]) => {
+      let missing: readonly number[] = [];
+      const result = this.paintLive(self, (maker) => {
+        const made = paint(maker, without);
+        if (made !== 'ready') missing = maker.lostGuns?.() ?? [];
+        return made;
+      });
+      return { result, missing };
+    };
+    /** As for a card: a wait for the guns that is too long is a failed try. */
+    const timed = (result: LivePaint): LivePaint => {
+      if (result !== 'waiting') {
+        self.since = null;
+        return result;
+      }
+      self.since ??= this.env.now();
+      if (this.env.now() - self.since <= this.timeoutMs) return result;
+      self.since = null;
+      // (A look at the next frame may be on its way: the next try has its own time.)
+      self.pending?.();
+      return 'failed';
+    };
+    /**
+     * A paint of this picture, unless it waits for its next try; and, while that does not come
+     * through, one without the guns it gave up.
+     */
+    const attempt = (paint: Paint): LivePaint => {
+      let result: LivePaint = 'failed';
+      if (this.env.now() >= self.notBefore) {
+        const full = run(paint, []);
+        result = settle(timed(full.result));
+        if (result === 'ready') {
+          self.failures = 0;
+          self.notBefore = 0;
+          self.lost = [];
+        } else if (result === 'failed') {
+          this.failedTry(self);
+          // The last try: nothing is left to tell or to make a maker for.
+          if (self.notBefore === Infinity) {
+            self.wants = false;
+            self.lost = [...new Set([...self.lost, ...full.missing])];
+          } else this.tellLater(self, result);
+        }
+        if (result === 'ready' || result === 'unavailable') return result;
+      }
+      while (self.lost.length) {
+        const rest = run(paint, self.lost),
+          more =
+            rest.result === 'failed'
+              ? rest.missing.filter((type) => !self.lost.includes(type))
+              : [];
+        if (more.length) {
+          self.lost = [...self.lost, ...more];
+          continue;
+        }
+        if (rest.result === 'waiting' || rest.result === 'unavailable') return settle(rest.result);
+        return rest.result;
       }
       return result;
     };
     const clear = () => {
       self.wants = false;
+      self.since = null;
       self.pending?.();
       this.maker?.drop?.(holder);
     };
@@ -538,9 +600,16 @@ export class PhotorealPictures {
           self.guns = guns;
           self.failures = 0;
           self.notBefore = 0;
+          self.since = null;
+          self.lost = self.lost.filter((type) => request.circles.weapons.includes(type));
         }
-        return attempt((maker) =>
-          maker.paint(target, { ...request, holder, uploads: this.env.uploads() }),
+        return attempt((maker, without) =>
+          maker.paint(target, {
+            ...request,
+            holder,
+            uploads: this.env.uploads(),
+            ...(without.length ? { without } : {}),
+          }),
         );
       },
       sand: (target, request) => attempt((maker) => maker.paintSand?.(target, request) ?? 'failed'),
@@ -550,6 +619,7 @@ export class PhotorealPictures {
       },
       clear,
       spent: () => this.spent,
+      gaveUp: () => this.spent || (self.notBefore === Infinity && !self.lost.length),
       release: () => {
         clear();
         self.listeners.clear();
@@ -762,6 +832,16 @@ export class PhotorealPictures {
     this.goOn();
   }
 
+  /** New tries for the live pictures that are out of them; nothing else starts over. */
+  private retryGivenUp() {
+    for (const live of this.lives) {
+      if (live.notBefore !== Infinity) continue;
+      live.failures = live.notBefore = 0;
+      live.wants = true;
+      if (this.maker) this.tell(live);
+    }
+  }
+
   /** Goes on with no pause; the maker's tries are not given back. */
   private goOn() {
     if (!this.open) return;
@@ -773,6 +853,7 @@ export class PhotorealPictures {
     for (const live of this.lives) {
       live.pending?.();
       live.failures = live.notBefore = 0;
+      live.since = null;
       live.wants = true;
     }
     if (this.holds > 0) this.warm();

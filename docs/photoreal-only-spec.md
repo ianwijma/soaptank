@@ -349,6 +349,7 @@ Limit: **2 live contexts at rest, never more than 3** (decision 297; it was neve
 - Lost or failed maker: throw it away, make a new one, ask again, with growing pauses. Boxes keep their loader meanwhile. After 5 failures in a row nothing more is tried and the boxes stand without a loader, until a new occasion: a screen or window with pictures opened (also over one that is open), the page shown again, back online, or the game repaired. A failure while the game's own picture is being repaired does not count.
 - Interrupted by a release (page hidden) is not a failure: the picture is asked again when the page is back.
 - Released when the page hides, and 10 s after no screen needs it.
+- A gun that fails 5 times does not hide a live tank (portrait, editor, its minimap): it is painted without that gun, its bubble alone, and the loader goes. As for a card, a wait of over 5 s for a gun is a failed try (a download that fails is retried for ever by the file loader, so it never answers). The gun is tried again on the same occasions, and the tank is drawn without it meanwhile. No ring, no old gun art. If the table of gun models itself cannot be read, no tank is drawn and the loader goes.
 
 ### Choosers: faster
 
@@ -577,12 +578,12 @@ Each of these ends in photoreal, a loader or the loading screen. All 22 are chec
 | 11 | Film shader does not compile | "cannot start" (2a, 6) |
 | 12 | Shot layer cannot be made | failed attach (6) |
 | 13 | Too many shots | skip the extra picture (6) |
-| 14 | Gun still loading or failed | no ring (6) |
+| 14 | Gun still loading or failed | no ring (6); portrait and editor after 5 failed tries: the tank without that gun, no loader, until a new occasion (row 18) |
 | 15 | Journey shader fails | plain slide, stays |
 | 16 | Reef or film not ready at draw time | stays behind the hidden canvas or frozen picture (5) |
 | 17 | Chooser picture not made yet | loader box (7) |
-| 18 | One picture takes over 5 s | retry (7); after 5 tries an empty box until a new occasion |
-| 19 | Picture maker cannot start | retry (7); after 5 tries an empty box until a new occasion |
+| 18 | One picture takes over 5 s, or its gun fails | retry (7); after 5 tries until a new occasion: a card or icon is an empty box, the portrait and editor show the tank without the gun that failed |
+| 19 | Picture maker cannot start | retry (7); after 5 tries no loader until a new occasion: a card or icon is an empty box, the editor has no tank, the portrait keeps its last picture of this tank or none |
 | 20 | Picture context lost | new maker (7) |
 | 21 | `?photoreal=0` or stored `'0'` | gone (13) |
 | 22 | Pixi cannot start at all | "cannot start" (2a) |

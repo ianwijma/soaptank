@@ -62,7 +62,7 @@ function PhotorealPortrait(props: PortraitProps) {
   const [pictured, setPictured] = useState(false);
   const [slow, setSlow] = useState(false);
   const [error, setError] = useState(false);
-  // The picture maker is given up: no loader.
+  // No picture is to come (`LivePictures.gaveUp`): no loader.
   const [gaveUp, setGaveUp] = useState(false);
   // The tank the canvas holds a picture of (null: none).
   const shownTank = useRef<number | null>(null);
@@ -121,6 +121,8 @@ function PhotorealPortrait(props: PortraitProps) {
           shown = state;
           shownTank.current = request.uid;
         }
+        // (After the paint: it may have been the last try.)
+        setGaveUp(live.gaveUp());
         setReady(shown === state);
         setPictured(shownTank.current !== null);
       };

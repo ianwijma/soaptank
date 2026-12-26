@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { EditorTankPicture } from '../src/components/editor/editor-tank-picture';
 import {
   PhotorealPictures,
   PICTURE_PAUSE_MAX_MS,
@@ -575,6 +576,195 @@ test('a release by a block or a hidden page uses up no try', async () => {
   }
   await f.clock.advance(20000);
   expect(told).toBe(0);
+});
+
+/** A maker that fails the guns in `broken` unless a paint leaves them out, as the real one does. */
+function guns() {
+  const broken = new Set<number>(),
+    painted: number[][] = [];
+  let lost: number[] = [];
+  const pictures = fixture();
+  const maker: PictureMaker = {
+    paint(_, request) {
+      const without = request.without ?? [];
+      lost = request.circles.weapons.filter((type) => broken.has(type) && !without.includes(type));
+      if (lost.length) return 'failed';
+      painted.push([...without]);
+      return 'ready';
+    },
+    lostGuns: () => lost,
+    release() {},
+  };
+  const made = new PhotorealPictures(async () => maker, {
+    timers: pictures.clock.timers,
+    now: pictures.clock.now,
+    frame: tick,
+  });
+  return { pictures: made, clock: pictures.clock, broken, painted };
+}
+
+const armed = (weapons: number[]) =>
+  ({ design: one, circles: { weapons } }) as unknown as PictureRequest;
+
+/** A live picture that paints again each time it is told, as a screen does. */
+async function screen(f: ReturnType<typeof guns>, weapons: number[]) {
+  const live = f.pictures.live(),
+    target = { width: 0, height: 0 } as PictureTarget,
+    shown = { result: 'unavailable' as string, live };
+  const paint = () => void (shown.result = live.paint(target, armed(weapons)));
+  live.subscribe(paint);
+  await settle();
+  paint();
+  return shown;
+}
+
+test('a live picture whose gun fails five times is painted without it, with no loader', async () => {
+  const f = guns();
+  f.broken.add(2001);
+  const shown = await screen(f, [2001, 2002]);
+  expect([shown.result, f.painted]).toEqual(['failed', []]);
+  for (const pause of [250, 500, 1000, 2000]) await f.clock.advance(pause);
+  expect(shown.result).toBe('ready');
+  expect(f.painted).toEqual([[2001]]);
+  // It is no longer waiting for anything, and sets no timer.
+  expect([shown.live.gaveUp(), f.clock.pending()]).toEqual([false, 0]);
+  shown.live.release();
+});
+
+test('a gun given up is painted again once it loads, on each occasion and at no other time', async () => {
+  for (const occasion of ['online', 'shown', 'view', 'repair'] as const) {
+    const f = guns();
+    f.broken.add(2001);
+    const shown = await screen(f, [2001]);
+    for (const pause of [250, 500, 1000, 2000]) await f.clock.advance(pause);
+    f.broken.clear();
+    await f.clock.advance(PICTURE_PAUSE_MAX_MS);
+    expect(f.painted).toEqual([[2001]]);
+    if (occasion === 'online') f.pictures.retry();
+    if (occasion === 'shown') {
+      f.pictures.suspend();
+      f.pictures.unsuspend();
+    }
+    if (occasion === 'view') f.pictures.hold();
+    if (occasion === 'repair') {
+      f.pictures.gameBroke();
+      f.pictures.gameHealthy();
+    }
+    await settle();
+    expect([occasion, shown.result, f.painted.at(-1)]).toEqual([occasion, 'ready', []]);
+    shown.live.release();
+  }
+});
+
+test('a gun still broken at a new occasion leaves the tank drawn without it meanwhile', async () => {
+  const f = guns();
+  f.broken.add(2001);
+  const shown = await screen(f, [2001]);
+  for (const pause of [250, 500, 1000, 2000]) await f.clock.advance(pause);
+  f.pictures.retry();
+  await settle();
+  expect([shown.result, f.painted.at(-1)]).toEqual(['ready', [2001]]);
+  shown.live.release();
+});
+
+test('a gun that never arrives is given up like a failed one, after five waits', async () => {
+  // (The file loader retries a download for ever, so such a gun only ever waits.)
+  let lost: number[] = [];
+  const painted: number[][] = [],
+    f = fixture(),
+    pictures = new PhotorealPictures(
+      async () => ({
+        paint(_, request) {
+          const without = request.without ?? [];
+          lost = request.circles.weapons.filter((type) => !without.includes(type));
+          if (lost.length) return 'waiting';
+          painted.push([...without]);
+          return 'ready';
+        },
+        lostGuns: () => lost,
+        release() {},
+      }),
+      { timers: f.clock.timers, now: f.clock.now, frame: tick },
+    ),
+    live = pictures.live(),
+    target = { width: 0, height: 0 } as PictureTarget,
+    paint = () => void live.paint(target, armed([2001]));
+  live.subscribe(paint);
+  await settle();
+  paint();
+  for (let i = 0; i < 40 && !painted.length; i++) await f.clock.advance(1000);
+  expect(painted.at(-1)).toEqual([2001]);
+  expect(live.gaveUp()).toBe(false);
+  live.release();
+});
+
+test('a live picture with a gun failure that names no gun gives up with nothing drawn', async () => {
+  // (The table of the gun models cannot be read.)
+  const f = fixture({ paint: () => 'failed' }),
+    live = f.pictures.live(),
+    target = { width: 0, height: 0 } as PictureTarget;
+  await settle();
+  live.paint(target, armed([2001]));
+  expect(live.gaveUp()).toBe(false);
+  for (const pause of [250, 500, 1000, 2000]) {
+    await f.clock.advance(pause);
+    live.paint(target, armed([2001]));
+  }
+  expect([live.gaveUp(), live.spent()]).toEqual([true, false]);
+  live.release();
+});
+
+test('the editor draws the tank without its failed gun, and with it once it loads', async () => {
+  const page = globalThis as Record<
+      'document' | 'requestAnimationFrame' | 'cancelAnimationFrame',
+      unknown
+    >,
+    before = {
+      document: page.document,
+      requestAnimationFrame: page.requestAnimationFrame,
+      cancelAnimationFrame: page.cancelAnimationFrame,
+    };
+  page.cancelAnimationFrame = () => {};
+  page.document = { createElement: () => ({ width: 0, height: 0 }) };
+  page.requestAnimationFrame = (run: () => void) => setTimeout(run, 0);
+  try {
+    const f = guns(),
+      gun = one.parts.find((part) => part.type >= 2000)!.type;
+    f.broken.add(gun);
+    let drawn = false;
+    const context = {
+      save() {},
+      restore() {},
+      setTransform() {},
+      drawImage() {},
+    } as unknown as CanvasRenderingContext2D;
+    const draw = () =>
+      void (drawn = editor.draw(context, {
+        parts: one.parts,
+        bubbles: bubbles,
+        view: { zoom: 1, centerX: 0, centerY: 0 },
+        viewport: { width: 100, height: 100 },
+        dpr: 1,
+        moving: false,
+        time: 0,
+        sand: { width: 100, height: 100, offsetX: 0, offsetY: 0 },
+      }).drawn);
+    const bubbles = tankBubbles(one),
+      editor = new EditorTankPicture(draw, f.pictures.live());
+    editor.subscribe(draw);
+    await settle();
+    draw();
+    for (const pause of [250, 500, 1000, 2000]) await f.clock.advance(pause);
+    expect([drawn, editor.gaveUp()]).toEqual([true, false]);
+    expect(f.painted.at(-1)).toContain(gun);
+    f.broken.clear();
+    f.pictures.retry();
+    await settle();
+    expect(f.painted.at(-1)).toEqual([]);
+    editor.release();
+  } finally {
+    Object.assign(page, before);
+  }
 });
 
 test('a shown page with a screen on it has its maker at once, and tells its live pictures', async () => {

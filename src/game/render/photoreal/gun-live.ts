@@ -409,6 +409,7 @@ export class GunLive {
    * next ask is a retry. Weapons the table has no model for (the enemy behaviours) are not guns.
    */
   status(partTypes: Iterable<number>): 'ready' | 'waiting' | 'failed' {
+    this.lost = [];
     if (!this.manifestSettled) return 'waiting';
     if (this.manifestFailed) {
       this.loadManifest();
@@ -422,10 +423,27 @@ export class GunLive {
       const asset = this.cache.want(type, now);
       if (this.cache.state(type) === 'failed') {
         this.cache.retry(type);
+        this.lost.push(type);
         failed = true;
-      } else if (!asset || !this.ready.has(asset)) waiting = true;
+      } else if (!asset || !this.ready.has(asset)) {
+        this.lost.push(type);
+        waiting = true;
+      }
     }
     return failed ? 'failed' : waiting ? 'waiting' : 'ready';
+  }
+
+  private lost: number[] = [];
+  private skipped: ReadonlySet<number> = new Set();
+
+  /** The weapons that made the last `status` not `ready` (none when the table did). */
+  get lostGuns(): readonly number[] {
+    return this.lost;
+  }
+
+  /** The weapons drawn without their gun from now on, and not loaded for a draw. */
+  skip(partTypes: ReadonlySet<number>) {
+    this.skipped = partTypes;
   }
 
   /** Of the guns of these weapons that have a model, the share that is up on the GPU, 0 to 1. */
@@ -610,6 +628,7 @@ export class GunLive {
         place.radius =
           fixedGunRadius(place.type, designParts?.[place.part]?.scale, place.radius / layerScale) *
           layerScale;
+        if (this.skipped.has(place.type)) return;
         const asset = this.cache.want(place.type, now),
           usable = !!asset && this.usable(asset);
         if (this.models.has(place.type)) log?.push([tank.uid, place.type, usable]);
