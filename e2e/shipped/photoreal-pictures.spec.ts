@@ -87,7 +87,7 @@ test('the upgrade card and the portrait are photoreal, in two GL contexts at res
   await menu.locator('.upgrade-pick').first().click();
   await expect(menu).toBeHidden({ timeout: 60000 });
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'Tank info', exact: true }).click();
+  await page.getByRole('button', { name: 'My tank', exact: true }).click();
   await photoreal(page.locator('.tank-portrait canvas'));
   await expectFewContexts(page);
   expect(errors).toEqual([]);

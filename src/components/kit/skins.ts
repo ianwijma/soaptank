@@ -9,9 +9,16 @@ import {
   type KitMotion,
   type KitTouch,
 } from '@/game/render/kit/motion';
-import { KIT_MARGIN, KitPainter, type KitKnob, type KitShape } from '@/game/render/kit/painter';
+import {
+  KIT_MARGIN,
+  KitPainter,
+  type KitKnob,
+  type KitShape,
+  type KitSpot,
+} from '@/game/render/kit/painter';
+import type { Foam } from '@/game/render/menu-foam';
 import { deviceReducedMotion } from '@/game/render/reduced-motion';
-import { kitResolution } from '@/game/render/sharpness';
+import { kitResolution, menuReefPixelRatio } from '@/game/render/sharpness';
 import { RenderScaleSource } from '@/game/services/render-scale';
 
 /**
@@ -89,12 +96,12 @@ export function blockKit(): () => void {
  */
 let short = false;
 let worked = false;
-function paint(shapes: readonly KitShape[]) {
+function withPainter<T>(use: (painter: KitPainter, resolution: number) => T | null): T | null {
   if (short || blocks) return null;
   clearTimeout(resting);
   painter ??= KitPainter.make() ?? (worked ? undefined : null);
   if (painter === null) return null;
-  const spots = painter?.paint(shapes, kitResolution(ratio.current)) ?? null;
+  const spots = painter ? use(painter, kitResolution(ratio.current)) : null;
   worked ||= !!spots;
   short = !spots;
   if (short) letGo();
@@ -105,6 +112,32 @@ function paint(shapes: readonly KitShape[]) {
     wake();
   }, REST);
   return spots;
+}
+const paint = (shapes: readonly KitShape[]) =>
+  withPainter((painter, resolution) => painter.paint(shapes, resolution));
+/** Puts what lies at a spot of the sheet on a canvas of that size, in place of what it has. */
+function copy(canvas: HTMLCanvasElement, spot: KitSpot) {
+  if (canvas.width !== spot.width) canvas.width = spot.width;
+  if (canvas.height !== spot.height) canvas.height = spot.height;
+  const context = canvas.getContext('2d')!,
+    { x, y, width, height } = spot;
+  context.globalCompositeOperation = 'copy';
+  context.drawImage(painter!.sheet, x, y, width, height, 0, 0, width, height);
+  context.globalCompositeOperation = 'source-over';
+  return context;
+}
+/**
+ * Paints a lump of foam on a canvas, with the painter of the parts: no graphics context of its own.
+ * `picture` is the canvas's size and the lump's middle in it, CSS pixels. Answers with the canvas to
+ * draw on further, at `ratio` canvas pixels to a CSS pixel; null when it could not be painted now.
+ */
+export function paintFoam(
+  canvas: HTMLCanvasElement,
+  foam: Foam,
+  picture: { width: number; height: number; x: number; y: number },
+): { context: CanvasRenderingContext2D; ratio: number } | null {
+  const spot = withPainter((painter) => painter.paintFoam(foam, picture, menuReefPixelRatio()));
+  return spot && { context: copy(canvas, spot), ratio: spot.width / picture.width };
 }
 /** Has every part measured and painted again; the shell calls it when the stage's scale changes. */
 export function refreshAll() {
@@ -194,29 +227,14 @@ function step(now: number) {
     const { canvas, node } = due[i]!,
       { width, height, scale } = shapes[i]!,
       margin = KIT_MARGIN / scale;
-    if (canvas.width !== spot.width || canvas.height !== spot.height) {
-      canvas.width = spot.width;
-      canvas.height = spot.height;
+    if (canvas.width !== spot.width || canvas.height !== spot.height)
       Object.assign(canvas.style, {
         left: `${-margin}px`,
         top: `${-margin}px`,
         width: `${width + 2 * margin}px`,
         height: `${height + 2 * margin}px`,
       });
-    }
-    const context = canvas.getContext('2d')!;
-    context.globalCompositeOperation = 'copy';
-    context.drawImage(
-      painter!.sheet,
-      spot.x,
-      spot.y,
-      spot.width,
-      spot.height,
-      0,
-      0,
-      spot.width,
-      spot.height,
-    );
+    copy(canvas, spot);
     // Until now it had its plain look (`kit.css`).
     node.dataset.kitSkin = '';
     // The film may still be moving; a part that lies still is done.

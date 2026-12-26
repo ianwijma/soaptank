@@ -156,6 +156,8 @@ export class GameRenderer implements StageRenderer {
    * behind its settings and tank information; the next `draw` applies it.
    */
   avatarHidden = false;
+  /** Leaves the minimap out of a held picture, as behind the settings' header; likewise. */
+  mapHidden = false;
   private avatarDrawn = true;
   /** Whether the tank is in the picture as last drawn. */
   get avatarShown() {
@@ -789,10 +791,14 @@ export class GameRenderer implements StageRenderer {
     const lettering = !this.captionsHidden && !bare;
     // The tank behind an upright phone's pause settings and tank information, switched likewise.
     const avatar = !(bare && this.avatarHidden);
+    const map = !(bare && world.mapMode === 2) && !(held && this.mapHidden);
     const switched =
-      (!!this.captions && this.captions.root.visible !== lettering) || this.avatarDrawn !== avatar;
+      (!!this.captions && this.captions.root.visible !== lettering) ||
+      this.avatarDrawn !== avatar ||
+      (!!this.minimap && this.minimap.root.visible !== map);
     if (switched) {
       if (this.captions) this.captions.root.visible = lettering;
+      if (this.minimap) this.minimap.root.visible = map;
       this.avatarDrawn = avatar;
       const node = this.tankNodes.get(world.player);
       if (node) node.container.visible = avatar;
@@ -821,7 +827,6 @@ export class GameRenderer implements StageRenderer {
     this.root.scale.set(1);
     const activeFields = world.attachedFields().map(({ field }) => field);
     this.captions?.update(world, motion);
-    if (this.minimap) this.minimap.root.visible = !(bare && world.mapMode === 2);
     for (const field of activeFields) world.fieldDisplays.requireResolvedGeometry(field);
     const states = world.attachedFields().map((state) => ({
       ...state,

@@ -17,7 +17,7 @@ test('Info exit keeps the immediate pause key on the returned dialog', async ({ 
   await expect(game.locator('canvas')).toBeVisible();
   await game.focus();
   await page.keyboard.press('KeyP');
-  await page.getByRole('button', { name: 'Tank info', exact: true }).click();
+  await page.getByRole('button', { name: 'My tank', exact: true }).click();
   const info = page.getByRole('dialog', { name: 'Tank information', exact: true });
   await expect(info.locator('.tank-portrait canvas')).toBeVisible();
   await info.evaluate((element) => {
@@ -62,7 +62,7 @@ test(`tank information shows tier attributes and returns to a frozen pause`, asy
   await expect(game.locator('canvas')).toBeVisible();
   await game.focus();
   await page.keyboard.press('KeyP');
-  await page.getByRole('button', { name: 'Tank info', exact: true }).click();
+  await page.getByRole('button', { name: 'My tank', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Tank information', exact: true });
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText(
@@ -78,7 +78,7 @@ test(`tank information shows tier attributes and returns to a frozen pause`, asy
   await dialog.getByRole('button', { name: 'BACK', exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole('dialog', { name: 'Paused', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Tank info', exact: true }).click();
+  await page.getByRole('button', { name: 'My tank', exact: true }).click();
   await expect(dialog.locator('.tank-portrait canvas')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);

@@ -366,8 +366,8 @@ test('a touch in the play area makes a stick, one on a button makes none and tap
   await pause.tap();
   const paused = page.getByRole('dialog', { name: 'Paused', exact: true });
   await expect(paused).toBeVisible();
-  const resume = paused.getByRole('button', { name: 'PLAY', exact: true });
-  // The pause panel's pieces move in: wait for the button to be still before aiming at it.
+  const resume = paused.getByRole('button', { name: 'Resume', exact: true });
+  // Wait for the button to take presses before aiming at it.
   await resume.click({ trial: true });
   await expectNoStickUnder(page, session, resume);
   await resume.tap();

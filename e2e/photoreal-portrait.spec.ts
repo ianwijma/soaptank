@@ -72,7 +72,7 @@ async function openPortrait(page: Page) {
   await expect(page.getByRole('dialog', { name: 'Paused', exact: true })).toBeVisible({
     timeout: 30000,
   });
-  await page.getByRole('button', { name: 'Tank info', exact: true }).click();
+  await page.getByRole('button', { name: 'My tank', exact: true }).click();
   const portrait = page.locator('.tank-portrait canvas');
   await expect(portrait).toHaveAttribute('data-picture', 'ready', { timeout: 90000 });
   return portrait;

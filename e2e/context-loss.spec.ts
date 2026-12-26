@@ -319,7 +319,7 @@ test(`the picture behind the pause panel comes back with the graphics context`, 
   expect(restored.tank, 'the tank is back in it').toBeGreaterThan(shown.tank / 2);
   expect(await playedFrames(page), 'the paused run is as it was').toEqual(frames);
 
-  await paused.getByRole('button', { name: 'PLAY', exact: true }).click();
+  await paused.getByRole('button', { name: 'Resume', exact: true }).click();
   await expect(paused).toHaveCount(0);
   await expect
     .poll(async () => (await playedFrames(page)).frames, { message: 'play goes on' })

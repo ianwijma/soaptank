@@ -2,6 +2,8 @@
  * Paints the parts of the UI kit. One hidden WebGL canvas (the sheet) draws every part that is due,
  * side by side; the caller copies each to where it belongs, so the sheet is read once a frame.
  */
+import { FOAM_MOST, type Foam } from '../menu-foam';
+import { FOAM_FRAGMENT, foamLists, foamUnit } from './foam-glsl';
 import { KIT_LOOKS, type KitColour, type KitLook } from './tones';
 
 /** What lies in a part: a switch's or a choice's bubble, with or without liquid up to it. */
@@ -145,6 +147,14 @@ void main() {
   }
 }`;
 
+const FOAM_VERTEX = `#version 300 es
+uniform vec2 uSize; out vec2 at;
+void main() {
+  vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1);
+  at = corner * uSize;
+  gl_Position = vec4(corner.x * 2. - 1., 1. - corner.y * 2., 0., 1.);
+}`;
+
 type Uniforms = Record<string, WebGLUniformLocation | null>;
 const NAMES =
   'size halfs bow corner unit seed lit warm inner outer sunInner sunOuter pale knob knobKind'.split(
@@ -155,6 +165,11 @@ export class KitPainter {
   readonly sheet: HTMLCanvasElement;
   private readonly gl: WebGL2RenderingContext;
   private at: Uniforms = {};
+  /** The programs: of the parts, and of foam, which is made when some is to be painted. */
+  private parts: WebGLProgram | null = null;
+  private foam: WebGLProgram | null = null;
+  private readonly cells = new Float32Array(FOAM_MOST * 4);
+  private readonly kinds = new Float32Array(FOAM_MOST * 4);
   /** Null when this browser cannot draw the parts: they then keep their plain CSS look. */
   static make(): KitPainter | null {
     try {
@@ -182,12 +197,12 @@ export class KitPainter {
     this.gl.getExtension('WEBGL_lose_context')?.loseContext();
     this.sheet.width = this.sheet.height = 0;
   }
-  private prepare() {
+  private build(vertex: string, fragment: string) {
     const { gl } = this,
       program = gl.createProgram()!;
     for (const [type, source] of [
-      [gl.VERTEX_SHADER, VERTEX],
-      [gl.FRAGMENT_SHADER, FRAGMENT],
+      [gl.VERTEX_SHADER, vertex],
+      [gl.FRAGMENT_SHADER, fragment],
     ] as const) {
       const shader = gl.createShader(type)!;
       gl.shaderSource(shader, source);
@@ -197,20 +212,59 @@ export class KitPainter {
     gl.linkProgram(program);
     if (!gl.getProgramParameter(program, gl.LINK_STATUS) && !gl.isContextLost())
       throw new Error(`kit: ${gl.getProgramInfoLog(program)}`);
+    return program;
+  }
+  private prepare() {
+    const { gl } = this,
+      program = (this.parts = this.build(VERTEX, FRAGMENT));
     gl.useProgram(program);
     this.at = Object.fromEntries(NAMES.map((name) => [name, gl.getUniformLocation(program, name)]));
     gl.uniform4f(this.at.sunInner!, ...KIT_LOOKS.smoked.sun.inner);
     gl.uniform4f(this.at.sunOuter!, ...KIT_LOOKS.smoked.sun.outer);
+  }
+  /** A clear sheet of at least this size, for drawing with `program`. */
+  private lay(width: number, height: number, program: WebGLProgram) {
+    const { gl, sheet } = this;
+    if (sheet.width < width) sheet.width = width;
+    if (sheet.height < height) sheet.height = height;
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.useProgram(program);
+  }
+  /**
+   * Paints a lump of foam, its middle at `x`, `y` of a picture of `width` x `height` (CSS pixels), at
+   * the sheet's top left; null while the context is lost.
+   */
+  paintFoam(
+    foam: Foam,
+    { width, height, x, y }: { width: number; height: number; x: number; y: number },
+    dpr: number,
+  ): KitSpot | null {
+    const { gl, sheet } = this;
+    if (gl.isContextLost()) return null;
+    this.foam ??= this.build(FOAM_VERTEX, FOAM_FRAGMENT);
+    const program = this.foam,
+      spot = { x: 0, y: 0, width: Math.round(width * dpr), height: Math.round(height * dpr) },
+      at = (name: string) => gl.getUniformLocation(program, name);
+    this.lay(spot.width, spot.height, program);
+    gl.viewport(0, sheet.height - spot.height, spot.width, spot.height);
+    foamLists(foam, x, y, dpr, this.cells, this.kinds);
+    gl.uniform2f(at('uSize'), spot.width, spot.height);
+    gl.uniform4fv(at('uCells'), this.cells);
+    gl.uniform4fv(at('uKinds'), this.kinds);
+    gl.uniform3f(at('uPale'), ...(KIT_LOOKS.clear.water.edge as KitColour));
+    gl.uniform1f(at('uUnit'), foamUnit(foam, dpr));
+    gl.uniform1f(at('uTime'), 0);
+    gl.uniform1f(at('uAlpha'), 1);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    return spot;
   }
   /** Paints the shapes and says where on the sheet each one is; null while the context is lost. */
   paint(shapes: readonly KitShape[], dpr: number): KitSpot[] | null {
     const { gl, sheet } = this;
     if (gl.isContextLost()) return null;
     const { spots, width, height } = layOut(shapes.map((shape) => pictureSize(shape, dpr)));
-    if (sheet.width < width) sheet.width = width;
-    if (sheet.height < height) sheet.height = height;
-    gl.clearColor(0, 0, 0, 0);
-    gl.clear(gl.COLOR_BUFFER_BIT);
+    this.lay(width, height, this.parts!);
     for (const [i, spot] of spots.entries()) {
       gl.viewport(spot.x, sheet.height - spot.y - spot.height, spot.width, spot.height);
       this.draw(shapes[i]!, spot, dpr);

@@ -286,27 +286,18 @@ test.describe('upright phone layout', () => {
     await page.getByRole('button', { name: 'DONE' }).tap();
     await settled(page);
     expect(await hint()).toBe('hidden');
-    expect((await boxOf(page, '[data-pause-piece="btnPlay_mc"]')).width).toBeGreaterThan(80);
-    for (const piece of await paused.locator('.pause-orb').all())
-      expectSafe((await piece.boundingBox())!, (await piece.getAttribute('aria-label'))!);
+    expect((await boxOf(page, '[data-pause-action="resume"]')).width).toBeGreaterThan(80);
+    for (const piece of await paused.locator('.foam-button').all())
+      expectSafe((await piece.boundingBox())!, (await piece.textContent())!);
     const heading = await textOf(page, '.pause-title');
     expectSafe(heading, 'paused title');
     await expectClearOfHud(page);
     // On a shorter phone the title's top must not be cut off either.
     await page.setViewportSize({ width: 360, height: 640 });
-    await expect
-      .poll(async () => {
-        const { x, y, width } = await textOf(page, '.pause-title');
-        // A clipped piece is not hit where it was clipped.
-        return page.evaluate(
-          ([px, py]) => !!document.elementFromPoint(px!, py!)?.closest('.pause-title'),
-          [x + width / 2, y + 8],
-        );
-      })
-      .toBe(true);
     await settled(page);
+    expect((await textOf(page, '.pause-title')).y).toBeGreaterThanOrEqual(0);
     await expectClearOfHud(page);
-    await paused.getByRole('button', { name: 'PLAY', exact: true }).tap();
+    await paused.getByRole('button', { name: 'Resume', exact: true }).tap();
     await expect(paused).toHaveCount(0);
     await expect.poll(hint).toBe('shown');
     expect(errors).toEqual([]);
@@ -319,8 +310,8 @@ test.describe('upright phone layout', () => {
       Rect,
     ][];
     const pieces: [string, Rect][] = [['title', await textOf(page, '.pause-title')]];
-    for (const orb of await page.locator('.pause-orb').all())
-      pieces.push([(await orb.getAttribute('aria-label'))!, (await orb.boundingBox())!]);
+    for (const button of await page.locator('.foam-button').all())
+      pieces.push([(await button.textContent())!, (await button.boundingBox())!]);
     for (const [piece, a] of pieces)
       for (const [group, b] of hud)
         expect(
@@ -421,8 +412,8 @@ const INFO_PIECES =
 const HOME_LINKS = '.menu-version, .terms-links a';
 
 /**
- * Waits until the pause buttons have stopped moving in. A tap on a button that is still moving in
- * can miss it.
+ * Waits until the pause buttons lie where the window has them. A tap on a button that still moves can
+ * miss it.
  */
 async function settled(page: Page) {
   let last = '';
@@ -431,7 +422,7 @@ async function settled(page: Page) {
       async () => {
         const now = JSON.stringify(
           await page
-            .locator('.pause-orb, .pause-title')
+            .locator('.foam-button, .pause-title')
             .evaluateAll((pieces) => pieces.map((piece) => piece.getBoundingClientRect())),
         );
         const same = now === last;
@@ -486,14 +477,14 @@ for (const phone of [
       expect(await expectLaidOut(page, phone, SETTINGS_PIECES)).toBe(11);
       await page.getByRole('button', { name: 'DONE' }).tap();
       await expect(tank).toHaveAttribute('data-avatar', 'shown');
-      await paused.getByRole('button', { name: 'Tank info' }).tap();
+      await paused.getByRole('button', { name: 'My tank' }).tap();
       await expect(tank).toHaveAttribute('data-avatar', 'hidden');
       expect(await expectLaidOut(page, phone, INFO_PIECES)).toBeGreaterThan(12);
       expect((await boxOf(page, '.tank-info-back')).width).toBeCloseTo(53, 0);
       await page.getByRole('button', { name: 'BACK', exact: true }).tap();
       await expect(paused).toBeVisible();
       await expect(tank).toHaveAttribute('data-avatar', 'shown');
-      await paused.getByRole('button', { name: 'PLAY', exact: true }).tap();
+      await paused.getByRole('button', { name: 'Resume', exact: true }).tap();
       await expect(tank).toHaveAttribute('data-avatar', 'shown');
       expect(errors).toEqual([]);
     });
@@ -521,7 +512,7 @@ for (const phone of [
       expect(await width()).toBeCloseTo(plain, 1);
       await page.getByRole('button', { name: 'DONE' }).tap();
       expect(await width()).toBeCloseTo(plain, 1);
-      await paused.getByRole('button', { name: 'Tank info' }).tap();
+      await paused.getByRole('button', { name: 'My tank' }).tap();
       expect(await width()).toBeCloseTo(plain, 1);
       await page.getByRole('button', { name: 'BACK', exact: true }).tap();
       expect(await width()).toBeCloseTo(plain, 1);

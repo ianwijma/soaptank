@@ -52,6 +52,7 @@ export interface PictureRenderer {
   readonly avatarShown: boolean;
   captionsHidden: boolean;
   avatarHidden: boolean;
+  mapHidden: boolean;
   /** Whether the picture holds behind the screens that cover it. */
   holdBehindScreens: boolean;
   /** Whether an upgrade or edit menu is up. */

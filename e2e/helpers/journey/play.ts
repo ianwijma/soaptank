@@ -213,7 +213,7 @@ export async function pauseGame(page: Page) {
 /** Resume, and expect the same run to go on. */
 export async function resumeGame(page: Page) {
   const paused = await playedFrames(page);
-  await pausedDialog(page).getByRole('button', { name: 'PLAY', exact: true }).click();
+  await pausedDialog(page).getByRole('button', { name: 'Resume', exact: true }).click();
   await expect(pausedDialog(page)).toHaveCount(0);
   await expect
     .poll(async () => (await playedFrames(page)).frames, {

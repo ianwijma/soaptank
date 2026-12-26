@@ -78,6 +78,27 @@ async function expectPanelFits(
 }
 
 /**
+ * The pause screen: its box for the tank information is such a panel; its foam (decision 308) lies in
+ * the middle of the window, every button of it whole.
+ */
+async function expectPauseFits(page: Page, paused: Locator, device: Device, label: string) {
+  const { width, height } = sizeOf(page);
+  await expectPanelFits(page, paused.locator('.pause-info'), device, '.dim-layer', label);
+  const buttons = paused.locator('.foam-button');
+  await expect(buttons.first(), label).toBeVisible();
+  for (const button of await buttons.all()) {
+    const box = (await button.boundingBox())!,
+      name = `${label}: ${await button.textContent()}`;
+    expect(box.x, name).toBeGreaterThanOrEqual(-0.5);
+    expect(box.y, name).toBeGreaterThanOrEqual(-0.5);
+    expect(box.x + box.width, name).toBeLessThanOrEqual(width + 0.5);
+    expect(box.y + box.height, name).toBeLessThanOrEqual(height + 0.5);
+  }
+  const resume = (await paused.getByRole('button', { name: 'Resume' }).boundingBox())!;
+  expect(Math.abs(resume.x + resume.width / 2 - width / 2), `${label} centred`).toBeLessThan(1.5);
+}
+
+/**
  * The upgrade screen is not a 550x450 layout: it fills the window (under the same dim), and its
  * content is a centred column that stays inside it.
  */
@@ -126,19 +147,19 @@ for (const device of DEVICES) {
       await page.mouse.click(...centre(pauseButton));
       const paused = page.getByRole('dialog', { name: 'Paused', exact: true });
       await expect(paused).toBeVisible();
-      await expectPanelFits(page, paused, device, '.dim-layer', 'pause panel');
+      await expectPauseFits(page, paused, device, 'pause panel');
       // The tank information is part of the panel: its pieces come to rest at their authored
       // places inside the scaled panel, with nothing cut off, and BACK returns to the pause.
-      await paused.getByRole('button', { name: 'Tank info', exact: true }).click();
+      await paused.getByRole('button', { name: 'My tank', exact: true }).click();
       const info = page.getByRole('dialog', { name: 'Tank information', exact: true });
       await expect(info).toBeVisible();
       await expectTankInfoSettled(page, info, 'tank information', sizeOf(page));
       await info.getByRole('button', { name: 'BACK', exact: true }).click();
       await expect(info).toHaveCount(0);
       await expect(paused).toBeVisible();
-      await expectPanelFits(page, paused, device, '.dim-layer', 'pause panel after the info');
-      // A click on a panel button lands: PLAY resumes.
-      await paused.getByRole('button', { name: 'PLAY', exact: true }).click();
+      await expectPauseFits(page, paused, device, 'pause panel after the info');
+      // A click on a button lands: Resume resumes.
+      await paused.getByRole('button', { name: 'Resume', exact: true }).click();
       await expect(paused).toHaveCount(0);
       expect(await withWorld(page, (world) => world.mode)).toBe('playing');
 
@@ -339,9 +360,9 @@ test.describe('the window changes during a run', () => {
     ]) {
       await page.setViewportSize({ width: w, height: h });
       await expectFits(page, shape(w, h), `pause, ${w}x${h}`);
-      await expectPanelFits(page, paused, shape(w, h), '.dim-layer', `pause panel at ${w}x${h}`);
+      await expectPauseFits(page, paused, shape(w, h), `pause panel at ${w}x${h}`);
     }
-    await paused.getByRole('button', { name: 'PLAY', exact: true }).click();
+    await paused.getByRole('button', { name: 'Resume', exact: true }).click();
     await expect(paused).toHaveCount(0);
     expect(errors).toEqual([]);
   });
@@ -374,10 +395,10 @@ test.describe('the window changes during a run', () => {
     await page.mouse.click(...centre(await boxOf(page, '.pause-hit')));
     const paused = page.getByRole('dialog', { name: 'Paused', exact: true });
     await expect(paused).toBeVisible();
-    await expectPanelFits(page, paused, phone(844, 390), '.dim-layer', 'pause panel on its side');
+    await expectPauseFits(page, paused, phone(844, 390), 'pause panel on its side');
     await page.setViewportSize({ width: 390, height: 844 });
     await expectFits(page, phone(390, 844), 'upright again, paused');
-    await expectPanelFits(page, paused, phone(390, 844), '.dim-layer', 'pause panel upright');
+    await expectPauseFits(page, paused, phone(390, 844), 'pause panel upright');
     expect(drawSizeOf(phone(390, 844))).toBe(1);
     expect(errors).toEqual([]);
     await context.close();

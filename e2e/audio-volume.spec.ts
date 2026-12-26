@@ -21,21 +21,21 @@ const stored = (page: Page) =>
 
 /**
  * From a running game: set both sliders in the pause menu's settings and go back to the game. The
- * fields' faint lettering is out of the picture for as long as those settings are open.
+ * fields' faint lettering is out of the picture for as long as the game is paused.
  */
 async function setVolumes(page: Page, music: 0 | 100, sound: 0 | 100) {
   const picture = page.locator('.game-canvas');
   await expect(picture).toHaveAttribute('data-captions', 'shown');
   await page.getByRole('button', { name: 'Pause game' }).click();
-  await expect(picture).toHaveAttribute('data-captions', 'shown'); // the pause menu keeps it
+  await expect(picture).toHaveAttribute('data-captions', 'hidden');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await expect(picture).toHaveAttribute('data-captions', 'hidden');
   await drag(page, 'Music volume', music);
   await drag(page, 'Sound volume', sound);
   await page.getByRole('button', { name: 'DONE', exact: true }).click();
-  await expect(picture).toHaveAttribute('data-captions', 'shown'); // back with the pause menu
-  await page.getByRole('button', { name: 'PLAY', exact: true }).click();
+  await page.getByRole('button', { name: 'Resume', exact: true }).click();
   await expect(page.getByRole('dialog', { name: 'Paused', exact: true })).toHaveCount(0);
+  await expect(picture).toHaveAttribute('data-captions', 'shown');
 }
 
 /**

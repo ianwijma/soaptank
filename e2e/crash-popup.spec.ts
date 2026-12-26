@@ -405,7 +405,7 @@ test('a broken chooser picture and a failed request open no pop-up', async ({ pa
   // A paint of the portrait that throws stays in its box: no pop-up, and the game goes on. The
   // maker catches its own errors, so the throw is where the portrait clears for another tank.
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'Tank info', exact: true }).click();
+  await page.getByRole('button', { name: 'My tank', exact: true }).click();
   const portrait = page.locator('.tank-portrait canvas');
   await expect(portrait).toHaveAttribute('data-picture', 'ready', { timeout: 30000 });
   const warned = page.waitForEvent('console', {
@@ -437,7 +437,7 @@ test('a broken chooser picture and a failed request open no pop-up', async ({ pa
   await page.keyboard.press('Escape');
   await page
     .getByRole('dialog', { name: 'Paused', exact: true })
-    .getByRole('button', { name: 'PLAY', exact: true })
+    .getByRole('button', { name: 'Resume', exact: true })
     .click();
   await playsOn(page);
 

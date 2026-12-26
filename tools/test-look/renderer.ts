@@ -30,6 +30,7 @@ export class TestRenderer implements StageRenderer {
   };
   captionsHidden = false;
   avatarHidden = false;
+  mapHidden = false;
   holdBehindScreens = false;
   menuOpen: () => boolean = () => false;
   onContext?: (event: 'lost' | 'restored') => void;
