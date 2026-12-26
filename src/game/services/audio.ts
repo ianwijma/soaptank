@@ -1,6 +1,6 @@
 import { heardVolumes } from '../core/settings-screen';
 import type { Settings, WorldEvent } from '../core/types';
-import { SYNTH_RATE, synthAudio } from './synth-audio';
+import { SYNTH_RATE, synthAudio, synthPop } from './synth-audio';
 import type { StageRuntime } from './stage-runtime';
 const SOUND_IDS: Partial<Record<WorldEvent['type'], number>> = {
   shoot: 561,
@@ -45,6 +45,7 @@ export class AudioManager {
   private wantedTrack = 0;
   private rememberedTrack = 0;
   private musicEnabled = true;
+  private soundOn = true;
   private fade: { direction: 'in' | 'out'; frame: number; total: number; from: number } | null =
     null;
   private unsubscribe: () => void;
@@ -79,6 +80,7 @@ export class AudioManager {
    * music stops and is not started until the volume comes back.
    */
   setVolumes(sound: number, music: number) {
+    this.soundOn = sound > 0;
     if (!sound) this.stopEffects();
     this.setMusicEnabled(music > 0);
     const now = this.context.currentTime;
@@ -109,6 +111,17 @@ export class AudioManager {
       };
       source.start();
     }
+  }
+  /** A bubble of the menu bursts; `radius` in CSS pixels. Dropped, not late, while no sound runs. */
+  playPop(radius: number) {
+    if (!this.soundOn || this.context.state !== 'running' || this.channels.size >= 10) return;
+    const samples = synthPop(radius),
+      buffer = this.context.createBuffer(1, samples.length, SYNTH_RATE);
+    buffer.copyToChannel(samples, 0);
+    const source = this.createSource(buffer, this.soundOutput);
+    this.channels.add(source);
+    source.onended = () => this.channels.delete(source);
+    source.start();
   }
   private startMusic(id: number, frames: number) {
     this.stopMusic();

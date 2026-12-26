@@ -77,6 +77,7 @@ function MenuFixture({
         workshopNew={false}
         tank={STARTER}
         overlayRoot={overlayRoot}
+        onPop={() => {}}
         onAction={(name) => {
           reportAction(name);
           if (name === 'settings_btn' && motion.open()) setOverlay('settings');

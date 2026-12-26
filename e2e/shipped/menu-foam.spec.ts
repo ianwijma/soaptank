@@ -38,10 +38,10 @@ const suds = (() => {
     r: Math.round(seat.r * layout.scale),
   };
 })();
-async function rimColour(page: Page) {
+async function rimColour(page: Page, bubble = suds) {
   // The left of the rim, bright on dark coral. Only these pixels: a picture of the whole window takes
   // longer than the bubble stays away.
-  const clip = { x: suds.x - suds.r - 1, y: suds.y - 3, width: 4, height: 6 },
+  const clip = { x: bubble.x - bubble.r - 1, y: bubble.y - 3, width: 4, height: 6 },
     [data] = await readAreas(page, await page.screenshot({ type: 'png', scale: 'css', clip }), [
       [0, 0, clip.width, clip.height],
     ]);
@@ -72,6 +72,15 @@ test('the foam is drawn with a small bubble to pop, which comes back', async ({ 
   await expect
     .poll(async () => distance(await rimColour(page), whole), { timeout: 30000 })
     .toBeLessThan(6);
+  // The loose bubbles: with this `Math.random` all of them lie in the corner at the bottom right.
+  const loose = { x: WIDTH - 1, y: HEIGHT - 1, r: 47 },
+    there = await rimColour(page, loose);
+  await page.mouse.move(loose.x - 10, loose.y - 10);
+  await expect(menu(page)).toHaveCSS('cursor', 'pointer');
+  for (let i = 0; i < 13; i++) await page.mouse.click(loose.x - 10, loose.y - 10);
+  await expect
+    .poll(async () => distance(await rimColour(page, loose), there), { timeout: 4400 })
+    .toBeGreaterThan(15);
   // No button was pressed.
   await expect(page.getByRole('dialog')).toHaveCount(0);
   expect(new URL(page.url()).pathname).toBe('/');

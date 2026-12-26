@@ -18,20 +18,14 @@
 }
 .foam-title {
   position: absolute;
-  left: 0;
-  right: 0;
+  left: 50%;
   margin: 0;
-  translate: 0 -50%;
-  font-family: 'Comic Sans MS', 'Trebuchet MS', sans-serif;
-  font-weight: 900;
-  line-height: 1.1;
-  letter-spacing: -0.055em;
-  text-align: center;
-  white-space: nowrap;
-  text-shadow:
-    0 1px 2px rgb(4 24 36 / 0.55),
-    0 2px 12px rgb(4 24 36 / 0.6);
+  translate: -50% -50%;
   pointer-events: none;
+}
+.foam-title canvas {
+  display: block;
+  max-width: none;
 }
 .foam-button {
   position: absolute;

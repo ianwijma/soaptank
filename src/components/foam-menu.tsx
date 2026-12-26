@@ -2,6 +2,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { MainMenuMotion } from '@/game/core/main-menu';
 import type { TankDesign } from '@/game/core/types';
+import { FoamTitle } from '@/game/render/foam-title';
+import { homeObstacles, LooseBubbles } from '@/game/render/loose-bubbles';
 import {
   Foam,
   foamLayer,
@@ -11,7 +13,10 @@ import {
   restingPlaces,
   type FoamTouch,
 } from '@/game/render/menu-foam';
+import { softwareGraphics } from '@/game/render/menu-reef';
+import { menuReefPixelRatio } from '@/game/render/sharpness';
 import type { StageRuntime } from '@/game/services/stage-runtime';
+import { deviceRead } from '@/game/services/start-failure';
 import './foam-menu.css';
 import { LegalLinks } from './legal-links';
 import { TankPreview } from './tank-preview';
@@ -40,6 +45,12 @@ export type MenuAction = (typeof BUTTONS)[number]['id'];
 
 /** The card's size of the tank's picture: a card shows a small tank small, whatever its own size. */
 const TANK_SIZE = 96;
+/** The name is blown bubble by bubble once; back on home later it is simply there. */
+let nameBlown = false;
+
+/** Less movement: reduced motion or Efficiency Mode. */
+const quiet = (stage: StageRuntime) =>
+  stage.background.efficient || document.documentElement.dataset.reducedMotion === 'on';
 
 /** What lies over the menu takes no input while the menu moves, and has the focus after that. */
 function presentMenuOverlay(
@@ -56,9 +67,10 @@ function presentMenuOverlay(
 }
 
 /**
- * Home (decision 293): one lump of foam, with a button on each large bubble, the player's tank inside
- * Play, and small bubbles between them to pop. The foam is drawn with the reef behind it
- * (`foamLayer`, `MenuReef`); without a live reef every button shows a plain bubble of its own. The
+ * Home (decision 293): the name written in suds, one lump of foam with a button on each large bubble
+ * and the player's tank inside Play, small bubbles between them and loose ones around, to pop. The
+ * foam and the loose bubbles are drawn with the reef behind them (`foamLayer`, `MenuReef`); without a
+ * live reef every button shows a plain bubble of its own, and only the name is left to pop. The
  * menu's fades and guards are `MainMenuMotion`'s.
  */
 export function FoamMenu({
@@ -70,6 +82,7 @@ export function FoamMenu({
   workshopNew,
   tank,
   overlayRoot,
+  onPop,
   onAction,
 }: {
   stage: StageRuntime;
@@ -87,9 +100,20 @@ export function FoamMenu({
   /** The tank the main button starts with. */
   tank: TankDesign;
   overlayRoot: RefObject<HTMLFieldSetElement | null>;
+  /** Something of this radius (CSS pixels) burst: its sound. */
+  onPop: (radius: number) => void;
   onAction: (name: MenuAction) => void;
 }) {
   const root = useRef<HTMLDivElement>(null),
+    name = useRef<HTMLCanvasElement>(null),
+    popped = useRef(onPop),
+    [title] = useState(
+      () =>
+        new FoamTitle(
+          nameBlown || quiet(stage) || softwareGraphics(deviceRead.facts?.renderer ?? ''),
+        ),
+    ),
+    [loose] = useState(() => new LooseBubbles()),
     buttons = useRef(new Map<string, HTMLButtonElement>()),
     offersNew = main === 'continue' || replaceable,
     [foam] = useState(() => new Foam(homeSeats(offersNew))),
@@ -110,7 +134,23 @@ export function FoamMenu({
   }, []);
   useLayoutEffect(() => {
     now.current = { covered, layout, places };
+    popped.current = onPop;
   });
+  useEffect(() => void (nameBlown = true), []);
+  useLayoutEffect(
+    () =>
+      loose.layout(
+        size.width,
+        size.height,
+        homeObstacles(
+          size.width,
+          size.height,
+          homeLayout(size.width, size.height),
+          homeSeats(offersNew),
+        ),
+      ),
+    [loose, size, offersNew],
+  );
   useLayoutEffect(() => {
     foam.seat(homeSeats(offersNew));
     // Found while the menu is still away: New game waits for the others.
@@ -137,10 +177,8 @@ export function FoamMenu({
       const { covered, layout, places } = now.current,
         time = performance.now() / 1000,
         shut = motion.parked || covered,
-        calm =
-          foamLayer.still ||
-          stage.background.efficient ||
-          document.documentElement.dataset.reducedMotion === 'on';
+        seconds = last ? time - last : 0,
+        calm = foamLayer.still || quiet(stage);
       if (motion.parked !== parked) {
         parked = motion.parked;
         if (parked) foam.clear();
@@ -152,11 +190,22 @@ export function FoamMenu({
         // Plain bubbles do not sway: on a device without a graphics chip every frame that moves
         // anything over the reef's picture is a slow one.
         still = calm || !foamLayer.painted,
-        moved = foam.step(last ? time - last : 0, time, shut ? null : pointer, still, touch);
+        lean = shut ? null : pointer,
+        moved = foam.step(seconds, time, lean, still, touch),
+        // (In the window, not in the lump.)
+        drifted =
+          foamLayer.painted &&
+          loose.step(seconds, time, lean && { x: lean.x + layout.x, y: lean.y + layout.y }, calm);
       last = time;
-      const shown = { foam, x: layout.x, y: layout.y, alpha },
+      title.paint(
+        name.current!,
+        layout.title.width,
+        menuReefPixelRatio(),
+        title.step(Math.min(seconds, 0.1)),
+      );
+      const shown = { foam, x: layout.x, y: layout.y, alpha, loose },
         was = foamLayer.shown;
-      if (moved || was?.alpha !== alpha || was.x !== layout.x || was.y !== layout.y)
+      if (moved || drifted || was?.alpha !== alpha || was.x !== layout.x || was.y !== layout.y)
         foamLayer.version++;
       foamLayer.shown = shown;
       box.dataset.menuAge = String(motion.age);
@@ -186,13 +235,36 @@ export function FoamMenu({
     };
     draw();
     const unsubscribe = stage.subscribe({ beforeStep: () => motion.advance(), draw });
-    /** The small bubble at this place of the window: only drawn foam has any to pop. */
-    const sudsAt = (event: PointerEvent) => {
-      const { layout, covered } = now.current;
-      if (covered || motion.parked || !foamLayer.painted) return;
+    /**
+     * What there is to pop at this place of the window, as what popping it does: a loose bubble, a
+     * small one of the foam (both only where they are drawn), or a piece of the name.
+     */
+    const poppable = (event: PointerEvent): (() => void) | undefined => {
+      const { layout, covered } = now.current,
+        { clientX: x, clientY: y } = event;
+      if (covered || motion.parked) return;
       if ((event.target as Element).closest('button, a')) return;
-      const cell = foam.at(event.clientX - layout.x, event.clientY - layout.y);
-      return cell?.seat.button ? undefined : cell;
+      const burst = (...all: { x: number; y: number; r: number }[]) => {
+        // Droplets are movement: without it a bubble is simply gone.
+        if (foamLayer.painted && !foamLayer.still && !quiet(stage))
+          for (const one of all) loose.burst(one);
+        popped.current(Math.max(...all.map(({ r }) => r)));
+      };
+      if (foamLayer.painted) {
+        const free = loose.at(x, y);
+        if (free)
+          return () => {
+            loose.take(free);
+            burst(free);
+          };
+        const cell = foam.at(x - layout.x, y - layout.y);
+        if (cell && !cell.seat.button)
+          return () => {
+            burst({ x: layout.x + cell.x, y: layout.y + cell.y, r: cell.r });
+            foam.pop(cell, 2.5 + Math.random() * 2);
+          };
+      }
+      if (title.has(x, y, layout)) return () => burst(...title.popAt(x, y, layout));
     };
     const move = (event: PointerEvent) => {
       const { layout } = now.current;
@@ -200,12 +272,13 @@ export function FoamMenu({
         event.pointerType === 'touch'
           ? null
           : { x: event.clientX - layout.x, y: event.clientY - layout.y };
-      box.style.cursor = sudsAt(event) ? 'pointer' : '';
+      box.style.cursor = poppable(event) ? 'pointer' : '';
     };
     const leave = () => (pointer = null);
     const down = (event: PointerEvent) => {
-      const cell = sudsAt(event);
-      if (cell) foam.pop(cell, 2.5 + Math.random() * 2);
+      poppable(event)?.();
+      // (A calm reef is drawn again only when something says so.)
+      foamLayer.version++;
     };
     box.addEventListener('pointermove', move);
     box.addEventListener('pointerleave', leave);
@@ -218,12 +291,13 @@ export function FoamMenu({
       foamLayer.shown = null;
       foamLayer.version++;
     };
-  }, [stage, motion, foam, overlayRoot]);
+  }, [stage, motion, foam, title, loose, overlayRoot]);
 
   const act = (id: MenuAction) => {
     if (motion.busy || motion.parked || now.current.covered) return;
     // (Enemy sources waits as well: it must know whether there is a save to ask about.)
     if (main === 'loading' && (id === 'play_btn' || id === 'sources_btn')) return;
+    onPop(homeSeats(true).find((seat) => seat.id === id)!.r * layout.scale);
     onAction(id);
   };
   /**
@@ -245,11 +319,9 @@ export function FoamMenu({
     <>
       <div ref={root} className="main-menu foam-menu">
         <div className="foam-space">
-          <h1
-            className="foam-title"
-            style={{ top: layout.title.y, fontSize: layout.title.width * 0.212 }}
-          >
-            soap tank
+          <h1 className="foam-title" style={{ top: layout.title.y }}>
+            <span className="sr-only">soap tank</span>
+            <canvas ref={name} aria-hidden="true" />
           </h1>
           <div className="main-menu-controls" inert>
             {BUTTONS.map(({ id, label, word, icon }) => {

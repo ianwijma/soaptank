@@ -114,7 +114,14 @@ export class MenuFoamView {
   });
   readonly root = new Mesh({ geometry: this.geometry, shader: this.shader });
 
-  update(shown: ShownFoam | null, scale: number, pixelRatio: number, seconds: number) {
+  /** `unit`: how thick its lines are (device pixels); left out, as the lump's own size asks. */
+  update(
+    shown: Omit<ShownFoam, 'loose'> | null,
+    scale: number,
+    pixelRatio: number,
+    seconds: number,
+    unit?: number,
+  ) {
     this.root.visible = false;
     if (!shown || shown.alpha <= 0) return;
     let left = Infinity,
@@ -143,7 +150,7 @@ export class MenuFoamView {
     (uniforms.uBox as Float32Array).set(
       [left, top, right - left, bottom - top].map((n) => n * pixelRatio),
     );
-    uniforms.uUnit = pixelRatio * Math.max(0.75, Math.min(shown.foam.scale, 1.3));
+    uniforms.uUnit = unit ?? pixelRatio * Math.max(0.75, Math.min(shown.foam.scale, 1.3));
     uniforms.uTime = seconds;
     uniforms.uAlpha = Math.min(1, shown.alpha);
     group.update();
