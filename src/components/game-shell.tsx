@@ -157,6 +157,7 @@ import type { UsableTank } from '@/game/simulation/usable-tanks';
 import { heardVolumes, unsetKeysNotice, type SettingControl } from '@/game/core/settings-screen';
 import { startLook } from '@/game/render/look';
 import { menuCamera, type MenuPlace } from '@/game/render/menu-camera';
+import { menuFlight } from './menu-flight';
 import { placeMenuScreens } from './menu-reef';
 import { AssetGate } from './asset-gate';
 import { LoadingAnnouncer } from './loading-screen';
@@ -502,6 +503,12 @@ export default function GameShell() {
     menuCamera.go(menuPlace, performance.now());
     placeMenuScreens();
   }, [menuPlace]);
+  // The editor comes in with its flight.
+  useLayoutEffect(() => {
+    if (screen !== 'creator') return;
+    for (const part of document.querySelectorAll('.editor-sand, .editor-screen'))
+      menuFlight.arrive(part);
+  }, [screen]);
   // Home stays on until the camera has left it behind, with what it knew of the saved run: that is
   // forgotten in the step that leaves home, and its buttons would change on their way out.
   const [leavingHome, setLeavingHome] = useState<SavedRun['status'] | 'unknown' | null>(null);
@@ -1047,6 +1054,12 @@ export default function GameShell() {
     syncNow,
   });
   function showScreen(next: Screen) {
+    // While the reef is still there: these take its graphics context.
+    if (screen === 'menu') {
+      if (next === 'game') menuFlight.leave('run');
+      else if (next === 'arena') menuFlight.leave('arena');
+      else if (next === 'creator') menuFlight.leave('editor');
+    }
     openToken.current += 1;
     loading.current = 0;
     setPickingId(null);
@@ -2878,7 +2891,9 @@ export default function GameShell() {
                     stage.effects.flash();
                   }}
                   // The HUD comes with the first picture (the viewport shows it with the flash).
+                  startsIn={menuFlight.left}
                   onShown={() => {
+                    menuFlight.land();
                     setFramedWorld(world);
                   }}
                 />
@@ -2925,6 +2940,8 @@ export default function GameShell() {
                 {upgrade ? <UpgradeBackdrop menu={upgrade.menu} /> : null}
                 {screen === 'arena' &&
                 world.arena &&
+                // With the arena's first picture, like the HUD.
+                framedWorld === world &&
                 (world.mode === 'playing' || world.mode === 'paused') ? (
                   <ArenaPanel
                     world={world}

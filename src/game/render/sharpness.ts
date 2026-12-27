@@ -279,3 +279,12 @@ export const portraitPixelRatio = (efficient: boolean, width: number, height: nu
   );
 /** About a window of 2500 x 1600 device pixels. */
 export const PORTRAIT_MAX_PIXELS = 4_000_000;
+
+/**
+ * The resolution of the picture a flight moves (`menu-flight`): the live reef's own, less where the
+ * picture, up to five windows large, would be more than `FLIGHT_MAX_PIXELS`. It is soft and it moves.
+ */
+export const flightResolution = (width: number, height: number, own: number): number =>
+  Math.min(own, Math.sqrt(FLIGHT_MAX_PIXELS / Math.max(1, width * height)));
+/** 24 MB. */
+const FLIGHT_MAX_PIXELS = 6_000_000;

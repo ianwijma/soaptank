@@ -75,6 +75,7 @@ export function GameViewport({
   onChange,
   onReady,
   onShown,
+  startsIn,
   onHold,
   onReport,
   isUpgradeOpen,
@@ -107,6 +108,8 @@ export function GameViewport({
    * held canvas and readout are shown, together with the start flash `onReady` began.
    */
   onShown?: () => void;
+  /** Milliseconds the first picture has to wait for what still covers it: the flight from home. */
+  startsIn?: () => number;
   /** The picture broke and the run is held while it is repaired (decision 281). */
   onHold?: () => void;
   /** "Report a problem" was pressed on a run that will not start: the form is the shell's. */
@@ -146,6 +149,7 @@ export function GameViewport({
     changeRef = useRef(onChange),
     readyRef = useRef(onReady),
     shownRef = useRef(onShown),
+    restRef = useRef(startsIn),
     holdRef = useRef(onHold),
     upgradeOpenRef = useRef(isUpgradeOpen),
     closePauseRef = useRef(closePause),
@@ -186,7 +190,8 @@ export function GameViewport({
   }, [onReady]);
   useEffect(() => {
     shownRef.current = onShown;
-  }, [onShown]);
+    restRef.current = startsIn;
+  }, [onShown, startsIn]);
   useEffect(() => {
     holdRef.current = onHold;
   }, [onHold]);
@@ -240,6 +245,7 @@ export function GameViewport({
       pressedAt: number | undefined,
       failures = 0,
       busyTimer: ReturnType<typeof setTimeout> | undefined,
+      restTimer: ReturnType<typeof setTimeout> | undefined,
       // The crash pop-up's hold, and what it may ask of this picture.
       release: (() => void) | undefined,
       uncrash: (() => void) | undefined;
@@ -274,7 +280,8 @@ export function GameViewport({
         return renderer;
       };
       // What the first picture turns on; set below, run by `onStarted`.
-      let begin = () => {};
+      let begin = () => {},
+        late: (() => void) | undefined;
       const game = new GamePicture({
         create,
         host: host.current,
@@ -313,8 +320,20 @@ export function GameViewport({
         onHealthy: () => {
           livePictures.gameHealthy();
           crashStore.healthy();
+          late?.();
         },
-        onStarted: () => begin(),
+        onStarted: () => {
+          const rest = restRef.current?.() ?? 0;
+          if (!rest) return begin();
+          // Whole, but not to be seen yet: no step is played until it is.
+          const goOn = game.keepHold();
+          restTimer = setTimeout(() => {
+            goOn();
+            // Broken meanwhile: it begins once it is whole again.
+            if (game.held) late = () => ((late = undefined), begin());
+            else begin();
+          }, rest);
+        },
         onCannotStart: cannotStart,
       });
       picture = game;
@@ -508,6 +527,7 @@ export function GameViewport({
     return () => {
       cancelled = true;
       clearTimeout(busyTimer);
+      clearTimeout(restTimer);
       pictureRef.current = null;
       releaseFlashes?.();
       releaseCameraLag?.();

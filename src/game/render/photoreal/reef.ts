@@ -85,11 +85,13 @@ uniform mat3 uWorldTransformMatrix;
 uniform mat3 uTransformMatrix;
 uniform vec2 uSize;
 uniform vec2 uOrigin;
+uniform vec2 uCorner;
 void main() {
     mat3 m = uProjectionMatrix * uWorldTransformMatrix * uTransformMatrix;
     gl_Position = vec4((m * vec3(aPosition, 1.0)).xy, 0.0, 1.0);
-    vPos = aPosition * uSize;
-    vSt = (vPos - uOrigin) / ${f(REEF_CELL_PIXELS)};
+    vec2 at = aPosition * uSize;
+    vPos = at - uCorner;
+    vSt = (at - uOrigin) / ${f(REEF_CELL_PIXELS)};
 }`;
 
 const snowSource = SNOW.map(
@@ -350,6 +352,7 @@ export class ReefView {
   private uniforms = {
     uSize: { value: new Float32Array([1, 1]), type: 'vec2<f32>' as const },
     uOrigin: vec2(),
+    uCorner: vec2(),
     uDarkA: vec3(),
     uDarkB: vec3(),
     uLightA: vec3(),
@@ -455,10 +458,11 @@ export class ReefView {
    * Covers `view` (the visible area, in this layer's pixels), with the reef's origin at `origin`
    * in the same pixels, at world light `light`, thinning the reef toward the arenas' middles.
    * The light's movement (caustics, rays, particles, haze) stands still when `efficient` or
-   * `reduced` (reduced motion, decision 150).
+   * `reduced` (reduced motion, decision 150). `corner`: where the window's corner lies in a view that
+   * is larger than the window; the rays and particles belong to the window.
    */
   update(
-    view: { rootX: number; rootY: number; width: number; height: number },
+    view: { rootX: number; rootY: number; width: number; height: number; corner?: Point },
     origin: Point,
     light: number,
     efficient: boolean,
@@ -478,6 +482,8 @@ export class ReefView {
     const uniforms = group.uniforms;
     (uniforms.uSize as Float32Array).set([view.width, view.height]);
     (uniforms.uOrigin as Float32Array).set([origin.x, origin.y]);
+    const { x: cornerX, y: cornerY } = view.corner ?? { x: 0, y: 0 };
+    (uniforms.uCorner as Float32Array).set([cornerX, cornerY]);
     for (const [suffix, step] of [
       ['A', a],
       ['B', b],
@@ -490,15 +496,16 @@ export class ReefView {
     uniforms.uMix = blend.t;
     // the particles follow the arena's move by their own parallax: the reef's origin moves by
     // REEF_PARALLAX of it (a jump, when the origin wraps or is placed anew, is not a move)
+    const fromCorner = { x: origin.x - cornerX, y: origin.y - cornerY };
     if (this.lastOrigin) {
-      const dx = origin.x - this.lastOrigin.x,
-        dy = origin.y - this.lastOrigin.y;
+      const dx = fromCorner.x - this.lastOrigin.x,
+        dy = fromCorner.y - this.lastOrigin.y;
       if (Math.hypot(dx, dy) < 1000) {
         this.drift.x = (this.drift.x + dx / REEF_PARALLAX) % 1e5;
         this.drift.y = (this.drift.y + dy / REEF_PARALLAX) % 1e5;
       }
     }
-    this.lastOrigin = { x: origin.x, y: origin.y };
+    this.lastOrigin = fromCorner;
     (uniforms.uDrift as Float32Array).set([this.drift.x, this.drift.y]);
     const now = performance.now() / 1000;
     if (this.lastNow !== null && !efficient && !reduced)
@@ -530,14 +537,23 @@ export class ReefView {
       Math.min(this.renderer.resolution * layerScale, REEF_MAX_RESOLUTION) *
       (efficient ? REEF_EFFICIENT_SCALE : 1);
     if (!this.target) {
-      this.target = RenderTexture.create({ width: view.width, height: view.height, resolution });
+      // (`dynamic`: the sprite that shows it takes a new size along.)
+      this.target = RenderTexture.create({
+        width: view.width,
+        height: view.height,
+        resolution,
+        dynamic: true,
+      });
       this.picture.texture = this.target;
     } else if (
       this.target.width !== view.width ||
       this.target.height !== view.height ||
       this.target.source.resolution !== resolution
-    )
+    ) {
       this.target.resize(view.width, view.height, resolution);
+      // Pixi says nothing of a new size that has as many pixels as the old one.
+      this.target.update();
+    }
     this.renderer.render({ container: this.offstage, target: this.target, clear: true });
   }
 
