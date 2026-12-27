@@ -9,7 +9,7 @@ import {
   useSyncExternalStore,
   type CSSProperties,
 } from 'react';
-import { firePanelHeight } from '@/game/core/hud';
+import { weaponRowCount } from '@/game/core/hud-panels';
 import type { AssetPack } from '@/game/assets/asset-pack';
 import type { Profile, Settings, TankDesign } from '@/game/core/types';
 import { AVATARS, ENEMIES, STARTER } from '@/game/data/catalog';
@@ -2632,8 +2632,8 @@ export default function GameShell() {
   }, [pack, screen, shownTankId]);
   const settings = profile?.settings;
   // One value for the canvas HUD and the overlays, from the real view, the device kind, the
-  // safe-area insets and the weapon panel's height: a change of any of them makes a new one.
-  const weaponPanelHeight = world ? firePanelHeight(world.player) : 0;
+  // safe-area insets and the weapon panel's rows: a change of any of them makes a new one.
+  const weaponPanelRows = world ? weaponRowCount(world.player) : 0;
   const view = useSyncExternalStore(
       subscribeViews,
       () => views.current,
@@ -2647,7 +2647,7 @@ export default function GameShell() {
   const layouts = useRef<{
     view: WindowView;
     device: HudEnvironment;
-    height: number;
+    rows: number;
     layout: HudLayout;
   } | null>(null);
   // The same function serves the viewport's own view listener, so a resized window is drawn with
@@ -2656,24 +2656,19 @@ export default function GameShell() {
   const layoutFor = useCallback(
     (shown: WindowView) => {
       const last = layouts.current;
-      if (
-        last &&
-        last.view === shown &&
-        last.device === device &&
-        last.height === weaponPanelHeight
-      )
+      if (last && last.view === shown && last.device === device && last.rows === weaponPanelRows)
         return last.layout;
       const layout = shownHudLayout(
         shown,
         device.kind,
-        weaponPanelHeight,
+        weaponPanelRows,
         device.insets,
         DEV_TOOLS_ENABLED,
       );
-      layouts.current = { view: shown, device, height: weaponPanelHeight, layout };
+      layouts.current = { view: shown, device, rows: weaponPanelRows, layout };
       return layout;
     },
-    [device, weaponPanelHeight],
+    [device, weaponPanelRows],
   );
   const hudPlacement = useMemo(() => layoutFor(view), [layoutFor, view]);
   // The path Next.js's router holds, for tests: it must follow the address the frame writes.
@@ -2938,7 +2933,7 @@ export default function GameShell() {
                     // screen, under the minimap too.
                     top={
                       Math.max(
-                        hudPlacement.rects.weapons.y + weaponPanelHeight,
+                        hudPlacement.rects.weapons.y + hudPlacement.rects.weapons.height,
                         hudPlacement.upright
                           ? hudPlacement.rects.minimap.y + hudPlacement.rects.minimap.height
                           : 0,

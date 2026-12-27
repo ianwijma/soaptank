@@ -8,7 +8,7 @@ Status: **history** (2026-12-26). The choice of looks has ended: photoreal is th
 | Hit effects | `render/fx/` |
 | World light | `core/world-light.ts` |
 | Water background | `render/water-background.ts` |
-| Glass menu and HUD, until decision 294 is built | `app/globals.css`, `render/hud-skin.ts` |
+| Glass of the screens that are not made of the UI kit yet (decision 294) | `app/globals.css` |
 
 The rest of this plan says what was planned. Some files it names are gone: `projectile-view.ts`, `beam-view.ts`, `dewdrop-shot-view.ts`, `dewdrop-weapon.ts`, `data/main-background.json`, `tools/look-compare.ts` and the fixtures `dewdrop-tanks`, `dewdrop-atlas`, `heavy-shot`, `projectiles` and `hit-effect`.
 

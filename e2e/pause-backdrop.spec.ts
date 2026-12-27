@@ -56,7 +56,7 @@ test(`pause keeps the live game canvas visible under a dim layer and the panel`,
     canvas.evaluate((node, original) => node === original, canvasHandle) as Promise<boolean>;
   // Across the minimap's lower edge, clear of the panel's pieces: the light water alone has too
   // little contrast for a spread.
-  const sample = [20, 80, 200, 40];
+  const sample = [20, 45, 130, 40];
   // The pause screen lies over the dim: taken away for both pictures, so that only the dim tells
   // them apart.
   const bare = () =>

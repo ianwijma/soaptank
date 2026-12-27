@@ -535,8 +535,7 @@ export class GameRenderer implements StageRenderer {
       panels = shown ? this.hud?.paintedPanels() : null,
       rect = (r: { x: number; y: number; width: number; height: number } | null | undefined) =>
         r ? [r.x, r.y, r.width, r.height].map((n) => Math.round(n * 100) / 100).join(',') : '';
-    const map = shown && this.minimap?.root.visible ? this.minimap.root.getBounds() : null;
-    canvas.dataset.hudMinimap = rect(map && map.width > 0 ? map : null);
+    canvas.dataset.hudMinimap = rect(shown ? this.minimap?.painted() : null);
     canvas.dataset.hudBars = rect(panels?.bars);
     canvas.dataset.hudWeapons = rect(panels?.weapons);
   }
@@ -1030,12 +1029,12 @@ export class GameRenderer implements StageRenderer {
       projectLowerEffectMasks(world, motion),
       this.tankLight,
     );
-    // The HUD's glass capsules, in the light of the field.
+    // The marks on the bare water follow the light of the field.
     const skin = hudSkinFor(world);
     this.tacticalHud?.update(world.tacticalHud, motion.hudShifts(1), this.view, skin);
-    this.minimap?.update(world, this.hudLayout.offsets.minimap, this.hudLayout.largeMapWidth, skin);
-    this.hud?.update(world, this.hudLayout, skin);
-    this.editSlider?.update(world.editSlider, this.hudLayout.offsets.editSlider);
+    this.minimap?.update(world, this.hudLayout, this.appliedResolution);
+    this.hud?.update(world, this.hudLayout, this.appliedResolution);
+    this.editSlider?.update(world.editSlider, this.hudLayout, this.appliedResolution);
     // A paused picture includes the flashes of its moment, under whatever covers the game.
     if (!this.externalMainEffects || (held && screenHoldsFlashes(world.mode))) {
       // A flash covers the whole view, and `SHAKE_MARGIN` past it for the shake.

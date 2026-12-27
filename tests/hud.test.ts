@@ -95,14 +95,14 @@ test('fire panel retreats by its full authored height after 75 idle frames', () 
   expect(hud.fireY).toBeCloseTo(-141.5, 6);
   expect(fireLayout(9).height).toBe(177);
 });
-test('weapon rows retain first mount order, first counter and short names', () => {
+test('weapon rows retain first mount order, first counter and whole names', () => {
   const tank = player(2002, 2001, 2002, 3010, 5006);
   tank.guns[0].counter = 10;
   tank.guns[2].counter = 0;
   const rows = weaponRows(tank);
   expect(rows.map((r) => [r.gun.part.type, r.count, r.label])).toEqual([
-    [2002, 2, "HC's"],
-    [2001, 1, 'BC'],
+    [2002, 2, '2× Heavy Cannons'],
+    [2001, 1, 'Basic Cannon'],
   ]);
   expect(rows[0].gun).toBe(tank.guns[0]);
   tank.guns[1].counter = 6;

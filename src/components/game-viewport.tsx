@@ -52,17 +52,17 @@ const screenOverRun = (mode: World['mode']) =>
  * The one place that chooses the HUD layout of the running game, for the renderer and the DOM
  * overlays alike: the real view of the window, the device kind (`phone` as the stylesheet's
  * `--draw-size` media query decides it, see `isPhone`), the safe-area insets (CSS pixels, turned
- * into stage pixels with the view's draw size) and the weapon panel's height
- * (`firePanelHeight` of the player's tank). The shell calls it again whenever one of them changes.
+ * into stage pixels with the view's draw size) and the weapon panel's rows
+ * (`weaponRowCount` of the player's tank). The shell calls it again whenever one of them changes.
  */
 export function shownHudLayout(
   view: ViewGeometry & { readonly drawSize: number },
   kind: HudLayoutKind,
-  weaponPanelHeight: number,
+  weaponRows: number,
   insetsCss: Partial<Insets> = {},
   devTools = false,
 ): HudLayout {
-  return hudLayout(view, kind, weaponPanelHeight, stageInsets(insetsCss, view.drawSize), devTools);
+  return hudLayout(view, kind, weaponRows, stageInsets(insetsCss, view.drawSize), devTools);
 }
 export function GameViewport({
   world,

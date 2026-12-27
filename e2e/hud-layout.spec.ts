@@ -38,8 +38,8 @@ const VIEWS = [
   phone(844, 390),
   phone(1000, 560),
 ];
-/** The edit slider at rest in the compact map's mode: x 24 and bounds from hud-geometry.json. */
-const SLIDER = { x: 12, y: 112, width: 122, height: 24 };
+/** How far the shade of a glass reaches past it, as this fixture sees it, in HUD units. */
+const SHADE = 6;
 
 /** `unpainted`: for the tests that read places and sizes only, never `drawn` or `hash`. */
 async function open(page: Page, options: { unpainted?: boolean } = {}) {
@@ -62,12 +62,12 @@ const state = (page: Page) =>
 /** An element's rectangle in the fixture's view, which sits at the page's top left. */
 const box = async (page: Page, selector: string) => (await page.locator(selector).boundingBox())!;
 
-function near(actual: Rect | null, expected: Rect, label: string) {
+function near(actual: Rect | null, expected: Rect, label: string, tolerance = 1) {
   expect(actual, label).not.toBeNull();
   const edges = (r: Rect) => [r.x, r.y, r.x + r.width, r.y + r.height];
   const wanted = edges(expected);
   edges(actual!).forEach((edge, i) =>
-    expect(Math.abs(edge - wanted[i]!), `${label}, edge ${i}`).toBeLessThanOrEqual(1),
+    expect(Math.abs(edge - wanted[i]!), `${label}, edge ${i}`).toBeLessThanOrEqual(tolerance),
   );
 }
 const inside = (r: Rect, outer: Rect) =>
@@ -85,41 +85,41 @@ test('every HUD piece and its hit area is where the layout puts it', async ({ pa
   for (const view of VIEWS) {
     const name = `${view.kind} ${view.width}x${view.height}`;
     const { layout, drawn, text } = await show(page, view);
-    const { rects, offsets, barsWidth } = layout;
-    // The map's glass paints exactly its rectangle: it has no outline around it.
-    near(drawn.minimap, rects.minimap, `${name} minimap`);
-    near(drawn.bars, rects.bars, `${name} bars`);
-    near(drawn.weapons, rects.weapons, `${name} weapons`);
+    const { rects } = layout,
+      barsWidth = rects.bars.width,
+      unit = view.kind === 'phone' ? 1 : 0.5;
+    // A glass paints a soft shade round its rectangle: that much more at each side.
+    const shaded = (rect: Rect) => ({
+      x: rect.x - SHADE * unit,
+      y: rect.y - SHADE * unit,
+      width: rect.width + 2 * SHADE * unit,
+      height: rect.height + 2 * SHADE * unit,
+    });
+    near(drawn.minimap, shaded(rects.minimap), `${name} minimap`, 2);
+    near(drawn.bars, shaded(rects.bars), `${name} bars`, 2);
+    near(drawn.weapons, shaded(rects.weapons), `${name} weapons`, 2);
+    // Under the map, as wide as it is.
     const slider = {
-      ...SLIDER,
-      x: SLIDER.x + offsets.editSlider.x,
-      y: SLIDER.y + offsets.editSlider.y,
+      x: rects.minimap.x,
+      y: rects.minimap.y + rects.minimap.height + 8 * unit,
+      width: rects.minimap.width,
+      height: 36 * unit,
     };
-    near(drawn.editSlider, slider, `${name} edit slider`);
+    near(drawn.editSlider, shaded(slider), `${name} edit slider`, 2);
     near(await box(page, '.pause-hit'), rects.pause, `${name} pause`);
     near(await box(page, '.edit-hit'), slider, `${name} edit hit area`);
     const map = await box(page, '.map-hit');
     expect([map.x, map.y], `${name} map hit area`).toEqual([rects.minimap.x, rects.minimap.y]);
 
-    expect(Math.abs(drawn.bars!.width - barsWidth), `${name} bars width`).toBeLessThanOrEqual(1);
     expect(inside(text.name, rects.bars), `${name} tank name inside the panel`).toBe(true);
     expect(inside(text.count, rects.bars), `${name} bubble count inside the panel`).toBe(true);
     expect(overlap(text.name, text.count), `${name} name and count apart`).toBe(false);
-    textHeights.add(`${text.name.height.toFixed(2)}/${text.count.height.toFixed(2)}`);
+    textHeights.add(`${view.kind} ${text.name.height.toFixed(2)}/${text.count.height.toFixed(2)}`);
 
     const groups = Object.entries(rects);
     groups.forEach(([first, a], i) =>
       groups.slice(i + 1).forEach(([second, b]) => {
-        // With the bars at the bottom of a view no wider than today's, the pause button sits
-        // inside the panel's right end, by design; a wider view parts them, and an upright phone
-        // has the button above the bars.
-        const together =
-          layout.slide === 'bottom' &&
-          view.width <= 550 &&
-          !layout.upright &&
-          first === 'bars' &&
-          second === 'pause';
-        expect(overlap(a, b), `${name} ${first}/${second}`).toBe(together);
+        expect(overlap(a, b), `${name} ${first}/${second}`).toBe(false);
       }),
     );
     expect(overlap(rects.bars, slider), `${name} bars/edit button`).toBe(false);
@@ -127,11 +127,10 @@ test('every HUD piece and its hit area is where the layout puts it', async ({ pa
     if (layout.slide === 'top') {
       expect(Math.abs(rects.bars.x + barsWidth / 2 - view.width / 2)).toBeLessThan(0.01);
       expect(Math.abs(rects.bars.y - rects.minimap.y)).toBeLessThan(0.01);
-    } else expect(view.height - rects.bars.y - rects.bars.height).toBeLessThanOrEqual(11.01);
+    } else expect(view.height - rects.bars.y - rects.bars.height).toBeLessThanOrEqual(12.01);
   }
-  // Shorter bars, same text: one pair of text heights in every view.
-  expect([...textHeights]).toHaveLength(1);
-  expect((await show(page, desktop(480, 600))).layout.barsWidth).toBeLessThan(524);
+  // Shorter bars, same text: one pair of text heights in every view of a kind.
+  expect([...textHeights]).toHaveLength(2);
   expect((await show(page, phone(390, 844))).layout.slide).toBe('bottom');
   expect((await show(page, phone(844, 390))).layout.slide).toBe('top');
   expect(errors).toEqual([]);
@@ -140,15 +139,15 @@ test('every HUD piece and its hit area is where the layout puts it', async ({ pa
 test('a long name of wide letters ends before the bubble count', async ({ page }) => {
   const errors = await open(page, { unpainted: true });
   const name = 'W'.repeat(25);
-  // A 390 wide phone, and views that give the panel its 390 and 300 widths.
-  for (const view of [phone(390, 844), desktop(416, 600), desktop(320, 600)]) {
+  // A usual phone, the narrowest one, and a desktop's full and least widths.
+  for (const view of [phone(390, 844), phone(320, 568), desktop(960, 540), desktop(160, 400)]) {
     const { layout, text } = await show(page, { ...view, name });
-    const label = `${view.width} wide, bars ${layout.barsWidth}`;
+    const label = `${view.width} wide, bars ${layout.rects.bars.width}`;
     const gap = text.count.x - (text.name.x + text.name.width);
-    expect(gap, label).toBeGreaterThan(4);
+    expect(gap, label).toBeGreaterThan(view.kind === 'phone' ? 4 : 2);
     expect(inside(text.name, layout.rects.bars), label).toBe(true);
   }
-  expect((await show(page, desktop(320, 600))).layout.barsWidth).toBe(300);
+  expect((await show(page, desktop(160, 400))).layout.rects.bars.width).toBe(150);
   expect(errors).toEqual([]);
 });
 
@@ -171,13 +170,14 @@ test('the panels slide fully out of every view and the weapons wait for a reveal
     [phone(390, 844), true],
     [phone(844, 390), false],
   ] as const) {
-    const part = await show(page, { ...view, barsProgress: 0.2 });
+    const part = await show(page, { ...view, barsProgress: 0.3 });
     const moved = part.drawn.bars!.y - part.layout.rects.bars.y;
-    if (down) expect(moved).toBeGreaterThan(15);
+    // (The whole way is a panel and its margin; the shade starts a little above the panel.)
+    if (down) expect(moved).toBeGreaterThan(4);
     else {
       // Cut off by the top edge: only the panel's bottom tells how far it went.
       const bottom = part.drawn.bars!.y + part.drawn.bars!.height;
-      expect(bottom).toBeLessThan(part.layout.rects.bars.y + part.layout.rects.bars.height - 15);
+      expect(bottom).toBeLessThan(part.layout.rects.bars.y + part.layout.rects.bars.height - 4);
     }
   }
   expect(errors).toEqual([]);
@@ -199,8 +199,8 @@ test('the 550x450 desktop layout draws the picture of the default one', async ({
     expect(await places()).toEqual(givenPlaces);
   }
   // The overlays' places of the 550x450 game.
-  expect((await places())[0]).toEqual({ x: 512, y: 410, width: 24, height: 24 });
-  expect((await places())[1]).toMatchObject({ x: 12, y: 12.5 });
+  expect((await places())[0]).toEqual({ x: 516, y: 416, width: 26, height: 26 });
+  expect((await places())[1]).toEqual({ x: 8, y: 8, width: 22, height: 22 });
   expect(errors).toEqual([]);
 });
 
@@ -210,7 +210,7 @@ test('clicks land on the drawn pause button, minimap and edit slider', async ({ 
     const { layout, drawn } = await show(page, view);
     await page.mouse.click(...centre(layout.rects.pause));
     expect((await state(page)).pause).toBe(1);
-    const button = { ...layout.rects.minimap, width: 24, height: 24 };
+    const button = { ...layout.rects.minimap, width: 22, height: 22 };
     await page.mouse.move(...centre(button));
     expect((await state(page)).mapHovered).toBe(true);
     await page.mouse.click(...centre(button));

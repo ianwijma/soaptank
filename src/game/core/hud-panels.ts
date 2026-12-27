@@ -1,39 +1,91 @@
-/**
- * The HUD panels' own rectangles, in stage pixels from their origins (the origins are in
- * hud-geometry.json). Drawing (render/hud-view.ts) and placement (hud-layout.ts) both read them.
- */
-export const BARS_PANEL = { x: -17.7, y: 0, width: 524.2, height: 43, radius: 7 } as const;
-export const WEAPONS_PANEL = { x: -26.05, y: 0.45, width: 122.45, radius: 7 } as const;
-/** The pause button: its size and its distance to the corner in the 550x450 layout. */
-export const PAUSE_BUTTON = { right: 14, bottom: 16, size: 24 } as const;
+import { secondaryRate, weaponRows } from './hud';
+import type { HudLayoutKind } from './hud-layout';
+import type { Tank } from './types';
 
 /**
- * What the bars panel holds when it is drawn `width` wide: the two bars get shorter by what the
- * panel loses, the text keeps its size, the name stays on the left and the count keeps its distance
- * to the right edge.
+ * The sizes of the HUD's parts. They are written in CSS pixels at the device's own draw size (2 on a
+ * desktop, 1 on a phone; `core/draw-size`) and given out in stage pixels, so that a part has about the
+ * same size everywhere, and grows with a draw size the player chooses. Drawing (`render/hud-view`,
+ * `minimap-view`, `edit-slider-view`), placement (`hud-layout`) and the buttons over them read these.
  */
-export function barsContent(width: number = BARS_PANEL.width) {
-  const cut = BARS_PANEL.width - width;
-  return {
-    panel: { ...BARS_PANEL, width },
-    health: { x: -7.5, y: 20, width: 501.5 - cut, height: 10 },
-    healthFrame: { x: -7.85, y: 19.65, width: 502.2 - cut, height: 10.7 },
-    growth: { x: -7.5, y: 33, width: 501.5 - cut, height: 5 },
-    growthFrame: { x: -7.85, y: 32.65, width: 502.2 - cut, height: 5.7 },
-    /** Left edge of the tank's name. */
-    name: { x: -5.5, y: 5.45 },
-    /** Right edge of "N Bubbles left". */
-    count: { x: 492.95 - cut, y: 5.45 },
-  };
+const SHARED = {
+  map: { width: 152, least: 100, height: 116, cell: 26, dot: 7 },
+  mapButton: 44,
+  edit: 36,
+  /** Between a part and the one below it. */
+  gap: 8,
+  pause: 52,
+  corner: 26,
+};
+const SIZES = {
+  desktop: {
+    ...SHARED,
+    margin: 16,
+    bars: {
+      width: 420,
+      least: 300,
+      height: 80,
+      side: 20,
+      text: 14,
+      name: 20,
+      health: { y: 36, height: 14 },
+      growth: { y: 57, height: 7 },
+    },
+    weapons: { width: 190, side: 18, top: 13, text: 14, line: 16, space: 4, bar: 7, between: 8 },
+  },
+  phone: {
+    ...SHARED,
+    margin: 12,
+    // Three rows of fields, and no more: upright the arena's panel opens under it, above the tank.
+    map: { ...SHARED.map, height: 94 },
+    // Low, so that upright the pause button above it stays clear of the resting "2ND" button.
+    bars: {
+      width: 420,
+      least: 290,
+      height: 66,
+      side: 18,
+      text: 12,
+      name: 16,
+      health: { y: 29, height: 12 },
+      growth: { y: 47, height: 6 },
+    },
+    weapons: { width: 150, side: 14, top: 10, text: 12, line: 14, space: 3, bar: 5, between: 6 },
+  },
+};
+export type HudSizes = (typeof SIZES)['desktop'];
+
+/** Stage pixels for a CSS pixel at the device's own draw size. */
+const UNIT: Record<HudLayoutKind, number> = { desktop: 0.5, phone: 1 };
+export const hudUnit = (kind: HudLayoutKind): number => UNIT[kind];
+
+const scaled = <T>(value: T, by: number): T =>
+  (typeof value === 'number'
+    ? value * by
+    : Object.fromEntries(
+        Object.entries(value as object).map(([key, one]) => [key, scaled(one, by)]),
+      )) as T;
+const inStagePixels: Record<HudLayoutKind, HudSizes> = {
+  desktop: scaled(SIZES.desktop, UNIT.desktop),
+  phone: scaled(SIZES.phone, UNIT.phone),
+};
+export const hudSizes = (kind: HudLayoutKind): HudSizes => inStagePixels[kind];
+
+/** The most kinds of weapon that get a row. */
+export const MOST_WEAPON_ROWS = 9;
+/** The rows of the weapon panel: one for each kind of primary weapon, one for all secondary ones. */
+export const weaponRowCount = (tank: Pick<Tank, 'guns'>) =>
+  Math.min(MOST_WEAPON_ROWS, weaponRows(tank).length) + (secondaryRate(tank) > 0 ? 1 : 0);
+/** How high the weapon panel is with this many rows. */
+export function weaponsHeight(kind: HudLayoutKind, rows: number): number {
+  const { top, line, space, bar, between } = hudSizes(kind).weapons,
+    shown = Math.max(1, Math.min(MOST_WEAPON_ROWS + 1, rows || 1));
+  return 2 * top + shown * (line + space + bar + between) - between;
 }
 
-/** The smallest space between the tank's name and the bubble count. */
-export const NAME_GAP = 8;
-
-/** How wide the name may be so that it ends `NAME_GAP` before a count `countWidth` wide. */
-export function nameRoom(width: number, countWidth: number): number {
-  const { name, count } = barsContent(width);
-  return Math.max(0, count.x - countWidth - NAME_GAP - name.x);
+/** How wide the tank's name may be so that it ends clear of a count `countWidth` wide. */
+export function nameRoom(kind: HudLayoutKind, width: number, countWidth: number): number {
+  const { bars, gap } = hudSizes(kind);
+  return Math.max(0, width - 2 * bars.side - countWidth - gap);
 }
 
 /** The name as it is, or cut short with an ellipsis so that `measure` of it is at most `room`. */

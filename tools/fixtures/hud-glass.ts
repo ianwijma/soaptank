@@ -90,14 +90,14 @@ export async function showHudGlass(host: HTMLElement) {
     // The renderer's own choice: the skin of the pinned light.
     const skin = hudSkinFor(world);
     tactical.update(world.tacticalHud, undefined, undefined, skin);
-    minimap.update(world, undefined, undefined, skin);
-    hud.update(world, undefined, skin);
+    minimap.update(world, undefined, 2);
+    hud.update(world, undefined, 2);
     app.render();
     canvas.getContext('2d')!.drawImage(app.canvas, 0, 0, SIZE.width * 2, SIZE.height * 2);
     // What the HUD was given, for the e2e: the skin itself, not the water behind it.
     return {
       light,
-      skin: { uiLight: skin.uiLight, waterInk: skin.waterInk, hairWidth: skin.hairWidth },
+      skin: { uiLight: skin.uiLight, waterInk: skin.waterInk },
       // Where the life panel is painted, in stage pixels.
       panel: hud.paintedPanels().bars,
     };

@@ -8,6 +8,7 @@ import type { AssetPack } from '../../src/game/assets/asset-pack';
 import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
 import { HUD, LIFE_REST_Y, firePanelHeight } from '../../src/game/core/hud';
 import { hudLayout, type HudLayoutKind, type Rect } from '../../src/game/core/hud-layout';
+import { weaponRowCount } from '../../src/game/core/hud-panels';
 import { windowView } from '../../src/game/core/view-geometry';
 import { STARTER } from '../../src/game/data/catalog';
 import type { GameRenderer } from '../../src/game/render/pixi-renderer';
@@ -105,7 +106,7 @@ export function showHudLayoutFixture(pack: AssetPack, host: HTMLElement) {
     for (const key of Object.keys(calls) as (keyof typeof calls)[]) calls[key] = 0;
     world = stagedWorld(shown);
     const view = windowView({ width, height, drawSize: 1 });
-    const layout = hudLayout(view, kind, firePanelHeight(world.player));
+    const layout = hudLayout(view, kind, weaponRowCount(world.player));
     const given = shown.defaultLayout ? undefined : layout;
 
     container = document.createElement('div');

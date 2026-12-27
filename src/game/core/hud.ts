@@ -15,9 +15,9 @@ export function weaponRows(tank: Pick<Tank, 'guns'>) {
     else rows.set(gun.part.type, { gun, count: 1, label: '', fill: 0 });
   }
   for (const row of rows.values()) {
-    const short = partById(row.gun.part.type)?.shortName ?? '';
-    // substr(0, -2) removes the final two characters.
-    row.label = row.count === 1 ? short.slice(0, -2) : short;
+    const part = partById(row.gun.part.type);
+    // ("2× 3 Parallels": a name may start with a number of its own.)
+    row.label = row.count === 1 ? (part?.name ?? '') : `${row.count}× ${part?.pluralName ?? ''}`;
     const rate = WEAPONS[row.gun.part.type]?.rate ?? 1;
     row.fill = Math.max(0, Math.min(1, (rate - row.gun.counter) / rate));
   }
@@ -30,6 +30,7 @@ export const secondaryRate = (tank: Pick<Tank, 'guns'>) =>
       .filter((g) => Math.floor(g.part.type / 1000) === 3)
       .map((g) => WEAPONS[g.part.type]?.rate ?? 40),
   );
+/** The heights `HudState` moves the weapon panel by; what is drawn is `hud-panels`' own. */
 export const fireLayout = (count: number) => HUD.fire.layouts[Math.max(0, Math.min(8, count - 1))];
 export function firePanelHeight(tank: Pick<Tank, 'guns'>) {
   const layout = fireLayout(weaponRows(tank).length);
