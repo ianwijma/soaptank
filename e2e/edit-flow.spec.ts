@@ -73,14 +73,19 @@ test(`edit slider: map variants, direct edit menu, same-level choice and editor 
   page,
 }) => {
   const { edit, errors } = await startGuardedRun(page);
-  await expect.poll(async () => (await edit.boundingBox())!.width).toBeCloseTo(122, 0);
+  // Under the map of each mode: as wide as the small one, and only a letter beside a hidden one.
+  const place = async () => {
+    const { y, width } = (await edit.boundingBox())!;
+    return [Math.round(y), Math.round(width)];
+  };
+  await expect.poll(place).toEqual([70, 76]);
   const map = page.getByRole('button', { name: 'Change map size' });
   await map.click();
-  await expect.poll(async () => (await edit.boundingBox())!.width).toBeCloseTo(401.45, 0);
+  await expect.poll(place).toEqual([286, 76]);
   await map.click();
-  await expect.poll(async () => (await edit.boundingBox())!.width).toBeCloseTo(24, 0);
+  await expect.poll(place).toEqual([34, 22]);
   await map.click();
-  await expect.poll(async () => (await edit.boundingBox())!.width).toBeCloseTo(122, 0);
+  await expect.poll(place).toEqual([70, 76]);
   // There is no confirm dialog (maintainer, 2026-12-03): Edit opens the edit menu straight away,
   // by click and by the keyboard alike.
   const choice = page.getByRole('dialog', { name: 'Upgrade your tank', exact: true });

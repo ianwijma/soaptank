@@ -1,5 +1,7 @@
 'use client';
+import type { CSSProperties } from 'react';
 import type { World } from '@/game/simulation/world';
+import { Pill, Water } from './kit/kit';
 import { Icon } from './ui';
 import { hudReadout, waveCounterText } from '@/game/core/hud';
 import { DEFAULT_HUD_LAYOUT, pauseButtonRect, type HudLayout } from '@/game/core/hud-layout';
@@ -19,18 +21,22 @@ export function GameHud({
   onEdit: () => void;
   layout?: HudLayout;
 }) {
-  const { x, y, width, height } = pauseButtonRect(layout);
+  const { x, y, width } = pauseButtonRect(layout);
   return (
     <div className="game-hud">
-      <WorldMap world={world} onCycle={onMap} offset={layout.offsets.minimap} />
-      <button
-        className="pause-hit"
-        style={{ left: x, top: y, width, height }}
-        aria-label="Pause game"
-        onClick={onPause}
-      >
-        <Icon name="pause" size={12} />
-      </button>
+      <WorldMap world={world} onCycle={onMap} layout={layout} />
+      <Water kind="clear">
+        <Pill
+          calm
+          data-round
+          className="pause-hit"
+          style={{ left: x, top: y, '--kit-tap': `${width}px` } as CSSProperties}
+          aria-label="Pause game"
+          onClick={onPause}
+        >
+          <Icon name="pause" size={width * 0.42} />
+        </Pill>
+      </Water>
       <p className="sr-only" aria-label="Field guide">
         {tutorialDescription(world.field.tutorial)}
       </p>
@@ -50,7 +56,7 @@ export function GameHud({
         Off-screen enemies on radar:{' '}
         {world.tacticalHud.passives.filter((indicator) => indicator.kind === 'radar').length}.
       </p>
-      <EditTankControl world={world} onEdit={onEdit} offset={layout.offsets.editSlider} />
+      <EditTankControl world={world} onEdit={onEdit} layout={layout} />
     </div>
   );
 }

@@ -1,6 +1,5 @@
 import { expect, test } from './helpers/frame-paced-test';
 import { passStartScreen } from './helpers/start-screen';
-import { readFileSync } from 'node:fs';
 import { builtInTanks } from './helpers/built-in-tanks';
 import { waitForMainMenu } from './helpers/main-menu';
 import { visitAdjacentFieldAndReturn } from './helpers/field-travel';
@@ -14,10 +13,6 @@ import { PROFILE_VERSION } from '../src/game/core/profile-version';
 import type { TankDesign } from '../src/game/core/types';
 
 const avatars: TankDesign[] = builtInTanks.avatar_defaults;
-// The Edit button's hit bounds in the compact map's layout.
-const editBounds: { x: number } = JSON.parse(
-  readFileSync('src/game/data/hud-geometry.json', 'utf8'),
-).edit.modes[0].bounds;
 
 test(`upgrade menu keeps the live game canvas visible under a dim layer and blocks input`, async ({
   page,
@@ -67,13 +62,15 @@ test(`upgrade menu keeps the live game canvas visible under a dim layer and bloc
   const mapText = () => page.locator('#map-description').textContent();
   const mapBefore = await mapText();
   // The Edit button slides in again after the field travel. Part way in, its centre is left of the
-  // stage, where it is clipped away: wait until it is at rest (the slider's x within 2 of 24).
+  // stage, where it is clipped away: wait until it is at rest, at the map's left edge.
   await expect(edit).toBeEnabled({ timeout: 15000 });
   await expect
     .poll(() => edit.evaluate((node) => parseFloat((node as HTMLElement).style.left)), {
       timeout: 15000,
     })
-    .toBeGreaterThan(22 + editBounds.x);
+    .toBeGreaterThan(
+      (await map.evaluate((node) => parseFloat((node as HTMLElement).style.left))) - 1,
+    );
   // Where the HUD buttons are, before the menu covers them.
   const mapBox = (await map.boundingBox())!,
     editBox = (await edit.boundingBox())!;

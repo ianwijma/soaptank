@@ -142,7 +142,7 @@ export async function showTacticalHudProof(host: HTMLElement) {
     app.stage.addChild(hud.root, edit.root);
     const drawWorldHud = () => {
       view.update(world.tacticalHud, undefined, undefined, skin);
-      hud.update(world, undefined, skin);
+      hud.update(world);
       edit.update(world.editSlider);
       app.render();
       copy();

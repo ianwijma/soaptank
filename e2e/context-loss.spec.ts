@@ -211,8 +211,11 @@ const look = (page: Page, picture: Buffer, before: Buffer = picture, bare: Buffe
     [[...picture], [...before], [...bare]],
   );
 
-/** The game picture is on the canvas: field, HUD and tank. */
-const SHOWN = 0.2;
+/**
+ * The game picture is on the canvas. An empty one gives 0; the calm sand under the clear HUD gives
+ * 0.17 or more.
+ */
+const SHOWN = 0.1;
 /** Two pictures of one scene differ by less, as in `photoreal-context-loss.spec.ts`. */
 const SAME = 0.03;
 /** Pictures of the next artwork bucket uploaded before the context goes. */

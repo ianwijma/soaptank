@@ -1,115 +1,115 @@
 import { Container, Graphics } from 'pixi.js';
-import { MINIMAP, mapCenter, mapDotFrame } from '../core/minimap';
-import type { Vec } from '../core/types';
+import { DEFAULT_HUD_LAYOUT, mapButtonRect, mapRect, type HudLayout } from '../core/hud-layout';
+import { hudSizes, hudUnit } from '../core/hud-panels';
+import { mapCenter, mapDotFrame } from '../core/minimap';
 import type { World } from '../simulation/world';
-import { cornerBrackets, glassCapsule, type HudSkin } from './hud-skin';
+import { HUD_GLASS, HudGlass } from './hud-glass';
+import { HUD_INK, HUD_SUN } from './hud-skin';
 
-/** The compact / large / hidden map, fixed in stage coordinates; `offset` is the HUD layout's. */
+/** Half the size of the button's sign, CSS pixels at the device's own draw size. */
+const SIGN = 6.5;
+
+/** The compact / large / hidden map; a `HudLayout` places it. */
 export class MinimapView {
   root = new Container();
   private paint = new Graphics();
-  /** The glass, under the marks. */
-  private plate = new Graphics();
-  private plateKey = '';
-  /** The skin of the last update. */
-  private skin?: HudSkin;
+  private glass = new HudGlass(2.6);
   constructor() {
-    this.root.position.set(MINIMAP.origin.x, MINIMAP.origin.y);
-    this.root.addChild(this.paint, this.plate);
-    this.plate.zIndex = -1;
-    this.root.sortableChildren = true;
+    this.root.addChild(this.glass.root, this.paint);
   }
-  /** `largeWidth` narrows the large map (the HUD layout's `largeMapWidth`). */
-  update(
-    world: World,
-    offset: Vec = { x: 0, y: 0 },
-    largeWidth: number | undefined,
-    skin: HudSkin,
-  ) {
-    this.root.position.set(MINIMAP.origin.x + offset.x, MINIMAP.origin.y + offset.y);
-    this.draw(world, largeWidth, skin);
+  private size = { width: 0, height: 0 };
+  /** Where it is painted, in canvas pixels; null while it is left out. For tests. */
+  painted() {
+    if (!this.root.visible || !this.size.width) return null;
+    const { x, y } = this.root.getGlobalPosition();
+    return { x, y, ...this.size };
   }
-  private draw(world: World, largeWidth: number | undefined, skin: HudSkin) {
-    const ink = skin.ink;
-    const g = this.paint,
+  /** `resolution`: canvas pixels to a stage pixel. */
+  update(world: World, layout: HudLayout = DEFAULT_HUD_LAYOUT, resolution = 1) {
+    const { kind } = layout,
+      sizes = hudSizes(kind),
+      unit = hudUnit(kind),
       mode = world.mapMode,
-      authored = MINIMAP.modes[mode - 1];
-    // A narrower large map keeps its cells' size and stays centred on the same field.
-    const cut =
-      mode === 2 && authored.size && largeWidth !== undefined
-        ? Math.max(0, authored.size.width - largeWidth)
-        : 0;
-    const layout = cut
-      ? {
-          scale: authored.scale,
-          center: { x: authored.center.x - cut / 2, y: authored.center.y },
-          size: { width: authored.size!.width - cut, height: authored.size!.height },
-        }
-      : authored;
-    const center = mapCenter(world);
-    g.clear();
-    if (skin !== this.skin) {
-      this.skin = skin;
-      this.plateKey = '';
-    }
-    // The glass is drawn once into its own layer and again only when its shape changes.
-    const key = `${layout.size?.width}x${layout.size?.height}`;
-    if (key !== this.plateKey) {
-      this.plateKey = key;
-      const p = this.plate.clear();
-      if (layout.size) {
-        glassCapsule(p, skin, 0, 0, layout.size.width, layout.size.height, 8, skin.mapPlate);
-        cornerBrackets(p, skin, layout.size.width, layout.size.height);
-      }
-      // The same corner radius as the map, so the button's corner sits in the map's.
-      glassCapsule(p, skin, 0, 0, 24.5, 24, 8);
-    }
-    if (layout.size) {
-      const x = (col: number) => layout.center.x + (col - center.col) * 25 * layout.scale;
-      const y = (row: number) => layout.center.y + (row - center.row) * 25 * layout.scale;
-      // The simple fallback uses the same viewport and cell spacing as the authored map.
+      rect = mapRect(layout, mode),
+      button = mapButtonRect(layout),
+      folded = mode === 3,
+      // The middle of the button's sign: in the compact map close to the corner, clear of the fields.
+      sign = mode === 1 ? 16 * unit : button.width / 2,
+      g = this.paint.clear();
+    let signed = true;
+    this.root.position.set(rect.x, rect.y);
+    this.size = { width: rect.width, height: rect.height };
+    this.glass.update(
+      { ...rect, x: 0, y: 0 },
+      folded ? HUD_GLASS.button : HUD_GLASS.panel,
+      folded ? rect.width / 2 : sizes.corner,
+      unit,
+      resolution,
+      folded && world.mapHovered ? 1 : 0,
+    );
+    if (!folded) {
+      // The large map keeps the size of its cells from the data.
+      const large = mode === 2,
+        cell = large ? 25 : sizes.map.cell,
+        r = large ? 7.5 : sizes.map.dot,
+        line = Math.max(unit * 1.6, r * 0.18),
+        center = mapCenter(world),
+        x = (col: number) => rect.width / 2 + (col - center.col) * cell,
+        y = (row: number) => rect.height / 2 + (row - center.row) * cell,
+        edge = r + 4 * unit;
       const inside = (col: number, row: number) =>
-        x(col) > 8 &&
-        y(row) > 8 &&
-        x(col) < layout.size!.width - 8 &&
-        y(row) < layout.size!.height - 8;
-      for (const { from, to } of world.connections.values()) {
+        x(col) >= edge &&
+        y(row) >= edge &&
+        x(col) <= rect.width - edge &&
+        y(row) <= rect.height - edge;
+      for (const { from, to } of world.connections.values())
         if (inside(from.col, from.row) && inside(to.col, to.row))
           g.moveTo(x(from.col), y(from.row))
             .lineTo(x(to.col), y(to.row))
-            .stroke({ color: ink, alpha: 0.55, width: 2 * layout.scale });
-      }
+            .stroke({ color: HUD_INK, alpha: 0.55, width: line * 1.25 });
       for (const field of world.fields.values()) {
         if (!inside(field.col, field.row)) continue;
         const cx = x(field.col),
           cy = y(field.row),
-          r = 7.5 * layout.scale;
+          near = SIGN * unit + r;
+        // A visited field in the sign's place is shown instead of it; the button still works.
+        if (Math.abs(cx - sign) < near && Math.abs(cy - sign) < near) signed = false;
         g.circle(cx, cy, r)
-          .fill({ color: ink, alpha: mapDotFrame(field) === 1 ? 0.4 : 0 })
-          .stroke({ color: ink, width: Math.max(1.2, layout.scale) });
+          .fill({ color: HUD_INK, alpha: mapDotFrame(field) === 1 ? 0.45 : 0 })
+          .stroke({ color: HUD_INK, width: line });
         if (field.destroyed)
           g.moveTo(cx - r, cy - r)
             .lineTo(cx + r, cy + r)
             .moveTo(cx + r, cy - r)
             .lineTo(cx - r, cy + r)
-            .stroke({ color: ink, width: 1.5 * layout.scale });
+            .stroke({ color: HUD_INK, width: line });
       }
-      g.circle(layout.center.x, layout.center.y, 1.75).fill({ color: ink, alpha: 0.75 });
+      // Here.
+      g.circle(rect.width / 2, rect.height / 2, r * 0.62).fill(HUD_SUN);
     }
-    if (world.mapHovered) g.roundRect(0, 0, 24.5, 24, 8).fill({ color: ink, alpha: 0.3 });
-    if (mode === 2) g.moveTo(6, 6.5).lineTo(17.4, 6.5).stroke({ color: ink, width: 1 });
-    else {
-      g.rect(6, 6.5, 11.4, 11).stroke({ color: ink, width: 1 });
-      if (mode === 1) g.circle(11.7, 11.75, 1.75).stroke({ color: ink, width: 1 });
-      else
-        g.moveTo(11.7, 6.5)
-          .lineTo(11.7, 17.5)
-          .moveTo(6, 12)
-          .lineTo(17.4, 12)
-          .stroke({ color: ink, width: 1 });
+    if (signed) this.icon(g, sign, unit, mode, world.mapHovered);
+  }
+  /** What the button does next: a larger map, none, or the compact one. */
+  private icon(g: Graphics, middle: number, unit: number, mode: number, hovered: boolean) {
+    const half = SIGN * unit,
+      from = middle - half,
+      to = middle + half,
+      stroke = { color: hovered ? HUD_SUN : HUD_INK, width: 1.8 * unit, cap: 'round' as const };
+    if (mode === 2) {
+      g.moveTo(from, middle).lineTo(to, middle).stroke(stroke);
+      return;
     }
+    g.roundRect(from, from, 2 * half, 2 * half, 3 * unit).stroke(stroke);
+    if (mode === 1) g.circle(middle, middle, 1.8 * unit).fill(stroke.color);
+    else
+      g.moveTo(middle, from)
+        .lineTo(middle, to)
+        .moveTo(from, middle)
+        .lineTo(to, middle)
+        .stroke(stroke);
   }
   destroy() {
+    this.glass.destroy();
     this.root.destroy({ children: true });
   }
 }

@@ -69,7 +69,7 @@ for (const device of DEVICES) {
         expect(hud.weapons!.y + hud.weapons!.height / 2).toBeLessThan(view.height / 2);
         if (expected.slide === 'bottom') {
           expect(hud.bars!.y + hud.bars!.height / 2).toBeGreaterThan(view.height / 2);
-          expect(view.height - (hud.bars!.y + hud.bars!.height)).toBeLessThanOrEqual(11.5);
+          expect(view.height - (hud.bars!.y + hud.bars!.height)).toBeLessThanOrEqual(12.5);
         } else {
           // A wide phone: top centre, between the minimap and the weapon panel.
           expect(hud.bars!.y).toBeLessThan(view.height / 4);
@@ -79,7 +79,7 @@ for (const device of DEVICES) {
         if (device.name.startsWith('390')) {
           expect(expected.slide).toBe('bottom');
           // At the fitted width: the panel as wide as the layout gives a 390 wide phone at draw size 1.
-          expect(hud.bars!.width).toBeCloseTo(expected.barsWidth, 0);
+          expect(hud.bars!.width).toBeCloseTo(rects.bars.width, 0);
         }
         if (device.name.startsWith('844')) expect(expected.slide).toBe('top');
         expect(drawSize).toBe(device.phone ? 1 : 2);

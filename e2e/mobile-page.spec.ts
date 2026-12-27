@@ -254,8 +254,7 @@ test.describe('upright phone layout', () => {
     for (const [name, rect] of Object.entries(hud) as [string, Rect][]) expectSafe(rect, name);
     expectSafe(pause, 'pause');
     expect(pause.y + pause.height, 'pause above the bars').toBeLessThanOrEqual(hud.bars!.y);
-    expect([pause.width, pause.height], 'a comfortable tap').toEqual([48, 48]);
-    await expect(page.locator('.pause-hit')).toHaveCSS('color', 'rgb(255, 255, 255)');
+    expect([pause.width, pause.height], 'a comfortable tap').toEqual([52, 52]);
     const hint = () => page.locator('.game-canvas').getAttribute('data-captions');
     await expect.poll(hint).toBe('shown');
     // The play view is the whole window, the simulation box centred in it.

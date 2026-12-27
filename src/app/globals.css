@@ -20,8 +20,8 @@
   --safe-bottom: 0px;
   --safe-left: 0px;
   /*
-   * The glass (decisions 142, 143), used by the rules at the end of this file. Panels are glass
-   * capsules, round buttons are Dewdrop bubbles. Kept subtle.
+   * The glass (decisions 142, 143), used by the rules at the end of this file for what is not made of
+   * the UI kit yet.
    */
   --glass-fill: rgb(14 38 52 / 0.55);
   /* The fill where backdrop-filter is missing. */
@@ -34,30 +34,6 @@
   --glass-edge-3: rgb(220 250 255 / 0.07);
   --glass-outline: rgb(225 250 255 / 0.5);
   --glass-highlight: linear-gradient(to bottom, rgb(255 255 255 / 0.16), rgb(255 255 255 / 0) 45%);
-  --bubble-body: radial-gradient(
-    circle at 42% 38%,
-    rgb(190 240 250 / 0.22),
-    rgb(190 240 250 / 0.1) 70%
-  );
-  --bubble-rim: radial-gradient(
-    closest-side,
-    rgb(225 250 255 / 0) 0,
-    rgb(225 250 255 / 0.06) 45%,
-    rgb(225 250 255 / 0.18) 70%,
-    rgb(225 250 255 / 0.38) 88%,
-    rgb(225 250 255 / 0.6) 100%
-  );
-  /* Thin-film colour on the rim: cyan, violet, rose, gold. */
-  --bubble-film: conic-gradient(
-    from 200deg,
-    rgb(120 235 255 / 0.5),
-    rgb(170 150 255 / 0.4),
-    rgb(255 150 200 / 0.4),
-    rgb(255 220 130 / 0.4),
-    rgb(120 235 255 / 0.5)
-  );
-  /* One crescent of light, upper left (light from about -132 degrees), edge blurred. */
-  --bubble-highlight: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cdefs%3E%3Cfilter id='b' x='-20%25' y='-20%25' width='140%25' height='140%25'%3E%3CfeGaussianBlur stdDeviation='1.8'/%3E%3C/filter%3E%3C/defs%3E%3Cpath d='M16 50A26 26 0 0 1 50 16A44 44 0 0 0 16 50Z' fill='white' fill-opacity='.55' filter='url(%23b)'/%3E%3C/svg%3E");
   color-scheme: dark;
 }
 * {
@@ -234,15 +210,6 @@ p {
     --upright-wide: calc(
       min(var(--draw-size), tan(atan2(100dvw, 360px))) / min(var(--draw-size), var(--safe-fit))
     );
-  }
-  /* The pause button in a run is a bubble like the pause screen's, in white. Its size
-     is the HUD layout's (`UPRIGHT_PAUSE_SIZE`). */
-  .game-hud .pause-hit {
-    color: #fff;
-  }
-  .game-hud .pause-hit svg {
-    width: 24px;
-    height: 24px;
   }
 }
 .stage-frame {
@@ -1165,8 +1132,6 @@ p {
 }
 .map-hit {
   position: absolute;
-  width: 27.8px;
-  height: 24px;
   border: 0;
   padding: 0;
   background: transparent;
@@ -1381,16 +1346,12 @@ p {
 }
 
 /* Placed by the HUD layout (game-hud.tsx). */
-.pause-hit {
+.game-hud .pause-hit {
   position: absolute;
-  color: #b5e8f588;
-  width: 24px;
-  height: 24px;
-  display: grid;
-  place-content: center;
 }
-.pause-hit:hover {
-  color: white;
+.pause-hit:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
 }
 .edit-hit {
   position: absolute;
@@ -2324,51 +2285,9 @@ html[data-reduced-motion='on'] .menu-reef canvas {
 }
 
 /*
- * The bubbles and glass of the screens and the DOM HUD (art direction plan step 12; decisions 142,
- * 143). Paint only: nothing here moves or sizes an element's box.
+ * The glass of the screens (art direction plan step 12; decisions 142, 143). Paint only: nothing here
+ * moves or sizes an element's box.
  */
-
-/* A Dewdrop bubble: highlight crescent, fresnel rim, pale body, one crisp rim line, film colour. */
-.pause-hit {
-  isolation: isolate;
-  background:
-    var(--bubble-highlight) 0 0 / 100% 100% no-repeat,
-    var(--bubble-rim),
-    var(--bubble-body);
-  box-shadow:
-    inset 0 0 0 1px rgb(225 250 255 / 0.5),
-    0 2px 8px rgb(0 30 45 / 0.18);
-}
-.pause-hit::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: inherit;
-  pointer-events: none;
-  background: var(--bubble-film);
-  mask-image: radial-gradient(closest-side, transparent 72%, #000 90%, transparent 100%);
-  opacity: 0.35;
-}
-.pause-hit:hover {
-  background:
-    var(--bubble-highlight) 0 0 / 100% 100% no-repeat,
-    var(--bubble-rim),
-    radial-gradient(circle at 42% 38%, rgb(210 250 255 / 0.4), rgb(190 240 250 / 0.2) 72%);
-  box-shadow:
-    inset 0 0 0 1px rgb(235 252 255 / 0.65),
-    0 0 14px rgb(201 250 255 / 0.3),
-    0 2px 8px rgb(0 30 45 / 0.18);
-}
-/* Focus stays obvious whatever the hover style. */
-.pause-hit:focus-visible {
-  outline: 2px solid #fff;
-  outline-offset: 2px;
-}
-/* The pause button is round at every size. */
-.pause-hit {
-  border-radius: 50%;
-}
 
 /* Over the reef the words in the window's corner lie on light sand and on dark coral alike: white,
    with a dark shade round them. */

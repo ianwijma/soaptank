@@ -1,228 +1,234 @@
-import { CanvasTextMetrics, Container, Graphics, Text, TextStyle } from 'pixi.js';
+import { CanvasTextMetrics, Container, Graphics, Text, TextStyle, type FillInput } from 'pixi.js';
+import { HUD, firePanelHeight, waveCounterText, type HudState } from '../core/hud';
 import {
-  HUD,
-  fireLayout,
-  firePanelHeight,
-  waveCounterText,
-  type HudReadout,
-  type HudState,
-} from '../core/hud';
-import { DEFAULT_HUD_LAYOUT, barsSlideY, weaponsSlideY, type HudLayout } from '../core/hud-layout';
-import { WEAPONS_PANEL, barsContent, clipName, nameRoom } from '../core/hud-panels';
+  DEFAULT_HUD_LAYOUT,
+  barsSlideY,
+  weaponsSlideY,
+  type HudLayout,
+  type HudLayoutKind,
+  type Rect,
+} from '../core/hud-layout';
+import {
+  MOST_WEAPON_ROWS,
+  clipName,
+  fittingText,
+  hudSizes,
+  hudUnit,
+  nameRoom,
+  weaponsHeight,
+} from '../core/hud-panels';
 import type { World } from '../simulation/world';
-import { glassCapsule, rainbowFill, type HudSkin } from './hud-skin';
+import { HUD_GLASS, HudGlass } from './hud-glass';
+import { GROWTH_FILL, HEALTH_FILL, HUD_INK, HUD_SOFT, HUD_SUN, HUD_TRACK } from './hud-skin';
 
-const LABEL_STYLE = {
-  fontFamily: 'Arial, sans-serif',
-  fontSize: 10,
-  letterSpacing: 1,
-  fill: 0xffffff,
-};
+const LABEL_STYLE = { fontFamily: 'Arial, sans-serif', fontWeight: 'bold' as const };
 
-/**
- * The life/fire widgets remain in stage coordinates, independently of camera zoom; a `HudLayout`
- * places them in the view.
- */
-export class HudView {
-  root = new Container();
-  private lifeBar = new Container();
-  private fireBar = new Container();
-  private lifeBarArt = new Graphics();
-  private fireBarArt = new Graphics();
-  private labels = new Map<string, Text>();
-  /** The runs whose weapon panel has been revealed at least once. */
-  private revealed = new WeakSet<HudState>();
-  private measureStyle = new TextStyle(LABEL_STYLE);
-  /** The last name shown and what it was clipped for, so text is not measured every frame. */
-  private clipped = { key: '', text: '' };
-  /** The colour the labels are set to (`setInk`). */
-  private ink = LABEL_STYLE.fill;
-  /** The glass plates: own layers under the bars, drawn only when they change. */
-  private lifePlate = new Graphics();
-  private firePlate = new Graphics();
-  private plateKeys = new Map<Graphics, string>();
-  /** The skin of the last update. */
-  private skin?: HudSkin;
-  constructor() {
-    this.lifeBar.addChild(this.lifeBarArt);
-    this.fireBar.addChild(this.fireBarArt);
-    this.lifeBar.label = 'life-bar';
-    this.fireBar.label = 'fire-bar';
-    this.root.addChild(this.lifeBar, this.fireBar);
+/** A bar filled to `fraction`, with round ends. */
+function bar(g: Graphics, { x, y, width, height }: Rect, fraction: number, fill: FillInput) {
+  const r = height / 2,
+    full = Math.max(0, Math.min(1, fraction));
+  g.roundRect(x, y, width, height, r).fill(HUD_TRACK);
+  // Never narrower than its two round ends.
+  if (full > 0) g.roundRect(x, y, Math.max(height, width * full), height, r).fill(fill);
+}
+
+/** One panel: its glass, and the bars and words on it. */
+class Panel {
+  readonly glass: HudGlass;
+  readonly bar = new Container();
+  readonly art = new Graphics();
+  private readonly labels = new Map<string, Text>();
+  rect: Rect = { x: 0, y: 0, width: 0, height: 0 };
+  constructor(name: string, seed: number, root: Container) {
+    this.glass = new HudGlass(seed);
+    this.bar.label = name;
+    this.bar.addChild(this.art);
     // Sorted under the bars in paint (`children` is re-sorted: look the bars up by label).
-    this.lifePlate.zIndex = this.firePlate.zIndex = -1;
-    this.lifePlate.visible = this.firePlate.visible = false;
-    this.root.sortableChildren = true;
-    this.root.addChild(this.lifePlate, this.firePlate);
+    this.glass.root.zIndex = -1;
+    root.addChild(this.bar, this.glass.root);
   }
-  /** Where the two panels are painted, in canvas pixels (null while a panel is hidden). For tests. */
-  paintedPanels() {
-    const of = (bar: Container, plate: Graphics) => {
-      if (!bar.visible || plate.destroyed) return null;
-      // The capsule is the panel; its layer is the outermost paint.
-      const b = plate.getBounds();
-      return b.width > 0 && b.height > 0
-        ? { x: b.x, y: b.y, width: b.width, height: b.height }
-        : null;
-    };
-    return {
-      bars: of(this.lifeBar, this.lifePlate),
-      weapons: of(this.fireBar, this.firePlate),
-    };
+  begin(rect: Rect, kind: HudLayoutKind, resolution: number, visible: boolean) {
+    this.rect = rect;
+    this.bar.visible = this.glass.root.visible = visible;
+    this.bar.position.set(rect.x, rect.y);
+    this.glass.update(rect, HUD_GLASS.panel, hudSizes(kind).corner, hudUnit(kind), resolution);
+    this.art.clear();
+    for (const label of this.labels.values()) label.visible = false;
   }
-  update(world: World, layout: HudLayout = DEFAULT_HUD_LAYOUT, skin: HudSkin) {
-    this.draw(
-      world,
-      world.hud.readout(world.player, world.secondaryCounter, world.growth, world.growthLength),
-      layout,
-      skin,
-    );
-  }
-  /** A bar filled to `fraction`: a rainbow on a track. */
-  private bar(
-    g: Graphics,
-    skin: HudSkin,
-    rect: { x: number; y: number; width: number; height: number },
-    fraction: number,
-  ) {
-    g.rect(rect.x, rect.y, rect.width, rect.height).fill({ color: skin.ink, alpha: 0.16 });
-    if (fraction > 0)
-      g.rect(rect.x, rect.y, rect.width * fraction, rect.height).fill(rainbowFill(fraction));
-  }
-  /** A plate is drawn once into its own layer and again only when `key` changes. */
-  private paintPlate(g: Graphics, key: string, draw: (g: Graphics) => void) {
-    if (this.plateKeys.get(g) === key) return;
-    this.plateKeys.set(g, key);
-    g.clear();
-    draw(g);
-  }
-  /** A different skin invalidates every plate. */
-  private syncSkin(skin: HudSkin) {
-    if (skin === this.skin) return;
-    this.skin = skin;
-    this.plateKeys.clear();
-    this.lifePlate.clear();
-    this.firePlate.clear();
-  }
-  /** Text and bars take the skin's ink on the dark plates. */
-  private setInk(ink: number) {
-    if (ink === this.ink) return;
-    this.ink = ink;
-    for (const label of this.labels.values()) label.style.fill = ink;
-  }
-  private placeLabel(
-    parent: Container,
+  /** `y` is the middle of the line. */
+  write(
     key: string,
     text: string,
+    size: number,
     x: number,
     y: number,
-    right = false,
+    { right = false, ink = HUD_INK } = {},
   ) {
     let label = this.labels.get(key);
     if (!label) {
-      label = new Text({ text, style: { ...LABEL_STYLE, fill: this.ink } });
+      label = new Text({ text, style: { ...LABEL_STYLE, fontSize: size, fill: ink } });
       this.labels.set(key, label);
-      parent.addChild(label);
+      this.bar.addChild(label);
     }
     label.visible = true;
     label.text = text;
-    label.anchor.x = right ? 1 : 0;
+    if (label.style.fontSize !== size) label.style.fontSize = size;
+    label.anchor.set(right ? 1 : 0, 0.5);
     label.position.set(x, y);
   }
-  /** The tank's name, ending before the count (`nameRoom`). */
-  private shownName(name: string, count: string, barsWidth: number) {
-    const key = JSON.stringify([name, count, barsWidth]);
-    if (key !== this.clipped.key) {
-      const measure = (text: string) =>
-        CanvasTextMetrics.measureText(text, this.measureStyle).width;
-      this.clipped = { key, text: clipName(name, nameRoom(barsWidth, measure(count)), measure) };
-    }
-    return this.clipped.text;
+}
+
+/**
+ * The bars of the tank and the panel of its weapons, in the view's own pixels, independently of camera
+ * zoom; a `HudLayout` places them.
+ */
+export class HudView {
+  root = new Container();
+  private life: Panel;
+  private fire: Panel;
+  /** The runs whose weapon panel has been revealed at least once. */
+  private revealed = new WeakSet<HudState>();
+  private measureStyle = new TextStyle(LABEL_STYLE);
+  /** What the names were last clipped for, so text is not measured every frame. */
+  private clipped = new Map<string, { key: string; text: string; size: number }>();
+  constructor() {
+    this.root.sortableChildren = true;
+    this.life = new Panel('life-bar', 1.3, this.root);
+    this.fire = new Panel('fire-bar', 4.1, this.root);
   }
-  private draw(world: World, readout: HudReadout, layout: HudLayout, skin: HudSkin) {
-    const { rows, rate, secondaryFill } = readout;
-    const ink = skin.ink;
-    this.setInk(ink);
-    for (const label of this.labels.values()) label.visible = false;
-    const state = world.hud;
-    this.lifeBar.position.set(HUD.life.x + layout.offsets.bars.x, barsSlideY(layout, state.lifeY));
-    this.fireBar.position.set(
-      HUD.fire.x + layout.offsets.weapons.x,
-      weaponsSlideY(layout, state.fireY, firePanelHeight(world.player)),
+  /** Where the two panels are painted, in canvas pixels (null while a panel is hidden). For tests. */
+  paintedPanels() {
+    const of = ({ bar, rect }: Panel) => {
+      if (!bar.visible || bar.destroyed) return null;
+      const { x, y } = bar.getGlobalPosition();
+      return { x, y, width: rect.width, height: rect.height };
+    };
+    return { bars: of(this.life), weapons: of(this.fire) };
+  }
+  private measure(text: string, size: number) {
+    this.measureStyle.fontSize = size;
+    return CanvasTextMetrics.measureText(text, this.measureStyle).width;
+  }
+  /**
+   * A name that fits in `room`: a little smaller when it `shrinks` (`fittingText`), and what is still too
+   * long is cut short (`clipName`). Worked out again only when something changed.
+   */
+  private shown(
+    slot: string,
+    name: string,
+    textSize: number,
+    room: () => number,
+    { asked = '', shrinks = false } = {},
+  ) {
+    const key = JSON.stringify([name, textSize, asked]);
+    let kept = this.clipped.get(slot);
+    if (kept?.key !== key) {
+      const width = room(),
+        size = shrinks ? fittingText(textSize, this.measure(name, textSize), width) : textSize,
+        // (Half a percent: a size just made to fit is not cut for a rounding.)
+        text = clipName(name, width * 1.005, (part) => this.measure(part, size));
+      kept = { key, text, size };
+      this.clipped.set(slot, kept);
+    }
+    return kept;
+  }
+  /** `resolution`: canvas pixels to a stage pixel. */
+  update(world: World, layout: HudLayout = DEFAULT_HUD_LAYOUT, resolution = 1) {
+    this.drawBars(world, layout, resolution);
+    this.drawWeapons(world, layout, resolution);
+  }
+  private readout(world: World) {
+    return world.hud.readout(
+      world.player,
+      world.secondaryCounter,
+      world.growth,
+      world.growthLength,
     );
+  }
+  /** Health (what damage removes) above growth (what bubbles fill). */
+  private drawBars(world: World, layout: HudLayout, resolution: number) {
+    const { kind, rects } = layout,
+      { bars } = hudSizes(kind),
+      { width } = rects.bars,
+      readout = this.readout(world),
+      fraction = (value: number, max: number) => (max > 0 ? value / max : 0),
+      inner = { x: bars.side, width: width - 2 * bars.side };
+    this.life.begin(
+      { ...rects.bars, y: barsSlideY(layout, world.hud.lifeY) },
+      kind,
+      resolution,
+      true,
+    );
+    bar(
+      this.life.art,
+      { ...inner, ...bars.health },
+      fraction(readout.life, readout.maxLife),
+      HEALTH_FILL,
+    );
+    bar(
+      this.life.art,
+      { ...inner, ...bars.growth },
+      fraction(readout.growth, readout.growthLength),
+      GROWTH_FILL,
+    );
+    // In a closed wave arena the bubble count carries the wave counter in front of it.
+    const arena = world.waveArenaReadout(),
+      left = `${arena ? `${waveCounterText(arena)} - ` : ''}${readout.bubblesLeft} Bubbles left`,
+      name = this.shown(
+        'name',
+        readout.name,
+        bars.text,
+        () => nameRoom(kind, width, this.measure(left, bars.text)),
+        { asked: `${left} ${width}` },
+      ).text;
+    this.life.write('name', name, bars.text, bars.side, bars.name);
+    this.life.write('life', left, bars.text, width - bars.side, bars.name, {
+      right: true,
+      ink: HUD_SOFT,
+    });
+  }
+  /** A row for each kind of weapon, and one for all secondary weapons: how far each is loaded. */
+  private drawWeapons(world: World, layout: HudLayout, resolution: number) {
+    const { kind, rects } = layout,
+      { weapons } = hudSizes(kind),
+      state = world.hud,
+      { rows, rate, secondaryFill } = this.readout(world),
+      shown = rows.slice(0, MOST_WEAPON_ROWS).map(({ label, fill }) => ({ label, fill }));
+    if (rate > 0) shown.push({ label: 'Secondary', fill: secondaryFill });
     // 75 is `HudState`'s idle count; `HUD.fire.y - 100` is where its `fireY` starts.
     if (state.fireIdle < 75 || state.fireY > HUD.fire.y - 100) this.revealed.add(state);
-    const l = this.lifeBarArt.clear(),
-      f = this.fireBarArt.clear();
-    // One panel, two bars: health (what damage removes) above growth (what bubbles fill).
-    const fraction = (value: number, max: number) =>
-      max > 0 ? Math.max(0, Math.min(1, value / max)) : 0;
-    const { panel, health, healthFrame, growth, growthFrame, name, count } = barsContent(
-      layout.barsWidth,
+    const height = weaponsHeight(kind, shown.length),
+      y = weaponsSlideY(layout, state.fireY, firePanelHeight(world.player), height);
+    this.fire.begin(
+      { ...rects.weapons, y, height },
+      kind,
+      resolution,
+      shown.length > 0 && this.revealed.has(state),
     );
-    this.syncSkin(skin);
-    this.lifePlate.visible = this.lifeBar.visible;
-    this.lifePlate.position.copyFrom(this.lifeBar.position);
-    this.paintPlate(this.lifePlate, `${layout.barsWidth}`, (g) =>
-      glassCapsule(g, skin, panel.x, panel.y, panel.width, panel.height, panel.radius),
-    );
-    this.bar(l, skin, health, fraction(readout.life, readout.maxLife));
-    l.rect(healthFrame.x, healthFrame.y, healthFrame.width, healthFrame.height).stroke({
-      color: ink,
-      alpha: 0.8,
-      width: 0.75,
-    });
-    this.bar(l, skin, growth, fraction(readout.growth, readout.growthLength));
-    l.rect(growthFrame.x, growthFrame.y, growthFrame.width, growthFrame.height).stroke({
-      color: ink,
-      alpha: 0.6,
-      width: 0.75,
-    });
-    // In a closed wave arena the bubble count carries the wave counter in front of it.
-    const arena = world.waveArenaReadout();
-    const left = `${arena ? `${waveCounterText(arena)} - ` : ''}${readout.bubblesLeft} Bubbles left`;
-    const shownName = this.shownName(readout.name, left, layout.barsWidth);
-    this.placeLabel(this.lifeBar, 'name', shownName, name.x, name.y);
-    this.placeLabel(this.lifeBar, 'life', left, count.x, count.y, true);
-    this.fireBar.visible = (rows.length > 0 || rate > 0) && this.revealed.has(state);
-    const fire = fireLayout(rows.length);
-    const shown = Math.max(1, Math.min(9, rows.length));
-    const { x, y: top, width, radius } = WEAPONS_PANEL;
-    const secondary = rows.length > 0 && rate > 0;
-    const primaryHeight = 24 + 15 * (shown - 1);
-    const secondaryY = 42.45 + 15.4 * (rows.length - 1);
-    this.firePlate.visible = this.fireBar.visible;
-    this.firePlate.position.copyFrom(this.fireBar.position);
-    this.paintPlate(this.firePlate, `${shown}|${secondary ? rows.length : -1}`, (g) => {
-      glassCapsule(g, skin, x, top, width, primaryHeight, radius);
-      if (secondary) glassCapsule(g, skin, x, secondaryY - 12, width, 24, radius);
-    });
-    for (let i = 0; i < shown; i++) {
-      const y = i ? 28.1 + 15 * (i - 1) : 12.85;
-      f.rect(22, y - 5.5, 67.45 * (rows[i]?.fill ?? secondaryFill), 11).fill({
-        color: ink,
-        alpha: 0.7,
-      });
-      f.rect(21.65, y - 5.85, 67.65, 11.7).stroke({ color: ink, alpha: 0.8, width: 0.75 });
-      const label = fire.labels[i];
-      const textInfo = HUD.texts[String(label.id) as keyof typeof HUD.texts];
-      this.placeLabel(
-        this.fireBar,
-        `primary${i}`,
-        rows[i]?.label ?? '2nd',
-        label.x + textInfo.bounds.xMax / 20 - 2,
-        label.y,
-        true,
+    const width = weapons.width - 2 * weapons.side,
+      pitch = weapons.line + weapons.space + weapons.bar + weapons.between;
+    for (const [i, { label, fill }] of shown.entries()) {
+      const top = weapons.top + i * pitch,
+        { text, size } = this.shown(`weapon${i}`, label, weapons.text, () => width, {
+          shrinks: true,
+        });
+      this.fire.write(`weapon${i}`, text, size, weapons.side, top + weapons.line / 2);
+      bar(
+        this.fire.art,
+        {
+          x: weapons.side,
+          y: top + weapons.line + weapons.space,
+          width,
+          height: weapons.bar,
+        },
+        fill,
+        HUD_SUN,
       );
-    }
-    if (rows.length && rate) {
-      const y = secondaryY;
-      f.rect(22, y - 6.1, 67.45 * secondaryFill, 11).fill({ color: ink, alpha: 0.7 });
-      f.rect(22, y - 6.1, 66.95, 11).stroke({ color: ink, alpha: 0.8, width: 0.75 });
-      this.placeLabel(this.fireBar, 'secondary', '2nd', 18, y - 6.5, true);
     }
   }
   destroy() {
+    this.life.glass.destroy();
+    this.fire.glass.destroy();
     this.root.destroy({ children: true });
   }
 }

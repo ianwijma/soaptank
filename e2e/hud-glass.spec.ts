@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 type Shown = {
   light: number;
-  skin: { uiLight: boolean; waterInk: number; hairWidth: number };
+  skin: { uiLight: boolean; waterInk: number };
   panel: { x: number; y: number; width: number; height: number } | null;
 };
 
@@ -69,15 +69,9 @@ test('the glass capsules let the water behind them through', async ({ page }) =>
 test('the skin the HUD is given follows the world light, whatever the water looks like', async ({
   page,
 }) => {
-  const [light, mid, dark] = [
-    (await frame(page, 1)).shown.skin!,
-    (await frame(page, 0.5)).shown.skin!,
-    (await frame(page, 0)).shown.skin!,
-  ];
-  // Dark ink on light water, pale ink on dark water; the hairline is finer in the dark.
+  const [light, dark] = [(await frame(page, 1)).shown.skin!, (await frame(page, 0)).shown.skin!];
+  // Dark ink on light water, pale ink on dark water.
   expect(light.uiLight).toBe(true);
   expect(dark.uiLight).toBe(false);
   expect(light.waterInk).not.toBe(dark.waterInk);
-  expect(light.hairWidth).toBeGreaterThan(mid.hairWidth);
-  expect(mid.hairWidth).toBeGreaterThan(dark.hairWidth);
 });

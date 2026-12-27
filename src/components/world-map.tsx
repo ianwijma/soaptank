@@ -1,32 +1,32 @@
 'use client';
 import { useState } from 'react';
 import type { World } from '@/game/simulation/world';
-import { HUD } from '@/game/core/hud';
-import { MINIMAP, mapModeName, mapCenter } from '@/game/core/minimap';
-import type { Vec } from '@/game/core/types';
+import { mapButtonRect, mapRect, type HudLayout } from '@/game/core/hud-layout';
+import { hudSizes } from '@/game/core/hud-panels';
+import { mapModeName, mapCenter } from '@/game/core/minimap';
 import { holdHint } from '@/game/services/press-hold';
 export function WorldMap({
   world,
   onCycle,
-  offset,
+  layout,
 }: {
   world: World;
   onCycle: () => void;
-  /** The HUD layout's minimap offset. */
-  offset: Vec;
+  layout: HudLayout;
 }) {
   const center = mapCenter(world);
   const [held, setHeld] = useState(false);
-  const left = MINIMAP.origin.x + offset.x,
-    top = MINIMAP.origin.y + offset.y,
+  const { x: left, y: top, width, height } = mapButtonRect(layout),
     title = `Map: ${mapModeName(world.mapMode)}. Click to cycle compact, large, and hidden.`,
-    // Under the map as it is now and the edit button that sits below it (12 up and 24 high).
-    below = offset.y + HUD.edit.modes[world.mapMode - 1].y + 18;
+    // Under the map as it is now and the edit button below it.
+    map = mapRect(layout, world.mapMode),
+    { edit, gap } = hudSizes(layout.kind),
+    below = map.y + map.height + edit + 2 * gap;
   return (
     <>
       <button
         className="map-hit"
-        style={{ left, top }}
+        style={{ left, top, width, height }}
         aria-label="Change map size"
         aria-describedby="map-description"
         aria-expanded={world.mapMode === 2}

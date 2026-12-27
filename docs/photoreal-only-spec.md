@@ -346,6 +346,8 @@ Limit: **2 live contexts at rest, never more than 3** (decision 297; it was neve
 
 **"My tank"** (`C/my-tank.tsx`; decision 310, "Shelf"). Over the pause screen, in the game's clear glass: the tank in the room the window has, and on one shelf under it its name, tier, speed, armor and weapons with their whole names. The game's own tank and the HUD are left out of the held picture behind it. The film draws all tanks at once, so leaving one out draws the film again (`refilm` in `R/pixi-renderer.ts`).
 
+**The HUD in the new look** (`R/hud-view.ts`, `R/minimap-view.ts`, `R/edit-slider-view.ts`; decisions 295 and 311). The kit's clear glass, drawn by the game's own renderer with the kit's shader (`R/hud-glass.ts`, `R/kit/part-glsl.ts`), so it needs no context of its own. Nothing behind it can be blurred there, so this glass is darker than the page's. The pause button is a part of the kit on the page. All sizes are in `src/game/core/hud-panels.ts`, in CSS pixels at the device's own draw size, and all places come from `src/game/core/hud-layout.ts`, for the canvas and for the buttons over it.
+
 ### The shared maker
 
 `P/thumbnail.ts` becomes a general maker: a design or live pose, a size, a scale, a centre and zoom, drawn into a 2D canvas the caller owns. Users: choosers, portrait, editor canvas, part icons.

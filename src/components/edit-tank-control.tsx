@@ -1,18 +1,17 @@
 'use client';
 import { useEffect, useRef } from 'react';
-import type { Vec } from '@/game/core/types';
+import { editButtonRect, type HudLayout } from '@/game/core/hud-layout';
 import type { World } from '@/game/simulation/world';
 
 /** The model owns motion; this transparent native button follows the painted hit bounds each frame. */
 export function EditTankControl({
   world,
   onEdit,
-  offset: { x: dx, y: dy },
+  layout,
 }: {
   world: World;
   onEdit: () => void;
-  /** The HUD layout's edit slider offset. */
-  offset: Vec;
+  layout: HudLayout;
 }) {
   const ref = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -20,22 +19,21 @@ export function EditTankControl({
     let lastBounds = '';
     const update = () => {
       const button = ref.current,
-        state = world.editSlider,
-        b = state.layout.bounds;
+        { x, y, width, height } = editButtonRect(layout, world.editSlider);
       if (button) {
-        const bounds = `left:${state.x + b.x + dx}px;top:${state.y + b.y + dy}px;width:${b.width}px;height:${b.height}px`;
+        const bounds = `left:${x}px;top:${y}px;width:${width}px;height:${height}px`;
         if (bounds !== lastBounds) {
           button.style.cssText = bounds;
           lastBounds = bounds;
         }
-        const disabled = !world.canEdit || state.x + b.x + b.width <= 0;
+        const disabled = !world.canEdit || x + width <= 0;
         if (button.disabled !== disabled) button.disabled = disabled;
       }
       frame = requestAnimationFrame(update);
     };
     update();
     return () => cancelAnimationFrame(frame);
-  }, [world, dx, dy]);
+  }, [world, layout]);
   return (
     <button
       ref={ref}
