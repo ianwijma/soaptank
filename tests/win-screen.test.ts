@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
-import { WIN_PROGRESS_LAST, WIN_SCREEN, WinScreenState } from '../src/game/core/win-screen';
+import { WIN_PROGRESS_LAST, WinScreenState } from '../src/game/core/win-screen';
+import { winLayout } from '../src/game/render/win-foam';
 
 test('win preparation takes forty frames, with the dim progress at 39, before the fade', () => {
   const state = new WinScreenState();
@@ -24,14 +25,48 @@ test('win preparation takes forty frames, with the dim progress at 39, before th
   expect(state.age).toBe(63);
 });
 
-test('win retains the authored active controls and static title while omitting the parts-pack promotion', () => {
-  expect(WIN_SCREEN.pieces.filter((p) => p.name).map((p) => [p.symbol, p.x, p.y])).toEqual([
-    [2260, 275, 191.2],
-    [2263, 275.05, 393.75],
-  ]);
-  expect(WIN_SCREEN.pieces.find((p) => p.symbol === 2273)?.text).toBe(
-    "You've Proven Yourself The Greatest!",
-  );
-  for (const id of WIN_SCREEN.omittedSymbols)
-    expect(WIN_SCREEN.pieces.some((p) => p.symbol === id)).toBe(false);
+const WINDOWS = [
+  [320, 568],
+  [390, 844],
+  [667, 375],
+  [844, 390],
+  [600, 510],
+  [700, 600],
+  [820, 1180],
+  [1024, 600],
+  [1280, 800],
+  [2560, 1080],
+] as const;
+
+test.each(WINDOWS)('the foam and the words of the win screen lie inside %ix%i', (width, height) => {
+  const { seats, scale, x, y, picture, tank, words } = winLayout(width, height),
+    at = (id: string) => {
+      const seat = seats.find((seat) => seat.id === id)!;
+      return { x: x + seat.x * scale, y: y + seat.y * scale, r: seat.r * scale };
+    };
+  for (const { id } of seats) {
+    const { x, y, r } = at(id);
+    expect(x - r, id).toBeGreaterThanOrEqual(0);
+    expect(x + r, id).toBeLessThanOrEqual(width);
+    expect(y - r, id).toBeGreaterThanOrEqual(0);
+    expect(y + r, id).toBeLessThanOrEqual(height);
+    expect(x - r).toBeGreaterThan(picture.left);
+    expect(x + r).toBeLessThan(picture.left + picture.width);
+    expect(y - r).toBeGreaterThan(picture.top);
+    expect(y + r).toBeLessThan(picture.top + picture.height);
+    // Clear of the words.
+    if (words.beside) expect(x + r).toBeLessThan(words.left);
+    else expect(y - r).toBeGreaterThan(words.y);
+  }
+  // The words have room.
+  expect(words.width).toBeGreaterThan(180);
+  if (!words.beside) {
+    // One line of heading, about 17 times its size long, except on a phone.
+    const lines = width < 600 ? 2 : 1;
+    expect(words.heading * 17).toBeLessThan(words.width * lines);
+    expect(words.y).toBeGreaterThan(words.heading * 1.15 * lines + words.text * 5);
+  }
+  // The corners of the tank's box touch its bubble, and the buttons are large enough for a thumb.
+  expect(Math.hypot(tank.width, tank.height) / 2).toBeLessThanOrEqual(at('tank').r * 1.05);
+  for (const id of ['continue', 'menu']) expect(at(id).r * 2, id).toBeGreaterThanOrEqual(66);
 });

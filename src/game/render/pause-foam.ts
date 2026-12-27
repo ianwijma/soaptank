@@ -16,19 +16,18 @@ const SEATS: readonly FoamSeat[] = [
   { id: 'suds-3', x: 100, y: -84, r: 22 },
   { id: 'suds-4', x: -68, y: -104, r: 18 },
 ];
-/** The lump of the pause screen; without `feedback` the settings have the place below alone. */
-export const pauseSeats = (feedback: boolean): FoamSeat[] =>
-  feedback
-    ? [...SEATS]
-    : SEATS.filter(({ id }) => id !== 'feedback').map((seat) =>
-        seat.id === 'settings' ? { ...seat, x: 0 } : seat,
-      );
+/** Without Feedback the settings have the place below alone. */
+const WITHOUT_FEEDBACK: readonly FoamSeat[] = SEATS.filter(({ id }) => id !== 'feedback').map(
+  (seat) => (seat.id === 'settings' ? { ...seat, x: 0 } : seat),
+);
+/** The lump of the pause screen: the same list every time, so that it is not laid out anew. */
+export const pauseSeats = (feedback: boolean) => (feedback ? SEATS : WITHOUT_FEEDBACK);
 
 /** Room round the lump for its soft edge and for the droplets of what bursts, CSS pixels. */
 const ROOM = 70;
 
 /** Where the lump and the title lie in a view of this size, and the picture the lump is painted in. */
-export function pauseLayout(width: number, height: number) {
+export function pauseLayout(width: number, height: number, feedback = true) {
   const scale = Math.max(0.6, Math.min((width - 20) / 470, (height - 90) / 380, 1.25)),
     x = width / 2,
     // A little lower where the title has hardly room above it.
@@ -37,6 +36,7 @@ export function pauseLayout(width: number, height: number) {
     above = 130 * scale + ROOM,
     below = 226 * scale + ROOM;
   return {
+    seats: pauseSeats(feedback),
     scale,
     x,
     y,

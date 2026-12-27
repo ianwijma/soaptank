@@ -332,6 +332,7 @@ Same `FeedbackDialog`. Message "Game crash" (editable), no category picked, as i
 | Playing | 1 | 1 |
 | Upgrade menu | 2 | 2 |
 | "My tank" (was Tank information) | 2 to 3 | 2 |
+| Win screen | 1 | 2 |
 | Editor | 0 to 1 | 1, or 2 when opened from a run |
 
 Limit: **2 live contexts at rest, never more than 3** (decision 297; it was never more than 2). One for the game, one shared picture maker, and one small one for the UI kit's bubbles, made when a part has to be painted and given back 3 s [value] after the last painting. The start check releases its own. A browser test counts them.
@@ -345,6 +346,8 @@ Limit: **2 live contexts at rest, never more than 3** (decision 297; it was neve
 **The pause screen as foam** (`C/pause-foam.tsx`, `src/game/render/pause-foam.ts`; decision 308). The same lump as home's, over the dimmed game: Resume, Main menu, My tank, Settings and Feedback, with small bubbles between them that can be popped. The game's renderer cannot draw it, because the dim lies over its canvas; the UI kit's painter does, with home's foam shader (`src/game/render/kit/foam-glsl.ts`), on a canvas of the page. It lies still unless it is touched, so a pause that is left alone paints nothing and holds no context but the game's. Until it is painted, or where it cannot be, each button has a plain bubble in CSS. The fields' lettering is left out of the held picture for as long as the game is paused.
 
 **"My tank"** (`C/my-tank.tsx`; decision 310, "Shelf"). Over the pause screen, in the game's clear glass: the tank in the room the window has, and on one shelf under it its name, tier, speed, armor and weapons with their whole names. The game's own tank and the HUD are left out of the held picture behind it. The film draws all tanks at once, so leaving one out draws the film again (`refilm` in `R/pixi-renderer.ts`).
+
+**The win screen** (`C/win-panel.tsx`, `src/game/render/win-foam.ts`; decision 312, "Trophy"). A lump of foam like the pause screen's, from the same component (`C/foam-lump.tsx`): the winning tank in the large bubble, painted by the shared picture maker as in "My tank", and Continue and Main menu beside it, or under it in a view taller than wide. The dim comes in first, over 40 frames; only then is the foam blown, and the buttons take presses once they are half visible, so that a shot of the last moment presses nothing.
 
 **The HUD in the new look** (`R/hud-view.ts`, `R/minimap-view.ts`, `R/edit-slider-view.ts`; decisions 295 and 311). The kit's clear glass, drawn by the game's own renderer with the kit's shader (`R/hud-glass.ts`, `R/kit/part-glsl.ts`), so it needs no context of its own. Nothing behind it can be blurred there, so this glass is darker than the page's. The pause button is a part of the kit on the page. All sizes are in `src/game/core/hud-panels.ts`, in CSS pixels at the device's own draw size, and all places come from `src/game/core/hud-layout.ts`, for the canvas and for the buttons over it.
 

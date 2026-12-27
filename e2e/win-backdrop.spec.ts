@@ -48,20 +48,17 @@ test(`win holds the game picture under a dim layer and the panel, and blocks inp
 
   // Replacement for the old frozen bitmap: no bitmap canvas, only the renderer's own canvas.
   await expect(page.locator('.win-bitmap')).toHaveCount(0);
-  await expect(dialog.locator('canvas')).toHaveCount(0);
   await expect(canvas).toBeVisible();
   expect(await sameCanvas()).toBe(true);
 
-  // The dim covers the whole game view, and the panel is centred on it.
+  // The dim and the screen cover the whole game view.
   const view = (await page.locator('.game-canvas').boundingBox())!,
     dimBox = (await dim.boundingBox())!,
     dialogBox = (await dialog.boundingBox())!;
   expect(dimBox).toEqual(view);
   expect(dialogBox).toEqual(view);
-  const resume = (await dialog
-    .getByRole('button', { name: 'Continue Your Game', exact: true })
-    .boundingBox())!;
-  expect(Math.abs(resume.x + resume.width / 2 - (view.x + view.width / 2))).toBeLessThanOrEqual(2);
+  // Its buttons take no presses yet: a shot of the last moment is no answer.
+  await expect(dialog.getByRole('button')).toHaveCount(0);
 
   // The dim comes in over the 40-frame preparation and settles at 50%.
   expect(await opacity()).toBe(0);
@@ -112,15 +109,20 @@ test(`win holds the game picture under a dim layer and the panel, and blocks inp
   for (let i = 0; i < 4; i++) await advance(20);
   await expect(page.locator('[data-win-age]')).toHaveAttribute('data-content-frame', '25');
   await page.mouse.move(0, 0);
+  // (The tank in the bubble is alive: only what is behind the screen is compared.)
+  const behind = () =>
+    host.screenshot({ style: '.win-screen, .win-screen * { visibility: hidden !important; }' });
+  await expect(dialog.getByRole('button')).toHaveCount(2);
+  await expect(dialog.locator('.win-foam')).toHaveAttribute('data-painted', 'true');
   const held = await gamePicture(page),
-    covered = await host.screenshot(),
+    covered = await behind(),
     artAge = Number(await host.getAttribute('data-art-age'));
   await advance(20);
   await advance(5);
   await advance(5);
   expect(Number(await host.getAttribute('data-art-age'))).toBe(artAge + 30);
   expect((await gamePicture(page)).equals(held)).toBe(true);
-  expect((await host.screenshot()).equals(covered)).toBe(true);
+  expect((await behind()).equals(covered)).toBe(true);
 
   // Once the panel is gone the picture follows the world again.
   await dialog.getByRole('button', { name: 'Continue Your Game', exact: true }).click();

@@ -88,6 +88,9 @@ test(`win shows the live view at birth, shares stopped World frames and releases
   await next(20);
   await next(20);
   await next(1);
+  // Not before it can be seen.
+  await expect(page.locator('.win-foam')).toHaveAttribute('inert', '');
+  await next(20);
   await page.getByRole('button', { name: 'Main Menu', exact: true }).click();
   await expect(state).toHaveCount(0);
   await expect(page.locator('.game-canvas')).toHaveCount(0);

@@ -598,6 +598,8 @@ export default function GameShell() {
   const pauseControls = useRef<PauseControls>(null);
   const [pauseInfo, setPauseInfo] = useState(false);
   const [win, setWin] = useState<WinScreen | null>(null);
+  /** Its foam is there, with the tank in it. */
+  const [winShown, setWinShown] = useState(false);
   const winRef = useRef<WinScreen | null>(null);
   const [stage] = useState(() => new StageRuntime());
   // A browser lets it sound from the first gesture on: the menu's music starts at the first press.
@@ -2854,11 +2856,14 @@ export default function GameShell() {
                   insets={device.insets}
                   // The words of the pause screen are read against a clean picture, and the arena's
                   // field has no tutorial to tell.
-                  hideCaptions={world.mode === 'paused' || world.arena}
-                  // The settings' header lies where the minimap is; "My tank" is all over the window.
-                  hideHud={pauseInfo ? 'all' : overlay === 'settings' ? 'map' : 'none'}
-                  // It shows the tank itself, and on an upright phone the settings lie on it.
-                  hideAvatar={pauseInfo || (overlay === 'settings' && hudPlacement.upright)}
+                  hideCaptions={world.mode === 'paused' || world.arena || winShown}
+                  // The settings' header lies where the minimap is; "My tank" and the win screen are
+                  // all over the window.
+                  hideHud={pauseInfo || winShown ? 'all' : overlay === 'settings' ? 'map' : 'none'}
+                  // Those show the tank itself, and on an upright phone the settings lie on it.
+                  hideAvatar={
+                    pauseInfo || winShown || (overlay === 'settings' && hudPlacement.upright)
+                  }
                   pace={world.arena || DEV_TOOLS_ENABLED ? pace : 1}
                   onStickHeld={world.arena ? setStickHeld : undefined}
                   isUpgradeOpen={() => upgradeRef.current !== null}
@@ -3051,7 +3056,15 @@ export default function GameShell() {
                   />
                 ) : null}
                 {screen === 'game' && world.mode === 'won' && win ? (
-                  <WinPanel screen={win} />
+                  <WinPanel
+                    screen={win}
+                    tank={world.player}
+                    pack={pack}
+                    poses={world.poses}
+                    efficient={profile.settings.efficient}
+                    onShown={setWinShown}
+                    onPop={(radius) => audio?.playPop(radius)}
+                  />
                 ) : null}
               </>
             ) : null}
