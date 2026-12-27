@@ -238,6 +238,11 @@ test('a flight takes home away to Build and to a run, on pictures of the reef', 
     .getByRole('button', { name: 'Menu', exact: true })
     .evaluate((node: HTMLElement) => node.click());
   await atHome();
+  // Back while it flies: home is there again, and nothing of the flight lies over it.
+  expect(await press('arena_btn')).toMatchObject({ to: 'arena', reef: 1300, live: 0 });
+  await page.evaluate(() => history.back());
+  await atHome();
+  await expect(page.locator('.menu-flight')).toHaveCount(0);
   expect(await press('play_btn')).toMatchObject({ to: 'run', words: 'Play', live: 0 });
   // It stays until the run's first picture, and goes with it.
   await page.clock.resume();

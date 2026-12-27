@@ -8,6 +8,8 @@ import {
   flightSpan,
   type FlightTo,
 } from '../src/game/render/menu-flight';
+import { MENU_REEF_SHAPES } from '../src/game/render/menu-reef';
+import { placeReefPieces } from '../src/game/render/photoreal/reef-pieces';
 import { flightResolution } from '../src/game/render/sharpness';
 
 // The flights from home to a run, the arena and the editor (decision 296).
@@ -25,6 +27,22 @@ test('Build lies down to the left and the arena down to the right, clear of ever
     for (const place of Object.values(MENU_PLACES))
       expect(Math.max(Math.abs(place.x - x), Math.abs(place.y - y))).toBeGreaterThan(1);
   }
+});
+
+test('the open sand flown to does not reach into home, whose coral stays where it was', () => {
+  for (const { name, stage, origin, arena } of MENU_REEF_SHAPES)
+    for (const { x, y, clear } of [FLIGHTS.editor, FLIGHTS.arena]) {
+      const home = { ...arena, alpha: 1 },
+        there = {
+          x: arena.x + x * stage.width,
+          y: arena.y + y * stage.height,
+          radius: arena.radius * clear,
+          alpha: 1,
+        },
+        // (37 kinds, as reef-pieces.json lists; pieces just outside the window reach into it.)
+        pieces = (arenas: (typeof home)[]) => placeReefPieces(37, stage, origin, arenas, 120);
+      expect(pieces([home, there]), name).toEqual(pieces([home]));
+    }
 });
 
 test.each(NAMES)('the picture of the flight to the %s covers the window all the way', (to) => {

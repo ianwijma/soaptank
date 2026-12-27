@@ -20,7 +20,8 @@ export const FLIGHTS: Readonly<Record<FlightTo, FlightPath>> = {
   // A dive, through the foam, into where the run begins.
   run: { x: 0, y: 0, zoom: 1.45, clear: 1, ms: 1100 },
   arena: { x: 1.25, y: 1.35, zoom: 1, clear: 0.9, ms: 1300 },
-  editor: { x: -1.25, y: 1.35, zoom: 1, clear: 2.2, ms: 1300 },
+  // (No more open sand than leaves the coral at home as it was: the picture has to begin as home is.)
+  editor: { x: -1.25, y: 1.35, zoom: 1, clear: 1, ms: 1300 },
 };
 /** Quickly off, a long glide in. */
 export const FLIGHT_EASING = 'cubic-bezier(0.3, 0, 0.15, 1)';

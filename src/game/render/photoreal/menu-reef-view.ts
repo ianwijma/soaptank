@@ -202,13 +202,21 @@ export async function createMenuReef(signal: AbortSignal): Promise<MenuReef> {
       bubbles.root.visible = false;
       if (loose) loose.root.visible = false;
       reef.update(
-        { rootX: 0, rootY: 0, width: Math.ceil(width), height: Math.ceil(height) },
+        {
+          rootX: 0,
+          rootY: 0,
+          width: Math.ceil(width),
+          height: Math.ceil(height),
+          // The light stands still on the window, which is a part of this picture.
+          corner: { x: x - left, y: y - top },
+        },
         { x: place.origin.x - left, y: place.origin.y - top },
         camera.light,
         false,
         [
           ...SPOTS.map((spot) => ({ spot, near: spotNearness(spot, camera) })),
-          { spot: there, near: 1 },
+          // (A dive ends where it begins.)
+          ...(path.x || path.y ? [{ spot: there, near: 1 }] : []),
         ]
           .filter(({ near }) => near > 0)
           .map(({ spot, near }) => ({

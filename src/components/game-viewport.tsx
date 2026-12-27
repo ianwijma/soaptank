@@ -280,7 +280,8 @@ export function GameViewport({
         return renderer;
       };
       // What the first picture turns on; set below, run by `onStarted`.
-      let begin = () => {};
+      let begin = () => {},
+        late: (() => void) | undefined;
       const game = new GamePicture({
         create,
         host: host.current,
@@ -319,6 +320,7 @@ export function GameViewport({
         onHealthy: () => {
           livePictures.gameHealthy();
           crashStore.healthy();
+          late?.();
         },
         onStarted: () => {
           const rest = restRef.current?.() ?? 0;
@@ -327,7 +329,9 @@ export function GameViewport({
           const goOn = game.keepHold();
           restTimer = setTimeout(() => {
             goOn();
-            begin();
+            // Broken meanwhile: it begins once it is whole again.
+            if (game.held) late = () => ((late = undefined), begin());
+            else begin();
           }, rest);
         },
         onCannotStart: cannotStart,
