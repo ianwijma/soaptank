@@ -158,8 +158,8 @@ export interface PictureRequest {
   still?: FilmCircles;
 }
 
-/** What is fitted: a tank card's picture, or a part's icon. */
-export type FitKind = 'card' | 'icon';
+/** What is fitted: a tank card's picture, the large live one of "My tank", or a part's icon. */
+export type FitKind = 'card' | 'portrait' | 'icon';
 
 /** How far a gun model reaches from its pivot as it is turned, per unit of its fixed radius. */
 export interface GunBox {
@@ -178,6 +178,8 @@ const FITS: Record<FitKind, { keep: number; margin: number; shadow: boolean }> =
   icon: { keep: 3, margin: 3, shadow: true },
   // A tank that is whole on its card stays exactly as it was; the others shrink no more than needed.
   card: { keep: 0, margin: 1, shadow: false },
+  // Room for limbs that move: it is measured on one moment.
+  portrait: { keep: 14, margin: 14, shadow: true },
 };
 
 /**

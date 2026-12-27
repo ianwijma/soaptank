@@ -2860,10 +2860,10 @@ export default function GameShell() {
                   // The words of the pause screen are read against a clean picture, and the arena's
                   // field has no tutorial to tell.
                   hideCaptions={world.mode === 'paused' || world.arena}
-                  // The settings' header lies where the minimap is.
-                  hideMap={overlay === 'settings'}
-                  // On an upright phone the tank goes too, behind settings and tank information.
-                  hideAvatar={overlay === 'settings' || pauseInfo}
+                  // The settings' header lies where the minimap is; "My tank" is all over the window.
+                  hideHud={pauseInfo ? 'all' : overlay === 'settings' ? 'map' : 'none'}
+                  // It shows the tank itself, and on an upright phone the settings lie on it.
+                  hideAvatar={pauseInfo || (overlay === 'settings' && hudPlacement.upright)}
                   pace={world.arena || DEV_TOOLS_ENABLED ? pace : 1}
                   onStickHeld={world.arena ? setStickHeld : undefined}
                   isUpgradeOpen={() => upgradeRef.current !== null}
@@ -3008,7 +3008,6 @@ export default function GameShell() {
                     covered={overlay === 'settings'}
                     efficient={profile.settings.efficient}
                     onMenu={menu}
-                    renderScale={renderScale}
                     onFeedback={() => openFeedback()}
                     away={feedback !== null}
                   />

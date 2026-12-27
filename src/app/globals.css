@@ -26,9 +26,6 @@
   --glass-fill: rgb(14 38 52 / 0.55);
   /* The fill where backdrop-filter is missing. */
   --glass-fill-solid: rgb(16 40 54 / 0.94);
-  /* The light fill of the box-sized screens (pause, settings, information): the game shows through. */
-  --glass-fill-light: rgb(14 38 52 / 0.24);
-  --glass-fill-light-solid: rgb(16 40 54 / 0.5);
   /* The light fill of a small plate on the screen (the draw size box). */
   --glass-fill-plate: rgb(255 255 255 / 0.07);
   /* Inward strokes of a capsule, outermost first. */
@@ -228,26 +225,15 @@ p {
   --stage-fit: var(--draw-size);
 }
 /*
- * A phone held upright: these screens use only the middle of the 550x450 box, so they are shown at
- * the draw size where that middle fits the width, not shrunk with the whole box. Pause, settings and
- * tank information need 360 stage pixels (`--upright-wide`; the start screen covers the window and
- * sizes itself), after the arrangement at the end of this file. The variable is that scale over the
- * one the box is shown at. A box is scaled with its content, so it still clips what waits outside it.
+ * A phone held upright: the enemy sources need 360 stage pixels, not the whole 550x450 box, so they
+ * are shown at the draw size where those fit the width, after the arrangement at the end of this file.
+ * `--upright-wide` is that scale over the one the box is shown at.
  */
 @media (orientation: portrait) and (pointer: coarse) and (max-device-width: 599px) {
   .site-shell {
     --upright-wide: calc(
       min(var(--draw-size), tan(atan2(100dvw, 360px))) / min(var(--draw-size), var(--safe-fit))
     );
-  }
-  /* The box of the tank information stays shrunk to the window, as over any run; its one layer is
-     scaled, and clips what waits outside the box in its place. */
-  .pause-screen .pause-info {
-    overflow: visible;
-  }
-  .pause-screen .pause-button-layer {
-    overflow: clip;
-    transform: scale(var(--upright-wide));
   }
   /* The pause button in a run is a bubble like the pause screen's, in white. Its size
      is the HUD layout's (`UPRIGHT_PAUSE_SIZE`). */
@@ -1439,10 +1425,9 @@ p {
   transform-origin: center;
 }
 /*
- * These two are laid out in the view by the HUD layout (centred by its offsets, the pieces coming
- * in from the view's own edges), so their layer is the view, not the box.
+ * Laid out in the view by the HUD layout (centred by its offsets), so its layer is the view, not the
+ * box.
  */
-.tank-info-screen,
 .secondary-help-screen {
   left: 0;
   top: 0;
@@ -1457,100 +1442,12 @@ p {
   overflow: hidden;
   clip-path: inset(50%);
 }
-.tank-info-screen img,
 .win-screen img {
   max-width: none;
-}
-.tank-info-piece {
-  position: absolute;
-  left: 0;
-  top: 0;
-}
-.tank-info-piece > img {
-  position: absolute;
-  pointer-events: none;
-}
-.tank-portrait {
-  position: absolute;
-  left: calc(var(--visible-width) / -2);
-  top: calc(var(--visible-height) / -2);
-  width: var(--visible-width);
-  height: var(--visible-height);
-  pointer-events: none;
-}
-.tank-info-field {
-  position: absolute;
-  overflow: hidden;
-  color: white;
-  font:
-    14px/16px Arial,
-    sans-serif;
-  text-align: left;
-  padding: 2px;
-}
-.tank-info-field .bubble-text {
-  display: block;
-}
-.tank-info-back {
-  position: absolute;
-  border: 0;
-  border-radius: 50%;
-  padding: 0;
-  font:
-    12px Arial,
-    sans-serif;
-  cursor: pointer;
 }
 .win-screen-button:focus-visible {
   outline: 1px solid #fff;
   outline-offset: 2px;
-}
-.tank-info-title {
-  position: absolute;
-  left: -180px;
-  top: -27px;
-  width: 360px;
-}
-.tank-info-category {
-  position: absolute;
-  left: -75px;
-  top: -47px;
-  width: 180px;
-  font:
-    bold 14px Arial,
-    sans-serif;
-  text-align: left;
-}
-.tank-info-attributes {
-  position: absolute;
-  left: -20px;
-  top: 0;
-  width: 510px;
-  height: 14px;
-  border-bottom: 1px solid #fff9;
-}
-.tank-info-attributes > span {
-  position: absolute;
-  top: -4px;
-  width: 105px;
-  font:
-    14px Arial,
-    sans-serif;
-}
-.tank-info-attributes b {
-  display: block;
-  text-align: center;
-}
-.tank-info-attributes i {
-  position: absolute;
-  top: 24px;
-  left: 0;
-  width: 105px;
-  height: 48px;
-  padding: 8px 13px;
-  background: #ffffff26;
-  text-align: left;
-  font-size: 24px;
 }
 .modal-scrim:has(.win-screen) {
   background: transparent;
@@ -1602,10 +1499,6 @@ p {
 .secondary-help-close:focus-visible {
   background: #000b;
   color: #fff;
-}
-.pause-button-layer {
-  position: absolute;
-  inset: 0;
 }
 .dim-layer {
   position: absolute;
@@ -2228,18 +2121,6 @@ html[data-reduced-motion='on'] *:after {
   pointer-events: none;
 }
 
-/* Inside the pause panel the pieces are in the panel's own box (the panel is what is scaled and
-   centred), so the layer is that box, not the view. */
-.pause-screen .tank-info-screen {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-.pause-screen .tank-info-screen[inert] {
-  pointer-events: none;
-}
-
 /* The particle background covers the whole window: the box's rectangle, grown to the view's. */
 .main-background {
   position: absolute;
@@ -2291,10 +2172,8 @@ html[data-reduced-motion='on'] .menu-reef canvas {
 }
 
 /*
- * Settings and tank information on a phone held upright (see `--upright-wide`
- * near the top). Their pieces come from the 550x450 layout and move sideways into its middle 360
- * stage pixels: 95 to 455. At the end of the file so these rules win over the ones they adjust.
- * `translate` adds to the `transform` a piece already has, its motion included.
+ * A phone held upright (see `--upright-wide` near the top). At the end of the file so these rules win
+ * over the ones they adjust.
  */
 @media (orientation: portrait) and (pointer: coarse) and (max-device-width: 599px) {
   /* The enemy sources screen: one column, 360 stage pixels wide shown at the width of the
@@ -2309,43 +2188,6 @@ html[data-reduced-motion='on'] .menu-reef canvas {
   }
   .sources-pane + .sources-pane {
     margin-top: 12px;
-  }
-  /* Tank information: closer columns, and the lists and the portrait move towards each other. */
-  .pause-screen .tank-info-attributes {
-    left: 57px;
-    width: 357px;
-  }
-  .pause-screen .tank-info-attributes > span:nth-child(1) {
-    translate: -42px 0;
-  }
-  .pause-screen .tank-info-attributes > span:nth-child(2) {
-    translate: -57px 0;
-  }
-  .pause-screen .tank-info-attributes > span:nth-child(3) {
-    translate: -72px 0;
-  }
-  .pause-screen [data-field='txtClass_txt'] {
-    translate: 35px 0;
-  }
-  .pause-screen [data-field='txtSpeed_txt'] {
-    translate: 20px 0;
-  }
-  .pause-screen [data-field='txtArmor_txt'] {
-    translate: 5px 0;
-  }
-  .pause-screen
-    :is(
-      [data-info-piece='PrimaryWeapons_mc'],
-      [data-info-piece='SecondaryWeapons_mc'],
-      [data-info-piece='PassiveWeapons_mc']
-    ) {
-    translate: 70px 0;
-  }
-  .pause-screen [data-info-piece='TankImage_mc'] {
-    translate: -5px 0;
-  }
-  .pause-screen [data-info-piece='btnBack_mc'] {
-    translate: 76px 0;
   }
 }
 
@@ -2487,7 +2329,6 @@ html[data-reduced-motion='on'] .menu-reef canvas {
  */
 
 /* A Dewdrop bubble: highlight crescent, fresnel rim, pale body, one crisp rim line, film colour. */
-.tank-info-back,
 .pause-hit {
   isolation: isolate;
   background:
@@ -2498,7 +2339,6 @@ html[data-reduced-motion='on'] .menu-reef canvas {
     inset 0 0 0 1px rgb(225 250 255 / 0.5),
     0 2px 8px rgb(0 30 45 / 0.18);
 }
-.tank-info-back::before,
 .pause-hit::before {
   content: '';
   position: absolute;
@@ -2510,7 +2350,6 @@ html[data-reduced-motion='on'] .menu-reef canvas {
   mask-image: radial-gradient(closest-side, transparent 72%, #000 90%, transparent 100%);
   opacity: 0.35;
 }
-.tank-info-back:hover,
 .pause-hit:hover {
   background:
     var(--bubble-highlight) 0 0 / 100% 100% no-repeat,
@@ -2522,7 +2361,6 @@ html[data-reduced-motion='on'] .menu-reef canvas {
     0 2px 8px rgb(0 30 45 / 0.18);
 }
 /* Focus stays obvious whatever the hover style. */
-.tank-info-back:focus-visible,
 .pause-hit:focus-visible {
   outline: 2px solid #fff;
   outline-offset: 2px;
@@ -2532,21 +2370,6 @@ html[data-reduced-motion='on'] .menu-reef canvas {
   border-radius: 50%;
 }
 
-/* The words of the BACK bubble: white on a darker body, the highlight kept to the upper left rim. */
-.tank-info-back {
-  color: #fff;
-  text-shadow: 0 1px 2px rgb(0 20 30 / 0.75);
-  background:
-    var(--bubble-highlight) 0 0 / 55% 55% no-repeat,
-    var(--bubble-rim),
-    radial-gradient(circle at 50% 50%, rgb(4 40 58 / 0.62), rgb(4 40 58 / 0.5) 75%);
-}
-.tank-info-back:hover {
-  background:
-    var(--bubble-highlight) 0 0 / 55% 55% no-repeat,
-    var(--bubble-rim),
-    radial-gradient(circle at 50% 50%, rgb(8 60 82 / 0.62), rgb(8 60 82 / 0.5) 75%);
-}
 /* Over the reef the words in the window's corner lie on light sand and on dark coral alike: white,
    with a dark shade round them. */
 .menu-reef ~ :is(.menu-version, .terms-links),
@@ -2556,10 +2379,6 @@ html[data-reduced-motion='on'] .menu-reef canvas {
     0 0 1px rgb(4 24 36 / 0.9),
     0 0 3px rgb(4 24 36 / 0.9),
     0 0 7px rgb(4 24 36 / 0.8);
-}
-/* The information screen's BACK bubble sits on the box's left edge: its paint moves in a little. */
-.tank-info-back {
-  translate: 6px 0;
 }
 
 /* A glass capsule: top sheen over a faint fill, a pale outline, strokes inward from the edge. The
@@ -2572,30 +2391,9 @@ html[data-reduced-motion='on'] .menu-reef canvas {
     inset 0 0 0 4px var(--glass-edge-2),
     inset 0 0 0 7px var(--glass-edge-3);
 }
-/* The tank information is glass too, light enough for the game to show through; over the pause menu it
-   has a glass of its own, which comes as the menu goes. Its box has no border (the pieces are placed
-   from its edge), so the outline and strokes are all inset lines. */
-.pause-glass {
-  position: absolute;
-  inset: 0;
-}
-.pause-glass,
-.stage-dialog.tank-info-screen {
-  background: var(--glass-highlight), var(--glass-fill-light-solid);
-  box-shadow:
-    inset 0 0 0 1px var(--glass-outline),
-    inset 0 0 0 2px var(--glass-edge-1),
-    inset 0 0 0 4px var(--glass-edge-2),
-    inset 0 0 0 7px var(--glass-edge-3);
-}
 @supports (backdrop-filter: blur(1px)) {
   .map-held-hint {
     background: var(--glass-highlight), var(--glass-fill);
     backdrop-filter: blur(6px);
-  }
-  .pause-glass,
-  .stage-dialog.tank-info-screen {
-    background: var(--glass-highlight), var(--glass-fill-light);
-    backdrop-filter: blur(4px);
   }
 }

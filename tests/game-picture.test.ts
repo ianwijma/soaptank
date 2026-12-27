@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { PhotorealPictures, type PictureMaker } from '../src/components/photoreal-pictures';
+import type { HudHidden } from '../src/game/render/picture-renderer';
 import { createRunSaves, RunKeeper } from '../src/game/services/run-saves';
 import { logLines, resetGameLogForTests } from '../src/game/services/game-log';
 import { emptyInput } from '../src/game/simulation/world';
@@ -92,7 +93,7 @@ function fixture({ copyCost = 0 } = {}) {
       menuOpen: () => false,
       captionsHidden: false,
       avatarHidden: false,
-      mapHidden: false,
+      hudHidden: 'none' as HudHidden,
       captionsShown: true,
       avatarShown: true,
       rendered: null as 'live' | 'held' | null,
@@ -271,7 +272,7 @@ test('no restore: step B, the old renderer gone first, the new one follows every
   f.picture.setHudLayout('layout' as unknown as HudLayout);
   f.picture.captionsHidden = true;
   f.picture.avatarHidden = true;
-  f.picture.mapHidden = true;
+  f.picture.hudHidden = 'all';
   await f.pass(100);
   f.last().lose();
   await f.pass(2900);
@@ -284,7 +285,7 @@ test('no restore: step B, the old renderer gone first, the new one follows every
     layout: 'layout',
     captionsHidden: true,
     avatarHidden: true,
-    mapHidden: true,
+    hudHidden: 'all',
     holdBehindScreens: true,
   });
   expect(f.last().menuOpen()).toBe(true);

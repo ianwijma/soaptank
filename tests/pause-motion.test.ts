@@ -20,36 +20,34 @@ test('the menu fades out for the tank information and back in, in the recorded s
   expect(motion.menuAlpha).toBe(0.4765625);
 });
 
-test('the tank information holds the alpha of the whole screen where it was', () => {
+test('"My tank" opened while the pause still fades in comes in whole', () => {
   const motion = new PauseMotion();
   motion.advance();
   expect(motion.layerAlpha).toBe(0.046875);
-  frames(motion, 2);
-  const alpha = motion.layerAlpha;
   motion.phase = 'info';
-  frames(motion, 11);
-  expect(motion.layerAlpha).toBe(alpha);
-  expect(motion.menuAlpha).toBeLessThanOrEqual(0);
-  motion.phase = 'menu';
   motion.advance();
-  expect(motion.layerAlpha).toBe(displayAlpha(alpha + 0.05));
+  expect(motion.layerAlpha).toBe(displayAlpha(0.046875 + 0.05));
+  frames(motion, 30);
+  expect(motion.layerAlpha).toBeGreaterThanOrEqual(1);
+  expect(motion.infoAlpha).toBeGreaterThanOrEqual(1);
+  expect(motion.menuAlpha).toBeLessThanOrEqual(0);
 });
 
-test('the glass comes for the tank information, never for the settings', () => {
+test('"My tank" fades in for itself, never for the settings', () => {
   const motion = new PauseMotion();
   frames(motion, 5);
   motion.phase = 'covered';
   frames(motion, 20);
-  expect([motion.menuAlpha <= 0, motion.glassAlpha]).toEqual([true, 0]);
+  expect([motion.menuAlpha <= 0, motion.infoAlpha]).toEqual([true, 0]);
   motion.phase = 'menu';
   motion.advance();
-  expect(motion.glassAlpha).toBe(0);
+  expect(motion.infoAlpha).toBe(0);
   motion.phase = 'info';
   frames(motion, 20);
-  expect(motion.glassAlpha).toBeGreaterThanOrEqual(1);
+  expect(motion.infoAlpha).toBeGreaterThanOrEqual(1);
   motion.phase = 'menu';
   frames(motion, 20);
-  expect(motion.glassAlpha).toBeLessThanOrEqual(0);
+  expect(motion.infoAlpha).toBeLessThanOrEqual(0);
 });
 
 test('the game waits for the whole way back out', () => {

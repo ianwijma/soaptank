@@ -40,9 +40,7 @@ test('the pause dims the live view by half, and lets go of it on the way out', a
     const shown = await pixel(await bare()),
       hidden = await pixel(await bare('.dim-layer { visibility: hidden !important; }')),
       dim = await shade.evaluate((node) => Number(getComputedStyle(node).opacity)),
-      layerAlpha = Number(
-        await page.locator('.pause-button-layer').getAttribute('data-pause-alpha'),
-      );
+      layerAlpha = Number(await page.locator('.pause-info').getAttribute('data-pause-alpha'));
     // The dim layer is black at its current opacity over whatever the live view shows.
     for (let channel = 0; channel < 3; channel++)
       expect(Math.abs(shown[channel]! - hidden[channel]! * (1 - dim))).toBeLessThanOrEqual(1);

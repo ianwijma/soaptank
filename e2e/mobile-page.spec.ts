@@ -336,7 +336,7 @@ const piecesOf = (page: Page, selector: string): Promise<Piece[]> =>
   page.evaluate((selector) => {
     const pieces: Piece[] = [];
     for (const element of document.querySelectorAll<HTMLElement>(selector)) {
-      if (element.closest('[inert], [aria-hidden="true"]:not(.tank-info-field)')) continue;
+      if (element.closest('[inert], [aria-hidden="true"]')) continue;
       // Text is measured where it is drawn, not by the width of its box. A control is measured whole.
       const control = element.matches('button, input');
       let box = element.getBoundingClientRect();
@@ -405,10 +405,7 @@ async function expectLaidOut(page: Page, phone: Phone, selector: string) {
 const SETTINGS_PIECES =
   '.settings-top button, .settings-groups button, .settings-sheet h3, .settings-sheet button, ' +
   '.settings-sheet input';
-const INFO_PIECES =
-  '.tank-info-title, .tank-info-attributes b, .tank-info-category, .tank-info-back, ' +
-  '[data-field="txtPrimaryWeapons_txt"], [data-field="txtSecondaryWeapons_txt"], ' +
-  '[data-field="txtPassiveWeapons_txt"], .tank-info-attributes i';
+const TANK_PIECES = '.my-tank :is(button, h3, h4, dt, dd, li, p)';
 const HOME_LINKS = '.menu-version, .terms-links a';
 
 /**
@@ -479,8 +476,9 @@ for (const phone of [
       await expect(tank).toHaveAttribute('data-avatar', 'shown');
       await paused.getByRole('button', { name: 'My tank' }).tap();
       await expect(tank).toHaveAttribute('data-avatar', 'hidden');
-      expect(await expectLaidOut(page, phone, INFO_PIECES)).toBeGreaterThan(12);
-      expect((await boxOf(page, '.tank-info-back')).width).toBeCloseTo(53, 0);
+      // Back, the name, three numbers with their names, and three kinds with one line each.
+      expect(await expectLaidOut(page, phone, TANK_PIECES)).toBe(14);
+      expect((await boxOf(page, '.my-tank button')).width).toBeCloseTo(44, 0);
       await page.getByRole('button', { name: 'BACK', exact: true }).tap();
       await expect(paused).toBeVisible();
       await expect(tank).toHaveAttribute('data-avatar', 'shown');
@@ -489,10 +487,7 @@ for (const phone of [
       expect(errors).toEqual([]);
     });
 
-    // A chosen draw size above what 360 pixels hold: the panel shrinks to fit, and only once.
-    test('the pause layer keeps its size when settings or tank information open', async ({
-      page,
-    }) => {
+    test('"My tank" fills the window whatever the draw size', async ({ page }) => {
       await page.addInitScript(() => {
         if (!localStorage.getItem('soaptank.profile.v1'))
           localStorage.setItem(
@@ -503,19 +498,15 @@ for (const phone of [
       await beginRun(page);
       await page.getByRole('button', { name: 'Pause game' }).tap();
       const paused = page.getByRole('dialog', { name: 'Paused', exact: true });
-      const width = async () => (await boxOf(page, '.pause-button-layer')).width;
-      const plain = await width();
-      // The box's 550 pixels at the scale where 360 of them fill the window.
-      expect(plain).toBeCloseTo((550 * phone.width) / 360, 0);
       await settled(page);
-      await paused.getByRole('button', { name: 'Settings', exact: true }).tap();
-      expect(await width()).toBeCloseTo(plain, 1);
-      await page.getByRole('button', { name: 'DONE' }).tap();
-      expect(await width()).toBeCloseTo(plain, 1);
       await paused.getByRole('button', { name: 'My tank' }).tap();
-      expect(await width()).toBeCloseTo(plain, 1);
-      await page.getByRole('button', { name: 'BACK', exact: true }).tap();
-      expect(await width()).toBeCloseTo(plain, 1);
+      const box = await boxOf(page, '.my-tank');
+      expect(box.x).toBeCloseTo(0, 1);
+      expect(box.y).toBeCloseTo(0, 1);
+      expect(box.width).toBeCloseTo(phone.width, 0);
+      expect(box.height).toBeCloseTo(phone.height, 0);
+      // Its buttons keep a thumb's size.
+      expect((await boxOf(page, '.my-tank button')).width).toBeCloseTo(44, 0);
     });
 
     test('the pointer to actions with no key is clear of the menu', async ({ page }) => {

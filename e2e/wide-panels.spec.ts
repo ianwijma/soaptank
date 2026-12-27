@@ -6,7 +6,7 @@ import type { TankDesign } from '../src/game/core/types';
 import { stageResolution } from '../src/game/render/sharpness';
 import { watchForPageErrors } from './helpers/journey/app';
 import { useRealRenderer } from './helpers/photoreal';
-import { expectTankInfoSettled } from './helpers/tank-info';
+import { expectMyTankLaidOut, myTank } from './helpers/my-tank';
 import {
   beginRun,
   boxOf,
@@ -78,12 +78,18 @@ async function expectPanelFits(
 }
 
 /**
- * The pause screen: its box for the tank information is such a panel; its foam (decision 308) lies in
- * the middle of the window, every button of it whole.
+ * The pause screen fills the window, as its dim does; its foam (decision 308) lies in the middle, every
+ * button of it whole.
  */
-async function expectPauseFits(page: Page, paused: Locator, device: Device, label: string) {
+async function expectPauseFits(page: Page, paused: Locator, label: string) {
   const { width, height } = sizeOf(page);
-  await expectPanelFits(page, paused.locator('.pause-info'), device, '.dim-layer', label);
+  for (const part of [paused, page.locator('.dim-layer').first()]) {
+    const box = (await part.boundingBox())!;
+    expect(Math.abs(box.x), `${label} left`).toBeLessThan(1.5);
+    expect(Math.abs(box.y), `${label} top`).toBeLessThan(1.5);
+    expect(Math.abs(box.width - width), `${label} width`).toBeLessThan(1.5);
+    expect(Math.abs(box.height - height), `${label} height`).toBeLessThan(1.5);
+  }
   const buttons = paused.locator('.foam-button');
   await expect(buttons.first(), label).toBeVisible();
   for (const button of await buttons.all()) {
@@ -147,17 +153,16 @@ for (const device of DEVICES) {
       await page.mouse.click(...centre(pauseButton));
       const paused = page.getByRole('dialog', { name: 'Paused', exact: true });
       await expect(paused).toBeVisible();
-      await expectPauseFits(page, paused, device, 'pause panel');
-      // The tank information is part of the panel: its pieces come to rest at their authored
-      // places inside the scaled panel, with nothing cut off, and BACK returns to the pause.
+      await expectPauseFits(page, paused, 'pause panel');
+      // "My tank" lies over it, and BACK returns to the pause.
       await paused.getByRole('button', { name: 'My tank', exact: true }).click();
-      const info = page.getByRole('dialog', { name: 'Tank information', exact: true });
+      const info = myTank(page);
       await expect(info).toBeVisible();
-      await expectTankInfoSettled(page, info, 'tank information', sizeOf(page));
+      await expectMyTankLaidOut(page, 'my tank');
       await info.getByRole('button', { name: 'BACK', exact: true }).click();
       await expect(info).toHaveCount(0);
       await expect(paused).toBeVisible();
-      await expectPauseFits(page, paused, device, 'pause panel after the info');
+      await expectPauseFits(page, paused, 'pause panel after my tank');
       // A click on a button lands: Resume resumes.
       await paused.getByRole('button', { name: 'Resume', exact: true }).click();
       await expect(paused).toHaveCount(0);
@@ -360,7 +365,7 @@ test.describe('the window changes during a run', () => {
     ]) {
       await page.setViewportSize({ width: w, height: h });
       await expectFits(page, shape(w, h), `pause, ${w}x${h}`);
-      await expectPauseFits(page, paused, shape(w, h), `pause panel at ${w}x${h}`);
+      await expectPauseFits(page, paused, `pause panel at ${w}x${h}`);
     }
     await paused.getByRole('button', { name: 'Resume', exact: true }).click();
     await expect(paused).toHaveCount(0);
@@ -395,10 +400,10 @@ test.describe('the window changes during a run', () => {
     await page.mouse.click(...centre(await boxOf(page, '.pause-hit')));
     const paused = page.getByRole('dialog', { name: 'Paused', exact: true });
     await expect(paused).toBeVisible();
-    await expectPauseFits(page, paused, phone(844, 390), 'pause panel on its side');
+    await expectPauseFits(page, paused, 'pause panel on its side');
     await page.setViewportSize({ width: 390, height: 844 });
     await expectFits(page, phone(390, 844), 'upright again, paused');
-    await expectPauseFits(page, paused, phone(390, 844), 'pause panel upright');
+    await expectPauseFits(page, paused, 'pause panel upright');
     expect(drawSizeOf(phone(390, 844))).toBe(1);
     expect(errors).toEqual([]);
     await context.close();

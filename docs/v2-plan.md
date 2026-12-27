@@ -167,7 +167,7 @@ The maintainer settled these while step 7 of section 8 (workstream A) was being 
 - **UNCONFIRMED: screens that fill the window.** The editor, the viewer, My tanks and the upgrade menu, which keep their 550×450 layout by decision, sit over the same window-filling background.
 - **UNCONFIRMED: panels over a run.** Pause, upgrade and edit, win and the secondary-weapon help are shrunk to fit the window when the draw size would cut them off. The game behind them is not. Since step 8 an upright phone differs for pause: its title and buttons are not shrunk with the panel.
 - **UNCONFIRMED: draw size slider.** It applies on release when dragged with the mouse, and at once with the keys. Before Play the start screen uses the device default; the chosen size applies once the profile is loaded. Closing the settings during a drag drops the dragged value.
-- **UNCONFIRMED: tank information in pause.** It sits in the pause panel's own 550×450 box, as part of the panel, and is not centred on the view on its own.
+- **Tank information in pause: replaced by decision 310.** "My tank" fills the window; it was a part of the pause panel's own 550×450 box.
 - **UNCONFIRMED: background particles.** The background is one canvas with min(1, draw size) canvas pixels per game pixel. The particle count scales with the visible area (15 a layer at 550×450), up to 128 a layer. A particle's pixel can differ by 1 of 255 from before.
 - **UNCONFIRMED: screen backgrounds.** The start screen is transparent over the particle background, My tanks lost its header bar's own background, and the editor's first-run guide veil covers the whole view.
 - **UNCONFIRMED: weapon panel.** It stays hidden until its first reveal, so a tank with six or more weapon rows no longer shows part of it in a run's first frames.
@@ -271,7 +271,7 @@ The maintainer settled these while step 8 of section 8 (workstreams B and C, and
 - **UNCONFIRMED: behind the upright pause screen.** So that nothing lies under the title and buttons, the picture held behind pause leaves out the field's hint text and the large map when it is open. The compact map stays, and the tank stays behind the Play button.
 - **UNCONFIRMED: upright settings, tank information and start screen.** "At draw size" is read as the menu's: at the draw size, or at the scale where 360 game pixels fit the width. To fit, settings become one centred column, each binding's name sits above its field, tank information's columns and lists move together, and a slot's actions wrap below its name in a narrower start panel.
 - **UNCONFIRMED: upright start screen with every slot in use.** Content taller than the 550×450 box stays centred on it, and a long profile name is cut short.
-- **UNCONFIRMED: what goes with the tank.** Behind the upright pause settings and tank information, the bubble under the tank is left out with it. Other tanks, pickups, the compact map and the HUD stay, and the hint text is left out as behind the whole upright pause screen.
+- **UNCONFIRMED: what goes with the tank.** (Behind "My tank" the HUD goes too, on every screen: decision 310.) Behind the upright pause settings, the bubble under the tank is left out with it. Other tanks, pickups, the compact map and the HUD stay, and the hint text is left out as behind the whole upright pause screen.
 
 ### 2026-12-05: Piñata tank
 

@@ -9,7 +9,7 @@ import type { Settings, Vec } from '../core/types';
 import type { ViewGeometry } from '../core/view-geometry';
 import { NO_SHAKE } from '../render/drawn-shake';
 import { logLine } from './game-log';
-import type { DrawOutcome, PictureRenderer } from '../render/picture-renderer';
+import type { DrawOutcome, HudHidden, PictureRenderer } from '../render/picture-renderer';
 import { Repair, type RepairCommand, type RepairEvent, type RepairLog } from '../render/repair';
 import type { RenderScale } from '../render/sharpness';
 import type { World } from '../simulation/world';
@@ -115,7 +115,7 @@ export class GamePicture<R extends PictureRenderer = PictureRenderer> {
   private layout?: HudLayout;
   private hideCaptions = false;
   private hideAvatar = false;
-  private hideMap = false;
+  private hideHud: HudHidden = 'none';
   private lag: Readonly<Vec> = NO_SHAKE;
   private still?: HTMLCanvasElement;
   /** The next copy is made here, so that one that fails leaves the last good one whole. */
@@ -265,9 +265,9 @@ export class GamePicture<R extends PictureRenderer = PictureRenderer> {
     if (this.current) this.current.avatarHidden = hidden;
   }
 
-  set mapHidden(hidden: boolean) {
-    this.hideMap = hidden;
-    if (this.current) this.current.mapHidden = hidden;
+  set hudHidden(hidden: HudHidden) {
+    this.hideHud = hidden;
+    if (this.current) this.current.hudHidden = hidden;
   }
 
   get captionsShown() {
@@ -299,7 +299,7 @@ export class GamePicture<R extends PictureRenderer = PictureRenderer> {
     renderer.menuOpen = this.options.menuOpen;
     renderer.captionsHidden = this.hideCaptions;
     renderer.avatarHidden = this.hideAvatar;
-    renderer.mapHidden = this.hideMap;
+    renderer.hudHidden = this.hideHud;
     if (this.view) renderer.setView(this.view);
     if (this.scale) renderer.setRenderScale(this.scale);
     if (this.layout) renderer.setHudLayout(this.layout);

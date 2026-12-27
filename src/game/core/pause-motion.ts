@@ -5,17 +5,17 @@ export const PAUSE_PROGRESS_LAST = 39;
 
 /** The fades of the pause screen. All values advance in stage frames. */
 export class PauseMotion {
-  /** `info`: the tank information is over the menu; `covered`: another screen, the settings. */
+  /** `info`: "My tank" is over the menu; `covered`: another screen, the settings. */
   phase: 'menu' | 'info' | 'covered' | 'closing' = 'menu';
   age = 0;
   /** Counts 0 to 39 while the pause opens and back down to -1 while it closes; it gates resume. */
   progress = 0;
   /** Everything that lies over the game, but for the dim. */
   layerAlpha = 0;
-  /** The menu itself: gone while the tank information or the settings are there. */
+  /** The menu itself: gone while "My tank" or the settings are there. */
   menuAlpha = 1;
-  /** The glass behind the tank information, and only behind that. */
-  glassAlpha = 0;
+  /** "My tank", over the menu. */
+  infoAlpha = 0;
   finished = false;
   /** `progress` as a fraction of its range, 0 to 1. */
   get progressFraction() {
@@ -35,10 +35,11 @@ export class PauseMotion {
     }
     if (this.progress < PAUSE_PROGRESS_LAST) this.progress++;
     if (this.phase === 'info') {
-      if (this.glassAlpha < 1) this.glassAlpha = displayAlpha(this.glassAlpha + 0.1);
-    } else if (this.glassAlpha > 0) this.glassAlpha = displayAlpha(this.glassAlpha - 0.1);
+      if (this.infoAlpha < 1) this.infoAlpha = displayAlpha(this.infoAlpha + 0.1);
+    } else if (this.infoAlpha > 0) this.infoAlpha = displayAlpha(this.infoAlpha - 0.1);
+    // Whatever is over the menu by then: it may be opened before the pause is quite there.
+    if (this.layerAlpha < 1) this.layerAlpha = displayAlpha(this.layerAlpha + 0.05);
     if (this.phase === 'menu') {
-      if (this.layerAlpha < 1) this.layerAlpha = displayAlpha(this.layerAlpha + 0.05);
       if (this.menuAlpha < 1) this.menuAlpha = displayAlpha(this.menuAlpha + 0.1);
     } else if (this.menuAlpha > 0) this.menuAlpha = displayAlpha(this.menuAlpha - 0.1);
   }

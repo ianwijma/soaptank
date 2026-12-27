@@ -262,11 +262,14 @@ test('the lettering and the tank switch as in the real renderer', async () => {
   expect(draw()).toBeGreaterThan(0);
   expect(renderer.captionsShown).toBe(false);
   expect(renderer.avatarShown).toBe(true);
-  renderer.setHudLayout({ ...DEFAULT_HUD_LAYOUT, upright: true });
   renderer.avatarHidden = true;
   expect(draw()).toBe(0);
   expect(renderer.avatarShown).toBe(false);
   expect(renderer.rendered).toBe('held');
+  // Only out of a held picture.
+  world.command({ type: 'resume' });
+  expect(draw()).toBeGreaterThan(0);
+  expect(renderer.avatarShown).toBe(true);
 });
 
 test('the canvas size is only set when it changes', async () => {

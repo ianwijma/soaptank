@@ -51,14 +51,7 @@ import type { Vec } from './types';
  * gives a p below 1: hud-view.ts keeps the weapon panel hidden until the first reveal.
  */
 export type HudGroup =
-  | 'minimap'
-  | 'editSlider'
-  | 'devTools'
-  | 'bars'
-  | 'weapons'
-  | 'pause'
-  | 'secondaryHelp'
-  | 'tankInfo';
+  'minimap' | 'editSlider' | 'devTools' | 'bars' | 'weapons' | 'pause' | 'secondaryHelp';
 export type HudLayoutKind = 'desktop' | 'phone';
 export interface Insets {
   readonly top: number;
@@ -235,7 +228,6 @@ export function hudLayout(
     x: right - (pauseSize - PAUSE_BUTTON.size),
     y: upright && !barsAtTop ? barsRect.y - PAUSE_ABOVE_BARS - pauseSize - pauseTop : bottom,
   };
-  const centred = { x: spareX / 2, y: spareY / 2 };
   return {
     visible: { width, height },
     offsets: {
@@ -245,8 +237,7 @@ export function hudLayout(
       bars: barsOffset,
       weapons: { x: right - weaponsShift, y: top },
       pause: pauseOffset,
-      secondaryHelp: centred,
-      tankInfo: centred,
+      secondaryHelp: { x: spareX / 2, y: spareY / 2 },
     },
     rects: {
       minimap: mapRect,

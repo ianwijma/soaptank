@@ -14,7 +14,7 @@ import { markGameDraw } from '@/game/render/game-busy';
 import { HeldPicture, screenHoldsPicture } from '@/game/render/held-picture';
 import { MotionHistory } from '@/game/render/motion-history';
 import { MotionView, recordWorld } from '@/game/render/motion-view';
-import type { DrawOutcome, StageRenderer } from '@/game/render/picture-renderer';
+import type { DrawOutcome, HudHidden, StageRenderer } from '@/game/render/picture-renderer';
 import { stageResolution, UNSCALED, type RenderScale } from '@/game/render/sharpness';
 import { tankBubbles, type TankBubble } from '@/game/render/tank-shapes';
 import type { World } from '@/game/simulation/world';
@@ -30,7 +30,8 @@ export class TestRenderer implements StageRenderer {
   };
   captionsHidden = false;
   avatarHidden = false;
-  mapHidden = false;
+  /** (There is no HUD in this picture.) */
+  hudHidden: HudHidden = 'none';
   holdBehindScreens = false;
   menuOpen: () => boolean = () => false;
   onContext?: (event: 'lost' | 'restored') => void;
@@ -178,7 +179,7 @@ export class TestRenderer implements StageRenderer {
     // What an upright phone's pause leaves out, as in `GameRenderer`.
     const bare = held && this.hudLayout.upright && world.mode === 'paused' && !this.menuOpen(),
       lettering = !this.captionsHidden && !bare,
-      avatar = !(bare && this.avatarHidden),
+      avatar = !(held && this.avatarHidden),
       switched = lettering !== this.lettering || avatar !== this.avatar;
     this.lettering = lettering;
     this.avatar = avatar;

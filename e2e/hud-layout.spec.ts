@@ -21,7 +21,6 @@ type Fixture = {
     map: number;
     edit: number;
     helpClosed: number;
-    infoClosed: number;
     mapHovered: boolean;
   };
 };
@@ -222,44 +221,18 @@ test('clicks land on the drawn pause button, minimap and edit slider', async ({ 
   expect(errors).toEqual([]);
 });
 
-test('the secondary weapon help and tank information are centred on the view', async ({ page }) => {
+test('the secondary weapon help is centred on the view', async ({ page }) => {
   const errors = await open(page, { unpainted: true });
   const help = async (view: HudShow) => {
     await show(page, { ...view, screen: 'help' });
     return [await box(page, '.secondary-help-copy'), await box(page, '.secondary-help-close')];
   };
-  const title = '[data-info-piece="Title_mc"]';
-  const info = async (view: HudShow) => {
-    await show(page, { ...view, screen: 'info' });
-    // The title eases down to its place (40.5); wait until it has stopped there.
-    await expect
-      .poll(async () => Math.abs((await box(page, title)).y - view.height / 2 + 225 - 40.5), {
-        timeout: 20000,
-      })
-      // The easing rounds to twips and stops just short of its target.
-      .toBeLessThan(1);
-    return box(page, title);
-  };
-  const today = await help(TODAY),
-    todayTitle = await info(TODAY);
+  const today = await help(TODAY);
   const wide = desktop(960, 540);
   const [dx, dy] = [(960 - 550) / 2, (540 - 450) / 2];
   (await help(wide)).forEach((piece, i) => {
     expect(piece.x - today[i]!.x).toBeCloseTo(dx, 1);
     expect(piece.y - today[i]!.y).toBeCloseTo(dy, 1);
   });
-  expect((await info(wide)).x - todayTitle.x).toBeCloseTo(dx, 1);
-  // Leaving: the panel reports closed only after every piece has left this wider view.
-  await page.getByRole('button', { name: 'BACK', exact: true }).click();
-  await expect.poll(async () => (await state(page)).infoClosed, { timeout: 20000 }).toBeTruthy();
-  const offView = await page.locator('.tank-info-piece').evaluateAll((pieces) =>
-    pieces
-      .filter((piece) => piece.getAttribute('data-info-piece') !== 'TankImage_mc')
-      .every((piece) => {
-        const parts = [...piece.querySelectorAll('*')].map((node) => node.getBoundingClientRect());
-        return parts.every((r) => r.right <= 0 || r.bottom <= 0 || r.left >= 960 || r.top >= 540);
-      }),
-  );
-  expect(offView).toBe(true);
   expect(errors).toEqual([]);
 });

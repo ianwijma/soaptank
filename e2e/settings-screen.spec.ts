@@ -214,7 +214,7 @@ test('a pause bound to a mouse button resumes from the settings too, with no pau
   // Nothing of it may come back while the game's picture lights up again: looked at every frame.
   await page.evaluate(() => {
     const look = () => {
-      for (const part of document.querySelectorAll('.pause-menu, .pause-glass'))
+      for (const part of document.querySelectorAll('.pause-menu, .pause-info > *'))
         if (getComputedStyle(part).opacity !== '0') (window as any).pauseSeen = true;
       requestAnimationFrame(look);
     };
@@ -306,37 +306,36 @@ test(`the settings over the pause screen hold it and the tank information, frame
   await expect(page.locator('#status')).toContainText('Ready', { timeout: 60000 });
   const advance = (n: number) =>
     page.getByRole('button', { name: `Advance${n} frames`, exact: true }).dispatchEvent('click');
-  const y = (selector: string) =>
-    page.locator(selector).evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).f);
   await advance(100);
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await advance(100);
   const dialog = page.getByRole('dialog', { name: 'Settings', exact: true });
   await expect(page.getByRole('dialog')).toHaveCount(1);
   // Only the dimmed game is behind them.
-  for (const part of ['.pause-menu', '.pause-glass'])
-    await expect(page.locator(part)).toHaveCSS('opacity', '0');
+  await expect(page.locator('.pause-menu')).toHaveCSS('opacity', '0');
+  await expect(page.locator('.my-tank')).toHaveCount(0);
   await page.locator('#stage').screenshot();
   await dialog.getByRole('button', { name: 'DONE' }).click();
   await expect(dialog).toHaveCount(0);
-  await advance(1);
-  await expect(page.locator('.pause-glass')).toHaveCSS('opacity', '0');
   await advance(100);
   await expect(page.locator('.pause-menu')).toHaveCSS('opacity', '1');
   await page.getByRole('button', { name: 'My tank', exact: true }).click();
   await advance(100);
   await page.getByRole('button', { name: 'BACK', exact: true }).click();
-  await advance(20);
-  const infoTitle = '[data-info-piece="Title_mc"]',
-    infoExitY = await y(infoTitle);
+  // On its way out as the settings open: nothing of it may stay behind them.
+  await advance(5);
+  await expect(page.locator('.my-tank')).toHaveCount(1);
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await expect(dialog).toBeVisible();
+  await advance(1);
+  await expect(page.locator('.pause-info > *')).toHaveCSS('opacity', '0');
   await advance(100);
-  expect(await y(infoTitle)).toBe(infoExitY);
+  await expect(page.locator('.my-tank')).toHaveCount(0);
   await dialog.focus();
   await page.keyboard.press('KeyP');
   await advance(5);
   const layerAlpha = await page
-    .locator('.pause-button-layer')
+    .locator('.pause-info')
     .evaluate((node) => getComputedStyle(node).opacity);
   expect(Number(layerAlpha)).toBeGreaterThan(0);
   expect(Number(layerAlpha)).toBeLessThan(1);

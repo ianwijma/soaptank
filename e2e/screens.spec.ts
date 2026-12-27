@@ -1,7 +1,7 @@
 import { waitForMainMenu } from './helpers/main-menu';
 import { passStartScreen } from './helpers/start-screen';
 import { setStageScale } from './helpers/stage-scale';
-import { expectTankInfoSettled } from './helpers/tank-info';
+import { expectMyTankLaidOut, myTank } from './helpers/my-tank';
 import { expect, test } from './helpers/frame-paced-test';
 import { photorealFiles } from './helpers/photoreal-files';
 
@@ -18,7 +18,7 @@ test('Info exit keeps the immediate pause key on the returned dialog', async ({ 
   await game.focus();
   await page.keyboard.press('KeyP');
   await page.getByRole('button', { name: 'My tank', exact: true }).click();
-  const info = page.getByRole('dialog', { name: 'Tank information', exact: true });
+  const info = myTank(page);
   await expect(info.locator('.tank-portrait canvas')).toBeVisible();
   await info.evaluate((element) => {
     // Deliver the next key in the first microtask after returning from Info,
@@ -63,17 +63,17 @@ test(`tank information shows tier attributes and returns to a frozen pause`, asy
   await game.focus();
   await page.keyboard.press('KeyP');
   await page.getByRole('button', { name: 'My tank', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'Tank information', exact: true });
+  const dialog = myTank(page);
   await expect(dialog).toBeVisible();
-  await expect(dialog).toContainText(
-    'Tier1Speed1Armor100%PrimaryWeaponsBasic CannonSecondaryWeaponsN/APassiveWeaponsN/A',
-  );
-  // What is drawn says "Tier" too, not only what the screen reader hears (plan :348).
-  await expect(dialog.locator('.tank-info-attributes b')).toHaveText(['Tier', 'Speed', 'Armor']);
-  await expect(dialog.locator('.tank-portrait canvas')).toBeVisible();
-  // The piece rests at 359.5 of the 550x450 panel, with no view offset: the portrait's real
-  // rectangle is inside the panel and the window, and nothing is cut off.
-  await expectTankInfoSettled(page, dialog, 'tank information', page.viewportSize()!);
+  await expect(dialog.getByRole('heading', { level: 3 })).toHaveText('Basic Tank');
+  await expect(dialog.locator('dt')).toHaveText(['Tier', 'Speed', 'Armor']);
+  await expect(dialog.locator('dd')).toHaveText(['1', '1', '100%']);
+  await expect(dialog.locator('.my-tank-weapons')).toHaveText([
+    'Primary1 Basic Cannon',
+    'SecondaryNone',
+    'PassiveNone',
+  ]);
+  await expectMyTankLaidOut(page, 'my tank');
   await page.screenshot();
   await dialog.getByRole('button', { name: 'BACK', exact: true }).click();
   await expect(dialog).toHaveCount(0);

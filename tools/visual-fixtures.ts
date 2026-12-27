@@ -16,6 +16,7 @@ const cssBuild = await Bun.build({
     'src/components/settings-screen.css',
     'src/components/foam-menu.css',
     'src/components/pause-foam.css',
+    'src/components/my-tank.css',
   ],
   target: 'browser',
   minify: true,

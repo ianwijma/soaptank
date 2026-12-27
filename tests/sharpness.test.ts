@@ -16,10 +16,7 @@ import {
   FALLBACK_MAX_CANVAS_SIDE,
   MAX_CANVAS_SIDE_BOUND,
   MIN_STAGE_RESOLUTION,
-  OFFSCREEN_ART_RESOLUTION,
-  OFFSCREEN_MAX_RESOLUTION,
-  OFFSCREEN_RESOLUTION_STEP,
-  offscreenResolution,
+  portraitPixelRatio,
   STAGE_ANTIALIAS,
   stageResolution,
 } from '../src/game/render/sharpness';
@@ -147,35 +144,28 @@ test('the stage is always antialiased', () => {
   expect(STAGE_ANTIALIAS).toBe(true);
 });
 
-test('the offscreen apps follow the stage rule in steps of 0.5, from 2 to 4', () => {
-  const app = (cssScale: number, devicePixelRatio: number, efficient = false, side = 550) =>
-    offscreenResolution({
-      cssScale,
-      devicePixelRatio,
-      efficient,
-      stageWidth: side,
-      stageHeight: side,
-    });
-  expect(app(1, 1)).toBe(2);
-  expect(app(2, 1)).toBe(2);
-  expect(app(2, 2)).toBe(4);
-  expect(app(1.2, 2)).toBe(2.5);
-  expect(app(2, 2, true)).toBe(2);
-  // Rounded up, so a canvas is never drawn smaller than shown, and its sides are whole pixels.
-  expect(OFFSCREEN_RESOLUTION_STEP).toBe(0.5);
-  expect(app(2.2, 1)).toBe(2.5); // the stage's 2.25
-  expect(app(1.3, 2)).toBe(3); // the stage's 2.75
-  expect(app(1.75, 2)).toBe(3.5); // an exact multiple does not step up
-  // The cap: a 4K screen, and a 5K screen at 2x.
-  expect(OFFSCREEN_MAX_RESOLUTION).toBe(4);
-  expect(app(4.8, 1)).toBe(4);
-  expect(app(3.2, 2)).toBe(4);
-  expect(app(20, 2)).toBe(4);
+test('the live tank has the screen’s own sharpness, and 1 in Efficiency Mode', () => {
+  const screen = globalThis as { window?: unknown },
+    before = screen.window;
+  try {
+    for (const [ratio, expected] of [
+      [1, 1],
+      [2, 2],
+      [2.6, 2.6],
+      [4, 3],
+    ]) {
+      screen.window = { devicePixelRatio: ratio };
+      expect(portraitPixelRatio(false)).toBe(expected!);
+      expect(portraitPixelRatio(true)).toBe(1);
+    }
+  } finally {
+    if (before === undefined) delete screen.window;
+    else screen.window = before;
+  }
 });
 
-test('the artwork scale and the offscreen resolution are the constant 2', () => {
+test('the artwork scale is the constant 2', () => {
   expect(ARTWORK_SCALE).toBe(2);
-  expect(OFFSCREEN_ART_RESOLUTION).toBe(2);
 });
 
 // The artwork bucket: one pure rule from the canvas resolution, the texture limit and the budget.

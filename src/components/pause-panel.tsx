@@ -15,21 +15,20 @@ import { PauseMotion } from '@/game/core/pause-motion';
 import type { PauseAction } from '@/game/render/pause-foam';
 import { Dialog } from './ui';
 import { PauseFoam } from './pause-foam';
-import { TankInfoPanel } from './tank-info-panel';
+import { MyTank } from './my-tank';
 import { DimLayer, dimOpacity, SCREEN_DIM } from './dim-layer';
-import type { RenderScaleSource } from '@/game/services/render-scale';
 
 export interface PauseControls {
   /**
-   * Resumes, if the pause menu itself is in front. With the settings or the tank information over
-   * it, nothing: the gamepad drives no other menu.
+   * Resumes, if the pause menu itself is in front. With the settings or "My tank" over it, nothing:
+   * the gamepad drives no other menu.
    */
   closeByPad: () => void;
   /** For the pause key, pressed in the settings: resumes without showing this menu again. */
   resumeFromSettings: () => void;
 }
 
-/** The pause menu (`PauseFoam`) and the tank information, which share the alpha and the stage clock. */
+/** The pause menu (`PauseFoam`) and "My tank" over it, which share the alpha and the stage clock. */
 export function PausePanel({
   pack,
   poses,
@@ -41,7 +40,6 @@ export function PausePanel({
   onMenu,
   covered = false,
   efficient,
-  renderScale,
   controls,
   onInfoChange,
   onFeedback,
@@ -54,7 +52,7 @@ export function PausePanel({
   onPop?: (radius: number) => void;
   /** Another dialog (Feedback) is over this menu: it takes no keys or presses, and stays paused. */
   away?: boolean;
-  /** Tells when the tank information is up, for the picture behind it. */
+  /** Tells when "My tank" is up, for the picture behind it. */
   onInfoChange?: (open: boolean) => void;
   /** For the gamepad, whose pause button closes this menu. */
   controls?: Ref<PauseControls>;
@@ -70,22 +68,18 @@ export function PausePanel({
   covered?: boolean;
   /** Efficiency Mode. */
   efficient: boolean;
-  /** How big the stage is shown, for the tank portrait's sharpness. */
-  renderScale?: RenderScaleSource;
 }) {
   const [motion] = useState(() => new PauseMotion());
   const [info, setInfo] = useState<'closed' | 'open' | 'closing'>('closed');
-  const [infoFrozen, setInfoFrozen] = useState(false);
   const [closing, setClosing] = useState(false);
   /** It goes from under the settings: nothing of it is to be seen on the way out either. */
   const [bare, setBare] = useState(false);
   const layer = useRef<HTMLDivElement>(null);
   const menu = useRef<HTMLDivElement>(null);
-  const glass = useRef<HTMLDivElement>(null);
+  const mine = useRef<HTMLDivElement>(null);
   const dim = useRef<HTMLDivElement>(null);
   const resumeRef = useRef(onResume);
-  const infoSeen = useRef(false),
-    resumeSent = useRef(false);
+  const resumeSent = useRef(false);
   useLayoutEffect(() => {
     resumeRef.current = onResume;
   }, [onResume]);
@@ -118,8 +112,9 @@ export function PausePanel({
           }
           if (menu.current)
             menu.current.style.opacity = String(shown * Math.min(1, motion.layerAlpha));
-          if (glass.current)
-            glass.current.style.opacity = String(hidden ? 0 : Math.max(0, motion.glassAlpha));
+          if (mine.current)
+            mine.current.style.opacity = String(hidden ? 0 : Math.max(0, motion.infoAlpha));
+          if (info === 'closing' && motion.infoAlpha <= 0) setInfo('closed');
           if (dim.current) {
             dim.current.style.opacity = String(dimOpacity(SCREEN_DIM, motion.progressFraction));
             dim.current.dataset.dimProgress = String(motion.progress);
@@ -130,7 +125,7 @@ export function PausePanel({
           }
         },
       }),
-    [motion, stage, hidden],
+    [motion, stage, hidden, info],
   );
   const resume = useCallback(() => {
     motion.phase = 'closing';
@@ -159,19 +154,15 @@ export function PausePanel({
   const act = (action: PauseAction) => {
     if (action === 'resume') close();
     else if (action === 'info') {
-      setInfoFrozen(false);
-      infoSeen.current = true;
       motion.phase = 'info';
       setInfo('open');
-    } else if (action === 'settings') {
-      setInfoFrozen(true);
-      onSettings();
-    } else if (action === 'feedback') onFeedback?.();
+    } else if (action === 'settings') onSettings();
+    else if (action === 'feedback') onFeedback?.();
     else onMenu();
   };
   return (
     <Dialog
-      title={info === 'open' ? 'Tank information' : 'Paused'}
+      title={info === 'open' ? 'My tank' : 'Paused'}
       className="stage-dialog pause-screen"
       closeKey={closeKey || undefined}
       onClose={close}
@@ -195,36 +186,28 @@ export function PausePanel({
           onAction={act}
         />
       </div>
-      <div className="pause-info">
-        <div
-          ref={layer}
-          className="pause-button-layer"
-          inert={closing}
-          style={{ opacity: motion.layerAlpha }}
-          data-pause-alpha={motion.layerAlpha}
-          data-pause-age={motion.age}
-          data-pause-phase={motion.phase}
-        >
-          <div ref={glass} className="pause-glass" style={{ opacity: 0 }} />
-          <TankInfoPanel
-            pack={pack}
-            poses={poses}
-            tank={tank}
-            stage={stage}
-            renderScale={renderScale}
-            efficient={efficient}
-            embedded
-            frozen={closing || infoFrozen || !infoSeen.current}
-            phase={info}
-            onExitStart={() => {
-              motion.phase = 'menu';
-              setInfo('closing');
-            }}
-            onClose={() => {
-              if (info === 'closing') setInfo('closed');
-            }}
-          />
-        </div>
+      <div
+        ref={layer}
+        className="pause-info"
+        inert={closing}
+        style={{ opacity: motion.layerAlpha }}
+        data-pause-alpha={motion.layerAlpha}
+        data-pause-age={motion.age}
+        data-pause-phase={motion.phase}
+      >
+        {info === 'closed' ? null : (
+          <div ref={mine} style={{ opacity: hidden ? 0 : Math.max(0, motion.infoAlpha) }}>
+            <MyTank
+              tank={tank}
+              pack={pack}
+              poses={poses}
+              stage={stage}
+              efficient={efficient}
+              open={info === 'open'}
+              onClose={close}
+            />
+          </div>
+        )}
       </div>
     </Dialog>
   );

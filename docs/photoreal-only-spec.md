@@ -331,7 +331,7 @@ Same `FeedbackDialog`. Message "Game crash" (editable), no category picked, as i
 | Menus, My tanks, workshop | 0 to 1 | 1 for the live reef behind them (296), 2 with pictures of tanks |
 | Playing | 1 | 1 |
 | Upgrade menu | 2 | 2 |
-| Tank information | 2 to 3 | 2 |
+| "My tank" (was Tank information) | 2 to 3 | 2 |
 | Editor | 0 to 1 | 1, or 2 when opened from a run |
 
 Limit: **2 live contexts at rest, never more than 3** (decision 297; it was never more than 2). One for the game, one shared picture maker, and one small one for the UI kit's bubbles, made when a part has to be painted and given back 3 s [value] after the last painting. The start check releases its own. A browser test counts them.
@@ -343,6 +343,8 @@ Limit: **2 live contexts at rest, never more than 3** (decision 297; it was neve
 **The settings** (`C/settings-screen.tsx`; decisions 304 and 305). They fill the window beside the stage, like My tanks, and come in with the camera. Made of the UI kit. During a run (decision 308) the same screen lies over the paused game, in clear glass and without the Account button; the pause key resumes from it, except among the controls. The minimap is left out of the held picture behind them.
 
 **The pause screen as foam** (`C/pause-foam.tsx`, `src/game/render/pause-foam.ts`; decision 308). The same lump as home's, over the dimmed game: Resume, Main menu, My tank, Settings and Feedback, with small bubbles between them that can be popped. The game's renderer cannot draw it, because the dim lies over its canvas; the UI kit's painter does, with home's foam shader (`src/game/render/kit/foam-glsl.ts`), on a canvas of the page. It lies still unless it is touched, so a pause that is left alone paints nothing and holds no context but the game's. Until it is painted, or where it cannot be, each button has a plain bubble in CSS. The fields' lettering is left out of the held picture for as long as the game is paused.
+
+**"My tank"** (`C/my-tank.tsx`; decision 310, "Shelf"). Over the pause screen, in the game's clear glass: the tank in the room the window has, and on one shelf under it its name, tier, speed, armor and weapons with their whole names. The game's own tank and the HUD are left out of the held picture behind it. The film draws all tanks at once, so leaving one out draws the film again (`refilm` in `R/pixi-renderer.ts`).
 
 ### The shared maker
 
@@ -372,9 +374,9 @@ Not proposed: storing pictures on the device. It needs its own storage design; l
 
 All users of `TankPreview` follow this change: upgrade panel, tank code dialog, version picker, workshop cards and pages, moderation.
 
-### Portrait (tank information)
+### Portrait ("My tank")
 
-`C/tank-portrait.tsx` draws the live tank with the shared maker: current pose, damage and hidden parts from `poses`, no own `Application`. It stops drawing when not visible. At the base it makes `new TankView(...)` without a look, so it is Classic for every player.
+`C/tank-portrait.tsx` draws the live tank with the shared maker: current pose, damage and hidden parts from `poses`, no own `Application`. It is whole in the room it is given (decision 310): it points to the right as on its card, at most 3 times its size [value], made smaller by `fitRequest` as far as its bubbles, guns and shield need, measured once when it opens so that moving limbs do not change its size.
 
 ### Editor canvas and part icons
 

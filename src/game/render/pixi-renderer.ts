@@ -59,7 +59,7 @@ import type { Placement } from './motion-history';
 import { projectEffects, projectLowerEffectMasks } from './effect-projection';
 import { HeldPicture, screenHoldsFlashes, screenHoldsPicture } from './held-picture';
 import { markGameDraw } from './game-busy';
-import type { DrawOutcome, StageRenderer } from './picture-renderer';
+import type { DrawOutcome, HudHidden, StageRenderer } from './picture-renderer';
 
 export type { DrawOutcome } from './picture-renderer';
 
@@ -152,12 +152,11 @@ export class GameRenderer implements StageRenderer {
     return this.captions?.root.visible ?? false;
   }
   /**
-   * On an upright phone only: leaves the player's tank out of the picture held behind pause, as
-   * behind its settings and tank information; the next `draw` applies it.
+   * Leaves the player's tank out of a held picture, as behind "My tank"; the next `draw` applies it.
    */
   avatarHidden = false;
-  /** Leaves the minimap out of a held picture, as behind the settings' header; likewise. */
-  mapHidden = false;
+  /** Likewise the minimap, as behind the settings' header, or all of the HUD, as behind "My tank". */
+  hudHidden: HudHidden = 'none';
   private avatarDrawn = true;
   /** Whether the tank is in the picture as last drawn. */
   get avatarShown() {
@@ -532,10 +531,11 @@ export class GameRenderer implements StageRenderer {
     canvas.dataset.artBuildMs = String(Math.round(this.buckets?.lastBuild?.ms ?? 0));
     canvas.dataset.artDensity = Number.isFinite(density) ? density.toFixed(2) : '';
     // Where the HUD groups are painted, in canvas (view) pixels: `x,y,width,height`, or empty.
-    const panels = this.hud?.paintedPanels(),
+    const shown = this.mapArt.visible,
+      panels = shown ? this.hud?.paintedPanels() : null,
       rect = (r: { x: number; y: number; width: number; height: number } | null | undefined) =>
         r ? [r.x, r.y, r.width, r.height].map((n) => Math.round(n * 100) / 100).join(',') : '';
-    const map = this.minimap?.root.visible ? this.minimap.root.getBounds() : null;
+    const map = shown && this.minimap?.root.visible ? this.minimap.root.getBounds() : null;
     canvas.dataset.hudMinimap = rect(map && map.width > 0 ? map : null);
     canvas.dataset.hudBars = rect(panels?.bars);
     canvas.dataset.hudWeapons = rect(panels?.weapons);
@@ -661,7 +661,26 @@ export class GameRenderer implements StageRenderer {
       node.drawFilm(t);
       node.drawShield(t);
     }
+    if (shown || avatar) this.filmed.push({ tank: t, node });
     return node;
+  }
+  /** The tanks of the last draw that have a film, and the player's even when it was left out. */
+  private filmed: { tank: Tank; node: TankView }[] = [];
+  /**
+   * The film of the picture as it stands, with or without the player's tank: the film draws all tanks
+   * at once, so hiding one's own container does not take its bubbles away.
+   */
+  private refilm(player: Tank, shown: boolean) {
+    const { film, shields } = this.photorealHandle ?? {};
+    film?.beginFrame();
+    shields?.beginFrame();
+    for (const { tank, node } of this.filmed) {
+      if (tank === player && !shown) continue;
+      node.drawFilm(tank);
+      node.drawShield(tank);
+    }
+    film?.endFrame();
+    shields?.endFrame();
   }
   /** Where the player's tank is drawn and the draw's alpha, for the photoreal pinch-off journey. */
   private journeyAvatar(world: World, transform: FieldTransform, alpha: number) {
@@ -789,14 +808,18 @@ export class GameRenderer implements StageRenderer {
     // in the picture as it stands, which is then rendered again. Building it anew would lose what
     // the held picture carries of its moment, such as a screen flash.
     const lettering = !this.captionsHidden && !bare;
-    // The tank behind an upright phone's pause settings and tank information, switched likewise.
-    const avatar = !(bare && this.avatarHidden);
-    const map = !(bare && world.mapMode === 2) && !(held && this.mapHidden);
+    // The tank and the HUD, switched likewise.
+    const avatar = !(held && this.avatarHidden);
+    const hud = !(held && this.hudHidden === 'all');
+    const map = !(bare && world.mapMode === 2) && !(held && this.hudHidden === 'map');
     const switched =
       (!!this.captions && this.captions.root.visible !== lettering) ||
       this.avatarDrawn !== avatar ||
+      this.mapArt.visible !== hud ||
       (!!this.minimap && this.minimap.root.visible !== map);
     if (switched) {
+      if (this.avatarDrawn !== avatar && action !== 'draw') this.refilm(world.player, avatar);
+      this.mapArt.visible = hud;
       if (this.captions) this.captions.root.visible = lettering;
       if (this.minimap) this.minimap.root.visible = map;
       this.avatarDrawn = avatar;
@@ -866,6 +889,7 @@ export class GameRenderer implements StageRenderer {
     // Field transforms remain the separate presentation adapter above.
     this.photorealHandle?.film?.beginFrame();
     this.photorealHandle?.shields.beginFrame();
+    this.filmed.length = 0;
     const tanks = states.flatMap(({ field, transform }, index) => {
       let layer = this.actorLayers.get(field);
       if (!layer) {

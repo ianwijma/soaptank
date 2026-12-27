@@ -252,7 +252,7 @@ test('from the pause panel: an error keeps the message, try again sends, the run
   const dialog = page.getByRole('dialog', { name: 'Feedback', exact: true });
   await expect(dialog).toBeVisible();
   // The pause menu waits under it, and does not close.
-  await expect(page.locator('.pause-button-layer')).toHaveAttribute('data-pause-phase', 'menu');
+  await expect(page.locator('.pause-info')).toHaveAttribute('data-pause-phase', 'menu');
   // In a run the save holds the run as well.
   await expect(
     dialog.getByRole('list', { name: 'Sent with your message' }).getByRole('listitem').nth(1),
@@ -302,7 +302,7 @@ test('from the pause panel: an error keeps the message, try again sends, the run
   await expect(dialog).toHaveCount(0);
   // Still paused after sending (decision 12).
   await expect(paused).toBeVisible();
-  await expect(page.locator('.pause-button-layer')).toHaveAttribute('data-pause-phase', 'menu');
+  await expect(page.locator('.pause-info')).toHaveAttribute('data-pause-phase', 'menu');
 });
 
 test('a file the backend refuses is left out and the report goes again with the same token', async ({
@@ -930,7 +930,7 @@ test('keyboard: Tab stays in the dialog, Escape closes it and gives the focus ba
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   await expect(paused).toBeVisible();
-  await expect(page.locator('.pause-button-layer')).toHaveAttribute('data-pause-phase', 'menu');
+  await expect(page.locator('.pause-info')).toHaveAttribute('data-pause-phase', 'menu');
 });
 
 /** Answers the next send only when `release()` is called: the dialog stays in its sending state. */
