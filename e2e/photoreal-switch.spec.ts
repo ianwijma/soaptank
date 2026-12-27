@@ -491,6 +491,17 @@ for (const depth of [0, 60])
     await expect(position(page)).toContainText(`Position (${depth}, 0)`, { timeout: 60000 });
     await page.addStyleTag({ content: '[data-photoreal-readout]{display:none !important}' });
     await page.waitForTimeout(6000);
+    // The run's first picture comes with a white flash that the game's steps age. A slow machine can
+    // still be showing it here; held, each frame would take a step off it, and no two screenshots
+    // would be alike. The HUD comes with that picture.
+    const flashAlpha = () =>
+      page.locator('canvas.main-flashes').evaluate((node) => {
+        const canvas = node as HTMLCanvasElement;
+        const context = canvas.getContext('2d')!;
+        return context.getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data[3];
+      });
+    await expect(page.getByRole('button', { name: 'Pause game' })).toBeVisible({ timeout: 60000 });
+    await expect.poll(flashAlpha, { timeout: 60000 }).toBe(0);
     const tick = () => page.evaluate(() => (window as unknown as { __tick: () => void }).__tick());
     const again = () =>
       page.evaluate(() => (window as unknown as { __again: () => void }).__again());
