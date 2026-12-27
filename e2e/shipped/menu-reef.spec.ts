@@ -9,7 +9,8 @@ import { passStartScreen } from '../helpers/start-screen';
 test.describe.configure({ mode: 'parallel' });
 test.use({ viewport: { width: 600, height: 400 } });
 
-const live = (page: Page) => page.locator('.menu-reef canvas');
+// (Deeper in it lie the pictures of a flight.)
+const live = (page: Page) => page.locator('.menu-reef > canvas');
 const still = (page: Page) => page.locator('.menu-reef img');
 
 async function watchContexts(page: Page) {
@@ -174,6 +175,77 @@ test('the camera flies to My tanks and back, and the screens end where they belo
   expect(errors).toEqual([]);
 });
 
+test('a flight takes home away to Build and to a run, on pictures of the reef', async ({
+  page,
+}) => {
+  test.setTimeout(150000);
+  const errors = watchForPageErrors(page);
+  // The test computer draws slowly, and over a slow reef nothing flies: quick frames, as above.
+  await page.clock.install();
+  await page.addInitScript(() => {
+    const gl = WebGL2RenderingContext.prototype,
+      read = gl.getParameter;
+    gl.getParameter = function (this: WebGL2RenderingContext, name: number) {
+      return name === 0x9246 ? 'A graphics chip' : read.call(this, name);
+    };
+  });
+  await page.goto('/');
+  await expect(page.locator('.menu-reef')).toBeAttached({ timeout: 60000 });
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 10000);
+  const atHome = async () => {
+    for (let i = 0; i < 1500; i++) {
+      if (
+        (await page.locator('.foam-menu[data-painted="true"][data-menu-parked="false"]').count()) &&
+        (await page.locator('.menu-reef canvas[data-place="home"]').count())
+      )
+        return;
+      await page.clock.runFor(32);
+    }
+    throw new Error('home did not come');
+  };
+  /** Presses a button of home; what there is of a flight in the frame after that. */
+  const press = (id: string) =>
+    page.evaluate(async (id) => {
+      document.querySelector<HTMLElement>(`[data-menu-control="${id}"]`)!.click();
+      await Promise.resolve();
+      const flight = document.querySelector<HTMLElement>('.menu-flight'),
+        starts = (selector: string) =>
+          document.querySelector(selector)?.getAnimations()[0]?.effect?.getTiming().duration;
+      return {
+        to: flight?.dataset.flight,
+        words: flight?.querySelector('.foam-play .foam-word')?.textContent,
+        inert: flight?.inert,
+        reef: starts('.menu-flight > canvas'),
+        screen: starts('.editor-screen'),
+        live: document.querySelectorAll('.menu-reef > canvas').length,
+      };
+    }, id);
+  await atHome();
+  // The editor comes in with the reef, which has given its context back.
+  expect(await press('enemyCreator_btn')).toEqual({
+    to: 'editor',
+    words: 'Play',
+    inert: true,
+    reef: 1300,
+    screen: 1300,
+    live: 0,
+  });
+  // (The browser moves it, on its own clock.)
+  await expect(page.locator('.menu-flight')).toHaveCount(0, { timeout: 15000 });
+  const editor = page.locator('.editor-screen');
+  expect((await editor.boundingBox())!.x).toBe(0);
+  await editor
+    .getByRole('button', { name: 'Menu', exact: true })
+    .evaluate((node: HTMLElement) => node.click());
+  await atHome();
+  expect(await press('play_btn')).toMatchObject({ to: 'run', words: 'Play', live: 0 });
+  // It stays until the run's first picture, and goes with it.
+  await page.clock.resume();
+  await expect(page.getByLabel('Tank health')).toBeAttached({ timeout: 60000 });
+  await expect(page.locator('.menu-flight')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
 test('without a graphics chip the still picture stays, and no reef is made', async ({ page }) => {
   await watchContexts(page);
   await openHome(page, { chip: false });
@@ -229,4 +301,8 @@ test('with reduced motion the reef stands still', async ({ page }) => {
     )
     .toBe(true);
   expect(before).toBeGreaterThan(0);
+  // And nothing flies: the editor is there at once.
+  await page.getByRole('button', { name: 'Enemy tank creator', exact: true }).click();
+  await expect(page.locator('.editor-screen')).toBeVisible();
+  await expect(page.locator('.menu-flight')).toHaveCount(0);
 });

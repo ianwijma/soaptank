@@ -2094,15 +2094,37 @@ html[data-reduced-motion='on'] *:after {
   overflow: hidden;
   pointer-events: none;
 }
-.menu-reef canvas {
+.menu-reef > canvas {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   animation: menu-reef-in 1.2s ease-out;
 }
-html[data-reduced-motion='on'] .menu-reef canvas {
+html[data-reduced-motion='on'] .menu-reef > canvas {
   animation: none;
+}
+/* A flight to a run, the arena or the editor (`menu-flight.ts`): the last pictures of the live reef,
+   moved by the browser alone. */
+.menu-flight,
+.menu-flight-home {
+  position: absolute;
+  inset: 0;
+}
+.menu-flight > canvas {
+  position: absolute;
+  max-width: none;
+}
+.menu-flight-home > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+/* The box it lies in is the window already. */
+.menu-flight .main-menu.foam-menu {
+  left: 0;
+  top: 0;
 }
 @keyframes menu-reef-in {
   from {

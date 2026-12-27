@@ -9,6 +9,7 @@ import type { MenuReef as Reef } from '@/game/render/photoreal/menu-reef-view';
 import type { StageRuntime } from '@/game/services/stage-runtime';
 import { deviceRead } from '@/game/services/start-failure';
 import { LOADING_REEF_UPRIGHT, LOADING_REEF_WIDE } from './loading-pictures';
+import { menuFlight } from './menu-flight';
 
 /** After a reef that could not be made or was lost: this long (ms) until the next try, and how many. */
 const RETRY_MS = 3000,
@@ -183,11 +184,25 @@ export function MenuReef({ stage, live }: { stage: StageRuntime; live: boolean }
         make();
       }
     };
+    // Back in the menus: whatever a flight left behind goes.
+    menuFlight.land();
+    const takeBack = menuFlight.lend((path) => {
+      if (!reef || reef.lost || !menuCamera.flies) return null;
+      const { shown } = foamLayer,
+        home =
+          !!shown &&
+          !shown.left &&
+          shown.alpha > 0 &&
+          menuCamera.place === 'home' &&
+          !menuCamera.left(performance.now());
+      return { box, pictures: reef.picture(path, home) };
+    });
     make();
     const unsubscribe = stage.subscribe({ backdrop: draw });
     window.addEventListener('pointermove', move);
     document.addEventListener('visibilitychange', visibility);
     return () => {
+      takeBack();
       unsubscribe();
       window.removeEventListener('pointermove', move);
       document.removeEventListener('visibilitychange', visibility);

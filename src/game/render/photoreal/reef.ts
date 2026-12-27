@@ -530,14 +530,23 @@ export class ReefView {
       Math.min(this.renderer.resolution * layerScale, REEF_MAX_RESOLUTION) *
       (efficient ? REEF_EFFICIENT_SCALE : 1);
     if (!this.target) {
-      this.target = RenderTexture.create({ width: view.width, height: view.height, resolution });
+      // (`dynamic`: the sprite that shows it takes a new size along.)
+      this.target = RenderTexture.create({
+        width: view.width,
+        height: view.height,
+        resolution,
+        dynamic: true,
+      });
       this.picture.texture = this.target;
     } else if (
       this.target.width !== view.width ||
       this.target.height !== view.height ||
       this.target.source.resolution !== resolution
-    )
+    ) {
       this.target.resize(view.width, view.height, resolution);
+      // Pixi says nothing of a new size that has as many pixels as the old one.
+      this.target.update();
+    }
     this.renderer.render({ container: this.offstage, target: this.target, clear: true });
   }
 
