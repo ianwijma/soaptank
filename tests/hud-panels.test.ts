@@ -13,6 +13,7 @@ import { EditSliderState } from '../src/game/core/edit-slider';
 import {
   MOST_WEAPON_ROWS,
   clipName,
+  fittingText,
   hudSizes,
   nameRoom,
   weaponRowCount,
@@ -85,6 +86,13 @@ test('a long name is cut with an ellipsis and a fitting one is left alone', () =
     expect(measure(shown) + 10).toBeGreaterThan(room);
   }
   expect(clipName('Basic Tank', room, measure)).toBe('Basic Tank');
+});
+
+test('a line that is too long gets a little smaller, and no smaller than four fifths', () => {
+  expect(fittingText(14, 100, 174)).toBe(14);
+  // "2× Exploding Pierce Cannons" on a desktop.
+  expect(fittingText(14, 197, 174)).toBeCloseTo((14 * 174) / 197, 9);
+  expect(fittingText(14, 900, 174)).toBeCloseTo(14 * 0.8, 9);
 });
 
 test('the panels follow the progress of `HudState` and rest at their places', () => {

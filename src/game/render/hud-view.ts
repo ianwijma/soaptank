@@ -11,6 +11,7 @@ import {
 import {
   MOST_WEAPON_ROWS,
   clipName,
+  fittingText,
   hudSizes,
   hudUnit,
   nameRoom,
@@ -89,7 +90,7 @@ export class HudView {
   private revealed = new WeakSet<HudState>();
   private measureStyle = new TextStyle(LABEL_STYLE);
   /** What the names were last clipped for, so text is not measured every frame. */
-  private clipped = new Map<string, { key: string; text: string }>();
+  private clipped = new Map<string, { key: string; text: string; size: number }>();
   constructor() {
     this.root.sortableChildren = true;
     this.life = new Panel('life-bar', 1.3, this.root);
@@ -108,15 +109,28 @@ export class HudView {
     this.measureStyle.fontSize = size;
     return CanvasTextMetrics.measureText(text, this.measureStyle).width;
   }
-  /** A name cut short to `room` (`clipName`), worked out again only when something changed. */
-  private shown(slot: string, name: string, size: number, room: () => number, asked = '') {
-    const key = JSON.stringify([name, size, asked]);
+  /**
+   * A name that fits in `room`: a little smaller when it `shrinks` (`fittingText`), and what is still too
+   * long is cut short (`clipName`). Worked out again only when something changed.
+   */
+  private shown(
+    slot: string,
+    name: string,
+    textSize: number,
+    room: () => number,
+    { asked = '', shrinks = false } = {},
+  ) {
+    const key = JSON.stringify([name, textSize, asked]);
     let kept = this.clipped.get(slot);
     if (kept?.key !== key) {
-      kept = { key, text: clipName(name, room(), (text) => this.measure(text, size)) };
+      const width = room(),
+        size = shrinks ? fittingText(textSize, this.measure(name, textSize), width) : textSize,
+        // (Half a percent: a size just made to fit is not cut for a rounding.)
+        text = clipName(name, width * 1.005, (part) => this.measure(part, size));
+      kept = { key, text, size };
       this.clipped.set(slot, kept);
     }
-    return kept.text;
+    return kept;
   }
   /** `resolution`: canvas pixels to a stage pixel. */
   update(world: World, layout: HudLayout = DEFAULT_HUD_LAYOUT, resolution = 1) {
@@ -165,8 +179,8 @@ export class HudView {
         readout.name,
         bars.text,
         () => nameRoom(kind, width, this.measure(left, bars.text)),
-        `${left} ${width}`,
-      );
+        { asked: `${left} ${width}` },
+      ).text;
     this.life.write('name', name, bars.text, bars.side, bars.name);
     this.life.write('life', left, bars.text, width - bars.side, bars.name, {
       right: true,
@@ -195,8 +209,10 @@ export class HudView {
       pitch = weapons.line + weapons.space + weapons.bar + weapons.between;
     for (const [i, { label, fill }] of shown.entries()) {
       const top = weapons.top + i * pitch,
-        text = this.shown(`weapon${i}`, label, weapons.text, () => width);
-      this.fire.write(`weapon${i}`, text, weapons.text, weapons.side, top + weapons.line / 2);
+        { text, size } = this.shown(`weapon${i}`, label, weapons.text, () => width, {
+          shrinks: true,
+        });
+      this.fire.write(`weapon${i}`, text, size, weapons.side, top + weapons.line / 2);
       bar(
         this.fire.art,
         {

@@ -171,7 +171,10 @@ export function hudLayout(
       x: map.x,
       y: map.y,
       width: upright ? Math.min(LARGE_MAP.width, right - left) : LARGE_MAP.width,
-      height: LARGE_MAP.height,
+      // Lower in a low view, so that the edit button under it stays clear of the bars.
+      height: barsAtTop
+        ? LARGE_MAP.height
+        : Math.max(map.height, Math.min(LARGE_MAP.height, bars.y - 2 * gap - sizes.edit - map.y)),
     },
     devToolsRect: devTools ? { x: right - DEV_TOOLS_WIDTH, y: top, width: DEV_TOOLS_WIDTH } : null,
     slide: barsAtTop ? 'top' : 'bottom',

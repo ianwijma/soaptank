@@ -27,6 +27,7 @@ export function GameHud({
       <WorldMap world={world} onCycle={onMap} layout={layout} />
       <Water kind="clear">
         <Pill
+          calm
           data-round
           className="pause-hit"
           style={{ left: x, top: y, '--kit-tap': `${width}px` } as CSSProperties}

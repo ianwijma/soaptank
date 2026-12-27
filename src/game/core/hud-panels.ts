@@ -31,7 +31,8 @@ const SIZES = {
       health: { y: 36, height: 14 },
       growth: { y: 57, height: 7 },
     },
-    weapons: { width: 190, side: 18, top: 13, text: 14, line: 16, space: 4, bar: 7, between: 8 },
+    // As wide as the longest name of a weapon ("Exploding Pierce Cannon").
+    weapons: { width: 210, side: 18, top: 13, text: 14, line: 16, space: 4, bar: 7, between: 8 },
   },
   phone: {
     ...SHARED,
@@ -49,7 +50,7 @@ const SIZES = {
       health: { y: 29, height: 12 },
       growth: { y: 47, height: 6 },
     },
-    weapons: { width: 150, side: 14, top: 10, text: 12, line: 14, space: 3, bar: 5, between: 6 },
+    weapons: { width: 174, side: 14, top: 10, text: 12, line: 14, space: 3, bar: 5, between: 6 },
   },
 };
 export type HudSizes = (typeof SIZES)['desktop'];
@@ -87,6 +88,12 @@ export function nameRoom(kind: HudLayoutKind, width: number, countWidth: number)
   const { bars, gap } = hudSizes(kind);
   return Math.max(0, width - 2 * bars.side - countWidth - gap);
 }
+
+/** Letters never get smaller than this part of their size to fit. */
+const LEAST_TEXT = 0.8;
+/** The size at which a line `wide` at `size` fits in `room`: `size`, or a little smaller. */
+export const fittingText = (size: number, wide: number, room: number): number =>
+  wide <= room ? size : size * Math.max(LEAST_TEXT, room / wide);
 
 /** The name as it is, or cut short with an ellipsis so that `measure` of it is at most `room`. */
 export function clipName(name: string, room: number, measure: (text: string) => number): string {

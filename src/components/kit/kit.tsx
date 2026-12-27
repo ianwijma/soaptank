@@ -72,15 +72,18 @@ export function Well<T extends ElementType = 'div'>({
 export type PillTone = 'water' | 'sun' | 'danger';
 /**
  * A button. `sun` is the one main action of a screen, `danger` cannot be undone. A link looks the
- * same (`as="a"`, `PillLink`), and so does the label of a file field (`as="label"`).
+ * same (`as="a"`, `PillLink`), and so does the label of a file field (`as="label"`). `calm`: its film
+ * does not react, only its size (`kit.css`). For a button over a fight: painting it again would first
+ * have to make a graphics context, which can cost a frame.
  */
 export function Pill<T extends ElementType = 'button'>({
   as,
   tone = 'water',
+  calm = false,
   className,
   children,
   ...props
-}: { as?: T; tone?: PillTone } & Omit<ComponentProps<T>, 'as' | 'tone'>) {
+}: { as?: T; tone?: PillTone; calm?: boolean } & Omit<ComponentProps<T>, 'as' | 'tone' | 'calm'>) {
   const Tag: ElementType = as ?? 'button',
     // A press that is refused with a reason (`aria-disabled`) still feels like a press.
     { disabled } = props as { disabled?: boolean };
@@ -91,7 +94,7 @@ export function Pill<T extends ElementType = 'button'>({
       className={classes('kit-part kit-pill', className as string | undefined)}
       data-tone={tone}
     >
-      <Skin tone={tone} pressable={!disabled} />
+      <Skin tone={tone} pressable={!disabled && !calm} />
       {children as ReactNode}
     </Tag>
   );

@@ -153,6 +153,23 @@ test.each([
   );
 });
 
+test('under the large map the edit button is clear of bars at the bottom, in low views too', () => {
+  for (const [w, h, draw, kind, insets] of [
+    // A phone on its side with a notch: no room for the bars at the top.
+    [844, 390, 1, 'phone', { left: 47, right: 47, bottom: 21 }],
+    [667, 375, 1, 'phone', {}],
+    [390, 844, 1, 'phone', { top: 47, bottom: 34 }],
+    [800, 600, 2, 'desktop', {}],
+    [1920, 1080, 2, 'desktop', {}],
+  ] as const) {
+    const { largeMap, rects, slide } = layoutOf(view(w, h, draw), kind, insets, 4),
+      { edit, gap } = hudSizes(kind);
+    expect(slide).toBe('bottom');
+    expect(largeMap.y + largeMap.height + gap + edit).toBeLessThanOrEqual(rects.bars.y - gap);
+    expect(largeMap.height).toBeGreaterThan(rects.minimap.height);
+  }
+});
+
 test('the weapon panel is as high as its rows', () => {
   for (const kind of KINDS)
     for (const rows of [1, 3, 10])

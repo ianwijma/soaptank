@@ -6,6 +6,9 @@ import type { World } from '../simulation/world';
 import { HUD_GLASS, HudGlass } from './hud-glass';
 import { HUD_INK, HUD_SUN } from './hud-skin';
 
+/** Half the size of the button's sign, CSS pixels at the device's own draw size. */
+const SIGN = 6.5;
+
 /** The compact / large / hidden map; a `HudLayout` places it. */
 export class MinimapView {
   root = new Container();
@@ -30,7 +33,10 @@ export class MinimapView {
       rect = mapRect(layout, mode),
       button = mapButtonRect(layout),
       folded = mode === 3,
+      // The middle of the button's sign: in the compact map close to the corner, clear of the fields.
+      sign = mode === 1 ? 16 * unit : button.width / 2,
       g = this.paint.clear();
+    let signed = true;
     this.root.position.set(rect.x, rect.y);
     this.size = { width: rect.width, height: rect.height };
     this.glass.update(
@@ -55,9 +61,7 @@ export class MinimapView {
         x(col) >= edge &&
         y(row) >= edge &&
         x(col) <= rect.width - edge &&
-        y(row) <= rect.height - edge &&
-        // The button's sign has the corner to itself.
-        (x(col) > button.width * 0.7 + r || y(row) > button.height * 0.7 + r);
+        y(row) <= rect.height - edge;
       for (const { from, to } of world.connections.values())
         if (inside(from.col, from.row) && inside(to.col, to.row))
           g.moveTo(x(from.col), y(from.row))
@@ -66,7 +70,10 @@ export class MinimapView {
       for (const field of world.fields.values()) {
         if (!inside(field.col, field.row)) continue;
         const cx = x(field.col),
-          cy = y(field.row);
+          cy = y(field.row),
+          near = SIGN * unit + r;
+        // A visited field in the sign's place is shown instead of it; the button still works.
+        if (Math.abs(cx - sign) < near && Math.abs(cy - sign) < near) signed = false;
         g.circle(cx, cy, r)
           .fill({ color: HUD_INK, alpha: mapDotFrame(field) === 1 ? 0.45 : 0 })
           .stroke({ color: HUD_INK, width: line });
@@ -80,12 +87,11 @@ export class MinimapView {
       // Here.
       g.circle(rect.width / 2, rect.height / 2, r * 0.62).fill(HUD_SUN);
     }
-    this.icon(g, button.width, unit, mode, world.mapHovered);
+    if (signed) this.icon(g, sign, unit, mode, world.mapHovered);
   }
   /** What the button does next: a larger map, none, or the compact one. */
-  private icon(g: Graphics, size: number, unit: number, mode: number, hovered: boolean) {
-    const half = 6.5 * unit,
-      middle = size / 2,
+  private icon(g: Graphics, middle: number, unit: number, mode: number, hovered: boolean) {
+    const half = SIGN * unit,
       from = middle - half,
       to = middle + half,
       stroke = { color: hovered ? HUD_SUN : HUD_INK, width: 1.8 * unit, cap: 'round' as const };
