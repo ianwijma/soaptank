@@ -10,6 +10,8 @@
 .win-words {
   position: absolute;
   color: #effbfb;
+  /* `winLayout` reckons with its width. */
+  font-family: Arial, Helvetica, sans-serif;
   text-align: center;
   text-shadow:
     0 0 2px rgb(4 24 36),

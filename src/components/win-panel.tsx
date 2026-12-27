@@ -19,8 +19,8 @@ const BUTTONS: readonly LumpButton<WinButton>[] = [
 
 /**
  * The screen after the boss (decision 312, "Trophy"): the winning tank whole in a large bubble, with
- * the buttons on the bubbles beside it. The dim comes in first; then the foam is blown and takes
- * presses, so that a shot fired in the last moment of the fight presses nothing.
+ * the buttons on the bubbles beside it. The dim comes in first, then the foam is blown, and once it can
+ * be seen it takes presses: a shot fired in the last moment of the fight presses nothing.
  */
 export function WinPanel({
   screen,
@@ -43,6 +43,8 @@ export function WinPanel({
   onPop?: (radius: number) => void;
 }) {
   const [raised, setRaised] = useState(screen.foregroundRaised),
+    // Half there: what is pressed can be seen.
+    [ready, setReady] = useState(screen.motion.alpha >= 0.5),
     dim = useRef<HTMLDivElement>(null),
     foreground = useRef<HTMLDivElement>(null),
     container = useRef<HTMLDivElement>(null);
@@ -59,6 +61,7 @@ export function WinPanel({
         data.contentFrame = String(motion.contentFrame);
         data.foregroundRaised = String(foregroundRaised);
         setRaised(foregroundRaised);
+        setReady(motion.alpha >= 0.5);
       }),
     [screen],
   );
@@ -77,7 +80,7 @@ export function WinPanel({
         <div ref={foreground} className="win-foreground" style={{ opacity: 0 }}>
           <FoamLump
             stage={screen.stage}
-            shut={!raised}
+            shut={!ready}
             wait={!raised}
             layoutOf={winLayout}
             buttons={BUTTONS}

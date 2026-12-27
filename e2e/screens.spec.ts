@@ -137,7 +137,7 @@ test(`win screen fades in its controls and omits the parts-pack promotion`, asyn
   await page.getByRole('button', { name: 'Win new game', exact: true }).click();
   await expect(host).toHaveAttribute('data-ready', 'true', { timeout: 30000 });
   await page.getByRole('button', { name: 'Complete boss field', exact: true }).click();
-  for (let i = 0; i < 2; i++)
+  for (let i = 0; i < 3; i++)
     await page.getByRole('button', { name: 'Win advance 20', exact: true }).click();
   await page.getByRole('button', { name: 'Main Menu', exact: true }).click();
   await expect(page.locator('#status')).toHaveAttribute('data-win-action', 'menu');

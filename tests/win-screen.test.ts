@@ -30,6 +30,8 @@ const WINDOWS = [
   [390, 844],
   [667, 375],
   [844, 390],
+  [600, 510],
+  [700, 600],
   [820, 1180],
   [1024, 600],
   [1280, 800],
@@ -58,7 +60,12 @@ test.each(WINDOWS)('the foam and the words of the win screen lie inside %ix%i', 
   }
   // The words have room.
   expect(words.width).toBeGreaterThan(180);
-  if (!words.beside) expect(words.y).toBeGreaterThan(width < 600 ? 165 : 125);
+  if (!words.beside) {
+    // One line of heading, about 17 times its size long, except on a phone.
+    const lines = width < 600 ? 2 : 1;
+    expect(words.heading * 17).toBeLessThan(words.width * lines);
+    expect(words.y).toBeGreaterThan(words.heading * 1.15 * lines + words.text * 5);
+  }
   // The corners of the tank's box touch its bubble, and the buttons are large enough for a thumb.
   expect(Math.hypot(tank.width, tank.height) / 2).toBeLessThanOrEqual(at('tank').r * 1.05);
   for (const id of ['continue', 'menu']) expect(at(id).r * 2, id).toBeGreaterThanOrEqual(66);

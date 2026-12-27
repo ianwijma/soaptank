@@ -41,8 +41,8 @@ export function winLayout(width: number, height: number) {
     top = Math.min(...seats.map(({ y, r }) => y - r)),
     bottom = Math.max(...seats.map(({ y, r }) => y + r)),
     small = beside || width < 600,
-    // The most the words take: two lines of heading and three of text on a phone.
-    wordsHeight = small ? 165 : 125,
+    // The most the words take: on a phone two lines of heading and three of text, else one and three.
+    wordsHeight = small ? 165 : 140,
     // Clear of a notch at the side.
     side = 50,
     room = beside
@@ -86,7 +86,8 @@ export function winLayout(width: number, height: number) {
       width: Math.max(0, width - wordsLeft - (beside ? side : 20)),
       /** Their middle beside the lump, else their bottom. */
       y: beside ? height / 2 : lumpTop - GAP,
-      heading: small ? Math.min(beside ? 25 : 31, width * 0.078) : 44,
+      // On one line where they stand over a wide lump: it is about 17 times its size long.
+      heading: small ? Math.min(beside ? 25 : 31, width * 0.078) : Math.min(44, (width - 40) / 18),
       text: small ? (beside ? 14 : 15) : 17,
     },
   };

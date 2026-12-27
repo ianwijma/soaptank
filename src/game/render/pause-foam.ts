@@ -16,13 +16,12 @@ const SEATS: readonly FoamSeat[] = [
   { id: 'suds-3', x: 100, y: -84, r: 22 },
   { id: 'suds-4', x: -68, y: -104, r: 18 },
 ];
-/** The lump of the pause screen; without `feedback` the settings have the place below alone. */
-export const pauseSeats = (feedback: boolean): FoamSeat[] =>
-  feedback
-    ? [...SEATS]
-    : SEATS.filter(({ id }) => id !== 'feedback').map((seat) =>
-        seat.id === 'settings' ? { ...seat, x: 0 } : seat,
-      );
+/** Without Feedback the settings have the place below alone. */
+const WITHOUT_FEEDBACK: readonly FoamSeat[] = SEATS.filter(({ id }) => id !== 'feedback').map(
+  (seat) => (seat.id === 'settings' ? { ...seat, x: 0 } : seat),
+);
+/** The lump of the pause screen: the same list every time, so that it is not laid out anew. */
+export const pauseSeats = (feedback: boolean) => (feedback ? SEATS : WITHOUT_FEEDBACK);
 
 /** Room round the lump for its soft edge and for the droplets of what bursts, CSS pixels. */
 const ROOM = 70;

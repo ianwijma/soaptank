@@ -69,7 +69,10 @@ export function FoamLump<Id extends string, Layout extends LumpLayout>({
   shut: boolean;
   /** It is not blown yet: nothing is painted. */
   wait?: boolean;
-  /** The layout for a view of this size; the same function for as long as the seats are the same. */
+  /**
+   * The layout for a view of this size. The same function, and the same list of seats in what it
+   * gives, for as long as the lump is the same: a new one puts every bubble back at once.
+   */
   layoutOf: (width: number, height: number) => Layout;
   /** In the order the keyboard walks them; one whose seat is not there is left out. */
   buttons: readonly LumpButton<Id>[];
@@ -108,11 +111,11 @@ export function FoamLump<Id extends string, Layout extends LumpLayout>({
   // Anew in every picture: another size, or another set of buttons.
   const stale = useRef(true);
   useLayoutEffect(() => {
-    foam.seat(layout.seats);
+    foam.seat(seats);
     foam.scale = layout.scale;
     foam.settle();
     stale.current = true;
-  }, [foam, layout]);
+  }, [foam, seats, layout.scale, picture.width, picture.height]);
 
   useLayoutEffect(() => {
     const box = root.current!,
