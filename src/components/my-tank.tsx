@@ -8,7 +8,7 @@ import { Panel, Pill, Water } from './kit/kit';
 import './settings-screen.css';
 import './my-tank.css';
 import { TankPortrait } from './tank-portrait';
-import { Icon } from './ui';
+import { DialogBody, Icon } from './ui';
 
 const Weapons = ({ name, list }: { name: string; list: TankWeapons }) => (
   <section className="my-tank-weapons">
@@ -64,7 +64,8 @@ export function MyTank({
         </header>
         <TankPortrait tank={tank} pack={pack} poses={poses} stage={stage} efficient={efficient} />
         <Panel className="my-tank-shelf">
-          <div className="kit-scroll my-tank-facts">
+          {/* (The arrow keys scroll it, where it has too little room.) */}
+          <DialogBody className="my-tank-facts">
             <section className="my-tank-who">
               <h3>{tank.design.name}</h3>
               <dl>
@@ -85,7 +86,7 @@ export function MyTank({
             <Weapons name="Primary" list={primary} />
             <Weapons name="Secondary" list={secondary} />
             <Weapons name="Passive" list={passive} />
-          </div>
+          </DialogBody>
         </Panel>
       </div>
     </Water>

@@ -23,6 +23,15 @@ export async function expectMyTankLaidOut(page: Page, label: string) {
   const header = await boxOf(dialog.locator('.settings-top'), 'header'),
     room = await boxOf(dialog.locator('.tank-portrait canvas'), 'tank'),
     shelf = await boxOf(dialog.locator('.my-tank-shelf'), 'shelf');
+  // Nothing of it is cut off at the side: it scrolls up and down only.
+  expect(
+    await dialog
+      .locator('.my-tank-facts')
+      .evaluate((facts) =>
+        Math.max(...[...facts.children].map((part) => part.getBoundingClientRect().right)),
+      ),
+    `${label}: the shelf's text`,
+  ).toBeLessThanOrEqual(shelf.x + shelf.width);
   if (height > 500)
     expect(room.y, `${label}: the tank under the header`).toBeGreaterThanOrEqual(
       header.y + header.height,

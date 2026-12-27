@@ -90,9 +90,10 @@ export function PausePanel({
     if (!covered) (layer.current?.closest('[role="dialog"]') as HTMLElement | null)?.focus();
   }, [covered]);
   useLayoutEffect(() => {
-    onInfoChange?.(info === 'open');
+    // (Not on the way out: the tank and the HUD come back as the game lights up.)
+    onInfoChange?.(info === 'open' && !closing);
     return () => onInfoChange?.(false);
-  }, [info, onInfoChange]);
+  }, [info, closing, onInfoChange]);
   useLayoutEffect(() => {
     if (info !== 'closed')
       (layer.current?.closest('[role="dialog"]') as HTMLElement | null)?.focus();

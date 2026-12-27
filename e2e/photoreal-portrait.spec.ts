@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { builtInTanks } from './helpers/built-in-tanks';
 import { contextsAtRest, expectFewContexts } from './helpers/contexts';
-import { myTank } from './helpers/my-tank';
+import { expectMyTankLaidOut, myTank } from './helpers/my-tank';
 import { enterRunFromLanding, useRealPictures, useRealRenderer } from './helpers/photoreal';
 import { withWorld } from './helpers/wide-window';
 
@@ -211,9 +211,12 @@ test('the largest tanks are whole, in any window', async ({ page }) => {
     for (const [width, height] of [
       [390, 844],
       [844, 390],
+      [667, 375],
+      [744, 1100],
       [1280, 800],
     ]) {
       await page.setViewportSize({ width: width!, height: height! });
+      await expectMyTankLaidOut(page, `${name} ${width}x${height}`);
       const large = async () => {
         const { left, right, top, bottom } = await spread(page);
         const whole = left > 0 && right < 1 && top > 0 && bottom < 1;

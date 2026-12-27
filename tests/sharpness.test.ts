@@ -16,6 +16,7 @@ import {
   FALLBACK_MAX_CANVAS_SIDE,
   MAX_CANVAS_SIDE_BOUND,
   MIN_STAGE_RESOLUTION,
+  PORTRAIT_MAX_PIXELS,
   portraitPixelRatio,
   STAGE_ANTIALIAS,
   stageResolution,
@@ -155,9 +156,14 @@ test('the live tank has the screen’s own sharpness, and 1 in Efficiency Mode',
       [4, 3],
     ]) {
       screen.window = { devicePixelRatio: ratio };
-      expect(portraitPixelRatio(false)).toBe(expected!);
-      expect(portraitPixelRatio(true)).toBe(1);
+      expect(portraitPixelRatio(false, 390, 440)).toBe(expected!);
+      expect(portraitPixelRatio(true, 390, 440)).toBe(1);
     }
+    // It is painted at every draw: a huge sharp window gets a little less.
+    screen.window = { devicePixelRatio: 2 };
+    const ratio = portraitPixelRatio(false, 2560, 1200);
+    expect(ratio).toBeGreaterThan(1);
+    expect(2560 * ratio * 1200 * ratio).toBeCloseTo(PORTRAIT_MAX_PIXELS, 0);
   } finally {
     if (before === undefined) delete screen.window;
     else screen.window = before;

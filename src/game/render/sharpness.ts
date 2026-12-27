@@ -269,7 +269,13 @@ export const kitResolution = ({
 
 /**
  * Device pixels per CSS pixel of the live tank of "My tank", whose picture is most of the window: the
- * screen's own (`canvasPixelRatio`), and 1 in Efficiency Mode.
+ * screen's own (`canvasPixelRatio`), less where that would be more than `PORTRAIT_MAX_PIXELS`, as it is
+ * painted at every stage draw; never more than 1 in Efficiency Mode.
  */
-export const portraitPixelRatio = (efficient: boolean): number =>
-  efficient ? 1 : canvasPixelRatio();
+export const portraitPixelRatio = (efficient: boolean, width: number, height: number): number =>
+  Math.min(
+    efficient ? 1 : canvasPixelRatio(),
+    Math.sqrt(PORTRAIT_MAX_PIXELS / Math.max(1, width * height)),
+  );
+/** About a window of 2500 x 1600 device pixels. */
+export const PORTRAIT_MAX_PIXELS = 4_000_000;

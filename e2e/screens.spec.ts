@@ -82,8 +82,21 @@ test(`tank information shows tier attributes and returns to a frozen pause`, asy
   await expect(dialog.locator('.tank-portrait canvas')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
+  // The pause key resumes from it, and the game's own tank is back before the page is quite gone.
+  await page.getByRole('button', { name: 'My tank', exact: true }).click();
+  await expect(game).toHaveAttribute('data-avatar', 'hidden');
+  await page.evaluate(() => {
+    const watch = () => {
+      if (!document.querySelector('.pause-info')) return;
+      if (document.querySelector('.game-canvas')?.getAttribute('data-avatar') === 'shown')
+        document.body.dataset.backInTime = 'yes';
+      requestAnimationFrame(watch);
+    };
+    watch();
+  });
   await page.keyboard.press('KeyP');
   await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.locator('body')).toHaveAttribute('data-back-in-time', 'yes');
   expect(errors).toEqual([]);
 });
 

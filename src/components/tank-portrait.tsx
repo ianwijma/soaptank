@@ -102,7 +102,8 @@ function PhotorealPortrait(props: PortraitProps) {
           return;
         }
         const light = stage?.backgroundLight(stage.alpha) ?? NO_FIELD_LIGHT,
-          request = view.read(tank, size, portraitPixelRatio(efficient), light),
+          ratio = portraitPixelRatio(efficient, size.width, size.height),
+          request = view.read(tank, size, ratio, light),
           state = `${request.uid}/${request.layout}/${request.shields?.length ?? 0}`;
         // Another tank's picture does not stay.
         if (shownTank.current !== null && shownTank.current !== request.uid) {
