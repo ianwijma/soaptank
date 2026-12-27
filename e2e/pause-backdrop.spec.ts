@@ -49,7 +49,7 @@ test(`pause keeps the live game canvas visible under a dim layer and the panel`,
   const noBitmap = async () => {
     await expect(page.locator('.pause-bitmap')).toHaveCount(0);
     // (The foam of the menu has one, over the dim.)
-    await expect(dialog.locator('canvas:not(.pause-space > canvas)')).toHaveCount(0);
+    await expect(dialog.locator('canvas:not(.foam-lump-space > canvas)')).toHaveCount(0);
   };
   const canvasHandle = await canvas.elementHandle();
   const sameCanvas = () =>
@@ -75,7 +75,7 @@ test(`pause keeps the live game canvas visible under a dim layer and the panel`,
   const view = (await stage.boundingBox())!,
     dimBox = (await dim.boundingBox())!,
     dialogBox = (await dialog.boundingBox())!,
-    play = (await page.locator('[data-pause-action="resume"]').boundingBox())!;
+    play = (await page.locator('[data-foam-action="resume"]').boundingBox())!;
   expect(dimBox).toEqual(view);
   expect(dialogBox).toEqual(view);
   expect(Math.abs(play.x + play.width / 2 - (view.x + view.width / 2))).toBeLessThanOrEqual(1);
@@ -105,7 +105,7 @@ test(`pause keeps the live game canvas visible under a dim layer and the panel`,
   const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
   await expect(settings).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(1);
-  await expect(page.locator('[data-pause-main]')).toHaveAttribute('inert', '');
+  await expect(page.locator('.pause-foam')).toHaveAttribute('inert', '');
   expect(
     await settings.evaluate((node) => getComputedStyle(node.parentElement!).backdropFilter),
   ).toBe('none');

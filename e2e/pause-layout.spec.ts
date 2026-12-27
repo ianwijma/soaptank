@@ -72,7 +72,7 @@ test('the foam lies still until it is touched, and its small bubbles pop', async
         redraw.click();
       }
     }, frames);
-  const canvas = page.locator('.pause-space > canvas'),
+  const canvas = page.locator('.foam-lump-space > canvas'),
     painted = () => canvas.evaluate((node) => (node as HTMLCanvasElement).toDataURL());
   await page.mouse.move(2, 2);
   await drawOn(200);

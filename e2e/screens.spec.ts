@@ -117,7 +117,6 @@ test(`win screen fades in its controls and omits the parts-pack promotion`, asyn
     name: "You've Proven Yourself The Greatest!",
     exact: true,
   });
-  await expect(dialog.getByRole('button')).toHaveCount(2);
   await expect(dialog).not.toContainText('Parts Pack Manager');
   await expect(dialog).not.toContainText('FIELDS');
   await expect(dialog.locator('[data-win-age]')).toHaveAttribute('data-win-age', '0');
@@ -126,6 +125,8 @@ test(`win screen fades in its controls and omits the parts-pack promotion`, asyn
   await page.getByRole('button', { name: 'Win advance 5', exact: true }).click();
   await expect(dialog.locator('[data-win-age]')).toHaveAttribute('data-win-age', '63');
   await expect(dialog.locator('[data-dim-progress]')).toHaveAttribute('data-dim-progress', '39');
+  await expect(dialog.getByRole('button')).toHaveCount(2);
+  await expect(dialog.getByRole('img', { name: / current appearance$/ })).toBeVisible();
   const resume = dialog.getByRole('button', { name: 'Continue Your Game', exact: true });
   await expect(resume).toBeEnabled();
   await resume.hover();

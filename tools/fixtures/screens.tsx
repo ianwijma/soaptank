@@ -119,7 +119,8 @@ export function showWinScreen(
   button('Win new game', fresh);
   host.before(controls);
   function Fixture() {
-    const [, revision] = useState(0);
+    const [, revision] = useState(0),
+      [winShown, setWinShown] = useState(false);
     refresh = () => revision((value) => value + 1);
     useLayoutEffect(
       () => () => {
@@ -137,6 +138,10 @@ export function showWinScreen(
             settings={settings}
             audio={null}
             stage={stage}
+            // As the shell has it.
+            hideCaptions={winShown}
+            hideHud={winShown ? 'all' : 'none'}
+            hideAvatar={winShown}
             onChange={() => {
               report();
               refresh();
@@ -147,7 +152,16 @@ export function showWinScreen(
             }}
           />
         ) : null}
-        {win ? <WinPanel screen={win} /> : null}
+        {win && world ? (
+          <WinPanel
+            screen={win}
+            tank={world.player}
+            pack={pack}
+            poses={world.poses}
+            efficient={false}
+            onShown={setWinShown}
+          />
+        ) : null}
       </MainStage>
     );
   }

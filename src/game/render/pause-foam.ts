@@ -28,7 +28,7 @@ export const pauseSeats = (feedback: boolean): FoamSeat[] =>
 const ROOM = 70;
 
 /** Where the lump and the title lie in a view of this size, and the picture the lump is painted in. */
-export function pauseLayout(width: number, height: number) {
+export function pauseLayout(width: number, height: number, feedback = true) {
   const scale = Math.max(0.6, Math.min((width - 20) / 470, (height - 90) / 380, 1.25)),
     x = width / 2,
     // A little lower where the title has hardly room above it.
@@ -37,6 +37,7 @@ export function pauseLayout(width: number, height: number) {
     above = 130 * scale + ROOM,
     below = 226 * scale + ROOM;
   return {
+    seats: pauseSeats(feedback),
     scale,
     x,
     y,

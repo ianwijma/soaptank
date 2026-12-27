@@ -1,0 +1,48 @@
+/* The win screen (`win-panel.tsx`): the words over or beside the foam, which is `foam-lump.css`'s. */
+.win-foreground {
+  position: absolute;
+  inset: 0;
+}
+/* There is nothing to pause, and on a phone it would lie under a bubble. (It keeps the focus it had.) */
+.stage-space:has(.win-foam:not([inert])) .pause-hit {
+  opacity: 0;
+}
+.win-words {
+  position: absolute;
+  color: #effbfb;
+  text-align: center;
+  text-shadow:
+    0 0 2px rgb(4 24 36),
+    0 1px 6px rgb(4 24 36);
+  translate: 0 -100%;
+  pointer-events: none;
+}
+.win-words[data-beside='true'] {
+  translate: 0 -50%;
+}
+.win-words h2 {
+  margin: 0;
+  color: #ffdc85;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+.win-words p {
+  max-width: 34em;
+  margin: 0.7em auto 0;
+  color: inherit;
+  font-size: inherit;
+  line-height: 1.4;
+  text-wrap: balance;
+}
+.win-words strong {
+  display: block;
+  font-size: 1.15em;
+}
+.win-tank {
+  position: absolute;
+  display: flex;
+  translate: -50% -50%;
+  pointer-events: none;
+}

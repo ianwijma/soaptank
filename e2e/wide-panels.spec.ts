@@ -29,45 +29,20 @@ test.describe.configure({ mode: 'parallel' });
 test.beforeEach(({ page }) => useRealRenderer(page, { unpainted: true }));
 
 // The panels over a run (docs/v2-plan.md, section 6, workstream A): the stage is at exactly the
-// draw size while a game is the screen, and the pause panel, the upgrade menu, the win panel and
-// the secondary-weapon help are 550x450 layouts: they show at min(draw size, fit), centred on the
-// view, under a dim that covers the whole window. The upgrade screen is the exception (H6): it
-// fills the window, with its content in a centred column.
-const BOX = { width: 550, height: 450 };
+// draw size while a game is the screen. The secondary-weapon help is a 550x450 layout: it shows at
+// min(draw size, fit), centred on the view. The pause screen, "My tank", the win screen and the
+// upgrade screen fill the window, under a dim that covers it.
 const starter: TankDesign = builtInTanks.avatar_defaults[0];
 
 const sizeOf = (page: Page) => page.viewportSize()!;
 
-/** A panel is inside the window, centred on it, at min(draw size, fit), and the dim covers it all. */
-async function expectPanelFits(
+/** The game picture behind a screen stays at the draw size. */
+async function expectStageKept(
   page: Page,
-  panel: Locator,
   device: Pick<Device, 'width' | 'height' | 'phone'>,
-  dim: string,
   label: string,
 ) {
-  const { width, height } = sizeOf(page),
-    scale = panelScaleOf({ ...device, name: '', width, height } as Device),
-    box = (await panel.boundingBox())!;
-  expect(box, label).not.toBeNull();
-  expect(box.x, `${label} left`).toBeGreaterThanOrEqual(-0.5);
-  expect(box.y, `${label} top`).toBeGreaterThanOrEqual(-0.5);
-  expect(box.x + box.width, `${label} right`).toBeLessThanOrEqual(width + 0.5);
-  expect(box.y + box.height, `${label} bottom`).toBeLessThanOrEqual(height + 0.5);
-  expect(Math.abs(box.x + box.width / 2 - width / 2), `${label} centred across`).toBeLessThan(1.5);
-  expect(Math.abs(box.y + box.height / 2 - height / 2), `${label} centred down`).toBeLessThan(1.5);
-  expect(
-    Math.abs(box.width - BOX.width * scale),
-    `${label} width at min(draw size, fit)`,
-  ).toBeLessThan(1.5);
-  expect(Math.abs(box.height - BOX.height * scale), `${label} height`).toBeLessThan(1.5);
-  const covers = (await page.locator(dim).first().boundingBox())!;
-  expect(covers, `${label} dim`).not.toBeNull();
-  expect(covers.x, `${label} dim left`).toBeLessThanOrEqual(1);
-  expect(covers.y, `${label} dim top`).toBeLessThanOrEqual(1);
-  expect(covers.x + covers.width, `${label} dim right`).toBeGreaterThanOrEqual(width - 1);
-  expect(covers.y + covers.height, `${label} dim bottom`).toBeGreaterThanOrEqual(height - 1);
-  // The game picture behind stays at the draw size, whatever the panel's scale.
+  const { width, height } = sizeOf(page);
   const stage = await page
     .locator('.stage-space')
     .evaluate((node) => new DOMMatrixReadOnly(getComputedStyle(node).transform).a);
@@ -77,20 +52,17 @@ async function expectPanelFits(
   );
 }
 
-/**
- * The pause screen fills the window, as its dim does; its foam (decision 308) lies in the middle, every
- * button of it whole.
- */
-async function expectPauseFits(page: Page, paused: Locator, label: string) {
+/** A screen of foam fills the window, as its dim does, and every button of it is whole. */
+async function expectFoamFits(page: Page, screen: Locator, label: string) {
   const { width, height } = sizeOf(page);
-  for (const part of [paused, page.locator('.dim-layer').first()]) {
+  for (const part of [screen, page.locator('.dim-layer').first()]) {
     const box = (await part.boundingBox())!;
     expect(Math.abs(box.x), `${label} left`).toBeLessThan(1.5);
     expect(Math.abs(box.y), `${label} top`).toBeLessThan(1.5);
     expect(Math.abs(box.width - width), `${label} width`).toBeLessThan(1.5);
     expect(Math.abs(box.height - height), `${label} height`).toBeLessThan(1.5);
   }
-  const buttons = paused.locator('.foam-button');
+  const buttons = screen.locator('.foam-button');
   await expect(buttons.first(), label).toBeVisible();
   for (const button of await buttons.all()) {
     const box = (await button.boundingBox())!,
@@ -100,7 +72,12 @@ async function expectPauseFits(page: Page, paused: Locator, label: string) {
     expect(box.x + box.width, name).toBeLessThanOrEqual(width + 0.5);
     expect(box.y + box.height, name).toBeLessThanOrEqual(height + 0.5);
   }
-  const resume = (await paused.getByRole('button', { name: 'Resume' }).boundingBox())!;
+}
+/** The pause screen (decision 308): Resume lies in the middle. */
+async function expectPauseFits(page: Page, paused: Locator, label: string) {
+  await expectFoamFits(page, paused, label);
+  const { width } = sizeOf(page),
+    resume = (await paused.getByRole('button', { name: 'Resume' }).boundingBox())!;
   expect(Math.abs(resume.x + resume.width / 2 - width / 2), `${label} centred`).toBeLessThan(1.5);
 }
 
@@ -210,9 +187,16 @@ for (const device of DEVICES) {
         exact: true,
       });
       await expect(won).toBeVisible();
-      await expectPanelFits(page, won, device, '.dim-layer', 'win panel');
+      // (Its buttons come once the dim is there.)
       const keepPlaying = won.getByRole('button', { name: 'Continue Your Game', exact: true });
       await expect(keepPlaying).toBeEnabled({ timeout: 30000 });
+      await expectFoamFits(page, won, 'win screen');
+      await expectStageKept(page, device, 'win screen');
+      const words = await boxOf(page, '.win-words');
+      expect(words.x, 'win words left').toBeGreaterThanOrEqual(-0.5);
+      expect(words.y, 'win words top').toBeGreaterThanOrEqual(-0.5);
+      expect(words.x + words.width, 'win words right').toBeLessThanOrEqual(width + 0.5);
+      expect(words.y + words.height, 'win words bottom').toBeLessThanOrEqual(height + 0.5);
       await keepPlaying.click();
       await expect(won).toHaveCount(0);
       expect(errors).toEqual([]);

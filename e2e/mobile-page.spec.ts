@@ -285,7 +285,7 @@ test.describe('upright phone layout', () => {
     await page.getByRole('button', { name: 'DONE' }).tap();
     await settled(page);
     expect(await hint()).toBe('hidden');
-    expect((await boxOf(page, '[data-pause-action="resume"]')).width).toBeGreaterThan(80);
+    expect((await boxOf(page, '[data-foam-action="resume"]')).width).toBeGreaterThan(80);
     for (const piece of await paused.locator('.foam-button').all())
       expectSafe((await piece.boundingBox())!, (await piece.textContent())!);
     const heading = await textOf(page, '.pause-title');
