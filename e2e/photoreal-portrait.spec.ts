@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
+import { builtInTanks } from './helpers/built-in-tanks';
 import { contextsAtRest, expectFewContexts } from './helpers/contexts';
+import { expectMyTankLaidOut, myTank } from './helpers/my-tank';
 import { enterRunFromLanding, useRealPictures, useRealRenderer } from './helpers/photoreal';
 import { withWorld } from './helpers/wide-window';
 
@@ -155,6 +157,79 @@ async function watchBare(page: Page) {
   });
   return () => page.evaluate(() => (window as unknown as { __kept: { bare: number } }).__kept.bare);
 }
+
+/** The painted part of the portrait, as shares of its canvas from the left and the top. */
+const spread = (page: Page) =>
+  page.locator('.tank-portrait canvas').evaluate((node) => {
+    const { width, height } = node as HTMLCanvasElement,
+      { data } = (node as HTMLCanvasElement).getContext('2d')!.getImageData(0, 0, width, height);
+    let left = 1,
+      right = 0,
+      top = 1,
+      bottom = 0;
+    for (let y = 0; y < height; y++)
+      for (let x = 0; x < width; x++)
+        if (data[(y * width + x) * 4 + 3]! > 24) {
+          left = Math.min(left, x / width);
+          right = Math.max(right, (x + 1) / width);
+          top = Math.min(top, y / height);
+          bottom = Math.max(bottom, (y + 1) / height);
+        }
+    return { left, right, top, bottom };
+  });
+
+test('the largest tanks are whole, in any window', async ({ page }) => {
+  test.setTimeout(240000);
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await openPortrait(page);
+  for (const name of ['Kraken', 'Trident']) {
+    await page.keyboard.press('KeyP');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    // As an edit installs it, but for the tier the run has come to.
+    await withWorld(
+      page,
+      (world, design) => {
+        const { level } = world.progression;
+        world.progression.level = 30;
+        world.editPlayer(design);
+        world.progression.level = level;
+      },
+      builtInTanks.avatar_defaults.find((tank) => tank.name === name),
+    );
+    const help = page.getByRole('button', { name: 'Close secondary weapon help' });
+    await expect(help.or(page.locator('.game-canvas'))).not.toHaveCount(0);
+    await page.waitForTimeout(500);
+    if (await help.count()) await help.click();
+    await expect(help).toHaveCount(0);
+    await page.keyboard.press('KeyP');
+    await page.getByRole('button', { name: 'My tank', exact: true }).click();
+    await expect(myTank(page).getByRole('heading', { level: 3 })).toHaveText(name);
+    await expect(page.locator('.tank-portrait canvas')).toHaveAttribute('data-picture', 'ready', {
+      timeout: 90000,
+    });
+    for (const [width, height] of [
+      [390, 844],
+      [844, 390],
+      [667, 375],
+      [744, 1100],
+      [1280, 800],
+    ]) {
+      await page.setViewportSize({ width: width!, height: height! });
+      await expectMyTankLaidOut(page, `${name} ${width}x${height}`);
+      const large = async () => {
+        const { left, right, top, bottom } = await spread(page);
+        const whole = left > 0 && right < 1 && top > 0 && bottom < 1;
+        return whole ? Math.max(right - left, bottom - top) : 0;
+      };
+      // Nothing at an edge, and it fills the room in one direction.
+      await expect
+        .poll(large, { timeout: 30000, message: `${name} ${width}x${height}` })
+        .toBeGreaterThan(0.75);
+    }
+  }
+  expect(errors).toEqual([]);
+});
 
 test('the portrait shows the damaged tank, with no third context', async ({ page }) => {
   test.setTimeout(240000);

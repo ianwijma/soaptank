@@ -17,6 +17,9 @@ import type { RenderScale } from './sharpness';
  */
 export type DrawOutcome = 'ok' | 'waiting' | 'failed' | 'layer-failed';
 
+/** What a held picture leaves out of the HUD on the canvas. */
+export type HudHidden = 'none' | 'map' | 'all';
+
 /** What the owner of the picture (`services/game-picture`) asks of a renderer. */
 export interface PictureRenderer {
   app: { canvas: HTMLCanvasElement };
@@ -52,7 +55,7 @@ export interface PictureRenderer {
   readonly avatarShown: boolean;
   captionsHidden: boolean;
   avatarHidden: boolean;
-  mapHidden: boolean;
+  hudHidden: HudHidden;
   /** Whether the picture holds behind the screens that cover it. */
   holdBehindScreens: boolean;
   /** Whether an upgrade or edit menu is up. */

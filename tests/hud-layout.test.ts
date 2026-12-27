@@ -38,7 +38,7 @@ const allNumbers = (value: unknown): number[] =>
       : [];
 const inside = (r: { x: number; y: number; width: number; height: number }, w: number, h: number) =>
   r.x >= 0 && r.y >= 0 && r.x + r.width <= w && r.y + r.height <= h;
-const groups = ['minimap', 'editSlider', 'bars', 'weapons', 'pause', 'secondaryHelp', 'tankInfo'];
+const groups = ['minimap', 'editSlider', 'bars', 'weapons', 'pause', 'secondaryHelp'];
 
 test('at the box size on a desktop every offset is exactly zero', () => {
   const layout = layoutOf(viewGeometry(), 'desktop');
@@ -79,7 +79,6 @@ test.each(sizes)('corner groups keep their corner distance on desktop at %s', (_
     x: (width - SIMULATION_BOX.width) / 2,
     y: (height - SIMULATION_BOX.height) / 2,
   });
-  expect(l.offsets.tankInfo).toEqual(l.offsets.secondaryHelp);
   expect(allNumbers(l).every(Number.isFinite)).toBe(true);
 });
 

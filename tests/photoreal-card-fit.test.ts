@@ -23,6 +23,7 @@ import {
   FILM_X,
   FILM_Y,
 } from '../src/game/render/tank-film-hook';
+import { framing } from '../src/game/render/portrait-view';
 import { TankPose } from '../src/game/render/tank-shapes';
 
 // Decision 309: a tank card shows every gun whole. Checked with the real gun models: every vertex,
@@ -122,6 +123,42 @@ test('every built-in tank is whole on every card; one that already was stays exa
     Manta: [110, 130, 150, 240, 300],
     Trident: [72, 84, 96, 110, 130, 150, 240, 300],
   });
+});
+
+test('"My tank" shows every player tank whole in the room of any window, its shield too', () => {
+  for (const tank of AVATARS)
+    for (const [width, height] of [
+      [362, 440],
+      [816, 280],
+      [1252, 590],
+    ] as const)
+      for (const shield of [0, 400]) {
+        const still = stillRequest(tank, 1, 2),
+          shields = shield ? [{ radius: shield, alpha: 1 }] : [],
+          shown = painted({
+            ...still,
+            width,
+            height,
+            scale: 3,
+            originX: width / 2,
+            originY: height / 2,
+            fit: 'portrait',
+            still: framing(still.circles, shields),
+          }),
+          box = drawn(shown),
+          name = `${tank.name} in ${width}x${height}, shield ${shield}`;
+        expect(shown.scale, name).toBeLessThanOrEqual(3);
+        expect(box.minX, name).toBeGreaterThanOrEqual(14 - NEAR);
+        expect(box.minY, name).toBeGreaterThanOrEqual(14 - NEAR);
+        expect(box.maxX, name).toBeLessThanOrEqual(width - 14 + NEAR);
+        expect(box.maxY, name).toBeLessThanOrEqual(height - 14 + NEAR);
+        // The dome lies round the tank's own middle.
+        const reach = shield * shown.scale;
+        expect(shown.originX - reach, name).toBeGreaterThanOrEqual(14 - NEAR);
+        expect(shown.originX + reach, name).toBeLessThanOrEqual(width - 14 + NEAR);
+        expect(shown.originY - reach, name).toBeGreaterThanOrEqual(14 - NEAR);
+        expect(shown.originY + reach, name).toBeLessThanOrEqual(height - 14 + NEAR);
+      }
 });
 
 const part = (type: number, more: Partial<TankPart> = {}): TankPart => ({

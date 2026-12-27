@@ -57,7 +57,7 @@ test(`efficiency lasts for the session and its coupled settings are saved`, asyn
   await chooseSetting(page, 'Efficiency mode', false);
   // Forced efficiency Off resumes particles while the existing pause layer stays mounted.
   await expect.poll(backgroundBitmap).not.toBe(efficientBackground);
-  await expect(page.locator('.pause-button-layer')).toHaveCount(1);
+  await expect(page.locator('.pause-info')).toHaveCount(1);
   await page.getByRole('button', { name: 'DONE' }).click();
   await page.getByRole('button', { name: 'Main menu', exact: true }).click();
   await waitForMainMenu(page);

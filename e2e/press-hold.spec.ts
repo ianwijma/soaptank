@@ -129,7 +129,7 @@ for (const phone of [
       // Nothing of the field's lettering behind the words.
       await expect(page.locator('.game-canvas')).toHaveAttribute('data-captions', 'hidden');
       await paused.getByRole('button', { name: 'My tank', exact: true }).tap();
-      await expect(page.getByRole('dialog', { name: 'Tank information' })).toBeVisible();
+      await expect(page.getByRole('dialog', { name: 'My tank' })).toBeVisible();
       expect(errors).toEqual([]);
     });
 

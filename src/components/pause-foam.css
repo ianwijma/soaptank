@@ -47,20 +47,11 @@
 .pause-foam[data-painted='true'] .foam-face::before {
   opacity: 0;
 }
-/* The tank information keeps the stage's own box, scaled to fit the window; its pieces wait outside it. */
+/* "My tank" (`my-tank.css`) lies in it, over the menu, which takes the presses while it is not there. */
 .pause-info {
-  overflow: hidden;
   position: absolute;
-  left: var(--view-left);
-  top: var(--view-top);
-  width: var(--visible-width);
-  height: var(--visible-height);
-  transform: scale(var(--panel-scale, 1));
-  transform-origin: center;
+  inset: 0;
   pointer-events: none;
-}
-.pause-info .tank-info-screen:not([inert]) {
-  pointer-events: auto;
 }
 .pause-menu {
   position: absolute;

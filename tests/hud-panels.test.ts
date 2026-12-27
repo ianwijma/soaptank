@@ -16,7 +16,6 @@ import {
   clipName,
   nameRoom,
 } from '../src/game/core/hud-panels';
-import { TANK_INFO, TankInfoMotion } from '../src/game/core/tank-info';
 import { windowView } from '../src/game/core/view-geometry';
 
 const HEIGHT = fireLayout(1).height;
@@ -144,69 +143,4 @@ test('the slide progress is clamped to the resting and hidden places', () => {
   expect(weaponsSlideY(layout, -900, HEIGHT)).toBe(
     weaponsSlideY(layout, HUD.fire.y - 100 - HEIGHT, HEIGHT),
   );
-});
-
-const piece = (name: string) => TANK_INFO.pieces.find((p) => p.name === name)!;
-
-test('tank information waits further out in a larger view and as authored in a smaller one', () => {
-  const wide = new TankInfoMotion({ width: 950, height: 650 }).positions;
-  expect(wide.Title_mc.y).toBe(TANK_INFO.out.ButtonTopOut_mc.y - 100);
-  expect(wide.btnBack_mc.x).toBe(TANK_INFO.out.ButtonLeftOut_mc.x - 200);
-  expect(wide.TankImage_mc.x).toBe(TANK_INFO.out.ButtonTankOut_mc.x + 200);
-  const narrow = new TankInfoMotion({ width: 390, height: 450 }).positions;
-  expect(narrow).toEqual(new TankInfoMotion().positions);
-});
-
-test.each([
-  { width: 550, height: 450 },
-  { width: 1600, height: 900 },
-  { width: 390, height: 844 },
-])('tank information has left a $width x $height view when it says so', (visible) => {
-  const motion = new TankInfoMotion(visible);
-  for (let i = 0; i < 300; i++) motion.advance();
-  motion.exiting = true;
-  expect(motion.finished).toBe(false);
-  for (let i = 0; i < 300 && !motion.finished; i++) motion.advance();
-  expect(motion.finished).toBe(true);
-  const margin = { x: (visible.width - 550) / 2, y: (visible.height - 450) / 2 };
-  for (const name of ['Title_mc', 'btnBack_mc', 'PrimaryWeapons_mc']) {
-    const { bounds } = piece(name),
-      x = motion.positions[name].x + margin.x + bounds.x,
-      y = motion.positions[name].y + margin.y + bounds.y;
-    expect(x + bounds.width <= 0 || y + bounds.height <= 0).toBe(true);
-  }
-});
-
-test('in the pause panel (a 550x450 box, no view offset) every piece waits outside the box, rests inside it and leaves it', () => {
-  const box = { width: 550, height: 450 },
-    outside = (name: string, positions: Record<string, { x: number; y: number }>) => {
-      const { bounds } = piece(name),
-        x = positions[name].x + bounds.x,
-        y = positions[name].y + bounds.y;
-      return x + bounds.width <= 0 || y + bounds.height <= 0 || x >= box.width || y >= box.height;
-    },
-    inside = (name: string, positions: Record<string, { x: number; y: number }>) => {
-      const { bounds } = piece(name),
-        x = positions[name].x + bounds.x,
-        y = positions[name].y + bounds.y;
-      return x >= 0 && y >= 0 && x + bounds.width <= box.width && y + bounds.height <= box.height;
-    };
-  const motion = new TankInfoMotion(box);
-  for (const { name } of TANK_INFO.pieces) expect(outside(name, motion.positions), name).toBe(true);
-  for (let i = 0; i < 600; i++) motion.advance();
-  for (const { name } of TANK_INFO.pieces) expect(inside(name, motion.positions), name).toBe(true);
-  motion.exiting = true;
-  for (let i = 0; i < 600 && !motion.finished; i++) motion.advance();
-  expect(motion.finished).toBe(true);
-  for (const { name } of TANK_INFO.pieces)
-    if (name !== 'TankImage_mc') expect(outside(name, motion.positions), name).toBe(true);
-});
-
-test('a later view size changes where the pieces go', () => {
-  const motion = new TankInfoMotion();
-  motion.visible = { width: 950, height: 450 };
-  motion.exiting = true;
-  for (let i = 0; i < 300; i++) motion.advance();
-  // The easing stops a little short of its target.
-  expect(motion.positions.btnBack_mc.x).toBeLessThan(TANK_INFO.out.ButtonLeftOut_mc.x - 195);
 });

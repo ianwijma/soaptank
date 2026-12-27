@@ -3,7 +3,6 @@ import { flushSync } from 'react-dom';
 import type { Container } from 'pixi.js';
 import { GameHud } from '../../src/components/game-hud';
 import { SecondaryHelpPanel } from '../../src/components/game-panels';
-import { TankInfoPanel } from '../../src/components/tank-info-panel';
 import { Dialog } from '../../src/components/ui';
 import type { AssetPack } from '../../src/game/assets/asset-pack';
 import { DEFAULT_SETTINGS } from '../../src/game/core/constants';
@@ -28,7 +27,7 @@ export interface HudShow {
   revealed?: boolean;
   /** Leave the renderer and the overlays on their own default layout. */
   defaultLayout?: boolean;
-  screen?: 'help' | 'info' | 'dialog';
+  screen?: 'help' | 'dialog';
   /** The tank's name, in place of the fixture design's. */
   name?: string;
 }
@@ -90,7 +89,7 @@ export function showHudLayoutFixture(pack: AssetPack, host: HTMLElement) {
   let renderer: GameRenderer | undefined,
     root: Root | undefined,
     container: HTMLElement | undefined;
-  const calls = { pause: 0, map: 0, edit: 0, helpClosed: 0, infoClosed: 0 };
+  const calls = { pause: 0, map: 0, edit: 0, helpClosed: 0 };
   let world: World;
 
   const clear = () => {
@@ -206,15 +205,6 @@ export function showHudLayoutFixture(pack: AssetPack, host: HTMLElement) {
                 <button className="game-button">Copy</button>
               </div>
             </Dialog>
-          ) : null}
-          {shown.screen === 'info' ? (
-            <TankInfoPanel
-              layout={given}
-              pack={pack}
-              poses={world.poses}
-              tank={world.player}
-              onClose={() => calls.infoClosed++}
-            />
           ) : null}
         </>,
       ),

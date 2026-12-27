@@ -1,7 +1,7 @@
 // The one place that decides how sharp things are drawn. The main stage follows the screen: its
 // resolution comes from the stage's CSS scale and the device pixel ratio (`stageResolution`).
-// The main game's artwork follows it in buckets (`artworkBucket`), and the run's offscreen tank
-// apps through `offscreenResolution`. Everything else here is fixed.
+// The main game's artwork follows it in buckets (`artworkBucket`). Pictures laid out in CSS pixels
+// follow the screen's own ratio (`canvasPixelRatio`).
 // Filters in the main game (colour, alpha, glow) inherit the renderer's resolution; the glow scales
 // its kernel so it keeps its size in stage pixels.
 //
@@ -259,12 +259,6 @@ export function artworkBucket(input: ArtworkBucketInput): number {
 }
 
 /**
- * The resolution the offscreen Pixi apps that draw one tank start from, and the creator and viewer
- * keep: canvases that copy from those assume it.
- */
-export const OFFSCREEN_ART_RESOLUTION = 2;
-
-/**
  * Device pixels per CSS pixel of the UI kit's parts (`render/kit`): the screen's own, up to 2. Above
  * that their soft edges look the same and cost more.
  */
@@ -274,27 +268,14 @@ export const kitResolution = ({
   Math.min(2, Math.max(1, devicePixelRatio || 1));
 
 /**
- * The offscreen apps' resolutions are multiples of this: their sides (550, 450) times a multiple of
- * 0.5 are whole pixels, so a canvas is not squeezed by a fraction of a pixel.
+ * Device pixels per CSS pixel of the live tank of "My tank", whose picture is most of the window: the
+ * screen's own (`canvasPixelRatio`), less where that would be more than `PORTRAIT_MAX_PIXELS`, as it is
+ * painted at every stage draw; never more than 1 in Efficiency Mode.
  */
-export const OFFSCREEN_RESOLUTION_STEP = 0.5;
-
-/**
- * The most an offscreen app is drawn at. Above it the memory grows fast and little is gained: the
- * textures stay the 2x base, and an upgrade card shows only part of its canvas.
- */
-export const OFFSCREEN_MAX_RESOLUTION = 4;
-
-/**
- * The resolution of the offscreen apps shown during a run (portrait, upgrade menu): the stage's
- * rule (`stageResolution`, with the app's size as the stage size), rounded up to the next
- * `OFFSCREEN_RESOLUTION_STEP`, never below `OFFSCREEN_ART_RESOLUTION` and never above
- * `OFFSCREEN_MAX_RESOLUTION`. Efficiency Mode stays at the lower end.
- */
-export function offscreenResolution(input: StageResolutionInput): number {
-  if (input.efficient) return OFFSCREEN_ART_RESOLUTION;
-  const stepped =
-    Math.ceil(stageResolution(input) / OFFSCREEN_RESOLUTION_STEP - 1e-9) *
-    OFFSCREEN_RESOLUTION_STEP;
-  return Math.min(OFFSCREEN_MAX_RESOLUTION, Math.max(OFFSCREEN_ART_RESOLUTION, stepped));
-}
+export const portraitPixelRatio = (efficient: boolean, width: number, height: number): number =>
+  Math.min(
+    efficient ? 1 : canvasPixelRatio(),
+    Math.sqrt(PORTRAIT_MAX_PIXELS / Math.max(1, width * height)),
+  );
+/** About a window of 2500 x 1600 device pixels. */
+export const PORTRAIT_MAX_PIXELS = 4_000_000;

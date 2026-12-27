@@ -23,7 +23,7 @@ import { screenHoldsFlashes } from '@/game/render/held-picture';
 import { GameInput } from '@/game/services/game-input';
 import { GamePicture } from '@/game/services/game-picture';
 import { importGameRenderer } from '@/game/render/look';
-import type { StageRenderer } from '@/game/render/picture-renderer';
+import type { HudHidden, StageRenderer } from '@/game/render/picture-renderer';
 import { blockKit } from './kit/skins';
 import { livePictures } from './photoreal-pictures-live';
 import { GamepadDevice } from '@/game/services/gamepad-device';
@@ -83,7 +83,7 @@ export function GameViewport({
   layoutFor,
   hideCaptions = false,
   hideAvatar = false,
-  hideMap = false,
+  hideHud = 'none',
   pace: chosenPace = 1,
   insets = NO_INSETS,
   onStickHeld,
@@ -123,10 +123,10 @@ export function GameViewport({
   layoutFor?: (view: WindowView) => HudLayout;
   /** Leave the fields' faint lettering out of the picture, so that it is not behind a panel. */
   hideCaptions?: boolean;
-  /** The same for the player's tank, which the renderer leaves out on an upright phone only. */
+  /** The same for the player's tank, while the picture is held. */
   hideAvatar?: boolean;
-  /** The same for the minimap, while the picture is held. */
-  hideMap?: boolean;
+  /** The same for the minimap, or for all of the canvas HUD, while the picture is held. */
+  hideHud?: HudHidden;
   /** Step the world less often (`SlowMotion`); the rules themselves are unchanged. */
   pace?: Pace;
   /** The safe-area insets in CSS pixels: the touch controls keep inside them. */
@@ -139,7 +139,7 @@ export function GameViewport({
     settingsRef = useRef(settings),
     hideCaptionsRef = useRef(hideCaptions),
     hideAvatarRef = useRef(hideAvatar),
-    hideMapRef = useRef(hideMap),
+    hideHudRef = useRef(hideHud),
     paceRef = useRef(chosenPace),
     layoutRef = useRef(layout),
     layoutForRef = useRef(layoutFor),
@@ -169,8 +169,8 @@ export function GameViewport({
   useLayoutEffect(() => {
     hideCaptionsRef.current = hideCaptions;
     hideAvatarRef.current = hideAvatar;
-    hideMapRef.current = hideMap;
-  }, [hideCaptions, hideAvatar, hideMap]);
+    hideHudRef.current = hideHud;
+  }, [hideCaptions, hideAvatar, hideHud]);
   useLayoutEffect(() => {
     paceRef.current = chosenPace;
   }, [chosenPace]);
@@ -468,7 +468,7 @@ export function GameViewport({
           game.setHudLayout(layoutRef.current);
           game.captionsHidden = hideCaptionsRef.current;
           game.avatarHidden = hideAvatarRef.current;
-          game.mapHidden = hideMapRef.current;
+          game.hudHidden = hideHudRef.current;
           game.draw(slow.blend(alpha));
           // The first draw after the start flash began: the held picture is shown in the very
           // frame the flash first paints, so no sharp frame comes before the flash.
